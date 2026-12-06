@@ -111,6 +111,79 @@ data class MeResponse(
 @Serializable
 private data class ErrorBody(val error: String = "", val message: String = "")
 
+/* ═══════════════════════════ AI（M2） ═══════════════════════════ */
+
+/**
+ * 出题请求。
+ *
+ * [digest] 必须是**扁平的「字段名 → 字段值」**——服务端直接
+ * `Object.entries()` 摊成 `名字: 值` 的行。所以客户端构造就是
+ * `oc.fields.associate { it.name to it.value }`，不要嵌套对象。
+ *
+ * [asked] 服务端只取最后 40 条用来「别问重复的」，多传没用。
+ */
+@Serializable
+data class QuizRequest(
+    val count: Int = 7,
+    val digest: Map<String, String> = emptyMap(),
+    val relations: List<QuizRelation> = emptyList(),
+    val rules: List<String> = emptyList(),
+    val asked: List<String> = emptyList(),
+    val model: String? = null,
+)
+
+@Serializable
+data class QuizRelation(
+    val from: String = "",
+    val to: String = "",
+    val type: String = "",
+    val note: String = "",
+)
+
+/**
+ * 一道题。
+ *
+ * [anchor] 是服务端唯一硬卡的字段：模型必须给出「档案里真实存在的片段」
+ * （格式 `字段名:值`）。anchor 为空的题会被服务端直接丢掉，并计入
+ * [QuizResponse.dropped] —— 因为留着只会让作者以为「档案里真有这个设定」。
+ */
+@Serializable
+data class QuizQuestion(
+    val text: String = "",
+    val scope: String = "OC",
+    val targetOcId: String? = null,
+    val anchor: String = "",
+    val difficulty: Int = 3,
+)
+
+@Serializable
+data class QuizResponse(
+    val questions: List<QuizQuestion> = emptyList(),
+    val requested: Int = 0,
+    /** 被服务端丢掉的题数（缺 anchor 或空文本）。>0 说明模型在编。 */
+    val dropped: Int = 0,
+    /** true = 输出被 maxTokens 截断，题目可能不完整 */
+    val truncated: Boolean = false,
+)
+
+/** 结构化回填：把随手写的一段话拆成档案字段 */
+@Serializable
+data class StructureRequest(val rawText: String, val model: String? = null)
+
+@Serializable
+data class FieldSuggestion(
+    val name: String = "",
+    val value: String = "",
+    /** 0-1，服务端要求模型自评；含糊内容给低分 */
+    val confidence: Double = 0.0,
+)
+
+@Serializable
+data class StructureResponse(
+    val fields: List<FieldSuggestion> = emptyList(),
+    val truncated: Boolean = false,
+)
+
 /**
  * 接口错误。
  *
@@ -141,7 +214,15 @@ object OcApi {
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
+        /*
+         * readTimeout 给到 60 秒，不是为了慢，是因为 AI 真的慢。
+         *
+         * 实测：/oc/ai/quiz 出 2 道题耗时 10.65 秒（inTok 276 / outTok 682）。
+         * 出 12 道题时 maxTokens 会翻几倍，输出更长、思考更久，20 秒很容易撞线。
+         * 撞线的表现是 SocketTimeoutException —— 用户看到「网络错误」，
+         * 但服务端其实已经把这次调用算进 token 用量了，白花钱还拿不到题。
+         */
+        .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS)
         .build()
 
@@ -211,5 +292,43 @@ object OcApi {
     suspend fun me(token: String): MeResponse {
         val text = exec(authBuilder("/oc/me", token).get().build())
         return json.decodeFromString(MeResponse.serializer(), text)
+    }
+
+    /* ───────────────────────── AI ───────────────────────── */
+
+    /**
+     * AI 出题。
+     *
+     * 注意 [QuizResponse.dropped]：>0 说明模型给出了没有 anchor 依据的题、
+     * 被服务端丢掉了。UI 应该把这件事**说出来**，而不是悄悄少几道题 ——
+     * 作者有权知道这次的题里有多少是编的。
+     */
+    suspend fun quiz(token: String, req: QuizRequest): QuizResponse {
+        val body = json.encodeToString(QuizRequest.serializer(), req)
+        val text = exec(
+            authBuilder("/oc/ai/quiz", token)
+                .post(body.toRequestBody(JSON_MEDIA))
+                .build()
+        )
+        return json.decodeFromString(QuizResponse.serializer(), text)
+    }
+
+    /**
+     * 结构化回填：一段随手写的文本 → 若干档案字段。
+     *
+     * 服务端限制单次 8000 字，超了回 413 `text_too_long`。
+     * 不让它截断静默通过 —— 截断会丢掉后半段，作者会以为都记进去了。
+     */
+    suspend fun structure(token: String, rawText: String): StructureResponse {
+        val body = json.encodeToString(
+            StructureRequest.serializer(),
+            StructureRequest(rawText = rawText),
+        )
+        val text = exec(
+            authBuilder("/oc/ai/structure", token)
+                .post(body.toRequestBody(JSON_MEDIA))
+                .build()
+        )
+        return json.decodeFromString(StructureResponse.serializer(), text)
     }
 }
