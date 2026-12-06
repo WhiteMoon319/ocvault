@@ -27,7 +27,7 @@
 
 ```kotlin
 versionCode = gitCommitCount(rootDir)   // git rev-list --count HEAD
-versionName = "0.1.0-alpha.1"
+versionName = "0.2.0-alpha.1"
 ```
 
 `versionCode` 只认提交数——它是给系统判断「谁更新」的；`versionName` 是给人看的。

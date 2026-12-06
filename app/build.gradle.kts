@@ -80,7 +80,7 @@ android {
          */
         versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull()
             ?: gitCommitCount(rootDir)
-        versionName = "0.1.0-alpha.1"
+        versionName = "0.2.0-alpha.1"
         vectorDrawables { useSupportLibrary = true }
     }
 
