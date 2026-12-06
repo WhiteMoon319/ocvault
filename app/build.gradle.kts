@@ -75,8 +75,11 @@ android {
          * （打 zip 分发包、.git 缺失时用得上）。
          *
          * versionName 是给人看的，versionCode 是给系统判断「谁更新」的。
-         * 两者不需要有关系 —— alpha 阶段 versionName 变了很多次，
-         * versionCode 只认提交数。
+         * 两者不需要有关系 —— 而且事实上一直没关系：versionName 从 M1 到
+         * M3 一直是 0.1.0-alpha.1 没动过，versionCode 已经从 1 走到 50 多。
+         * 现在补到 0.2.0-alpha.1，是因为「加完同步和双文风还是 0.1.0」
+         * 报 bug 时对不上号了；但 versionName 的语义仍然是「这一档功能」，
+         * 不复位、不跟提交数对齐。
          */
         versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull()
             ?: gitCommitCount(rootDir)
