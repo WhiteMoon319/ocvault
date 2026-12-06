@@ -1,0 +1,232 @@
+package com.whitemoon319.ocvault.ui.profile
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.whitemoon319.ocvault.data.repo.VaultRepo
+import com.whitemoon319.ocvault.data.sync.DiffRow
+import com.whitemoon319.ocvault.data.sync.PayloadDiff
+import com.whitemoon319.ocvault.ui.components.DiffLineRow
+import com.whitemoon319.ocvault.ui.components.FoldHint
+import com.whitemoon319.ocvault.ui.components.foldContext
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/**
+ * 版本历史。
+ *
+ * ── 交互为什么是「点开一版就地展开 diff」而不是另开一屏 ──────────
+ *
+ * 看历史的典型动作是「刚才那版长什么样」—— 一次只看一个对比。另开一屏
+ * 会丢掉列表的位置感（返回时忘了自己看到哪），就地展开则保持了上下文。
+ *
+ * ── diff 的方向 ─────────────────────────────────────────────
+ *
+ * `-` 行是**当前版本**，`+` 行是**选中的历史版本**。也就是「从这里
+ * 改成了那样」。和 Git 的 `git diff 老版 新版` 方向一致。
+ */
+@Composable
+fun VersionHistoryDialog(
+    versions: List<VaultRepo.VersionInfo>,
+    currentPayload: String,
+    loadPayload: suspend (Int) -> String?,
+    onRestore: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var selected by remember { mutableStateOf<Int?>(null) }
+    var diff by remember { mutableStateOf<List<DiffRow>?>(null) }
+    var loading by remember { mutableStateOf(false) }
+
+    /*
+     * 选中哪一版就去还原哪一版。还原是「走链」（最多 30 次 map 合并），
+     * 几十毫秒级，所以直接在主线程协程里做，不额外摆 Loading 状态机。
+     */
+    LaunchedEffect(selected) {
+        val s = selected
+        if (s == null) {
+            diff = null
+            return@LaunchedEffect
+        }
+        loading = true
+        val payload = loadPayload(s)
+        diff = if (payload == null) emptyList() else PayloadDiff.diff(currentPayload, payload)
+        loading = false
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("版本历史") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                if (versions.isEmpty()) {
+                    Text(
+                        "还没有历史。每改一次、保存一次，这里就多一版。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    versions.forEachIndexed { i, v ->
+                        VersionRow(
+                            v = v,
+                            selected = selected == v.seq,
+                            onClick = { selected = if (selected == v.seq) null else v.seq },
+                        )
+                        if (selected == v.seq) {
+                            VersionDetail(
+                                loading = loading,
+                                diff = diff,
+                                onRestore = {
+                                    onRestore(v.seq)
+                                    selected = null
+                                },
+                            )
+                        }
+                        if (i != versions.lastIndex && selected != v.seq) {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 2.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("关闭") }
+        },
+    )
+}
+
+@Composable
+private fun VersionRow(
+    v: VaultRepo.VersionInfo,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val bg = if (selected) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
+    } else {
+        androidx.compose.ui.graphics.Color.Transparent
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(bg, RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "v${v.seq}",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.width(40.dp),
+        )
+        Text(
+            timeText(v.createdAt),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            when {
+                v.anchor -> "锚点 · ${v.changed} 项"
+                v.changed == 0 -> "无变化"
+                else -> "改 ${v.changed} 处"
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.outline,
+        )
+    }
+}
+
+@Composable
+private fun VersionDetail(
+    loading: Boolean,
+    diff: List<DiffRow>?,
+    onRestore: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        when {
+            loading -> Text(
+                "正在还原这一版…",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            diff == null || diff.isEmpty() -> Text(
+                "这一版和当前内容一样。",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            else -> {
+                Text(
+                    "红 = 当前 · 绿 = 这一版",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline,
+                )
+                foldContext(diff).forEach { item ->
+                    if (item.hidden > 0) {
+                        FoldHint(item.hidden)
+                    } else {
+                        item.row?.let { DiffLineRow(it) }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(2.dp))
+        TextButton(
+            onClick = onRestore,
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                horizontal = 6.dp,
+                vertical = 2.dp,
+            ),
+        ) {
+            Text("回到这一版", style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/** 几月几号几点。年份省掉 —— 档案的版本都在最近几十次改动里 */
+private fun timeText(ms: Long): String =
+    Instant.ofEpochMilli(ms)
+        .atZone(ZoneId.systemDefault())
+        .format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))

@@ -89,7 +89,6 @@ interface ConflictDao {
 
 @Dao
 interface SyncStateDao {
-
     @Query("SELECT * FROM oc_sync_state WHERE ownerUid = :uid LIMIT 1")
     fun observe(uid: String): Flow<SyncStateEntity?>
 
@@ -98,4 +97,42 @@ interface SyncStateDao {
 
     @Upsert
     suspend fun upsert(state: SyncStateEntity)
+}
+
+/**
+ * 版本历史。
+ *
+ * 只有按 seq 升序读、按 seq 倒序取最后一条这两种访问方式 —— 历史不需要
+ * 随机查询，需要的是「从头走链」。所以没有 observe，全是 suspend。
+ * 历史不会在后台自己变化，做成 Flow 反而多一层调度开销。
+ */
+@Dao
+interface VersionDao {
+
+    /** 全量升序。还原任意版本都从这份里走链，所以一次读全比多次查快 */
+    @Query("SELECT * FROM oc_item_version WHERE ownerUid = :uid AND itemId = :itemId ORDER BY seq ASC")
+    suspend fun list(uid: String, itemId: String): List<ItemVersionEntity>
+
+    /** 最新一条，用来算下一个 seq 和上一版的扁平 map */
+    @Query("SELECT * FROM oc_item_version WHERE ownerUid = :uid AND itemId = :itemId ORDER BY seq DESC LIMIT 1")
+    suspend fun last(uid: String, itemId: String): ItemVersionEntity?
+
+    @Upsert
+    suspend fun upsert(v: ItemVersionEntity)
+
+    @Query("DELETE FROM oc_item_version WHERE ownerUid = :uid AND itemId = :itemId AND seq <= :seq")
+    suspend fun dropThrough(uid: String, itemId: String, seq: Int)
+
+    /**
+     * 超出保留上限的那些 seq（由旧到新）。
+     *
+     * 返回的是「该删的」，不是「该留的」—— 判断逻辑留在 Kotlin 层，
+     * SQL 只负责排序和截断，避免把 [ItemVersionEntity.MAX_VERSIONS_PER_ITEM]
+     * 这个常量抄进字符串里（改一个数要改两处）。
+     */
+    @Query(
+        "SELECT seq FROM oc_item_version WHERE ownerUid = :uid AND itemId = :itemId " +
+            "ORDER BY seq ASC LIMIT -1 OFFSET :keep"
+    )
+    suspend fun obsoleteSeqs(uid: String, itemId: String, keep: Int): List<Int>
 }

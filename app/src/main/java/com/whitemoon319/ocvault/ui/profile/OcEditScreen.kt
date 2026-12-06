@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.FactCheck
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
@@ -97,8 +98,26 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
     var showStructure by remember { mutableStateOf(false) }
     // AI 挑刺（M2）：拿这个角色和全档比对，找自相矛盾
     var showLint by remember { mutableStateOf(false) }
+    // 版本历史（M3）：每保存一次记一版，可回滚
+    var showHistory by remember { mutableStateOf(false) }
+    var currentPayload by remember { mutableStateOf("") }
+    val versionList by vm.versionList.collectAsStateWithLifecycle()
     val allOcs by vm.ocs.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    /*
+     * 打开历史面板时才拉数据。
+     *
+     * 不在进入编辑页时预取：绝大多数编辑会话根本不看历史，预取等于给每次
+     * 进页面都加一次「读全表 + 走链」。历史是按需的。
+     */
+    LaunchedEffect(showHistory) {
+        if (showHistory) {
+            vm.loadVersions(ocId)
+            currentPayload = vm.currentPayload(ocId).orEmpty()
+        }
+    }
 
     /*
      * 输入框统一走 filled 而不是 outlined。
@@ -320,6 +339,17 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                             )
                         },
                     )
+                    AssistChip(
+                        onClick = { showHistory = true },
+                        label = { Text("历史") },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Outlined.History,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                    )
                 }
             }
 
@@ -449,6 +479,29 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
             oc = ocForLint,
             others = allOcs,
             onDismiss = { showLint = false },
+        )
+    }
+
+    /*
+     * 版本历史。
+     *
+     * 回滚后必须重新读一次 draft：编辑页的 draft 是本地状态，回滚改的是库，
+     * 不重新加载的话界面上还是旧内容，作者会以为回滚没生效然后又保存一次
+     * —— 那次保存会把刚回滚的内容又覆盖回去。
+     */
+    if (showHistory && draft != null) {
+        VersionHistoryDialog(
+            versions = versionList,
+            currentPayload = currentPayload,
+            loadPayload = { seq -> vm.payloadAt(ocId, seq) },
+            onRestore = { seq ->
+                vm.restoreVersion(ocId, seq)
+                scope.launch {
+                    vm.reloadOc(ocId)?.let { draft = it }
+                    currentPayload = vm.currentPayload(ocId).orEmpty()
+                }
+            },
+            onDismiss = { showHistory = false },
         )
     }
 

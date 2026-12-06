@@ -75,3 +75,57 @@ data class SyncStateEntity(
     val lastPushAt: Long = 0,
     val lastError: String = "",
 )
+
+/**
+ * 某条记录的一次历史版本。
+ *
+ * ── 为什么用本地序号 seq，不用 rev ──────────────────────────
+ *
+ * 本地改十次、服务端 rev 还是 0（一次都没同步过），十次改动的 rev 全一样。
+ * 拿 rev 当主键会互相覆盖，历史直接丢干净。seq 是本地单调递增的，
+ * 和同步状态完全解耦。
+ *
+ * ── 锚点与增量 ────────────────────────────────────────────
+ *
+ * `anchor = true`：存完整扁平 map + 当时的完整 payload（当还原时的结构模板）
+ * `anchor = false`：只存相对**上一版**的 diff（set / del）
+ *
+ * 第一次保存永远是锚点。还原第 N 版 = 从它之前最近的锚点开始，
+ * 依次 apply 到第 N 版。链条长度受 [MAX_VERSIONS_PER_ITEM] 限制，不会很长。
+ *
+ * ── 为什么相对上一版而不是相对锚点 ──────────────────────────
+ *
+ * 相对锚点的话，每次改动都要跟「最初的样子」比，改过 20 轮之后 delta
+ * 会退化成一整份快照 —— 等于没省。相对上一版每条都小，代价是还原要走链。
+ * 链短（≤30）的时候走链比看大 delta 划算。
+ */
+@Entity(
+    tableName = "oc_item_version",
+    primaryKeys = ["ownerUid", "itemId", "seq"],
+    indices = [Index(value = ["ownerUid", "itemId", "createdAt"])],
+)
+data class ItemVersionEntity(
+    val ownerUid: String,
+    val itemId: String,
+    /** 本地单调递增序号，从 1 开始 */
+    val seq: Int,
+    /** 当时的服务端 rev，纯展示用，不参与任何判断 */
+    val serverRev: Int = 0,
+    /** true = 这条存的是完整扁平 map；false = 存的是相对上一版的增量 */
+    val anchor: Boolean = false,
+    /** anchor：完整扁平 map 的 JSON；增量：{"set":{…},"del":[…]} */
+    val data: String,
+    /** 仅 anchor 有值：当时的完整 payload，还原时当结构模板 */
+    val template: String = "",
+    val createdAt: Long = 0,
+) {
+    companion object {
+        /**
+         * 每条记录保留多少个历史版本。
+         *
+         * 30 是个折中：档案的改动通常集中在最近几天，往回翻三十版足够看出
+         * 「我是怎么把这个人写歪的」。再多，占用和列表长度都开始烦人。
+         */
+        const val MAX_VERSIONS_PER_ITEM = 30
+    }
+}

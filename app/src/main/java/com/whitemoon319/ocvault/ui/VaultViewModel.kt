@@ -642,4 +642,40 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     fun keepBoth(conflict: ConflictEntity) = scope.launch {
         repo.keepBothConflicts(conflict)
     }
+
+    /* ═══════════════════ M3：版本历史 ═══════════════════ */
+
+    private val _versionList = MutableStateFlow<List<VaultRepo.VersionInfo>>(emptyList())
+    val versionList: StateFlow<List<VaultRepo.VersionInfo>> = _versionList.asStateFlow()
+
+    /** 打开历史面板时拉一次。历史不在后台变，不需要 Flow */
+    suspend fun loadVersions(itemId: String) {
+        _versionList.value = repo.versionHistory(itemId)
+    }
+
+    /** 某一版的完整 payload。diff 面板用它和当前版本比 */
+    suspend fun payloadAt(itemId: String, seq: Int): String? = repo.payloadAt(itemId, seq)
+
+    /** 当前内容的原始 payload，作为 diff 的「-」侧 */
+    suspend fun currentPayload(itemId: String): String? = repo.rawItem(itemId)?.payload
+
+    /**
+     * 回滚后重新读一次领域对象。
+     *
+     * 编辑页的 draft 是本地状态，回滚改的是库 —— 不重新加载，界面上还是
+     * 旧内容，作者会以为没生效然后保存一次，反而把刚滚回去的内容又覆盖掉。
+     */
+    suspend fun reloadOc(id: String): Oc? = repo.getOc(id)
+
+    /**
+     * 回滚。
+     *
+     * 回滚后重新读一次历史 —— 它是「一次新编辑」，所以列表会多一条。
+     * 这不是 bug：用户必须能看到「我滚回去这件事本身也被记录下来了」，
+     * 否则他没法再滚回来。
+     */
+    fun restoreVersion(itemId: String, seq: Int) = scope.launch {
+        repo.restoreVersion(itemId, seq)
+        _versionList.value = repo.versionHistory(itemId)
+    }
 }

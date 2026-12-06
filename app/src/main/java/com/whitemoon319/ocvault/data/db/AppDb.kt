@@ -4,10 +4,17 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [ItemEntity::class, ConflictEntity::class, SyncStateEntity::class],
-    version = 1,
+    entities = [
+        ItemEntity::class,
+        ConflictEntity::class,
+        SyncStateEntity::class,
+        ItemVersionEntity::class,
+    ],
+    version = 2,
     exportSchema = true,
 )
 abstract class AppDb : RoomDatabase() {
@@ -15,6 +22,7 @@ abstract class AppDb : RoomDatabase() {
     abstract fun items(): ItemDao
     abstract fun conflicts(): ConflictDao
     abstract fun syncState(): SyncStateDao
+    abstract fun versions(): VersionDao
 
     companion object {
         private const val NAME = "ocvault.db"
@@ -26,8 +34,43 @@ abstract class AppDb : RoomDatabase() {
             instance ?: build(context.applicationContext).also { instance = it }
         }
 
+        /**
+         * v1 → v2：加版本历史表。
+         *
+         * 纯新增，不碰任何老表 —— 这是所有迁移里最安全的一种：老数据一个字节
+         * 不动，新表空的也能跑。所以这个 Migration 不需要数据搬运逻辑。
+         *
+         * SQL 必须和 Room 自己生成的完全一致（列名、类型、NOT NULL、主键顺序）。
+         * 对不上时 Room 会在启动校验阶段抛 IllegalStateException，表现是
+         * 一进 App 就崩，且错误信息只说什么"预期 schema 不匹配"。
+         */
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `oc_item_version` (
+                        `ownerUid` TEXT NOT NULL,
+                        `itemId` TEXT NOT NULL,
+                        `seq` INTEGER NOT NULL,
+                        `serverRev` INTEGER NOT NULL,
+                        `anchor` INTEGER NOT NULL,
+                        `data` TEXT NOT NULL,
+                        `template` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`ownerUid`, `itemId`, `seq`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_oc_item_version_ownerUid_itemId_createdAt` " +
+                        "ON `oc_item_version` (`ownerUid`, `itemId`, `createdAt`)"
+                )
+            }
+        }
+
         private fun build(context: Context): AppDb =
             Room.databaseBuilder(context, AppDb::class.java, NAME)
+                .addMigrations(MIGRATION_1_2)
                 /*
                  * 刻意不写 fallbackToDestructiveMigration。
                  *

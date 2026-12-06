@@ -15,7 +15,9 @@ import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.data.model.nowMs
 import com.whitemoon319.ocvault.data.model.todayKey
+import com.whitemoon319.ocvault.data.db.ItemVersionEntity
 import com.whitemoon319.ocvault.data.net.SyncRecord
+import com.whitemoon319.ocvault.data.sync.PayloadDelta
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -44,6 +46,7 @@ class VaultRepo(
     private val items = db.items()
     private val conflicts = db.conflicts()
     private val syncState = db.syncState()
+    private val versions = db.versions()
 
     private val json = Json {
         ignoreUnknownKeys = true   // 远端加了新字段，旧版本客户端不能崩
@@ -504,11 +507,189 @@ class VaultRepo(
         conflicts.markResolved(conflict.id)
     }
 
+    /* ------------------------- 版本历史（M3） ------------------------- */
+
+    /** 给 UI 显示的一行历史 */
+    data class VersionInfo(
+        val seq: Int,
+        val serverRev: Int,
+        val createdAt: Long,
+        /** 这一版动了几处（set + del 的路径数）。锚点是完整 map 的大小 */
+        val changed: Int,
+        val anchor: Boolean,
+    )
+
+    /** 版本列表，新的在前 */
+    suspend fun versionHistory(itemId: String): List<VersionInfo> =
+        versions.list(uid, itemId).map { v ->
+            val changed = if (v.anchor) {
+                PayloadDelta.decodeAnchor(v.data).size
+            } else {
+                val p = PayloadDelta.decodePatch(v.data)
+                p.set.size + p.del.size
+            }
+            VersionInfo(
+                seq = v.seq,
+                serverRev = v.serverRev,
+                createdAt = v.createdAt,
+                changed = changed,
+                anchor = v.anchor,
+            )
+        }.reversed()
+
+    /** 某一版还原出来的完整 payload。null = 历史缺失 */
+    suspend fun payloadAt(itemId: String, seq: Int): String? =
+        replay(versions.list(uid, itemId), seq)?.second
+
+    /**
+     * 回滚到某一版。
+     *
+     * 回滚**本身也是一次编辑**：记一条新历史、把条目标成 dirty。
+     * 不做「擦掉中间历史」式的回滚 —— 历史应当只增不减，否则
+     * 「我刚才到底滚到哪一版了」就永远说不清。
+     */
+    suspend fun restoreVersion(itemId: String, seq: Int): Boolean {
+        val chain = versions.list(uid, itemId)
+        val target = replay(chain, seq)?.second ?: return false
+        val prev = items.get(uid, itemId) ?: return false
+        if (prev.payload == target) return true
+
+        recordVersion(itemId, prev.rev, prev.payload, target)
+        items.upsert(
+            prev.copy(
+                payload = target,
+                dirty = true,
+                updatedAt = nowMs(),
+            )
+        )
+        return true
+    }
+
+    /** 记一版。只在 [write] 检测到内容真的变了时调用 */
+    private suspend fun recordVersion(
+        itemId: String,
+        serverRev: Int,
+        prevPayload: String?,
+        newPayload: String,
+    ) {
+        val last = versions.last(uid, itemId)
+        val seq = (last?.seq ?: 0) + 1
+        val newMap = PayloadDelta.flat(newPayload)
+
+        /*
+         * 锚点只有两种情况：这是第一条历史，或者上一篇根本不存在（首次保存）。
+         * 其余一律存增量 —— 一条增量通常几百字节，完整 payload 有 1-3KB，
+         * 差一个数量级。
+         */
+        val anchor = last == null || prevPayload == null
+        val data = if (anchor) {
+            PayloadDelta.encodeAnchor(newMap)
+        } else {
+            PayloadDelta.encodePatch(
+                PayloadDelta.diff(PayloadDelta.flat(prevPayload), newMap)
+            )
+        }
+
+        versions.upsert(
+            ItemVersionEntity(
+                ownerUid = uid,
+                itemId = itemId,
+                seq = seq,
+                serverRev = serverRev,
+                anchor = anchor,
+                data = data,
+                template = if (anchor) newPayload else "",
+                createdAt = nowMs(),
+            )
+        )
+        trimHistory(itemId)
+    }
+
+    /**
+     * 修剪历史。
+     *
+     * 坑在锚点：删掉第一版之后剩下的全是「相对上一版」的增量，
+     * 但它们的上一版已经没了 —— 整条链断掉，之后所有版本都还原不出来。
+     *
+     * 所以删之前先把新首条的内容算出来，删完立刻把它重写成锚点。
+     * 顺序反了就是永久性数据损坏。
+     */
+    private suspend fun trimHistory(itemId: String) {
+        val all = versions.list(uid, itemId)
+        val keep = ItemVersionEntity.MAX_VERSIONS_PER_ITEM
+        if (all.size <= keep) return
+
+        val dropCount = all.size - keep
+        val dropped = all.take(dropCount)
+        val remaining = all.drop(dropCount)
+        if (remaining.isEmpty()) return
+
+        val promoted = if (remaining.first().anchor) {
+            null
+        } else {
+            replay(all, remaining.first().seq)?.let { (map, payload) ->
+                remaining.first().copy(
+                    anchor = true,
+                    data = PayloadDelta.encodeAnchor(map),
+                    template = payload,
+                )
+            }
+        }
+
+        versions.dropThrough(uid, itemId, dropped.last().seq)
+        promoted?.let { versions.upsert(it) }
+    }
+
+    /**
+     * 从链首走到 [targetSeq]，返回 (扁平 map, 完整 payload)。
+     *
+     * 走链的代价：最多 30 次 map 合并。一次历史列表顶多调用两三次，
+     * 完全够用 —— 比维护「相对锚点的累积 delta」简单得多。
+     */
+    private fun replay(
+        chain: List<ItemVersionEntity>,
+        targetSeq: Int,
+    ): Pair<Map<String, String>, String>? {
+        var map: Map<String, String>? = null
+        var template = ""
+
+        for (v in chain) {
+            if (v.seq > targetSeq) break
+            val cur = map
+            map = when {
+                v.anchor -> {
+                    template = v.template
+                    PayloadDelta.decodeAnchor(v.data)
+                }
+
+                cur != null -> PayloadDelta.apply(cur, PayloadDelta.decodePatch(v.data))
+
+                // 锚点已不在链里（数据损坏 / 极老版本），后面全部无法还原
+                else -> null
+            }
+        }
+
+        val m = map ?: return null
+        return m to PayloadDelta.rebuild(template, m)
+    }
+
     /* ------------------------- 内部 ------------------------- */
 
     private suspend fun write(id: String, kind: Kind, payload: String) {
         val prev = items.get(uid, id)
         val ts = nowMs()
+
+        /*
+         * 历史只在内容真的变了的时候记。
+         *
+         * 编辑页每敲一个字都会调 save —— 500ms 防抖之后仍可能一秒写三次。
+         * 不加这道判断，历史会被「祁」「祁昭」「祁昭·」这种中间态塞满，
+         * 三十条上限一天就用光了。
+         */
+        if (prev?.payload != payload) {
+            recordVersion(id, prev?.rev ?: 0, prev?.payload, payload)
+        }
+
         items.upsert(
             ItemEntity(
                 ownerUid = uid,
