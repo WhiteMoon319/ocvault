@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // built-in Kotlin 之下，编译器插件照旧单独应用；不再有 org.jetbrains.kotlin.android
@@ -38,6 +40,25 @@ fun gitCommitCount(repoDir: java.io.File): Int = try {
     1
 }
 
+/*
+ * release 签名。
+ *
+ * 口令放在根目录的 keystore.properties（不入库，见 .gitignore）。文件不存在时
+ * 回退到 debug 签名 —— 别人 clone 下来、或者 CI 上没有密钥，`assembleRelease`
+ * 仍然能跑出一个能装的包，只是证书是 debug 的。
+ *
+ * 换证书的代价：Android 不认签名不同的覆盖安装，已装的用户必须卸载重装，
+ * 本地数据（Room 库）会跟着没。所以这个 keystore 一旦对外发过包就不要换。
+ */
+val keystorePropsFile = rootProject.file("keystore.properties")
+// 写成 Properties() 而不是 java.util.Properties()：Kotlin DSL 里 `java` 已被
+// Gradle 的 JavaPluginExtension 占用，全限定名会解析失败
+val keystoreProps = Properties().apply {
+    if (keystorePropsFile.exists()) {
+        keystorePropsFile.inputStream().use { load(it) }
+    }
+}
+
 android {
     namespace = "com.whitemoon319.ocvault"
     compileSdk = 34
@@ -63,18 +84,31 @@ android {
         vectorDrawables { useSupportLibrary = true }
     }
 
+    signingConfigs {
+        if (keystorePropsFile.exists()) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         /*
-         * release 复用 debug 签名。
+         * 有 keystore.properties 就用正式证书签，没有就退回 debug 证书。
          *
-         * 目的只有一个：让 `./gradlew assembleRelease` 出来的包能直接
-         * 覆盖安装到同一台手机上，用来对照「卡」到底是代码问题还是
-         * debug 构建问题。证书一致 → 可以直接覆盖，不用卸载。
-         *
-         * 正式发布前必须换成自己的 keystore，这一行不能留。
+         * 之前这里写死 debug 签名，是为了让 release 包能直接覆盖 debug 包做
+         * 性能对照；现在密钥有了，正式包必须用正式证书 —— 用户装过一次
+         * 之后就用它认更新了。
          */
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (keystorePropsFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             /*
              * 开 R8。
              *

@@ -23,6 +23,8 @@ output-metadata.json
 # 签名：绝不上传
 *.jks
 *.keystore
+# 口令在这里，和 keystore 同级保管
+keystore.properties
 
 # 系统
 .DS_Store
