@@ -572,6 +572,19 @@ private fun FieldRow(
     onChange: (OcField) -> Unit,
     onRemove: () -> Unit,
 ) {
+    /*
+     * 删除确认。
+     *
+     * 这个按钮原来是一点就删，而它在每一行的最右边 —— 右侧正好是拇指
+     * 滑动的落点，又和「值」输入框只隔 8dp。手指在长文本里定位的时候，
+     * 误触一次就是整段没了；字段本身还有 id，删掉再加回来在版本历史里
+     * 看起来是「删一建一」，不是「删了又填回来」。
+     *
+     * 确认框里带上字段名和值的前几个字，让作者确认的是**这一条**，
+     * 而不是一个抽象的「确定要删吗」。
+     */
+    var confirmRemove by remember(field.id) { mutableStateOf(false) }
+
     Row(verticalAlignment = Alignment.Top) {
         Column(Modifier.width(92.dp)) {
             TextField(
@@ -596,7 +609,10 @@ private fun FieldRow(
             shape = MaterialTheme.shapes.small,
             colors = colors,
         )
-        IconButton(onClick = onRemove, modifier = Modifier.padding(top = 4.dp)) {
+        IconButton(
+            onClick = { confirmRemove = true },
+            modifier = Modifier.padding(top = 4.dp),
+        ) {
             Icon(
                 Icons.Outlined.DeleteOutline,
                 contentDescription = "删掉这个字段",
@@ -604,6 +620,35 @@ private fun FieldRow(
                 modifier = Modifier.size(18.dp),
             )
         }
+    }
+
+    if (confirmRemove) {
+        val label = field.name.ifBlank { "这一条" }
+        val preview = field.value.replace("\n", " ").trim()
+        AlertDialog(
+            onDismissRequest = { confirmRemove = false },
+            title = { Text("删掉「$label」？") },
+            text = {
+                Text(
+                    if (preview.isBlank()) {
+                        "这一格还是空的，删掉不影响内容。"
+                    } else {
+                        "这一格里写着：${preview.take(60)}" +
+                            if (preview.length > 60) "…" else ""
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRemove = false
+                    onRemove()
+                }) { Text("删掉", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRemove = false }) { Text("算了") }
+            },
+        )
     }
 }
 
