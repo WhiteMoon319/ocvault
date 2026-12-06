@@ -27,9 +27,11 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -51,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -68,6 +71,7 @@ import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.OcAvatar
 import com.whitemoon319.ocvault.data.net.FieldSuggestion
+import com.whitemoon319.ocvault.data.net.LintIssue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -90,6 +94,9 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
     // AI 结构化回填（M2）：贴一段人物小传，让服务端拆成字段
     var showStructure by remember { mutableStateOf(false) }
+    // AI 挑刺（M2）：拿这个角色和全档比对，找自相矛盾
+    var showLint by remember { mutableStateOf(false) }
+    val allOcs by vm.ocs.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
 
     /*
@@ -282,17 +289,37 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
              * 会重复原话、也会把形容词当字段值。
              */
             item {
-                AssistChip(
-                    onClick = { showStructure = true },
-                    label = { Text("贴一段小传，AI 拆成字段") },
-                    leadingIcon = {
-                        Icon(
-                            Icons.Outlined.AutoAwesome,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    },
-                )
+                /*
+                 * 两个 AI 入口并排放。文字都很短 —— 1200px（412dp）宽下
+                 * 「贴一段小传，AI 拆成字段」这种长度会直接换行撑破一行。
+                 */
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AssistChip(
+                        onClick = { showStructure = true },
+                        label = { Text("拆字段") },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Outlined.AutoAwesome,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                    )
+                    AssistChip(
+                        onClick = { showLint = true },
+                        label = { Text("挑刺") },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Outlined.FactCheck,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        },
+                    )
+                }
             }
 
             item {
@@ -406,6 +433,21 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                 draft = ocForStructure.copy(fields = ocForStructure.fields + add)
             },
             onDismiss = { showStructure = false },
+        )
+    }
+
+    /*
+     * AI 挑刺对话框。同样只在 draft 非空时渲染。
+     *
+     * others 传的是「其他角色」—— 自己会被 lintOc 跳过，所以这里不用先过滤。
+     */
+    val ocForLint = draft
+    if (showLint && ocForLint != null) {
+        LintDialog(
+            vm = vm,
+            oc = ocForLint,
+            others = allOcs,
+            onDismiss = { showLint = false },
         )
     }
 
@@ -623,4 +665,134 @@ private fun StructureDialog(
             }
         },
     )
+}
+
+/**
+ * AI 挑刺对话框。
+ *
+ * 和 [StructureDialog] 的关键区别：**它没有可「应用」的东西**。
+ * 挑刺只输出文字提醒，不改任何数据，所以流程是单向的 —— 进来就开始，
+ * 看完点关闭，没有确认步骤。
+ *
+ * 进来即调用（而不是像拆字段那样等用户点按钮）是因为这里没有输入成本：
+ * 用户既然点了「挑刺」，意图已经很明确，再让他点一次「开始」是浪费。
+ */
+@Composable
+private fun LintDialog(
+    vm: VaultViewModel,
+    oc: Oc,
+    others: List<Oc>,
+    onDismiss: () -> Unit,
+) {
+    var busy by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var issues by remember { mutableStateOf<List<LintIssue>?>(null) }
+    var truncated by remember { mutableStateOf(false) }
+
+    LaunchedEffect(oc.id) {
+        vm.lintOc(oc, others)
+            .onSuccess { r ->
+                issues = r.issues
+                truncated = r.truncated
+            }
+            .onFailure { error = it.message ?: "挑刺失败" }
+        busy = false
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("AI 挑刺") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                val err = error
+                val list = issues
+                when {
+                    busy -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            "正在通读全档…（比出题慢一些）",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    err != null -> Text(
+                        err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+
+                    list == null || list.isEmpty() -> Text(
+                        "没挑出矛盾。\n\n这不等于档案没问题 —— 只是模型这次没找到可指摘的地方。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    else -> {
+                        list.forEach { issue ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Box(
+                                    Modifier
+                                        .padding(top = 6.dp)
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(levelColor(issue.level)),
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        issue.message,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    if (issue.evidence.isNotBlank()) {
+                                        Text(
+                                            "依据：${issue.evidence}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    } else {
+                                        /*
+                                         * 没给依据的提示，可信度低一档。
+                                         * 必须说出来 —— 否则作者会把模型随口一句
+                                         * 当成结论去改设定。
+                                         */
+                                        Text(
+                                            "模型没给依据，可信度低",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.outline,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (truncated) {
+                            Text(
+                                "结果不完整：档案太大，这次只比对了一部分。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.tertiary,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) { Text("关闭") }
+        },
+    )
+}
+
+/** error 红 / warn 黄 / 其他灰。未知 level 一律当 info，不假设服务端永远白名单 */
+@Composable
+private fun levelColor(level: String) = when (level) {
+    "error" -> MaterialTheme.colorScheme.error
+    "warn" -> MaterialTheme.colorScheme.tertiary
+    else -> MaterialTheme.colorScheme.outline
 }

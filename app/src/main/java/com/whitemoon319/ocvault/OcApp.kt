@@ -5,6 +5,7 @@ import com.whitemoon319.ocvault.data.auth.HttpAuthProvider
 import com.whitemoon319.ocvault.data.auth.TokenStore
 import com.whitemoon319.ocvault.data.db.AppDb
 import com.whitemoon319.ocvault.data.repo.VaultRepo
+import com.whitemoon319.ocvault.notify.Reminder
 
 /**
  * 手写依赖注入：三个单例，不值得为它引 Hilt。
@@ -34,5 +35,20 @@ class OcApp : Application() {
         repo = VaultRepo(db)
         // TokenStore 构造时会解密一次本地会话，几毫秒，放 onCreate 可以接受
         auth = HttpAuthProvider(TokenStore(this))
+
+        /*
+         * 通知渠道在进程一启动就建好，而不是等到第一次要发通知时。
+         *
+         * 原因：Android 8+ 要求发通知前渠道必须存在，而广播接收器被唤醒时
+         * 进程是冷的，那时候再建渠道要多花一次 binder 往返。提前建、幂等建
+         * （ensureChannel 里会先查再建）成本几乎为零。
+         */
+        Reminder.ensureChannel(this)
+        /*
+         * 补排闹钟。系统的闹钟在重启、应用被强制停止、应用更新后都会失效，
+         * 所以每次进程启动都重排一次 —— 否则用户会以为「开着但从来不响」。
+         * 权限没开时这个调用是空转，不会有事。
+         */
+        Reminder.rescheduleIfEnabled(this)
     }
 }

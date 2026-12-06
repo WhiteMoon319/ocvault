@@ -8,6 +8,8 @@ import com.whitemoon319.ocvault.data.QuizBank
 import com.whitemoon319.ocvault.data.auth.Session
 import com.whitemoon319.ocvault.data.net.ApiException
 import com.whitemoon319.ocvault.data.net.FieldSuggestion
+import com.whitemoon319.ocvault.data.net.LintRequest
+import com.whitemoon319.ocvault.data.net.LintResponse
 import com.whitemoon319.ocvault.data.net.MeResponse
 import com.whitemoon319.ocvault.data.net.OcApi
 import com.whitemoon319.ocvault.data.net.QuizQuestion
@@ -248,6 +250,58 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             .onFailure { e ->
                 if (e is ApiException && e.isUnauthorized) forgetSession()
             }
+    }
+
+    /**
+     * AI 挑刺：拿这个角色的字段去找自相矛盾之处。
+     *
+     * 两个刻意的取舍：
+     *
+     * 1. **digest 只放其他角色，不放自己**。自己已经在 entry 里了，再塞一遍
+     *    会让提示词里的「本次条目」和「全档摘要」互相打架，模型会开始
+     *    「某某和某某不一致」这种自己跟自己比的废话。
+     *
+     * 2. **digest 上限 80 条**。30 个角色 × 15 字段 = 450 条，全塞进去这次
+     *    调用会从 10 秒变成半分钟，而且模型读长了会开始瞎编。截断是必要的
+     *    恶，只是不能静默截 —— 所以 [LintResponse.truncated] 要往上报。
+     */
+    suspend fun lintOc(oc: Oc, others: List<Oc>): Result<LintResponse> {
+        val s = auth.current()
+            ?: return Result.failure(ApiException(401, "no_session", "请先在设置里登录云端账号"))
+
+        val entry = buildMap {
+            if (oc.name.isNotBlank()) put("名字", oc.name)
+            if (oc.subtitle.isNotBlank()) put("定位", oc.subtitle)
+            oc.fields.forEach { f ->
+                if (f.name.isNotBlank() && f.value.isNotBlank()) put(f.name, f.value)
+            }
+        }
+        if (entry.isEmpty()) {
+            return Result.failure(IllegalArgumentException("这个角色还没填内容，没什么可挑的"))
+        }
+
+        val digest = linkedMapOf<String, String>()
+        var truncatedByClient = false
+        outer@ for (o in others) {
+            if (o.id == oc.id) continue
+            for (f in o.fields) {
+                if (f.value.isBlank()) continue
+                if (digest.size >= 80) {
+                    truncatedByClient = true
+                    break@outer
+                }
+                digest["${o.name}·${f.name}"] = f.value
+            }
+        }
+
+        return runCatching {
+            val resp = OcApi.lint(s.token, LintRequest(entry = entry, digest = digest))
+            // 客户端截断也要报上去，和「模型输出截断」合并成一个信号：
+            // 两者都意味着「这次的结果不全」
+            if (truncatedByClient) resp.copy(truncated = true) else resp
+        }.onFailure { e ->
+            if (e is ApiException && e.isUnauthorized) forgetSession()
+        }
     }
 
     /** 401 时清本地会话（和 me() 里的处理保持一致） */

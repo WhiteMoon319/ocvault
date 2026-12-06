@@ -1,6 +1,14 @@
 package com.whitemoon319.ocvault.ui.settings
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import com.whitemoon319.ocvault.notify.Reminder
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -74,6 +82,23 @@ fun SettingsScreen(
     onBack: () -> Unit,
 ) {
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
+
+    /*
+     * 通知权限请求。
+     *
+     * Android 13+ 发通知要运行时权限。没授予就打开开关，结果是「开关是开的
+     * 但一条通知都收不到」—— 用户会以为功能坏了，而且不会想到是权限问题。
+     *
+     * 所以：申请 ─ 用户拒绝 ─ 把开关退回 false。宁可让他知道「没开成」，
+     * 也不要留一个假的开着状态。
+     */
+    val notifPerm = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        vm.setDailyReminder(granted)
+        Reminder.applySettings(ctx, granted, vm.settings.value.reminderHour)
+    }
     val allOcs by vm.allOcs.collectAsStateWithLifecycle()
     val allWorlds by vm.allWorlds.collectAsStateWithLifecycle()
     val allRelations by vm.allRelations.collectAsStateWithLifecycle()
@@ -161,9 +186,23 @@ fun SettingsScreen(
                         ListItemDivider()
                         SettingRow(
                             title = "每日提醒",
-                            description = "每天到点提醒你答一问（还没接通知，先留着开关）",
+                            description = "每天 ${settings.reminderHour}:00 提醒你答一问",
                             toggled = settings.dailyReminder,
-                            onClick = { vm.setDailyReminder(!settings.dailyReminder) },
+                            onClick = {
+                                val turnOn = !settings.dailyReminder
+                                val needPerm = turnOn &&
+                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(
+                                        ctx,
+                                        Manifest.permission.POST_NOTIFICATIONS,
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                if (needPerm) {
+                                    notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    vm.setDailyReminder(turnOn)
+                                    Reminder.applySettings(ctx, turnOn, settings.reminderHour)
+                                }
+                            },
                             trailing = {
                                 Switch(
                                     checked = settings.dailyReminder,

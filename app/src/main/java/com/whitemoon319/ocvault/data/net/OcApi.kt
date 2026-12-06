@@ -185,6 +185,45 @@ data class StructureResponse(
 )
 
 /**
+ * AI 挑刺。
+ *
+ * [entry] 是「本次要挑的条目」，[digest] 是「全档的其他内容」，
+ * **两个都必须是扁平的 `名字 → 值`**。服务端的 buildDigestText 只认这一种
+ * 形状，塞嵌套结构进去会被拍平成 "[object Object]" 再喂给模型。
+ *
+ * [rules] 是不可违背的设定（比如「这个世界没有魔法」），挑刺时会优先用它
+ * 判断矛盾。可以留空。
+ */
+@Serializable
+data class LintRequest(
+    val entry: Map<String, String> = emptyMap(),
+    val digest: Map<String, String> = emptyMap(),
+    val rules: List<String> = emptyList(),
+    val model: String? = null,
+)
+
+@Serializable
+data class LintIssue(
+    /** error / warn / info。服务端已白名单过，但客户端仍按「未知→info」处理 */
+    val level: String = "info",
+    val message: String = "",
+    /**
+     * 模型引用的原文片段。
+     *
+     * **空字符串表示它没给出依据** —— 这种提示可信度低，UI 上不该和
+     * 带依据的同等对待。
+     */
+    val evidence: String = "",
+)
+
+@Serializable
+data class LintResponse(
+    val issues: List<LintIssue> = emptyList(),
+    /** true = 输出被 maxTokens 截断，问题列表可能不完整 */
+    val truncated: Boolean = false,
+)
+
+/**
  * 接口错误。
  *
  * [status] 是 HTTP 码，[code] 是后端给的机器可读错误码（bad_credentials 等）。
@@ -330,5 +369,21 @@ object OcApi {
                 .build()
         )
         return json.decodeFromString(StructureResponse.serializer(), text)
+    }
+
+    /**
+     * AI 挑刺：拿当前条目 + 全档摘要找自相矛盾的地方。
+     *
+     * 这个接口比 quiz 慢（模型要通读两遍），且**不一定有问题**——
+     * 返回空列表是正常结果，不代表失败。
+     */
+    suspend fun lint(token: String, req: LintRequest): LintResponse {
+        val body = json.encodeToString(LintRequest.serializer(), req)
+        val text = exec(
+            authBuilder("/oc/ai/lint", token)
+                .post(body.toRequestBody(JSON_MEDIA))
+                .build()
+        )
+        return json.decodeFromString(LintResponse.serializer(), text)
     }
 }
