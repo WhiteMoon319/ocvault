@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -40,7 +43,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.data.model.WorldEntry
@@ -55,7 +60,11 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     var draft by remember(id) { mutableStateOf<WorldEntry?>(null) }
     var loaded by remember(id) { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    /* 「移到…」选择器开没开 */
+    var picking by remember { mutableStateOf(false) }
     val ocs by vm.ocs.collectAsStateWithLifecycle()
+    /* 同级的世界条目：挑上级时要列出来 */
+    val worlds by vm.worlds.collectAsStateWithLifecycle()
 
     LaunchedEffect(id) {
         draft = vm.loadWorld(id)
@@ -160,6 +169,57 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             }
 
             item {
+                /*
+                 * 所属上级。
+                 *
+                 * 加条目最常见的失误是「建完才发现它没挂在那一项下面」——
+                 * 从顶层的那个按钮新建、或者先随手建一堆再整理，都会留下
+                 * 这种平铺的孤儿。原来的出口只有「删了重建」，而重建会丢掉
+                 * 内容和已关联的角色。
+                 */
+                val parentTitle = entry.parentId?.let { pid ->
+                    worlds.firstOrNull { it.id == pid }
+                        ?.title?.ifBlank { tr(R.string.ed_untitled) }
+                        ?: tr(R.string.ed_untitled)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                        .clickable { picking = true }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            tr(R.string.world_parent),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            parentTitle ?: tr(R.string.world_parent_none),
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Icon(
+                        Icons.Outlined.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.outline,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    tr(R.string.world_parent_note),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            item {
                 OutlinedTextField(
                     value = entry.content,
                     onValueChange = { draft = entry.copy(content = it) },
@@ -236,6 +296,18 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             },
             dismissButton = {
                 TextButton(onClick = { confirmDelete = false }) { Text(tr(R.string.ed_nevermind)) }
+            },
+        )
+    }
+
+    if (picking) {
+        WorldMoveDialog(
+            entry = entry,
+            all = worlds,
+            onDismiss = { picking = false },
+            onPick = { parentId ->
+                picking = false
+                draft = entry.copy(parentId = parentId)
             },
         )
     }

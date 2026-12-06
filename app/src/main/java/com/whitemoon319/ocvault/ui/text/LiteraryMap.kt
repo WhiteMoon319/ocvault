@@ -247,6 +247,11 @@ internal object LiteraryMap {
         R.string.red_delete_title to R.string.red_delete_title_lit,
         R.string.red_delete_body to R.string.red_delete_body_lit,
         R.string.quiz_proj_none to R.string.quiz_proj_none_lit,
+        R.string.world_parent to R.string.world_parent_lit,
+        R.string.world_parent_none to R.string.world_parent_none_lit,
+        R.string.world_parent_note to R.string.world_parent_note_lit,
+        R.string.world_parent_pick to R.string.world_parent_pick_lit,
+        R.string.world_parent_top to R.string.world_parent_top_lit,
     )
 
     /** 没有雅言版本时返回 0，调用方退回白话 */

@@ -482,4 +482,14 @@
     <string name="red_delete_body_lit">It will be removed from the list and a tombstone kept locally, so syncing will not bring it back.</string>
     <string name="quiz_proj_none">None</string>
     <string name="quiz_proj_none_lit">None</string>
+    <string name="world_parent">Parent</string>
+    <string name="world_parent_lit">Parent</string>
+    <string name="world_parent_none">Top level (no parent)</string>
+    <string name="world_parent_none_lit">Top level (no parent)</string>
+    <string name="world_parent_note">Nest it under an entry and it becomes that entry sub-setting. Takes effect at once; the content is untouched.</string>
+    <string name="world_parent_note_lit">Nest it under an entry and it becomes that entry sub-setting. Takes effect at once; the content is untouched.</string>
+    <string name="world_parent_pick">Move under which entry?</string>
+    <string name="world_parent_pick_lit">Move under which entry?</string>
+    <string name="world_parent_top">Move to top level</string>
+    <string name="world_parent_top_lit">Move to top level</string>
 </resources>

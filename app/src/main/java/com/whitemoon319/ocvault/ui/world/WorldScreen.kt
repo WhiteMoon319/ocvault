@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -68,6 +69,8 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
 
     var expanded by remember { mutableStateOf(setOf<String>()) }
     var creating by remember { mutableStateOf(false) }
+    /* 正在挑上级的那一条（null = 选择器没开） */
+    var moving by remember { mutableStateOf<WorldEntry?>(null) }
 
     // 默认展开所有顶层世界，不然打开是一片折叠状态，什么都看不见
     val autoExpanded = remember(worlds) {
@@ -148,10 +151,24 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                         onAddChild = {
                             vm.createWorld(e.id, "") { id -> onOpen(id) }
                         },
+                        onMove = { moving = e },
                     )
                 }
             }
         }
+    }
+
+    moving?.let { target ->
+        WorldMoveDialog(
+            entry = target,
+            all = worlds,
+            onDismiss = { moving = null },
+            onPick = { parentId ->
+                moving = null
+                /* 只改归属，正文和关联角色都不动；updatedAt 由 repo 统一刷新 */
+                vm.saveWorld(target.copy(parentId = parentId))
+            },
+        )
     }
 }
 
@@ -188,6 +205,7 @@ private fun WorldRow(
     onToggle: () -> Unit,
     onClick: () -> Unit,
     onAddChild: () -> Unit,
+    onMove: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -249,6 +267,15 @@ private fun WorldRow(
                 color = MaterialTheme.colorScheme.outline,
             )
             Spacer(Modifier.width(6.dp))
+        }
+
+        IconButton(onClick = onMove, modifier = Modifier.size(32.dp)) {
+            Icon(
+                Icons.Outlined.SwapVert,
+                contentDescription = tr(R.string.world_parent_pick),
+                tint = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.size(18.dp),
+            )
         }
 
         IconButton(onClick = onAddChild, modifier = Modifier.size(32.dp)) {

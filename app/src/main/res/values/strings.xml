@@ -482,4 +482,14 @@
     <string name="red_delete_body_lit">将从册中移除，并于本机留一碑。如此多端相合时，不复冒出。</string>
     <string name="quiz_proj_none">未选择</string>
     <string name="quiz_proj_none_lit">未择</string>
+    <string name="world_parent">所属</string>
+    <string name="world_parent_lit">所隶</string>
+    <string name="world_parent_none">顶层（不属于任何条目）</string>
+    <string name="world_parent_none_lit">顶层（无所隶）</string>
+    <string name="world_parent_note">移到某个条目下面，它就成那一项的子设定。改完立刻生效，内容不动。</string>
+    <string name="world_parent_note_lit">徙置某条之下，即为该条之子设。改之即效，文无所动。</string>
+    <string name="world_parent_pick">移到哪个条目下面</string>
+    <string name="world_parent_pick_lit">徙于何条之下</string>
+    <string name="world_parent_top">移到顶层</string>
+    <string name="world_parent_top_lit">徙于顶层</string>
 </resources>
