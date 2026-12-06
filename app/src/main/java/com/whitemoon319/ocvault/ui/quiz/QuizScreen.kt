@@ -69,9 +69,18 @@ fun QuizScreen(vm: VaultViewModel) {
     val q = question
     val prompt = if (q != null) QuizBank.render(q.text, pickedOc) else ""
 
-    // 按日期分组，最近的在前。年轮回看就是这个列表
+    // 回看：按日期分组，最近的在前。
+    //
+    // 排除今天 —— 今天的已经在上面「今天记了 N 条」完整显示过了。
+    // 不排除的话，同一条 AnswerLog 会在两个区块里各渲染一次，
+    // 而 LazyColumn 要求 key 全局唯一，重复 key 会直接抛异常崩掉。
     val grouped = remember(allAnswers) {
-        allAnswers.groupBy { it.date }.toList().sortedByDescending { it.first }
+        val today = todayKey()
+        allAnswers
+            .filter { it.date != today }
+            .groupBy { it.date }
+            .toList()
+            .sortedByDescending { it.first }
     }
 
     Scaffold(
@@ -237,7 +246,7 @@ fun QuizScreen(vm: VaultViewModel) {
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
-                items(todayAnswered, key = { it.id }) { log ->
+                items(todayAnswered, key = { "today-${it.id}" }) { log ->
                     AnswerCard(log, highlighted = true)
                 }
             }
@@ -270,7 +279,7 @@ fun QuizScreen(vm: VaultViewModel) {
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
-                    items(logs, key = { it.id }) { log ->
+                    items(logs, key = { "hist-${it.id}" }) { log ->
                         AnswerCard(log, highlighted = false)
                     }
                 }
