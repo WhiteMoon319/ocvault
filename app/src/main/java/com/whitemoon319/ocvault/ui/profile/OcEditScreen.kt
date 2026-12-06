@@ -81,6 +81,8 @@ import com.whitemoon319.ocvault.data.net.FieldSuggestion
 import com.whitemoon319.ocvault.data.net.LintIssue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.text.tr
 
 /*
  * 角色识色：跟 Project.COLORS 同一套。
@@ -238,7 +240,7 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
     val oc = draft
     if (oc == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(if (loaded) "这条记录已经不存在了" else "载入中…",
+            Text(if (loaded) tr(R.string.ed_gone) else tr(R.string.ed_loading),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -252,12 +254,12 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
             TopAppBar(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Outlined.ArrowBack, contentDescription = "返回")
+                        Icon(Icons.Outlined.ArrowBack, contentDescription = tr(R.string.ed_back))
                     }
                 },
                 title = {
                     Text(
-                        oc.name.ifBlank { "未命名" },
+                        oc.name.ifBlank { tr(R.string.ed_untitled) },
                         style = MaterialTheme.typography.titleLarge,
                     )
                 },
@@ -265,7 +267,7 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                     IconButton(onClick = { confirmDelete = true }) {
                         Icon(
                             Icons.Outlined.DeleteOutline,
-                            contentDescription = "删除",
+                            contentDescription = tr(R.string.ed_delete),
                             tint = MaterialTheme.colorScheme.error,
                         )
                     }
@@ -297,13 +299,13 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "头像",
+                            tr(R.string.ed_avatar),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "点左边的圆从相册选一张，会自动居中裁成方形。",
+                            tr(R.string.ed_avatar_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -315,7 +317,7 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                                 },
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
                             ) {
-                                Text("移除头像", color = MaterialTheme.colorScheme.error)
+                                Text(tr(R.string.ed_avatar_remove), color = MaterialTheme.colorScheme.error)
                             }
                         }
                     }
@@ -327,7 +329,7 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                     value = oc.name,
                     onValueChange = { draft = oc.copy(name = it) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("名字") },
+                    label = { Text(tr(R.string.ed_name)) },
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
                     colors = fieldColors,
@@ -339,8 +341,8 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                     value = oc.subtitle,
                     onValueChange = { draft = oc.copy(subtitle = it) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("一句话定位") },
-                    placeholder = { Text("比如：青云宗外门弟子，剑修，右手有旧伤") },
+                    label = { Text(tr(R.string.ed_subtitle)) },
+                    placeholder = { Text(tr(R.string.ed_subtitle_hint)) },
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
                     colors = fieldColors,
@@ -365,20 +367,20 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                      */
                     val structureLabel = myStructure.let { st ->
                         when {
-                            st == null -> "拆字段"
-                            st.busy -> "拆解中…"
-                            st.done && st.fields.isNotEmpty() -> "拆好了 ${st.fields.size}"
-                            st.done && st.error != null -> "拆解失败"
-                            else -> "拆字段"
+                            st == null -> tr(R.string.ed_structure)
+                            st.busy -> tr(R.string.ed_structure_busy)
+                            st.done && st.fields.isNotEmpty() -> tr(R.string.ed_structure_done, st.fields.size)
+                            st.done && st.error != null -> tr(R.string.ed_structure_fail)
+                            else -> tr(R.string.ed_structure)
                         }
                     }
                     val lintLabel = myLint.let { st ->
                         when {
-                            st == null -> "挑刺"
-                            st.busy -> "挑刺中…"
-                            st.done && st.error != null -> "挑刺失败"
-                            st.done -> "结果 ${st.issues?.size ?: 0} 条"
-                            else -> "挑刺"
+                            st == null -> tr(R.string.ed_lint)
+                            st.busy -> tr(R.string.ed_lint_busy)
+                            st.done && st.error != null -> tr(R.string.ed_lint_fail)
+                            st.done -> tr(R.string.ed_lint_done, st.issues?.size ?: 0)
+                            else -> tr(R.string.ed_lint)
                         }
                     }
                     Row(
@@ -423,7 +425,7 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                         )
                     AssistChip(
                         onClick = { showHistory = true },
-                        label = { Text("历史") },
+                        label = { Text(tr(R.string.ed_history)) },
                         leadingIcon = {
                             Icon(
                                 Icons.Outlined.History,
@@ -436,7 +438,7 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
             }
 
             item {
-                Text("身份", style = MaterialTheme.typography.labelSmall,
+                Text(tr(R.string.ed_identity), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -451,7 +453,7 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
             }
 
             item {
-                Text("主题色", style = MaterialTheme.typography.labelSmall,
+                Text(tr(R.string.ed_color), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -481,7 +483,7 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
             item {
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("档案字段", style = MaterialTheme.typography.titleMedium,
+                    Text(tr(R.string.ed_fields), style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     Text("${oc.filledCount}/${oc.fields.size}",
                         style = MaterialTheme.typography.labelSmall,
@@ -530,14 +532,14 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                 Spacer(Modifier.height(4.dp))
                 AssistChip(
                     onClick = {
-                        draft = oc.copy(fields = oc.fields + OcField(name = "新字段", value = ""))
+                        draft = oc.copy(fields = oc.fields + OcField(name = tr(R.string.ed_field_new), value = ""))
                     },
-                    label = { Text("加一个字段") },
+                    label = { Text(tr(R.string.ed_field_add)) },
                     leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null) },
                 )
                 Spacer(Modifier.height(24.dp))
                 Text(
-                    "改动会自动保存到本机。换行、断网都不影响。",
+                    tr(R.string.ed_autosave_hint),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -633,8 +635,8 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("删除「${oc.name.ifBlank { "未命名" }}」？") },
-            text = { Text("会从列表移除，并在本地留一条删除标记。这样多端同步时，别的设备上的旧版本不会把它推回来。") },
+            title = { Text(tr(R.string.ed_delete_title, oc.name.ifBlank { tr(R.string.ed_untitled) })) },
+            text = { Text(tr(R.string.ed_delete_body)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
@@ -648,10 +650,10 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                     deletedNow.value = true
                     // 删完才返回：列表不会「先显示再消失」闪一下
                     vm.deleteOc(oc.id) { onBack() }
-                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+                }) { Text(tr(R.string.ed_delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("算了") }
+                TextButton(onClick = { confirmDelete = false }) { Text(tr(R.string.ed_nevermind)) }
             },
         )
     }
@@ -735,7 +737,7 @@ private fun FieldRow(
             ) {
                 Icon(
                     Icons.Outlined.MoreVert,
-                    contentDescription = "这个字段的更多操作",
+                    contentDescription = tr(R.string.ed_field_more),
                     tint = MaterialTheme.colorScheme.outline,
                     modifier = Modifier.size(18.dp),
                 )
@@ -745,7 +747,7 @@ private fun FieldRow(
                 onDismissRequest = { menuOpen = false },
             ) {
                 DropdownMenuItem(
-                    text = { Text("上移") },
+                    text = { Text(tr(R.string.ed_move_up)) },
                     enabled = canMoveUp,
                     onClick = {
                         menuOpen = false
@@ -753,7 +755,7 @@ private fun FieldRow(
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("下移") },
+                    text = { Text(tr(R.string.ed_move_down)) },
                     enabled = canMoveDown,
                     onClick = {
                         menuOpen = false
@@ -761,7 +763,7 @@ private fun FieldRow(
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text("删掉这个字段", color = MaterialTheme.colorScheme.error) },
+                    text = { Text(tr(R.string.ed_field_delete), color = MaterialTheme.colorScheme.error) },
                     onClick = {
                         menuOpen = false
                         confirmRemove = true
@@ -772,17 +774,17 @@ private fun FieldRow(
     }
 
     if (confirmRemove) {
-        val label = field.name.ifBlank { "这一条" }
+        val label = field.name.ifBlank { tr(R.string.ed_field_scope) }
         val preview = field.value.replace("\n", " ").trim()
         AlertDialog(
             onDismissRequest = { confirmRemove = false },
-            title = { Text("删掉「$label」？") },
+            title = { Text(tr(R.string.ed_field_delete_title, label)) },
             text = {
                 Text(
                     if (preview.isBlank()) {
-                        "这一格还是空的，删掉不影响内容。"
+                        tr(R.string.ed_field_delete_empty)
                     } else {
-                        "这一格里写着：${preview.take(60)}" +
+                        tr(R.string.ed_field_delete_preview, preview.take(60)) +
                             if (preview.length > 60) "…" else ""
                     },
                     style = MaterialTheme.typography.bodyMedium,
@@ -792,10 +794,10 @@ private fun FieldRow(
                 TextButton(onClick = {
                     confirmRemove = false
                     onRemove()
-                }) { Text("删掉", color = MaterialTheme.colorScheme.error) }
+                }) { Text(tr(R.string.ed_field_delete_ok), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmRemove = false }) { Text("算了") }
+                TextButton(onClick = { confirmRemove = false }) { Text(tr(R.string.ed_nevermind)) }
             },
         )
     }
@@ -869,9 +871,9 @@ private fun StructureDialog(
         title = {
             Text(
                 when {
-                    busy -> "AI 拆字段（后台进行中）"
-                    showResult -> "勾选要加进去的字段"
-                    else -> "AI 拆字段"
+                    busy -> tr(R.string.ed_structure_busy_title)
+                    showResult -> tr(R.string.ed_structure_pick)
+                    else -> tr(R.string.ed_structure_title)
                 }
             )
         },
@@ -891,13 +893,13 @@ private fun StructureDialog(
                             )
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                "已经发出去了，在后台跑。",
+                                tr(R.string.ed_bg_sent),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
                         Text(
-                            "这个窗口可以关掉 —— 可以回去改别的字段、切到别的页面，都行。" +
-                                "跑完会弹一句提示，再回到这个角色就能看到结果。",
+                            tr(R.string.ed_bg_can_close) +
+                                tr(R.string.ed_bg_will_notify),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -910,9 +912,9 @@ private fun StructureDialog(
                     )
 
                     done && fields.isEmpty() -> Text(
-                        "AI 没从这段文字里抽出可用的字段。\n\n" +
-                            "多数时候是原文里没有能当字段的事实（比如只有情绪描写），" +
-                            "或者原文太短。原文不会丢，改一改再拆一次就行。",
+                        tr(R.string.ed_structure_none) +
+                            tr(R.string.ed_structure_none_why) +
+                            tr(R.string.ed_structure_none_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -944,7 +946,7 @@ private fun StructureDialog(
                                         if (dup) {
                                             Spacer(Modifier.width(6.dp))
                                             Text(
-                                                if (dupValue.isNullOrBlank()) "同名 · 填入" else "同名 · 覆盖",
+                                                if (dupValue.isNullOrBlank()) tr(R.string.ed_dup_fill) else tr(R.string.ed_dup_overwrite),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = if (dupValue.isNullOrBlank()) {
                                                     MaterialTheme.colorScheme.tertiary
@@ -970,7 +972,7 @@ private fun StructureDialog(
                                      */
                                     if (dup && !dupValue.isNullOrBlank()) {
                                         Text(
-                                            "现在：${dupValue.replace("\n", " ").take(60)}" +
+                                            tr(R.string.ed_dup_now, dupValue.replace("\n", " ").take(60)) +
                                                 if (dupValue.length > 60) "…" else "",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.outline,
@@ -988,19 +990,19 @@ private fun StructureDialog(
                             value = raw,
                             onValueChange = onRawChange,
                             modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("把人物小传、或随手写的设定贴进来") },
+                            placeholder = { Text(tr(R.string.ed_raw_hint)) },
                             minLines = 6,
                             maxLines = 12,
                             shape = MaterialTheme.shapes.small,
                         )
                         Text(
-                            "只抽原文写到的内容，不推测、不补全。一次最多 8000 字（现在 ${raw.length}）。",
+                            tr(R.string.ed_raw_note, raw.length),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            "点「开始拆」后这个窗口会关掉，请求在后台跑 —— 十秒钟不发呆，" +
-                                "跑完会弹提示。原文保存在缓冲里，回来还在。",
+                            tr(R.string.ed_raw_note2) +
+                                tr(R.string.ed_raw_note3),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.outline,
                         )
@@ -1010,15 +1012,15 @@ private fun StructureDialog(
         },
         confirmButton = {
             when {
-                busy -> TextButton(onClick = onDismiss) { Text("知道了") }
+                busy -> TextButton(onClick = onDismiss) { Text(tr(R.string.ed_got_it)) }
                 showResult -> TextButton(
                     enabled = picked.isNotEmpty(),
                     onClick = {
                         onApply(fields.filter { it.name in picked })
                         onDismiss()
                     },
-                ) { Text("应用 ${picked.size} 项") }
-                else -> TextButton(onClick = onDismiss) { Text("关闭") }
+                ) { Text(tr(R.string.ed_apply_n, picked.size)) }
+                else -> TextButton(onClick = onDismiss) { Text(tr(R.string.ed_close)) }
             }
         },
         dismissButton = {
@@ -1026,7 +1028,7 @@ private fun StructureDialog(
                 TextButton(
                     enabled = raw.isNotBlank(),
                     onClick = { onStart(raw) },
-                ) { Text("开始拆") }
+                ) { Text(tr(R.string.ed_start_structure)) }
             }
         },
     )
@@ -1052,7 +1054,7 @@ private fun LintDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("AI 挑刺") },
+        title = { Text(tr(R.string.ed_lint_title)) },
         properties = DialogProperties(decorFitsSystemWindows = false),
         text = {
             Column(
@@ -1069,7 +1071,7 @@ private fun LintDialog(
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            "还在跑…可以关掉等提示。",
+                            tr(R.string.ed_lint_running),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -1082,7 +1084,7 @@ private fun LintDialog(
                     )
 
                     issues == null || issues.isEmpty() -> Text(
-                        "没挑出矛盾。\n\n这不等于档案没问题 —— 只是模型这次没找到可指摘的地方。",
+                        tr(R.string.ed_lint_clean),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1105,7 +1107,7 @@ private fun LintDialog(
                                     Spacer(Modifier.height(4.dp))
                                     if (issue.evidence.isNotBlank()) {
                                         Text(
-                                            "依据：${issue.evidence}",
+                                            tr(R.string.ed_lint_evidence, issue.evidence),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -1116,7 +1118,7 @@ private fun LintDialog(
                                          * 当成结论去改设定。
                                          */
                                         Text(
-                                            "模型没给依据，可信度低",
+                                            tr(R.string.ed_lint_no_evidence),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.outline,
                                         )
@@ -1126,7 +1128,7 @@ private fun LintDialog(
                         }
                         if (truncated) {
                             Text(
-                                "结果不完整：档案太大，这次只比对了一部分。",
+                                tr(R.string.ed_lint_partial),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.tertiary,
                             )
@@ -1136,7 +1138,7 @@ private fun LintDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("关闭") }
+            TextButton(onClick = onDismiss) { Text(tr(R.string.ed_close)) }
         },
     )
 }

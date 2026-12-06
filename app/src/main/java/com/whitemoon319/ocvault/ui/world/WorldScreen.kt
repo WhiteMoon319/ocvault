@@ -47,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.ui.VaultViewModel
+import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.text.tr
 
 /**
  * 世界观 —— 树形，不是平铺分类。
@@ -82,9 +84,9 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
             TopAppBar(
                 title = {
                     Column {
-                        Text("世界", style = MaterialTheme.typography.headlineMedium)
+                        Text(tr(R.string.world_title), style = MaterialTheme.typography.headlineMedium)
                         Text(
-                            project?.name?.ifBlank { "未命名企划" } ?: "未选择企划",
+                            project?.name?.ifBlank { tr(R.string.world_proj_unnamed) } ?: tr(R.string.world_proj_none),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -100,13 +102,13 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                 onClick = {
                     if (creating) return@ExtendedFloatingActionButton
                     creating = true
-                    vm.createWorld(null, "世界") { id ->
+                    vm.createWorld(null, tr(R.string.world_title)) { id ->
                         creating = false
                         onOpen(id)
                     }
                 },
                 icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = { Text("新世界") },
+                text = { Text(tr(R.string.world_new)) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             )
@@ -116,10 +118,10 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
             Box(Modifier.padding(pad).fillMaxSize().padding(32.dp), contentAlignment = Alignment.TopCenter) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Spacer(Modifier.height(64.dp))
-                    Text("还没有世界观", style = MaterialTheme.typography.titleMedium)
+                    Text(tr(R.string.world_empty), style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "先建一个「世界」，再往里放地区、组织、规则。\n层级和类型都由你自己定。",
+                        tr(R.string.world_empty_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -232,7 +234,7 @@ private fun WorldRow(
         Spacer(Modifier.width(8.dp))
 
         Text(
-            text = entry.title.ifBlank { "未命名" },
+            text = entry.title.ifBlank { tr(R.string.ed_untitled) },
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = if (depth == 0) FontWeight.SemiBold else FontWeight.Normal,
             maxLines = 1,
@@ -242,7 +244,7 @@ private fun WorldRow(
 
         if (entry.linkedOcIds.isNotEmpty()) {
             Text(
-                "${entry.linkedOcIds.size}人",
+                tr(R.string.world_linked_n, entry.linkedOcIds.size),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.outline,
             )
@@ -252,7 +254,7 @@ private fun WorldRow(
         IconButton(onClick = onAddChild, modifier = Modifier.size(32.dp)) {
             Icon(
                 Icons.Outlined.Add,
-                contentDescription = "在下面新建",
+                contentDescription = tr(R.string.world_new_child),
                 tint = MaterialTheme.colorScheme.outline,
                 modifier = Modifier.size(18.dp),
             )

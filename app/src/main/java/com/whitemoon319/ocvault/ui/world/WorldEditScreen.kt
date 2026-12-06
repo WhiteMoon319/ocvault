@@ -46,6 +46,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import kotlinx.coroutines.delay
+import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.text.tr
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,7 +83,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     val entry = draft
     if (entry == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(if (loaded) "这条记录已经不存在了" else "载入中…",
+            Text(if (loaded) tr(R.string.ed_gone) else tr(R.string.ed_loading),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -95,13 +97,13 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             TopAppBar(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Outlined.ArrowBack, contentDescription = "返回")
+                        Icon(Icons.Outlined.ArrowBack, contentDescription = tr(R.string.ed_back))
                     }
                 },
-                title = { Text(entry.title.ifBlank { "新条目" }, style = MaterialTheme.typography.titleLarge) },
+                title = { Text(entry.title.ifBlank { tr(R.string.world_entry_new) }, style = MaterialTheme.typography.titleLarge) },
                 actions = {
                     IconButton(onClick = { confirmDelete = true }) {
-                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除",
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = tr(R.string.ed_delete),
                             tint = MaterialTheme.colorScheme.error)
                     }
                 },
@@ -123,8 +125,8 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                     value = entry.title,
                     onValueChange = { draft = entry.copy(title = it) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("标题") },
-                    placeholder = { Text("比如：青云宗禁火令") },
+                    label = { Text(tr(R.string.world_entry_title)) },
+                    placeholder = { Text(tr(R.string.world_entry_title_hint)) },
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
                 )
@@ -135,14 +137,14 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                     value = entry.category,
                     onValueChange = { draft = entry.copy(category = it) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("类型") },
-                    placeholder = { Text("地区 / 组织 / 规则……自己写") },
+                    label = { Text(tr(R.string.world_entry_kind)) },
+                    placeholder = { Text(tr(R.string.world_entry_kind_hint)) },
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "下面是一些常用词，点一下填进去。类型只是标签，不影响层级。",
+                    tr(R.string.world_entry_kind_note),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -162,8 +164,8 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                     value = entry.content,
                     onValueChange = { draft = entry.copy(content = it) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("内容") },
-                    placeholder = { Text("写清楚这条设定背后的为什么，以及它会怎么影响人。") },
+                    label = { Text(tr(R.string.world_entry_body)) },
+                    placeholder = { Text(tr(R.string.world_entry_body_hint)) },
                     minLines = 6,
                     maxLines = 20,
                     shape = MaterialTheme.shapes.medium,
@@ -173,11 +175,11 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             if (ocs.isNotEmpty()) {
                 item {
                     Spacer(Modifier.height(4.dp))
-                    Text("关联角色", style = MaterialTheme.typography.titleMedium,
+                    Text(tr(R.string.world_entry_links), style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "关联之后，关系图和搜索都能顺着这条设定找到人。",
+                        tr(R.string.world_entry_links_note),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -195,7 +197,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                                     )
                                 },
                                 label = {
-                                    Text(oc.name.ifBlank { "未命名" } + if (on) " ✓" else "")
+                                    Text(oc.name.ifBlank { tr(R.string.ed_untitled) } + if (on) " ✓" else "")
                                 },
                                 modifier = Modifier.padding(end = 8.dp, bottom = 4.dp),
                             )
@@ -207,7 +209,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             item {
                 Spacer(Modifier.height(24.dp))
                 Text(
-                    "改动会自动保存到本机。",
+                    tr(R.string.world_autosave_hint),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -218,8 +220,8 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("删除「${entry.title.ifBlank { "未命名" }}」？") },
-            text = { Text("会从列表移除，并在本地留一条删除标记。它下面的子条目也会一起删掉。") },
+            title = { Text(tr(R.string.world_delete_title, entry.title.ifBlank { tr(R.string.ed_untitled) })) },
+            text = { Text(tr(R.string.world_delete_body)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
@@ -230,10 +232,10 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                      * 也不会和 onDispose 保存抢同一个 id。
                      */
                     vm.deleteWorldCascade(entry.id) { onBack() }
-                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+                }) { Text(tr(R.string.ed_delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("算了") }
+                TextButton(onClick = { confirmDelete = false }) { Text(tr(R.string.ed_nevermind)) }
             },
         )
     }

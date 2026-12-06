@@ -44,6 +44,8 @@ import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.text.tr
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,7 +81,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     val rel = draft
     if (rel == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(if (loaded) "这条关系已经不存在了" else "载入中…",
+            Text(if (loaded) tr(R.string.red_gone) else tr(R.string.ed_loading),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -96,13 +98,13 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             TopAppBar(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Outlined.ArrowBack, contentDescription = "返回")
+                        Icon(Icons.Outlined.ArrowBack, contentDescription = tr(R.string.ed_back))
                     }
                 },
                 title = { Text("$fromName ↔ $toName", style = MaterialTheme.typography.titleLarge) },
                 actions = {
                     IconButton(onClick = { confirmDelete = true }) {
-                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除",
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = tr(R.string.ed_delete),
                             tint = MaterialTheme.colorScheme.error)
                     }
                 },
@@ -120,10 +122,10 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
-                Text("关系类型", style = MaterialTheme.typography.labelSmall,
+                Text(tr(R.string.red_kinds), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
-                    "可以多选。师徒兼养父子、宿敌但是同伴 —— 只留一个词，另外两个维度就丢了。",
+                    tr(R.string.red_kinds_note),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.outline,
                 )
@@ -164,7 +166,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 if (pickedTypes.isEmpty()) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "还没选类型 —— 关系图上这条会没有标签。",
+                        tr(R.string.red_kinds_empty),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.outline,
                     )
@@ -173,7 +175,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
 
             item {
                 Text(
-                    "强度  ${rel.intensity}/5",
+                    tr(R.string.red_intensity, rel.intensity),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -193,8 +195,8 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                     value = rel.fromView,
                     onValueChange = { draft = rel.copy(fromView = it) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("$fromName 怎么看 $toName") },
-                    placeholder = { Text("他嘴上说的，和他实际做的，往往不是一回事。") },
+                    label = { Text(tr(R.string.red_view_how, fromName, toName)) },
+                    placeholder = { Text(tr(R.string.red_view_ab_hint)) },
                     minLines = 3,
                     maxLines = 10,
                     shape = MaterialTheme.shapes.medium,
@@ -206,8 +208,8 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                     value = rel.toView,
                     onValueChange = { draft = rel.copy(toView = it) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("$toName 怎么看 $fromName") },
-                    placeholder = { Text("两边可以完全不对称 —— 那通常才是好戏。") },
+                    label = { Text(tr(R.string.red_view_how, toName, fromName)) },
+                    placeholder = { Text(tr(R.string.red_view_note)) },
                     minLines = 3,
                     maxLines = 10,
                     shape = MaterialTheme.shapes.medium,
@@ -219,8 +221,8 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                     value = rel.note,
                     onValueChange = { draft = rel.copy(note = it) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("备注") },
-                    placeholder = { Text("一句话概括这段关系，比如：替他顶过一次罪。") },
+                    label = { Text(tr(R.string.red_note)) },
+                    placeholder = { Text(tr(R.string.red_note_hint)) },
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
                 )
@@ -229,7 +231,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             item {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "改动会自动保存到本机。",
+                    tr(R.string.world_autosave_hint),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -240,17 +242,17 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("删掉这条关系？") },
-            text = { Text("会从列表移除，并在本地留一条删除标记。这样多端同步时不会又冒出来。") },
+            title = { Text(tr(R.string.red_delete_title)) },
+            text = { Text(tr(R.string.red_delete_body)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
                     deletedNow.value = true
                     vm.deleteRelation(rel.id) { onBack() }
-                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+                }) { Text(tr(R.string.ed_delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text("算了") }
+                TextButton(onClick = { confirmDelete = false }) { Text(tr(R.string.ed_nevermind)) }
             },
         )
     }

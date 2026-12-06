@@ -58,6 +58,8 @@ import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.todayKey
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.ListItemDivider
+import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.text.tr
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -116,9 +118,9 @@ fun QuizScreen(vm: VaultViewModel) {
             TopAppBar(
                 title = {
                     Column {
-                        Text("每日一问", style = MaterialTheme.typography.headlineMedium)
+                        Text(tr(R.string.quiz_title), style = MaterialTheme.typography.headlineMedium)
                         Text(
-                            "${todayKey()} · 已连续 ${settings.streak} 天",
+                            tr(R.string.quiz_streak, todayKey(), settings.streak),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -148,7 +150,7 @@ fun QuizScreen(vm: VaultViewModel) {
                     ) {
                         Column(Modifier.padding(18.dp)) {
                             Text(
-                                "今天问这个",
+                                tr(R.string.quiz_today_pick),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
                             )
@@ -180,7 +182,7 @@ fun QuizScreen(vm: VaultViewModel) {
                                 }
                             },
                             label = {
-                                Text(if (aiQuestions.isNotEmpty()) "收起" else "让 AI 出几道")
+                                Text(if (aiQuestions.isNotEmpty()) tr(R.string.quiz_collapse) else tr(R.string.quiz_ai_make))
                             },
                             enabled = !aiBusy,
                         )
@@ -190,7 +192,7 @@ fun QuizScreen(vm: VaultViewModel) {
                                 strokeWidth = 2.dp,
                             )
                             Text(
-                                "AI 正在读档案…（约 10 秒）",
+                                tr(R.string.quiz_ai_reading),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -211,7 +213,7 @@ fun QuizScreen(vm: VaultViewModel) {
                 if (aiQuestions.isNotEmpty()) {
                     item {
                         Text(
-                            "点一道来答 · 括号里是它在档案里的依据",
+                            tr(R.string.quiz_pick_hint),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -234,7 +236,7 @@ fun QuizScreen(vm: VaultViewModel) {
                 if (ocs.isNotEmpty()) {
                     item {
                         Text(
-                            "问谁（可不选）· 当前企划：${project?.name?.ifBlank { "未命名" } ?: "未选择"}",
+                            tr(R.string.quiz_who, project?.name?.ifBlank { tr(R.string.ed_untitled) } ?: tr(R.string.quiz_proj_none)),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -249,7 +251,7 @@ fun QuizScreen(vm: VaultViewModel) {
                                 FilterChip(
                                     selected = pickedOcId == null,
                                     onClick = { pickedOcId = null },
-                                    label = { Text("不限") },
+                                    label = { Text(tr(R.string.quiz_any)) },
                                 )
                             }
                             items(ocs, key = { it.id }) { oc ->
@@ -260,7 +262,7 @@ fun QuizScreen(vm: VaultViewModel) {
                                     },
                                     label = {
                                         Text(
-                                            oc.name.ifBlank { "未命名" },
+                                            oc.name.ifBlank { tr(R.string.ed_untitled) },
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -276,7 +278,7 @@ fun QuizScreen(vm: VaultViewModel) {
                         value = answerText,
                         onValueChange = { answerText = it },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("写下你的答案。一两句也行，不必写成小作文。") },
+                        placeholder = { Text(tr(R.string.quiz_answer_hint)) },
                         minLines = 4,
                         maxLines = 12,
                         shape = MaterialTheme.shapes.medium,
@@ -310,12 +312,12 @@ fun QuizScreen(vm: VaultViewModel) {
                                 pickedOcId = null
                                 aiPicked = null
                             },
-                            label = { Text("记下来") },
+                            label = { Text(tr(R.string.quiz_save)) },
                             leadingIcon = { Icon(Icons.Outlined.Check, contentDescription = null) },
                         )
                         AssistChip(
                             onClick = { showAddQuestion = !showAddQuestion },
-                            label = { Text(if (showAddQuestion) "收起" else "自己出一题") },
+                            label = { Text(if (showAddQuestion) tr(R.string.quiz_collapse) else tr(R.string.quiz_own)) },
                             leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null) },
                         )
                     }
@@ -328,7 +330,7 @@ fun QuizScreen(vm: VaultViewModel) {
                                 value = newQuestionText,
                                 onValueChange = { newQuestionText = it },
                                 modifier = Modifier.fillMaxWidth(),
-                                placeholder = { Text("写一个切口小、能逼出细节的问题") },
+                                placeholder = { Text(tr(R.string.quiz_own_hint)) },
                                 minLines = 2,
                                 shape = MaterialTheme.shapes.medium,
                             )
@@ -340,7 +342,7 @@ fun QuizScreen(vm: VaultViewModel) {
                                     newQuestionText = ""
                                     showAddQuestion = false
                                 },
-                                label = { Text("加入题库") },
+                                label = { Text(tr(R.string.quiz_add_bank)) },
                             )
                         }
                     }
@@ -352,7 +354,7 @@ fun QuizScreen(vm: VaultViewModel) {
                 item {
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "今天记了 ${todayAnswered.size} 条",
+                        tr(R.string.quiz_today_n, todayAnswered.size),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -372,13 +374,13 @@ fun QuizScreen(vm: VaultViewModel) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
                     Spacer(Modifier.height(16.dp))
                     Text(
-                        "回看",
+                        tr(R.string.quiz_review),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "一共 ${allAnswers.size} 条，散在 ${grouped.size} 天里。",
+                        tr(R.string.quiz_review_n, allAnswers.size, grouped.size),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -404,7 +406,7 @@ fun QuizScreen(vm: VaultViewModel) {
                 item {
                     Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                         Text(
-                            "题库还没准备好，稍后再说。",
+                            tr(R.string.quiz_bank_not_ready),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -456,7 +458,7 @@ private fun AiQuestionRow(
                 modifier = Modifier.weight(1f, fill = false),
             )
             Text(
-                "难度 ${qa.difficulty}/5",
+                tr(R.string.quiz_difficulty, qa.difficulty),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.outline,
             )

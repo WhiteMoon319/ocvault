@@ -82,6 +82,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
+import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.text.tr
 
 /** 节点占位尺寸。布局按它算最小间距，必须和实际渲染一致 */
 private val NODE_W = 88.dp
@@ -120,12 +122,12 @@ fun RelationScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("关系", style = MaterialTheme.typography.headlineMedium)
+                        Text(tr(R.string.rel_title), style = MaterialTheme.typography.headlineMedium)
                         Text(
                             when {
-                                selectedOc != null -> "已选中「${selectedOc.name.ifBlank { "未命名" }}」，再点一次取消"
-                                relations.isEmpty() -> "还没有连线"
-                                else -> "${ocs.size} 人 · ${relations.size} 条线 · 双指可缩放"
+                                selectedOc != null -> tr(R.string.rel_selected, selectedOc.name.ifBlank { tr(R.string.ed_untitled) })
+                                relations.isEmpty() -> tr(R.string.rel_empty)
+                                else -> tr(R.string.rel_stats, ocs.size, relations.size)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -134,7 +136,7 @@ fun RelationScreen(
                 },
                 actions = {
                     IconButton(onClick = { resetTick++ }) {
-                        Icon(Icons.Outlined.CenterFocusStrong, contentDescription = "重新排布")
+                        Icon(Icons.Outlined.CenterFocusStrong, contentDescription = tr(R.string.rel_relayout))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -147,7 +149,7 @@ fun RelationScreen(
                 ExtendedFloatingActionButton(
                     onClick = { showCreate = true },
                     icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                    text = { Text("连线") },
+                    text = { Text(tr(R.string.rel_link)) },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 )
@@ -159,10 +161,10 @@ fun RelationScreen(
                 Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.TopCenter) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Spacer(Modifier.height(64.dp))
-                        Text("还没有角色", style = MaterialTheme.typography.titleMedium)
+                        Text(tr(R.string.rel_no_oc), style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "关系图至少需要两个人。先去「档案」建两个，再回来连线。",
+                            tr(R.string.rel_need_two),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -195,16 +197,16 @@ fun RelationScreen(
         val pickedB = newTo
         AlertDialog(
             onDismissRequest = { showCreate = false },
-            title = { Text("谁和谁？") },
+            title = { Text(tr(R.string.rel_who)) },
             text = {
                 Column {
-                    Text("第一个", style = MaterialTheme.typography.labelSmall)
+                    Text(tr(R.string.rel_first), style = MaterialTheme.typography.labelSmall)
                     Spacer(Modifier.height(4.dp))
                     Column {
                         ocs.forEach { oc ->
                             TextButton(onClick = { newFrom = oc.id }) {
                                 Text(
-                                    oc.name.ifBlank { "未命名" } + if (pickedA == oc.id) "  ←" else "",
+                                    oc.name.ifBlank { tr(R.string.ed_untitled) } + if (pickedA == oc.id) "  ←" else "",
                                     color = if (pickedA == oc.id) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.onSurface,
                                 )
@@ -212,13 +214,13 @@ fun RelationScreen(
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text("第二个", style = MaterialTheme.typography.labelSmall)
+                    Text(tr(R.string.rel_second), style = MaterialTheme.typography.labelSmall)
                     Spacer(Modifier.height(4.dp))
                     Column {
                         ocs.filter { it.id != pickedA }.forEach { oc ->
                             TextButton(onClick = { newTo = oc.id }) {
                                 Text(
-                                    oc.name.ifBlank { "未命名" } + if (pickedB == oc.id) "  ←" else "",
+                                    oc.name.ifBlank { tr(R.string.ed_untitled) } + if (pickedB == oc.id) "  ←" else "",
                                     color = if (pickedB == oc.id) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.onSurface,
                                 )
@@ -238,14 +240,14 @@ fun RelationScreen(
                         newFrom = null
                         newTo = null
                     },
-                ) { Text("建立") }
+                ) { Text(tr(R.string.rel_create)) }
             },
             dismissButton = {
                 TextButton(onClick = {
                     showCreate = false
                     newFrom = null
                     newTo = null
-                }) { Text("取消") }
+                }) { Text(tr(R.string.rel_cancel)) }
             },
         )
     }
@@ -491,7 +493,7 @@ private fun GraphArea(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = oc.name.ifBlank { "未命名" },
+                        text = oc.name.ifBlank { tr(R.string.ed_untitled) },
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (isSel) primary else MaterialTheme.colorScheme.onBackground,
@@ -537,8 +539,8 @@ private fun RelationPanel(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    if (selectedName != null) "「${selectedName.ifBlank { "未命名" }}」的关系（${relations.size}）"
-                    else "全部关系（${relations.size}）",
+                    if (selectedName != null) tr(R.string.rel_scope_one, selectedName.ifBlank { tr(R.string.ed_untitled) }, relations.size)
+                    else tr(R.string.rel_scope_all, relations.size),
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
@@ -556,7 +558,7 @@ private fun RelationPanel(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            "这个范围里还没有连线",
+                            tr(R.string.rel_scope_empty),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
