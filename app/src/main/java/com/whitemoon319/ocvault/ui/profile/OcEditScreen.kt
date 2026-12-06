@@ -30,10 +30,13 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -428,6 +431,14 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                  * 字段行之间的复用不会误用头部/说明这种不同高度的 item。
                  */
                 items(oc.fields, key = { it.id }, contentType = { "field" }) { field ->
+                    /*
+                     * 位置在每次重组时重新算，不缓存。
+                     *
+                     * 上移/下移会让 id 到下标的映射整体变化，而 LazyColumn 的
+                     * item lambda 会读到最新的 oc（它是刚从 draft 派生的）。
+                     * 把 idx 传成上次算好的值就会「按了没反应」或「跳两格」。
+                     */
+                    val idx = oc.fields.indexOfFirst { it.id == field.id }
                     FieldRow(
                         field = field,
                         colors = fieldColors,
@@ -435,6 +446,14 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                             draft = oc.copy(
                                 fields = oc.fields.map { if (it.id == field.id) updated else it }
                             )
+                        },
+                        canMoveUp = idx > 0,
+                        canMoveDown = idx >= 0 && idx < oc.fields.lastIndex,
+                        onMoveUp = {
+                            draft = oc.copy(fields = oc.fields.moved(idx, idx - 1))
+                        },
+                        onMoveDown = {
+                            draft = oc.copy(fields = oc.fields.moved(idx, idx + 1))
                         },
                         onRemove = {
                             draft = oc.copy(fields = oc.fields.filterNot { it.id == field.id })
@@ -565,11 +584,30 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
     }
 }
 
+/**
+ * 把 [from] 那一项搬到 [to] 的位置，其余顺次让位。
+ *
+ * 只在相邻上下移里用（from 与 to 差 1），但实现是通用的：越界或原地不动
+ * 一律原样返回 —— 调用方的按钮置灰只是「别按」，这里才是最后一道，
+ * 免得某次下标算错把字段列表变成空。
+ */
+private fun <T> List<T>.moved(from: Int, to: Int): List<T> {
+    if (from == to) return this
+    if (from !in indices || to !in indices) return this
+    val out = toMutableList()
+    out.add(to, out.removeAt(from))
+    return out
+}
+
 @Composable
 private fun FieldRow(
     field: OcField,
     colors: TextFieldColors,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
     onChange: (OcField) -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
     onRemove: () -> Unit,
 ) {
     /*
@@ -609,16 +647,54 @@ private fun FieldRow(
             shape = MaterialTheme.shapes.small,
             colors = colors,
         )
-        IconButton(
-            onClick = { confirmRemove = true },
-            modifier = Modifier.padding(top = 4.dp),
-        ) {
-            Icon(
-                Icons.Outlined.DeleteOutline,
-                contentDescription = "删掉这个字段",
-                tint = MaterialTheme.colorScheme.outline,
-                modifier = Modifier.size(18.dp),
-            )
+        /*
+         * 一行只放一个「⋮」，不塞三个图标。
+         *
+         * 行的宽度是抢来的：字段名 92dp 定宽、值那一栏要尽可能宽。再加两个
+         * 箭头图标，值就只剩不到 190dp，长句子的换行密度肉眼可见地变差。
+         * 调顺序不是高频动作，收进菜单，把位置留给正文。
+         */
+        var menuOpen by remember(field.id) { mutableStateOf(false) }
+        Box {
+            IconButton(
+                onClick = { menuOpen = true },
+                modifier = Modifier.padding(top = 4.dp),
+            ) {
+                Icon(
+                    Icons.Outlined.MoreVert,
+                    contentDescription = "这个字段的更多操作",
+                    tint = MaterialTheme.colorScheme.outline,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            DropdownMenu(
+                expanded = menuOpen,
+                onDismissRequest = { menuOpen = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text("上移") },
+                    enabled = canMoveUp,
+                    onClick = {
+                        menuOpen = false
+                        onMoveUp()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("下移") },
+                    enabled = canMoveDown,
+                    onClick = {
+                        menuOpen = false
+                        onMoveDown()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("删掉这个字段", color = MaterialTheme.colorScheme.error) },
+                    onClick = {
+                        menuOpen = false
+                        confirmRemove = true
+                    },
+                )
+            }
         }
     }
 
