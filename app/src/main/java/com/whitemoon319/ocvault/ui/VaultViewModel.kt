@@ -8,6 +8,7 @@ import com.whitemoon319.ocvault.data.QuizBank
 import com.whitemoon319.ocvault.data.db.ConflictEntity
 import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Oc
+import com.whitemoon319.ocvault.data.model.Project
 import com.whitemoon319.ocvault.data.model.Question
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.Settings
@@ -24,11 +25,16 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * 一个 Activity 级 ViewModel，五个 Tab 共用。
+ * 一个 Activity 级 ViewModel，所有 Tab 共用。
  *
- * 不按屏幕拆 ViewModel 的理由：所有屏幕读的是同一份 Room 数据，
- * 拆开之后每个 VM 各持有一次 Flow、各自 stateIn，同一个 OC 改完
- * 要等五条链路依次刷新。共用一个，改完所有页面同时变。
+ * ── 企划是怎么串起来的 ──────────────────────────────────────────
+ *
+ * `currentProjectId` 是唯一的状态源：切换企划只改这一个值，下面的
+ * 角色 / 世界 / 关系三条 Flow 自动重新过滤，不需要任何页面自己刷新。
+ *
+ * 过滤放在内存里（拿到全量再 filter），因为 projectId 在 payload 的
+ * JSON 里，用 SQL 过滤只能上 json_extract，索引全废。几百条数据，
+ * 内存过滤更快。
  */
 class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -38,15 +44,50 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     private val _settings = MutableStateFlow(Settings())
     val settings: StateFlow<Settings> = _settings.asStateFlow()
 
-    val ocs: StateFlow<List<Oc>> = repo.observeOcs()
+    private val _currentProjectId = MutableStateFlow("")
+    val currentProjectId: StateFlow<String> = _currentProjectId.asStateFlow()
+
+    val projects: StateFlow<List<Project>> = repo.observeProjects()
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val worlds: StateFlow<List<WorldEntry>> = repo.observeWorlds()
+    val currentProject: StateFlow<Project?> =
+        combine(projects, currentProjectId) { list, id ->
+            list.firstOrNull { it.id == id }
+        }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /* ---------------- 按当前企划过滤的三条主数据 ---------------- */
+
+    val ocs: StateFlow<List<Oc>> =
+        combine(repo.observeOcs(null), currentProjectId) { all, pid ->
+            if (pid.isBlank()) emptyList() else all.filter { it.projectId == pid }
+        }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val worlds: StateFlow<List<WorldEntry>> =
+        combine(repo.observeWorlds(null), currentProjectId) { all, pid ->
+            if (pid.isBlank()) emptyList() else all.filter { it.projectId == pid }
+        }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val relations: StateFlow<List<Relation>> =
+        combine(repo.observeRelations(null), currentProjectId) { all, pid ->
+            if (pid.isBlank()) emptyList() else all.filter { it.projectId == pid }
+        }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /* ---------------------- 全局数据 ---------------------- */
+
+    /**
+     * 不分企划的全量数据。只给企划列表页算「每个企划有多少东西」用，
+     * 其他页面一律用上面过滤过的三条。
+     */
+    val allOcs: StateFlow<List<Oc>> = repo.observeOcs(null)
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    val relations: StateFlow<List<Relation>> = repo.observeRelations()
+    val allWorlds: StateFlow<List<WorldEntry>> = repo.observeWorlds(null)
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val allRelations: StateFlow<List<Relation>> = repo.observeRelations(null)
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 回答是全局的：换企划不会把你之前的记录藏起来 */
     val answers: StateFlow<List<AnswerLog>> = repo.observeAnswers()
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -62,9 +103,8 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * 今天该问什么。
      *
-     * 依赖 answer 列表：答完一题立刻换成下一题，不用手动刷新。
-     * 同一天内答案集合不变时会稳定返回同一道 —— 这是今天的舒适感，
-     * 不该因为退出再进来就换一道。
+     * 题库是全局的，但「已答过哪些」也用全局视角判断 —— 换企划之后
+     * 不该再问一遍同样的问题。
      */
     val todayQuestion: StateFlow<Question?> =
         combine(customQuestions, answers) { customs, logs ->
@@ -73,17 +113,70 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             QuizBank.pickForToday(customs, answered, today)
         }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** 今日已答 */
-    val todayAnswers: StateFlow<List<AnswerLog>> = answers
-        .let { flow ->
-            combine(flow, MutableStateFlow(todayKey())) { logs, today ->
-                logs.filter { it.date == today }
-            }
-        }
-        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val todayAnswers: StateFlow<List<AnswerLog>> =
+        combine(answers, MutableStateFlow(todayKey())) { logs, today ->
+            logs.filter { it.date == today }
+        }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
-        scope.launch { _settings.value = repo.touchActiveDay() }
+        scope.launch {
+            /*
+             * 启动顺序有讲究：
+             *   1. ensureProjectScope 会顺手把没有归属的旧数据挂到默认企划
+             *   2. 再读上次打开的企划；如果它已经被删了，退回第一个
+             */
+            val fallback = repo.ensureProjectScope()
+            val s = repo.loadSettings()
+            val all = repo.listProjects()
+            val saved = s.currentProjectId
+            val target = if (saved.isNotBlank() && all.any { it.id == saved }) saved else fallback
+
+            _currentProjectId.value = target
+            if (target != saved) {
+                val next = s.copy(currentProjectId = target)
+                repo.saveSettings(next)
+                _settings.value = next
+            } else {
+                _settings.value = s
+            }
+            _settings.value = repo.touchActiveDay()
+        }
+    }
+
+    /* --------------------------- 企划 --------------------------- */
+
+    fun setCurrentProject(id: String) = scope.launch {
+        _currentProjectId.value = id
+        val next = _settings.value.copy(currentProjectId = id)
+        repo.saveSettings(next)
+        _settings.value = next
+    }
+
+    fun createProject(name: String, onCreated: (String) -> Unit = {}) {
+        val p = Project(name = name.trim().ifBlank { "未命名企划" })
+        scope.launch {
+            repo.saveProject(p)
+            setCurrentProject(p.id)
+            onCreated(p.id)
+        }
+    }
+
+    fun saveProject(project: Project) = scope.launch { repo.saveProject(project) }
+
+    suspend fun loadProject(id: String): Project? =
+        repo.listProjects().firstOrNull { it.id == id }
+
+    /**
+     * 删企划会连带删掉它下面的角色、世界、关系。
+     * UI 必须二次确认，这里只负责执行。
+     */
+    fun deleteProject(id: String, onDone: () -> Unit = {}) = scope.launch {
+        repo.deleteProject(id)
+        val rest = repo.listProjects()
+        if (_currentProjectId.value == id) {
+            setCurrentProject(rest.firstOrNull()?.id ?: repo.ensureProjectScope())
+        }
+        onDone()
     }
 
     /* --------------------------- OC --------------------------- */
@@ -91,7 +184,9 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     fun saveOc(oc: Oc) = scope.launch { repo.saveOc(oc) }
 
     fun createOc(onCreated: (String) -> Unit) {
-        val blank = Oc.blank().copy(name = "")
+        val pid = _currentProjectId.value
+        if (pid.isBlank()) return
+        val blank = Oc.blank(pid).copy(name = "")
         scope.launch {
             repo.saveOc(blank)
             onCreated(blank.id)
@@ -106,8 +201,16 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveWorld(entry: WorldEntry) = scope.launch { repo.saveWorld(entry) }
 
-    fun createWorld(category: String, onCreated: (String) -> Unit) {
-        val blank = WorldEntry(category = category, title = "", content = "")
+    fun createWorld(parentId: String?, category: String, onCreated: (String) -> Unit) {
+        val pid = _currentProjectId.value
+        if (pid.isBlank()) return
+        val blank = WorldEntry(
+            projectId = pid,
+            parentId = parentId,
+            category = category.ifBlank { if (parentId == null) "世界" else "条目" },
+            title = "",
+            content = "",
+        )
         scope.launch {
             repo.saveWorld(blank)
             onCreated(blank.id)
@@ -118,6 +221,23 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteWorld(id: String) = scope.launch { repo.delete(id) }
 
+    /**
+     * 删一个世界条目时，它下面的子孙也要一起打墓碑。
+     *
+     * 否则会留下一堆 parentId 指向已删节点的孤儿 —— 树里看不见，
+     * 但它们还在库里，以后同步还会推上去。
+     */
+    fun deleteWorldCascade(id: String) = scope.launch {
+        suspend fun collect(target: String, all: List<WorldEntry>, acc: MutableSet<String>) {
+            if (!acc.add(target)) return
+            all.filter { it.parentId == target }.forEach { collect(it.id, all, acc) }
+        }
+        val all = repo.listWorlds()
+        val ids = mutableSetOf<String>()
+        collect(id, all, ids)
+        ids.forEach { repo.delete(it) }
+    }
+
     /* -------------------------- 关系 -------------------------- */
 
     fun saveRelation(r: Relation) = scope.launch { repo.saveRelation(r) }
@@ -127,7 +247,9 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteRelation(id: String) = scope.launch { repo.delete(id) }
 
     fun createRelation(fromId: String, toId: String, onCreated: (String) -> Unit) {
-        val blank = Relation(id = newId(), fromId = fromId, toId = toId)
+        val pid = _currentProjectId.value
+        if (pid.isBlank()) return
+        val blank = Relation(id = newId(), projectId = pid, fromId = fromId, toId = toId)
         scope.launch {
             repo.saveRelation(blank)
             onCreated(blank.id)
@@ -140,6 +262,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         val body = text.trim()
         if (body.isEmpty()) return
         val log = AnswerLog(
+            projectId = oc?.projectId?.takeIf { it.isNotBlank() } ?: _currentProjectId.value,
             date = todayKey(),
             questionText = QuizBank.render(question.text, oc),
             answer = body,

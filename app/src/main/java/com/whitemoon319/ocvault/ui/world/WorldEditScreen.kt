@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
@@ -122,15 +124,27 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             }
 
             item {
-                Text("分类", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(
+                    value = entry.category,
+                    onValueChange = { draft = entry.copy(category = it) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("类型") },
+                    placeholder = { Text("地区 / 组织 / 规则……自己写") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "下面是一些常用词，点一下填进去。类型只是标签，不影响层级。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WorldEntry.CATEGORIES.forEach { cat ->
-                        FilterChip(
-                            selected = entry.category == cat,
-                            onClick = { draft = entry.copy(category = cat) },
-                            label = { Text(cat) },
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(WorldEntry.SUGGESTED) { word ->
+                        AssistChip(
+                            onClick = { draft = entry.copy(category = word) },
+                            label = { Text(word) },
                         )
                     }
                 }
@@ -202,7 +216,8 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
-                    vm.deleteWorld(entry.id)
+                    // 级联：它下面的子条目也一起打墓碑，否则会留下指向已删节点的孤儿
+                    vm.deleteWorldCascade(entry.id)
                     onBack()
                 }) { Text("删除", color = MaterialTheme.colorScheme.error) }
             },

@@ -3,11 +3,11 @@ package com.whitemoon319.ocvault.ui
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Public
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -25,9 +25,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.whitemoon319.ocvault.ui.mine.MineScreen
 import com.whitemoon319.ocvault.ui.profile.OcEditScreen
 import com.whitemoon319.ocvault.ui.profile.ProfileScreen
+import com.whitemoon319.ocvault.ui.project.ProjectScreen
 import com.whitemoon319.ocvault.ui.quiz.QuizScreen
 import com.whitemoon319.ocvault.ui.relation.RelationEditScreen
 import com.whitemoon319.ocvault.ui.relation.RelationScreen
@@ -37,11 +37,11 @@ import com.whitemoon319.ocvault.ui.world.WorldScreen
 private data class Tab(val route: String, val label: String, val icon: ImageVector)
 
 private val TABS = listOf(
+    Tab("projects", "企划", Icons.Outlined.Dashboard),
     Tab("profile", "档案", Icons.Outlined.Person),
     Tab("world", "世界", Icons.Outlined.Public),
     Tab("relation", "关系", Icons.Outlined.Hub),
     Tab("quiz", "每日", Icons.Outlined.Psychology),
-    Tab("mine", "我", Icons.Outlined.Tune),
 )
 
 @Composable
@@ -87,7 +87,7 @@ fun VaultApp(vm: VaultViewModel = viewModel()) {
     ) { padding ->
         NavHost(
             navController = nav,
-            startDestination = "profile",
+            startDestination = "projects",
             /*
              * 只吃底栏高度。
              *
@@ -97,6 +97,14 @@ fun VaultApp(vm: VaultViewModel = viewModel()) {
              */
             modifier = Modifier.padding(bottom = padding.calculateBottomPadding()),
         ) {
+            /* 第一屏：选企划。点进去之后其余四个 Tab 才有内容 */
+            composable("projects") {
+                ProjectScreen(
+                    vm = vm,
+                    onOpenProject = { nav.navigate("profile") },
+                )
+            }
+
             composable("profile") {
                 ProfileScreen(
                     vm = vm,
@@ -141,8 +149,6 @@ fun VaultApp(vm: VaultViewModel = viewModel()) {
             }
 
             composable("quiz") { QuizScreen(vm) }
-
-            composable("mine") { MineScreen(vm) }
         }
     }
 }

@@ -15,6 +15,8 @@ fun todayKey(): String = LocalDate.now().toString()
  * 这里是枚举、那边是白名单，改一边不改另一边，推送会被 400 打回。
  */
 enum class Kind(val wire: String) {
+    /** 企划：最上层，一个人可以有多个 */
+    Project("project"),
     Oc("oc"),
     Relation("relation"),
     World("world"),
@@ -22,6 +24,29 @@ enum class Kind(val wire: String) {
     Question("question"),
     QuestionQueue("questionQueue"),
     Setting("setting"),
+}
+
+/**
+ * 企划 —— 最上层的容器。
+ *
+ * 一个企划下面可以有好几个世界（现实线、if 线、前世今生），
+ * 所有角色、关系都归属某个企划；世界观条目再挂在世界下面。
+ */
+@Serializable
+data class Project(
+    val id: String = newId(),
+    val name: String = "",
+    val summary: String = "",
+    val colorArgb: Long = 0xFF6C5CE7,
+    val createdAt: Long = nowMs(),
+    val updatedAt: Long = nowMs(),
+) {
+    companion object {
+        val COLORS = listOf(
+            0xFF6C5CE7L, 0xFFE05A6DL, 0xFF2FA8A0L, 0xFFE0913AL,
+            0xFF5B8DEFL, 0xFF9B59B6L, 0xFF4CAF7DL, 0xFF8A8F98L,
+        )
+    }
 }
 
 /**
@@ -41,6 +66,8 @@ data class OcField(
 @Serializable
 data class Oc(
     val id: String = newId(),
+    /** 归属企划。空字符串 = 还没归类（首次启动的旧数据会被自动挂到默认企划） */
+    val projectId: String = "",
     val name: String = "",
     /** 一句话定位，列表里显示在名字下面 */
     val subtitle: String = "",
@@ -74,7 +101,8 @@ data class Oc(
 
         val ROLES = listOf("主角", "配角", "NPC", "反派", "概念体")
 
-        fun blank(): Oc = Oc(
+        fun blank(projectId: String = ""): Oc = Oc(
+            projectId = projectId,
             role = "主角",
             fields = PRESET_FIELDS.map { OcField(name = it) },
         )
@@ -84,6 +112,8 @@ data class Oc(
 @Serializable
 data class Relation(
     val id: String = newId(),
+    /** 关系跟着企划走：不同企划的人不该出现在同一张图里 */
+    val projectId: String = "",
     val fromId: String = "",
     val toId: String = "",
     val type: String = "朋友",
@@ -103,9 +133,30 @@ data class Relation(
     }
 }
 
+/**
+ * 世界观条目。树形，不是固定分类。
+ *
+ * ── 为什么不再有「地区 / 组织 / 规则」的封闭枚举 ──────────────────
+ *
+ * 地区和组织和规则本来就不是平级关系：组织是某个世界里的组织，
+ * 地区是某个世界里的地区。硬塞进一个 category 字段平级排列，
+ * 层次就丢了。现在改成 parentId 组成树：
+ *
+ *   世界（顶层，parentId = null）
+ *    ├─ 地区 → 城市 → 街区
+ *    ├─ 组织 → 分会
+ *    └─ 规则
+ *
+ * category 变成用户自己写的类型名，只作显示用。SUGGESTED 是输入时的
+ * 候选词，不是白名单 —— 想写「门派」「血统」都行。
+ */
 @Serializable
 data class WorldEntry(
     val id: String = newId(),
+    val projectId: String = "",
+    /** null = 顶层（这个世界本身）；非空 = 挂在某个条目下面 */
+    val parentId: String? = null,
+    /** 用户自己写的类型名，仅用于显示和输入建议 */
     val category: String = "世界",
     val title: String = "",
     val content: String = "",
@@ -114,7 +165,12 @@ data class WorldEntry(
     val updatedAt: Long = nowMs(),
 ) {
     companion object {
-        val CATEGORIES = listOf("世界", "地区", "组织", "事件", "物品", "规则")
+        /** 输入建议，不是限制 */
+        val SUGGESTED = listOf(
+            "世界", "地区", "城市", "地点", "组织", "势力", "门派",
+            "规则", "法则", "体系", "物品", "道具", "事件", "历史",
+            "种族", "职业", "信仰", "语言", "货币",
+        )
     }
 }
 
@@ -133,6 +189,13 @@ data class Question(
 @Serializable
 data class AnswerLog(
     val id: String = newId(),
+    /**
+     * 回答时所在的企划。
+     *
+     * 每日一问本身是全局的（题库不分公司），但每条回答要能追溯回企划 ——
+     * 否则「我在 A 企划里答过什么」就查不到了。
+     */
+    val projectId: String = "",
     val date: String = "",          // yyyy-MM-dd
     val questionText: String = "",
     val answer: String = "",
@@ -150,4 +213,6 @@ data class Settings(
     val lastActiveDate: String = "",
     val streak: Int = 0,
     val ownerUid: String = "local",
+    /** 上次打开的企划。重启后直接回到这里，不用每次重新点 */
+    val currentProjectId: String = "",
 )

@@ -1,27 +1,33 @@
 package com.whitemoon319.ocvault.ui.world
 
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -34,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,17 +48,32 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.ui.VaultViewModel
 
+/**
+ * 世界观 —— 树形，不是平铺分类。
+ *
+ * 顶层是「世界」（一个企划可以有好几个：现实线、if 线、前世今生），
+ * 世界下面挂任意层子条目。类型（地区、组织、规则……）由作者自己写，
+ * 这里只负责显示成一个胶囊标签。
+ *
+ * 用缩进 + 展开/折叠表达层级，而不是一层层跳页面 —— 人看设定的时候
+ * 需要「同时看到上下文」，跳进跳出会丢失位置感。
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
     val worlds by vm.worlds.collectAsStateWithLifecycle()
-    var filter by remember { mutableStateOf<String?>(null) }
+    val project by vm.currentProject.collectAsStateWithLifecycle()
+
+    var expanded by remember { mutableStateOf(setOf<String>()) }
     var creating by remember { mutableStateOf(false) }
 
-    val shown = remember(worlds, filter) {
-        val f = filter
-        if (f == null) worlds else worlds.filter { it.category == f }
+    // 默认展开所有顶层世界，不然打开是一片折叠状态，什么都看不见
+    val autoExpanded = remember(worlds) {
+        worlds.filter { it.parentId == null }.map { it.id }.toSet()
     }
+    val openSet = expanded + autoExpanded
+
+    val rows = remember(worlds, openSet) { flattenTree(worlds, openSet) }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -61,13 +83,11 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                 title = {
                     Column {
                         Text("世界", style = MaterialTheme.typography.headlineMedium)
-                        if (worlds.isNotEmpty()) {
-                            Text(
-                                "${worlds.size} 条设定",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        Text(
+                            project?.name?.ifBlank { "未命名企划" } ?: "未选择企划",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -80,112 +100,162 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                 onClick = {
                     if (creating) return@ExtendedFloatingActionButton
                     creating = true
-                    vm.createWorld(filter ?: "世界") { id ->
+                    vm.createWorld(null, "世界") { id ->
                         creating = false
                         onOpen(id)
                     }
                 },
                 icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = { Text("新条目") },
+                text = { Text("新世界") },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             )
         },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize()) {
-            LazyRow(
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                item {
-                    FilterChip(
-                        selected = filter == null,
-                        onClick = { filter = null },
-                        label = { Text("全部") },
-                    )
-                }
-                items(WorldEntry.CATEGORIES) { cat ->
-                    FilterChip(
-                        selected = filter == cat,
-                        onClick = { filter = if (filter == cat) null else cat },
-                        label = { Text(cat) },
+        if (worlds.isEmpty()) {
+            Box(Modifier.padding(pad).fillMaxSize().padding(32.dp), contentAlignment = Alignment.TopCenter) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Spacer(Modifier.height(64.dp))
+                    Text("还没有世界观", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "先建一个「世界」，再往里放地区、组织、规则。\n层级和类型都由你自己定。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
-
-            Spacer(Modifier.height(10.dp))
-
-            if (shown.isEmpty()) {
-                Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.TopCenter) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Spacer(Modifier.height(48.dp))
-                        Text("这里还空着", style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            "规则、地名、组织、事件都能放。写清楚「为什么」，比写「是什么」有用。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            } else {
-                LazyColumn(
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                        start = 16.dp, end = 16.dp, bottom = 96.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(shown, key = { it.id }) { entry ->
-                        WorldCard(entry = entry, onClick = { onOpen(entry.id) })
-                    }
+        } else {
+            LazyColumn(
+                modifier = Modifier.padding(pad).fillMaxSize(),
+                contentPadding = PaddingValues(start = 12.dp, end = 16.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                items(rows, key = { it.entry.id }) { row ->
+                    val e = row.entry
+                    val hasChild = worlds.any { it.parentId == e.id }
+                    WorldRow(
+                        entry = e,
+                        depth = row.depth,
+                        hasChild = hasChild,
+                        expanded = e.id in openSet,
+                        onToggle = {
+                            expanded = if (e.id in expanded) expanded - e.id else expanded + e.id
+                        },
+                        onClick = { onOpen(e.id) },
+                        onAddChild = {
+                            vm.createWorld(e.id, "") { id -> onOpen(id) }
+                        },
+                    )
                 }
             }
         }
     }
 }
 
+private data class Row(val entry: WorldEntry, val depth: Int)
+
+/**
+ * 把树拍平成「(节点, 深度)」列表，只包含当前展开的部分。
+ *
+ * 不用 LazyColumn 的树形组件（也没有），扁平化之后 items() 能直接
+ * 复用 LazyColumn 的回收能力，比手写嵌套 Column 稳。
+ */
+private fun flattenTree(
+    all: List<WorldEntry>,
+    open: Set<String>,
+    parentId: String? = null,
+    depth: Int = 0,
+    out: MutableList<Row> = mutableListOf(),
+): List<Row> {
+    all.filter { it.parentId == parentId }
+        .sortedBy { it.updatedAt }
+        .forEach { e ->
+            out.add(Row(e, depth))
+            if (e.id in open) flattenTree(all, open, e.id, depth + 1, out)
+        }
+    return out
+}
+
 @Composable
-private fun WorldCard(entry: WorldEntry, onClick: () -> Unit) {
-    Card(
-        onClick = onClick,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(16.dp),
+private fun WorldRow(
+    entry: WorldEntry,
+    depth: Int,
+    hasChild: Boolean,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onClick: () -> Unit,
+    onAddChild: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = (depth * 16).dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable { onClick() }
+            .padding(vertical = 8.dp, horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    entry.category,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+        // 展开箭头 / 占位，保证同一层的文字左边缘对齐
+        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+            if (hasChild) {
+                Icon(
+                    if (expanded) Icons.Outlined.ExpandMore else Icons.Outlined.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clickable { onToggle() },
                 )
-                Spacer(Modifier.height(0.dp))
+            } else {
+                Box(
+                    Modifier
+                        .size(4.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
+                )
             }
-            Spacer(Modifier.height(4.dp))
+        }
+
+        Spacer(Modifier.width(4.dp))
+
+        Text(
+            entry.category,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .clip(RoundedCornerShape(4.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
+                .padding(horizontal = 5.dp, vertical = 1.dp),
+        )
+
+        Spacer(Modifier.width(8.dp))
+
+        Text(
+            text = entry.title.ifBlank { "未命名" },
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = if (depth == 0) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+
+        if (entry.linkedOcIds.isNotEmpty()) {
             Text(
-                entry.title.ifBlank { "未命名" },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                "${entry.linkedOcIds.size}人",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.outline,
             )
-            if (entry.content.isNotBlank()) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    entry.content,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (entry.linkedOcIds.isNotEmpty()) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "关联 ${entry.linkedOcIds.size} 个角色",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline,
-                )
-            }
+            Spacer(Modifier.width(6.dp))
+        }
+
+        IconButton(onClick = onAddChild, modifier = Modifier.size(32.dp)) {
+            Icon(
+                Icons.Outlined.Add,
+                contentDescription = "在下面新建",
+                tint = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }

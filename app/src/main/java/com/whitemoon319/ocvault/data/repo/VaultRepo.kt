@@ -7,6 +7,7 @@ import com.whitemoon319.ocvault.data.db.SyncStateEntity
 import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Kind
 import com.whitemoon319.ocvault.data.model.Oc
+import com.whitemoon319.ocvault.data.model.Project
 import com.whitemoon319.ocvault.data.model.Question
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.Settings
@@ -46,14 +47,37 @@ class VaultRepo(
 
     /* --------------------------- 读 --------------------------- */
 
-    fun observeOcs(): Flow<List<Oc>> =
-        items.observeKind(uid, Kind.Oc.wire).map { rows -> rows.mapNotNull { decodeOc(it) } }
+    fun observeProjects(): Flow<List<Project>> =
+        items.observeKind(uid, Kind.Project.wire).map { rows ->
+            rows.mapNotNull { decodeProject(it) }.sortedBy { it.createdAt }
+        }
 
-    fun observeWorlds(): Flow<List<WorldEntry>> =
-        items.observeKind(uid, Kind.World.wire).map { rows -> rows.mapNotNull { decodeWorld(it) } }
+    /**
+     * 下面三个都按企划过滤。
+     *
+     * projectId 传 null 表示「不分企划」，只给统计用；UI 一律传具体 id。
+     *
+     * 过滤放在内存而不是 SQL：projectId 在 payload 的 JSON 里，拿它做
+     * WHERE 得上 json_extract，索引全废。档案总量几百条，内存过滤更快
+     * 也更不容易写错。
+     */
+    fun observeOcs(projectId: String?): Flow<List<Oc>> =
+        items.observeKind(uid, Kind.Oc.wire).map { rows ->
+            rows.mapNotNull { decodeOc(it) }
+                .filter { projectId == null || it.projectId == projectId }
+        }
 
-    fun observeRelations(): Flow<List<Relation>> =
-        items.observeKind(uid, Kind.Relation.wire).map { rows -> rows.mapNotNull { decodeRelation(it) } }
+    fun observeWorlds(projectId: String?): Flow<List<WorldEntry>> =
+        items.observeKind(uid, Kind.World.wire).map { rows ->
+            rows.mapNotNull { decodeWorld(it) }
+                .filter { projectId == null || it.projectId == projectId }
+        }
+
+    fun observeRelations(projectId: String?): Flow<List<Relation>> =
+        items.observeKind(uid, Kind.Relation.wire).map { rows ->
+            rows.mapNotNull { decodeRelation(it) }
+                .filter { projectId == null || it.projectId == projectId }
+        }
 
     /** 自定义题目。内置题库在 QuizBank 里，不进库 —— 进库就得处理「内置题被删了要不要恢复」 */
     fun observeCustomQuestions(): Flow<List<Question>> =
@@ -79,6 +103,11 @@ class VaultRepo(
     suspend fun getWorld(id: String): WorldEntry? = items.get(uid, id)?.let { decodeWorld(it) }
 
     /* --------------------------- 写 --------------------------- */
+
+    suspend fun saveProject(project: Project) {
+        val next = project.copy(updatedAt = nowMs())
+        write(next.id, Kind.Project, json.encodeToString(Project.serializer(), next))
+    }
 
     suspend fun saveOc(oc: Oc) {
         val next = oc.copy(updatedAt = nowMs())
@@ -153,6 +182,74 @@ class VaultRepo(
         conflicts.markResolved(conflict.id)
     }
 
+    /* ------------------------- 企划 ------------------------- */
+
+    suspend fun listProjects(): List<Project> =
+        items.listKind(uid, Kind.Project.wire)
+            .mapNotNull { decodeProject(it) }
+            .sortedBy { it.createdAt }
+
+    /** 一次性读全部世界条目（不订阅）。级联删除要拿全树 */
+    suspend fun listWorlds(): List<WorldEntry> =
+        items.listKind(uid, Kind.World.wire).mapNotNull { decodeWorld(it) }
+
+    /**
+     * 保证至少有一个企划，并顺手把「没有归属」的数据挂进去。
+     *
+     * 这是从「没有企划概念」的版本升级过来的唯一迁移动作。因为所有字段都在
+     * payload 的 JSON 里、表结构一个字节没动，所以不需要 Room Migration，
+     * 只要把老记录的 projectId 补上。
+     *
+     * 每次启动都跑一遍 —— 用户手动删光了企划、或者某条数据因为异常没有归属，
+     * 都能自愈。
+     */
+    suspend fun ensureProjectScope(): String {
+        var projects = listProjects()
+        if (projects.isEmpty()) {
+            val auto = Project(name = "我的企划", summary = "第一次打开时自动创建")
+            saveProject(auto)
+            projects = listOf(auto)
+        }
+        val pid = projects.first().id
+        adoptOrphans(pid)
+        return pid
+    }
+
+    /** 把 projectId 为空的数据挂到指定企划下 */
+    private suspend fun adoptOrphans(projectId: String) {
+        items.listKind(uid, Kind.Oc.wire).forEach { e ->
+            val oc = decodeOc(e) ?: return@forEach
+            if (oc.projectId.isBlank()) saveOc(oc.copy(projectId = projectId))
+        }
+        items.listKind(uid, Kind.World.wire).forEach { e ->
+            val w = decodeWorld(e) ?: return@forEach
+            if (w.projectId.isBlank()) saveWorld(w.copy(projectId = projectId))
+        }
+        items.listKind(uid, Kind.Relation.wire).forEach { e ->
+            val r = decodeRelation(e) ?: return@forEach
+            if (r.projectId.isBlank()) saveRelation(r.copy(projectId = projectId))
+        }
+    }
+
+    /**
+     * 删企划 = 把它下面的东西一起打墓碑。
+     *
+     * 只删企划本身会留下「孤儿角色」：它们在列表里看不见，但还占着库、
+     * 将来还会被同步推上去。级联删更符合直觉，代价是 UI 必须二次确认。
+     */
+    suspend fun deleteProject(projectId: String) {
+        items.listKind(uid, Kind.Oc.wire).forEach { e ->
+            if (decodeOc(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
+        }
+        items.listKind(uid, Kind.World.wire).forEach { e ->
+            if (decodeWorld(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
+        }
+        items.listKind(uid, Kind.Relation.wire).forEach { e ->
+            if (decodeRelation(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
+        }
+        items.tombstone(uid, projectId, nowMs())
+    }
+
     /* ------------------------- 每日一问 ------------------------- */
 
     /** 今天已经答过的记录（可能为空） */
@@ -208,6 +305,9 @@ class VaultRepo(
      */
     private fun decodeOc(e: ItemEntity): Oc? =
         runCatching { json.decodeFromString(Oc.serializer(), e.payload) }.getOrNull()
+
+    private fun decodeProject(e: ItemEntity): Project? =
+        runCatching { json.decodeFromString(Project.serializer(), e.payload) }.getOrNull()
 
     private fun decodeWorld(e: ItemEntity): WorldEntry? =
         runCatching { json.decodeFromString(WorldEntry.serializer(), e.payload) }.getOrNull()

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -57,6 +58,7 @@ fun QuizScreen(vm: VaultViewModel) {
     val allAnswers by vm.answers.collectAsStateWithLifecycle()
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val project by vm.currentProject.collectAsStateWithLifecycle()
 
     var answerText by remember { mutableStateOf("") }
     var pickedOcId by remember { mutableStateOf<String?>(null) }
@@ -129,21 +131,30 @@ fun QuizScreen(vm: VaultViewModel) {
                 if (ocs.isNotEmpty()) {
                     item {
                         Text(
-                            "问谁（可不选）",
+                            "问谁（可不选）· 当前企划：${project?.name?.ifBlank { "未命名" } ?: "未选择"}",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = pickedOcId == null,
-                                onClick = { pickedOcId = null },
-                                label = { Text("不限") },
-                            )
-                            ocs.take(4).forEach { oc ->
+                        /*
+                         * 横向滚动而不是 take(4)：角色多一点就选不到后面的人，
+                         * 而「问谁」恰恰是这个功能的核心 —— 问十个人得到十个答案，
+                         * 才是档案真正的价值。
+                         */
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            item {
+                                FilterChip(
+                                    selected = pickedOcId == null,
+                                    onClick = { pickedOcId = null },
+                                    label = { Text("不限") },
+                                )
+                            }
+                            items(ocs, key = { it.id }) { oc ->
                                 FilterChip(
                                     selected = pickedOcId == oc.id,
-                                    onClick = { pickedOcId = if (pickedOcId == oc.id) null else oc.id },
+                                    onClick = {
+                                        pickedOcId = if (pickedOcId == oc.id) null else oc.id
+                                    },
                                     label = {
                                         Text(
                                             oc.name.ifBlank { "未命名" },
