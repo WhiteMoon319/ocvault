@@ -3,28 +3,45 @@ package com.whitemoon319.ocvault.ui.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.whitemoon319.ocvault.data.auth.Session
+import com.whitemoon319.ocvault.data.net.MeResponse
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.InfoRow
 import com.whitemoon319.ocvault.ui.components.ListItemDivider
@@ -48,10 +65,7 @@ import com.whitemoon319.ocvault.ui.theme.Spacing
  * ── 排版 ──────────────────────────────────────────────────────
  *
  * 一屏 = 若干「分区」，每个分区 = 小字灰标题 + 一张卡片。
- * 卡片里是若干行，行之间 0.5dp 缩进分隔线。
- *
- * 之前是「每个开关一张卡片」，屏幕被切成一个个小方块 —— 这正是
- * 「碎、丑」的直接原因。参考 Aliothmoon/MAA-Meow 的设置页做法改的。
+ * 卡片里是若干行，行之间 0.5dp 缩进分隔线。参考 Aliothmoon/MAA-Meow。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,6 +81,18 @@ fun SettingsScreen(
     val projects by vm.projects.collectAsStateWithLifecycle()
     val dirty by vm.dirtyCount.collectAsStateWithLifecycle()
     val conflicts by vm.openConflicts.collectAsStateWithLifecycle()
+
+    /* ── 账号（M2）── */
+    val session by vm.session.collectAsStateWithLifecycle()
+    val me by vm.me.collectAsStateWithLifecycle()
+    val authError by vm.authError.collectAsStateWithLifecycle()
+    val authBusy by vm.authBusy.collectAsStateWithLifecycle()
+    var showLogin by remember { mutableStateOf(false) }
+
+    // 进设置页时拉一次云端资料（余额、用量）。没登录就什么都不做。
+    LaunchedEffect(session?.token) {
+        if (session != null) vm.refreshMe()
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -100,11 +126,27 @@ fun SettingsScreen(
         ) {
             item {
                 Column {
+                    SectionHeader("账号")
+                    AccountSection(
+                        session = session,
+                        me = me,
+                        error = authError,
+                        onLoginClick = {
+                            vm.clearAuthError()
+                            showLogin = true
+                        },
+                        onLogout = { vm.logout() },
+                    )
+                }
+            }
+
+            item {
+                Column {
                     SectionHeader("功能")
                     SettingsGroup {
                         SettingRow(
                             title = "AI 辅助",
-                            description = "出题、整理、挑刺。需要登录云端账号（M2 开放）",
+                            description = "出题、整理、挑刺。需要先登录云端账号",
                             enabled = false,
                             toggled = settings.aiEnabled,
                             onClick = { vm.setAiEnabled(!settings.aiEnabled) },
@@ -146,7 +188,7 @@ fun SettingsScreen(
                         ListItemDivider()
                         InfoRow("回答", "${answers.size} 条 · 连续 ${settings.streak} 天")
                         ListItemDivider()
-                        InfoRow("待同步", "$dirty 条（M2 接后端）")
+                        InfoRow("待同步", "$dirty 条（M3 接同步）")
                         if (conflicts.isNotEmpty()) {
                             ListItemDivider()
                             InfoRow(
@@ -163,13 +205,13 @@ fun SettingsScreen(
                 Column {
                     SectionHeader("关于")
                     SettingsGroup {
-                        InfoRow("版本", "0.2.0（M1 · 本地）")
+                        InfoRow("版本", "0.3.0（M2 · 账号）")
                         ListItemDivider()
                         InfoRow("包名", "com.whitemoon319.ocvault")
                         ListItemDivider()
                         InfoRow("存储", "Room / ocvault.db")
                         ListItemDivider()
-                        InfoRow("云端", "creat.whitemoon319.top（未接入）")
+                        InfoRow("服务端", "creat.whitemoon319.top")
                     }
                 }
             }
@@ -178,7 +220,7 @@ fun SettingsScreen(
                 Column {
                     Spacer(Modifier.height(Spacing.xs))
                     Text(
-                        "内容只存在这台手机上。飞行模式也能写。",
+                        "内容只存在这台手机上。登录只用于同步与 AI，写的东西不会自动上传。",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(start = Spacing.xs),
@@ -187,4 +229,158 @@ fun SettingsScreen(
             }
         }
     }
+
+    if (showLogin) {
+        LoginDialog(
+            busy = authBusy,
+            error = authError,
+            onDismiss = {
+                showLogin = false
+                vm.clearAuthError()
+            },
+            onSubmit = { u, p ->
+                vm.login(u, p) { ok -> if (ok) showLogin = false }
+            },
+        )
+    }
+}
+
+/**
+ * 账号分区。
+ *
+ * 未登录时只显示一行入口 —— 不摆一个空的「用户名：—」占位，
+ * 那会让人以为已经登了。
+ *
+ * 注意：`session` 是参数而不是从委托属性里直接读，`by` 委托展开成
+ * getValue() 调用，K2 下不做 smart cast，直接 `if (session == null)` 之后
+ * 再用 `session.username` 编不过。
+ */
+@Composable
+private fun AccountSection(
+    session: Session?,
+    me: MeResponse?,
+    error: String?,
+    onLoginClick: () -> Unit,
+    onLogout: () -> Unit,
+) {
+    SettingsGroup {
+        if (session == null) {
+            SettingRow(
+                title = "登录云端账号",
+                description = "同步档案、用 AI 出题。账号沿用 ds 账号体系",
+                onClick = onLoginClick,
+                trailing = {
+                    Icon(
+                        Icons.Outlined.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+            )
+            if (!error.isNullOrBlank()) {
+                ListItemDivider(startInset = 0.dp)
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        } else {
+            InfoRow("账号", session.displayName.ifBlank { session.username })
+            ListItemDivider()
+            InfoRow("用户名", session.username)
+            ListItemDivider()
+            InfoRow("余额", me?.balance?.text ?: "—")
+            ListItemDivider()
+            InfoRow(
+                "有效期",
+                if (session.expiresAt == Long.MAX_VALUE) "本地模式"
+                else "${session.daysLeft().coerceAtLeast(0)} 天后到期",
+            )
+            ListItemDivider()
+            SettingRow(
+                title = "退出登录",
+                onClick = onLogout,
+            )
+        }
+    }
+}
+
+/**
+ * 登录对话框。
+ *
+ * 密码框用 [PasswordVisualTransformation]，但**不做拦截式校验**——
+ * 空值只是把按钮禁用，输错了由服务端回 `bad_credentials`，
+ * 这里原样显示后端的中文 message，不自己编一套错误文案。
+ */
+@Composable
+private fun LoginDialog(
+    busy: Boolean,
+    error: String?,
+    onDismiss: () -> Unit,
+    onSubmit: (String, String) -> Unit,
+) {
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    val ready = username.isNotBlank() && password.isNotBlank() && !busy
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text("登录") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = { username = it },
+                    label = { Text("用户名") },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.small,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Text,
+                        imeAction = ImeAction.Next,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("密码") },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.small,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (!error.isNullOrBlank()) {
+                    Text(
+                        error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+                Text(
+                    "登录凭据只发往 creat.whitemoon319.top，密码不会被存到手机上。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSubmit(username, password) },
+                enabled = ready,
+            ) { Text(if (busy) "登录中…" else "登录") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) { Text("取消") }
+        },
+    )
 }

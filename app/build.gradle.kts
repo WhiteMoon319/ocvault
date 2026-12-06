@@ -100,6 +100,11 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    // M2：只用 OkHttp，不引 Retrofit —— 一共三个接口，Retrofit 的
+    // 注解 + converter 反而多一层，调试时还得多看一层堆栈
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // token 存 EncryptedSharedPreferences：普通 SP 是明文，root 或备份就能读
+    implementation("androidx.security:security-crypto:1.1.0-alpha06")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

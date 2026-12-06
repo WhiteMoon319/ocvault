@@ -5,6 +5,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.whitemoon319.ocvault.OcApp
 import com.whitemoon319.ocvault.data.QuizBank
+import com.whitemoon319.ocvault.data.auth.Session
+import com.whitemoon319.ocvault.data.net.ApiException
+import com.whitemoon319.ocvault.data.net.MeResponse
 import com.whitemoon319.ocvault.data.db.ConflictEntity
 import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Oc
@@ -39,7 +42,75 @@ import kotlinx.coroutines.launch
 class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     private val repo = (app as OcApp).repo
+    private val auth = (app as OcApp).auth
     private val scope = viewModelScope
+
+    /* ═══════════════════ M2：账号 ═══════════════════ */
+
+    /**
+     * 当前登录态。null = 未登录。
+     *
+     * 直接转发 AuthProvider 的 StateFlow —— 不复制一份再同步，
+     * 两份状态迟早会走岔（登录成功但 VM 还显示未登录这种）。
+     */
+    val session: StateFlow<Session?> = auth.session
+
+    /** 云端资料：余额、AI 用量。null = 没登录或还没拉过 */
+    private val _me = MutableStateFlow<MeResponse?>(null)
+    val me: StateFlow<MeResponse?> = _me.asStateFlow()
+
+    /** 登录相关的错误文案，用于在对话框里回显 */
+    private val _authError = MutableStateFlow<String?>(null)
+    val authError: StateFlow<String?> = _authError.asStateFlow()
+
+    /** 登录请求进行中，用于禁用按钮 */
+    private val _authBusy = MutableStateFlow(false)
+    val authBusy: StateFlow<Boolean> = _authBusy.asStateFlow()
+
+    fun login(username: String, password: String, onDone: (Boolean) -> Unit = {}) {
+        if (_authBusy.value) return
+        scope.launch {
+            _authBusy.value = true
+            _authError.value = null
+            val r = auth.login(username, password)
+            r.onFailure { _authError.value = it.message ?: "登录失败" }
+            _authBusy.value = false
+            onDone(r.isSuccess)
+            if (r.isSuccess) refreshMe()
+        }
+    }
+
+    fun logout() {
+        scope.launch {
+            auth.logout()
+            _me.value = null
+            _authError.value = null
+        }
+    }
+
+    /**
+     * 拉一次 /oc/me。
+     *
+     * 失败分两种：401 = 会话被吊销或过期，AuthProvider 会自己清本地，
+     * 这里只需要把提示写出来；其它错误（网络不通）不打扰用户 ——
+     * 设置页那一块显示成空即可，不能因为服务器抖一下就说人家登录失效。
+     */
+    fun refreshMe() {
+        scope.launch {
+            auth.me()
+                .onSuccess { _me.value = it }
+                .onFailure { e ->
+                    if (e is ApiException && e.isUnauthorized) {
+                        _me.value = null
+                        _authError.value = "登录已失效，请重新登录"
+                    }
+                }
+        }
+    }
+
+    fun clearAuthError() {
+        _authError.value = null
+    }
 
     private val _settings = MutableStateFlow(Settings())
     val settings: StateFlow<Settings> = _settings.asStateFlow()

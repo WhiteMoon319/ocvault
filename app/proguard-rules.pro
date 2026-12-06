@@ -51,3 +51,21 @@
     <init>(...);
 }
 -keepnames class com.whitemoon319.ocvault.ui.VaultViewModel
+
+# ────────────────────────── OkHttp / Okio（M2） ──────────────────────────
+# OkHttp 的 TLS 实现里用反射去探测几个**可选**的安全提供者，
+# Android 上这些类根本不存在，R8 会当 missing class 报错。
+# 这些都不影响功能（没有就走平台自带的 AndroidOpenSSL）。
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**
+
+# 网络层 DTO 保留类名：解码失败时堆栈里能看出是哪个模型，
+# 而不是一律 a.a.a.b
+-keepnames class com.whitemoon319.ocvault.data.net.**
+
+# ─────────────────── EncryptedSharedPreferences（M2） ───────────────────
+# 底层是 Tink，密钥在 Android Keystore 里，Tink 内部有反射与注册表
+-dontwarn com.google.crypto.tink.**

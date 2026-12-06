@@ -1,6 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!--
+        M2 登录 / 同步 / AI 需要联网。没有这一条，OkHttp 会直接抛
+        SecurityException（java.net.SocketException: Permission denied），
+        表现为「登录失败」但不给任何有用信息。
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:name=".OcApp"
         android:allowBackup="true"

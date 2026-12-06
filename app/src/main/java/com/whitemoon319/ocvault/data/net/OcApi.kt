@@ -1,0 +1,172 @@
+package com.whitemoon319.ocvault.data.net
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.concurrent.TimeUnit
+
+/* ═════════════════════════════════════════════════════════════════════════
+ * 后端接口
+ *
+ * 服务在 creat.whitemoon319.top，nginx 把根路径整个反代到 127.0.0.1:18102，
+ * 所以接口路径就是 /oc/auth/login 这种，**没有** /api 前缀。
+ *
+ * 实测（2026-12-06）：
+ *   GET  /health        → 200 {ok, service, version, time}
+ *   POST /oc/auth/login → 401 {"error":"bad_credentials","message":"用户名或密码不正确"}
+ *   GET  /oc/me         → 401 {"error":"unauthorized","message":"请先登录"}
+ *
+ * 错误体统一是 {error, message}，所以下面只用 ErrorBody 一种解析。
+ * ═════════════════════════════════════════════════════════════════════════ */
+
+@Serializable
+data class UserDto(
+    val id: String = "",
+    val username: String = "",
+    val displayName: String = "",
+    val role: String = "",
+    val app: String = "oc",
+    val enabled: Boolean = true,
+    val dailyTokenQuota: Long? = null,
+    val rpmLimit: Int? = null,
+)
+
+@Serializable
+private data class LoginRequest(val username: String, val password: String)
+
+@Serializable
+data class LoginResponse(
+    val token: String = "",
+    /**
+     * 后端从 ds-account 原样透传，**单位不保证**。
+     * 老数据可能是秒（约 1.7e9），新数据可能是毫秒。归一在 HttpAuthProvider 里做。
+     */
+    val expiresAt: Long = 0,
+    val user: UserDto = UserDto(),
+)
+
+@Serializable
+data class BalanceDto(
+    val yuan: Double = 0.0,
+    val micro: Long = 0,
+    val text: String = "",
+)
+
+@Serializable
+data class MeResponse(
+    val user: UserDto = UserDto(),
+    /** 余额查不到时后端降级成 null，不能因为这个把整页打不开 */
+    val balance: BalanceDto? = null,
+    val aiEnabled: Boolean = true,
+)
+
+@Serializable
+private data class ErrorBody(val error: String = "", val message: String = "")
+
+/**
+ * 接口错误。
+ *
+ * [status] 是 HTTP 码，[code] 是后端给的机器可读错误码（bad_credentials 等）。
+ * 上层靠 [isUnauthorized] 判断「要不要清 token 踢回登录页」——
+ * 注意服务不可达时**不能**当成 401，那会把用户莫名其妙踢下线。
+ */
+class ApiException(
+    val status: Int,
+    val code: String,
+    override val message: String,
+) : Exception(message) {
+    val isUnauthorized: Boolean get() = status == 401
+}
+
+object OcApi {
+
+    /** 换域名只改这一行 */
+    const val BASE = "https://creat.whitemoon319.top"
+
+    private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+        explicitNulls = false
+    }
+
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
+        .build()
+
+    /**
+     * 发一个请求并把响应读成字符串。
+     *
+     * 非 2xx 一律抛 [ApiException]，**包括 4xx 和 5xx**。上层不需要自己判
+     * 状态码，只用接异常 —— 少一次 forgot-to-check。
+     */
+    private suspend fun exec(req: Request): String = withContext(Dispatchers.IO) {
+        http.newCall(req).execute().use { resp ->
+            val text = try {
+                resp.body?.string().orEmpty()
+            } catch (e: Exception) {
+                ""
+            }
+            if (!resp.isSuccessful) {
+                val err = runCatching {
+                    json.decodeFromString(ErrorBody.serializer(), text)
+                }.getOrNull()
+                throw ApiException(
+                    status = resp.code,
+                    code = err?.error?.ifBlank { null } ?: "http_${resp.code}",
+                    message = err?.message?.ifBlank { null } ?: "请求失败（HTTP ${resp.code}）",
+                )
+            }
+            text
+        }
+    }
+
+    private fun authBuilder(path: String, token: String?) =
+        Request.Builder()
+            .url(BASE + path)
+            .apply { if (!token.isNullOrBlank()) header("Authorization", "Bearer $token") }
+
+    /* ───────────────────────── 登录 ───────────────────────── */
+
+    suspend fun login(username: String, password: String): LoginResponse {
+        val body = json.encodeToString(
+            LoginRequest.serializer(),
+            LoginRequest(username.trim(), password),
+        )
+        val text = exec(
+            Request.Builder()
+                .url(BASE + "/oc/auth/login")
+                .post(body.toRequestBody(JSON_MEDIA))
+                .build()
+        )
+        return json.decodeFromString(LoginResponse.serializer(), text)
+    }
+
+    /**
+     * 登出。失败不抛 —— 本地该清的还是要清，不能因为网络差就退不出去。
+     */
+    suspend fun logout(token: String) {
+        runCatching {
+            exec(
+                authBuilder("/oc/auth/logout", token)
+                    .post("{}".toRequestBody(JSON_MEDIA))
+                    .build()
+            )
+        }
+    }
+
+    /* ───────────────────────── 我 ───────────────────────── */
+
+    suspend fun me(token: String): MeResponse {
+        val text = exec(authBuilder("/oc/me", token).get().build())
+        return json.decodeFromString(MeResponse.serializer(), text)
+    }
+}
