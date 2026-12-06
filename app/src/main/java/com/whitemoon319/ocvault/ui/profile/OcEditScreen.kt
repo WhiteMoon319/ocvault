@@ -471,11 +471,30 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
     if (showStructure && ocForStructure != null) {
         StructureDialog(
             vm = vm,
-            existing = ocForStructure.fields.map { it.name }.toSet(),
+            existing = ocForStructure.fields.associate { it.name to it.value },
             onApply = { picked ->
-                val add = picked.map { OcField(name = it.name, value = it.value) }
-                // 追加而不是覆盖：作者已经写好的字段不该被 AI 的建议顶掉
-                draft = ocForStructure.copy(fields = ocForStructure.fields + add)
+                /*
+                 * 同名的写进已有那一条，**不新增**。
+                 *
+                 * 新增的话档案里会出现两个「弱点」：它们 id 不同，同步时是两条
+                 * 独立记录，AI 出题会把同一格看两遍，作者自己也分不清哪个算。
+                 * 而预设的 18 个字段本来就是建好待填的空格子 —— AI 该做的是
+                 * 填格子，不是再摆一排新格子。
+                 *
+                 * 覆盖的风险由 UI 承担：勾选行上标了「同名 · 覆盖」并显示原值，
+                 * 而且写入会记一版历史，回滚一次就拿回来了。
+                 */
+                val byName = picked.distinctBy { it.name }.associateBy { it.name }
+                val filled = ocForStructure.fields.map { f ->
+                    val s = byName[f.name] ?: return@map f
+                    f.copy(value = s.value)
+                }
+                val known = ocForStructure.fields.map { it.name }.toSet()
+                val added = picked
+                    .distinctBy { it.name }
+                    .filter { it.name !in known }
+                    .map { OcField(name = it.name, value = it.value) }
+                draft = ocForStructure.copy(fields = filled + added)
             },
             onDismiss = { showStructure = false },
         )
@@ -599,13 +618,27 @@ private fun FieldRow(
  *   · 拆出同名的字段，和作者已经写好的重叠
  *   · 在信息不足时硬凑一条低分项
  *
- * 所以这里必须让作者自己勾。**同名的一律禁用勾选**并标「已有同名」——
- * 覆盖他写好的东西，比少加一条字段恶劣得多。
+ * 所以这里必须让作者自己勾。
+ *
+ * ── 同名字段的处理：改成「填进去」，不再是「不许勾」────────
+ *
+ * 原来的做法是同名一律禁用勾选。理由是不覆盖作者写好的东西 —— 方向没错，
+ * 但结论错了：最常见的场景恰恰是**字段建好了、值还没填**（预设 18 个字段
+ * 全是空的），这时 AI 拆出来的「性格关键词」正是要用它填的那一格，而它
+ * 被禁用了。作者只能手动复制粘贴，或者先删掉空字段再加一条新的 ——
+ * 后者还会让字段 id 变掉，历史里看起来像一删一建。
+ *
+ * 现在的规则：
+ *   · 同名 → 勾选后**写进已有的那一条**，不新增重复字段
+ *   · 原值非空时会被覆盖 —— 所以行内标明白「会覆盖」，并且这次覆盖
+ *     会进版本历史，回滚一次就能拿回来
+ *   · 默认仍然不选同名项。默认值只影响「懒得看的人」，不该替他做决定
  */
 @Composable
 private fun StructureDialog(
     vm: VaultViewModel,
-    existing: Set<String>,
+    /** 字段名 → 当前值。用 Map 而不是 Set，是为了能告诉作者「这一格现在写的是什么」 */
+    existing: Map<String, String>,
     onApply: (List<FieldSuggestion>) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -660,14 +693,19 @@ private fun StructureDialog(
                     )
                 } else {
                     result.forEach { f ->
-                        val dup = f.name in existing
+                        /* null = 档案里没有这个字段名；非 null = 有，值是它的当前值 */
+                        val dupValue: String? = existing[f.name]
+                        val dup = dupValue != null
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
-                                checked = !dup && f.name in picked,
+                                /*
+                                 * 同名的也能勾。勾上表示「填进已有那一格」，
+                                 * 不是「再加一条同名的」—— 见文件顶部的说明。
+                                 */
+                                checked = f.name in picked,
                                 onCheckedChange = { on ->
                                     picked = if (on) picked + f.name else picked - f.name
                                 },
-                                enabled = !dup,
                             )
                             Column(Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -685,9 +723,13 @@ private fun StructureDialog(
                                     if (dup) {
                                         Spacer(Modifier.width(6.dp))
                                         Text(
-                                            "已有同名",
+                                            if (dupValue.isNullOrBlank()) "同名 · 填入" else "同名 · 覆盖",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.tertiary,
+                                            color = if (dupValue.isNullOrBlank()) {
+                                                MaterialTheme.colorScheme.tertiary
+                                            } else {
+                                                MaterialTheme.colorScheme.error
+                                            },
                                         )
                                     }
                                 }
@@ -698,6 +740,23 @@ private fun StructureDialog(
                                     maxLines = 3,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                                /*
+                                 * 会覆盖的时候把原值也摆出来。
+                                 *
+                                 * 不摆的话，「覆盖」两个字没有分量 —— 作者不知道
+                                 * 自己将要丢掉的是什么，也就不会去看。原值在这里
+                                 * 只截两行，够他认出「这是我写过的那段」。
+                                 */
+                                if (dup && !dupValue.isNullOrBlank()) {
+                                    Text(
+                                        "现在：${dupValue.replace("\n", " ").take(60)}"
+                                            + if (dupValue.length > 60) "…" else "",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.outline,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }
@@ -722,9 +781,18 @@ private fun StructureDialog(
                             vm.structureText(raw)
                                 .onSuccess { list ->
                                     result = list
-                                    // 同名的默认不选，其余默认全选
+                                    /*
+                                     * 默认勾选规则：
+                                     *   · 档案里没这个字段名 → 勾（纯新增，没有风险）
+                                     *   · 有名字但值是空的 → 勾（预设的 18 个空字段
+                                     *     正是最需要 AI 填的地方，这也正是这次要修的）
+                                     *   · 有值且非空 → 不勾（会覆盖作者的原文，让他自己决定）
+                                     */
                                     picked = list
-                                        .filter { it.name !in existing }
+                                        .filter {
+                                            val v = existing[it.name]
+                                            v == null || v.isBlank()
+                                        }
                                         .map { it.name }
                                         .toSet()
                                     if (list.isEmpty()) error = "AI 没从这段文字里抽出可用的字段"
@@ -741,7 +809,7 @@ private fun StructureDialog(
                         onApply(result.filter { it.name in picked })
                         onDismiss()
                     },
-                ) { Text("加入 ${picked.size} 项") }
+                ) { Text("应用 ${picked.size} 项") }
             }
         },
         dismissButton = {
