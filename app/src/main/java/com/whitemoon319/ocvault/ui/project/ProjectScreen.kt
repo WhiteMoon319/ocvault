@@ -96,7 +96,7 @@ fun ProjectScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("企划", style = MaterialTheme.typography.headlineMedium)
+                        Text("企划", style = MaterialTheme.typography.headlineSmall)
                         Text(
                             if (projects.isEmpty()) "还没有企划"
                             else "${projects.size} 个企划 · ${allOcs.size} 个角色",
@@ -178,7 +178,7 @@ fun ProjectScreen(
                     onValueChange = { newName = it },
                     placeholder = { Text("比如：南疆纪事") },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                 )
             },
             confirmButton = {
@@ -231,8 +231,8 @@ private fun ProjectCard(
 
     Card(
         onClick = onClick,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = MaterialTheme.shapes.medium,
     ) {
         Row(
             Modifier.fillMaxWidth(),

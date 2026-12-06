@@ -74,7 +74,7 @@ fun SettingsScreen(
                 },
                 title = {
                     Column {
-                        Text("设置", style = MaterialTheme.typography.headlineMedium)
+                        Text("设置", style = MaterialTheme.typography.headlineSmall)
                         Text(
                             "全局 · 不随企划切换",
                             style = MaterialTheme.typography.bodySmall,
@@ -119,8 +119,8 @@ fun SettingsScreen(
 
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    shape = MaterialTheme.shapes.medium,
                 ) {
                     Column(Modifier.padding(14.dp)) {
                         InfoRow("企划", "${projects.size} 个")
@@ -145,8 +145,8 @@ fun SettingsScreen(
 
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    shape = MaterialTheme.shapes.medium,
                 ) {
                     Column(Modifier.padding(14.dp)) {
                         InfoRow("版本", "0.2.0（M1 · 本地）")
@@ -191,8 +191,8 @@ private fun SettingRow(
     onChecked: (Boolean) -> Unit,
 ) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = MaterialTheme.shapes.medium,
     ) {
         Row(
             Modifier.fillMaxWidth().padding(14.dp),

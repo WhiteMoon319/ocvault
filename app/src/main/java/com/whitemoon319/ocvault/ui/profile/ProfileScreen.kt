@@ -88,7 +88,7 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
             TopAppBar(
                 title = {
                     Column {
-                        Text("档案", style = MaterialTheme.typography.headlineMedium)
+                        Text("档案", style = MaterialTheme.typography.headlineSmall)
                         if (ocs.isNotEmpty()) {
                             Text(
                                 "${ocs.size} 个角色",
@@ -128,7 +128,7 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                 placeholder = { Text("搜名字、定位、或任意字段内容") },
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.medium,
             )
 
             Spacer(Modifier.height(12.dp))
@@ -161,8 +161,8 @@ private fun OcCard(oc: Oc, projectName: String?, onClick: () -> Unit) {
 
     Card(
         onClick = onClick,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = MaterialTheme.shapes.medium,
     ) {
         Row(
             modifier = Modifier
@@ -242,7 +242,7 @@ private fun OcCard(oc: Oc, projectName: String?, onClick: () -> Unit) {
 private fun RolePill(role: String) {
     Box(
         Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(MaterialTheme.shapes.extraSmall)
             .background(MaterialTheme.colorScheme.primaryContainer)
             .padding(horizontal = 6.dp, vertical = 2.dp)
     ) {

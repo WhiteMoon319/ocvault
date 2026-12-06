@@ -82,7 +82,7 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
             TopAppBar(
                 title = {
                     Column {
-                        Text("世界", style = MaterialTheme.typography.headlineMedium)
+                        Text("世界", style = MaterialTheme.typography.headlineSmall)
                         Text(
                             project?.name?.ifBlank { "未命名企划" } ?: "未选择企划",
                             style = MaterialTheme.typography.bodySmall,
@@ -191,7 +191,7 @@ private fun WorldRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = (depth * 16).dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(MaterialTheme.shapes.small)
             .clickable { onClick() }
             .padding(vertical = 8.dp, horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -224,7 +224,7 @@ private fun WorldRow(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier
-                .clip(RoundedCornerShape(4.dp))
+                .clip(MaterialTheme.shapes.extraSmall)
                 .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
                 .padding(horizontal = 5.dp, vertical = 1.dp),
         )

@@ -240,7 +240,7 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("名字") },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = fieldColors,
                 )
             }
@@ -253,7 +253,7 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                     label = { Text("一句话定位") },
                     placeholder = { Text("比如：青云宗外门弟子，剑修，右手有旧伤") },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.medium,
                     colors = fieldColors,
                 )
             }
@@ -386,7 +386,7 @@ private fun FieldRow(
                 modifier = Modifier.fillMaxWidth(),
                 textStyle = MaterialTheme.typography.labelSmall,
                 singleLine = true,
-                shape = RoundedCornerShape(10.dp),
+                shape = MaterialTheme.shapes.small,
                 colors = colors,
             )
         }
@@ -399,7 +399,7 @@ private fun FieldRow(
             textStyle = MaterialTheme.typography.bodyMedium,
             minLines = 1,
             maxLines = 8,
-            shape = RoundedCornerShape(10.dp),
+            shape = MaterialTheme.shapes.small,
             colors = colors,
         )
         IconButton(onClick = onRemove, modifier = Modifier.padding(top = 4.dp)) {

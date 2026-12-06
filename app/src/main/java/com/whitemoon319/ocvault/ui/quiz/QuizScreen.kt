@@ -90,7 +90,7 @@ fun QuizScreen(vm: VaultViewModel) {
             TopAppBar(
                 title = {
                     Column {
-                        Text("每日一问", style = MaterialTheme.typography.headlineMedium)
+                        Text("每日一问", style = MaterialTheme.typography.headlineSmall)
                         Text(
                             "${todayKey()} · 已连续 ${settings.streak} 天",
                             style = MaterialTheme.typography.bodySmall,
@@ -118,7 +118,7 @@ fun QuizScreen(vm: VaultViewModel) {
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.primaryContainer,
                         ),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = MaterialTheme.shapes.medium,
                     ) {
                         Column(Modifier.padding(18.dp)) {
                             Text(
@@ -185,7 +185,7 @@ fun QuizScreen(vm: VaultViewModel) {
                         placeholder = { Text("写下你的答案。一两句也行，不必写成小作文。") },
                         minLines = 4,
                         maxLines = 12,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = MaterialTheme.shapes.medium,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                     )
                 }
@@ -219,7 +219,7 @@ fun QuizScreen(vm: VaultViewModel) {
                                 modifier = Modifier.fillMaxWidth(),
                                 placeholder = { Text("写一个切口小、能逼出细节的问题") },
                                 minLines = 2,
-                                shape = RoundedCornerShape(14.dp),
+                                shape = MaterialTheme.shapes.medium,
                             )
                             Spacer(Modifier.height(8.dp))
                             AssistChip(
@@ -301,11 +301,16 @@ fun QuizScreen(vm: VaultViewModel) {
 @Composable
 private fun AnswerCard(log: AnswerLog, highlighted: Boolean) {
     Card(
+        /*
+         * 今天的记录用 surfaceContainerLow（和普通卡片同色，但只有它是
+         * 高亮的），历史记录压暗一档。原来是用 alpha 让卡片半透明，
+         * 深色下会透出背景、显得脏，改用容器色分级。
+         */
         colors = CardDefaults.cardColors(
-            containerColor = if (highlighted) MaterialTheme.colorScheme.surface
-            else MaterialTheme.colorScheme.surface.copy(alpha = 0.6f),
+            containerColor = if (highlighted) MaterialTheme.colorScheme.surfaceContainerLow
+            else MaterialTheme.colorScheme.surfaceContainer,
         ),
-        shape = RoundedCornerShape(14.dp),
+        shape = MaterialTheme.shapes.medium,
     ) {
         Column(Modifier.padding(14.dp)) {
             Text(

@@ -120,7 +120,7 @@ fun RelationScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("关系", style = MaterialTheme.typography.headlineMedium)
+                        Text("关系", style = MaterialTheme.typography.headlineSmall)
                         Text(
                             when {
                                 selectedOc != null -> "已选中「${selectedOc.name.ifBlank { "未命名" }}」，再点一次取消"
@@ -272,7 +272,7 @@ private fun GraphArea(
     val primary = MaterialTheme.colorScheme.primary
     val baseLine = MaterialTheme.colorScheme.outline
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
-    val chipBg = MaterialTheme.colorScheme.surface
+    val chipBg = MaterialTheme.colorScheme.surfaceContainerLow
 
     /*
      * 复用同一个 Paint。
@@ -524,7 +524,7 @@ private fun RelationPanel(
     onOpen: (String) -> Unit,
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surface,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
         tonalElevation = 3.dp,
     ) {
@@ -587,7 +587,7 @@ private fun RelationRow(rel: Relation, from: Oc?, to: Oc?, onClick: () -> Unit) 
     Card(
         onClick = onClick,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.medium,
     ) {
         Row(
             Modifier.fillMaxWidth().padding(10.dp),

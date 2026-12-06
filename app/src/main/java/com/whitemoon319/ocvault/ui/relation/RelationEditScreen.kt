@@ -161,7 +161,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                     placeholder = { Text("他嘴上说的，和他实际做的，往往不是一回事。") },
                     minLines = 3,
                     maxLines = 10,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.medium,
                 )
             }
 
@@ -174,7 +174,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                     placeholder = { Text("两边可以完全不对称 —— 那通常才是好戏。") },
                     minLines = 3,
                     maxLines = 10,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.medium,
                 )
             }
 
@@ -186,7 +186,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                     label = { Text("备注") },
                     placeholder = { Text("一句话概括这段关系，比如：替他顶过一次罪。") },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.medium,
                 )
             }
 

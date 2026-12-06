@@ -119,7 +119,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                     label = { Text("标题") },
                     placeholder = { Text("比如：青云宗禁火令") },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.medium,
                 )
             }
 
@@ -131,7 +131,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                     label = { Text("类型") },
                     placeholder = { Text("地区 / 组织 / 规则……自己写") },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.medium,
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -159,7 +159,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                     placeholder = { Text("写清楚这条设定背后的为什么，以及它会怎么影响人。") },
                     minLines = 6,
                     maxLines = 20,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = MaterialTheme.shapes.medium,
                 )
             }
 
