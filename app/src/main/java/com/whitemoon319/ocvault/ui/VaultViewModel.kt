@@ -174,9 +174,23 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
              * 多个角色靠「角色名·字段名」做前缀区分 —— 不这样的话第二个角色的
              * 「弱点」会覆盖第一个的，模型看到的是残缺档案。
              */
+            /*
+             * 重名处理。
+             *
+             * 两个角色都叫「未命名」时，digest 的 key 会撞：`who·弱点` 只有
+             * 一个位置，第二个角色的同名字段会覆盖第一个 —— 模型看到的是
+             * 残缺档案，还会把两个不同的人当成同一个。给重名的加序号。
+             */
+            val nameCount = mutableMapOf<String, Int>()
+            val nameOf = ocList.associate { oc ->
+                val base = oc.name.ifBlank { "未命名" }
+                val n = (nameCount[base] ?: 0) + 1
+                nameCount[base] = n
+                oc.id to if (n == 1) base else "$base$n"
+            }
             val digest = buildMap {
                 ocList.forEach { oc ->
-                    val who = oc.name.ifBlank { "未命名" }
+                    val who = nameOf[oc.id] ?: "未命名"
                     if (oc.subtitle.isNotBlank()) put("$who·定位", oc.subtitle)
                     oc.fields.forEach { f ->
                         if (f.name.isNotBlank() && f.value.isNotBlank()) {
@@ -185,8 +199,21 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }
-
-            val nameOf = ocList.associate { it.id to it.name.ifBlank { "未命名" } }
+            /*
+             * 一个字段都没有就直接说清楚，不再发这次请求。
+             *
+             * 实测（2026-12-06，真实接口）：digest 为空时服务端返回
+             * `{"questions":[],"dropped":0,"usage":{"inTok":257,"outTok":131}}`
+             * —— 它不报错，只是没素材可出。客户端拿到空列表再说「没给出能用的
+             * 题」，用户会以为是 AI 坏了或者登录有问题。而且这次调用已经花掉
+             * 257 输入 token 和十秒钟。
+             */
+            if (digest.isEmpty()) {
+                _aiNote.value = "档案里还没有任何内容。AI 只能基于你写下的字段出题 —— " +
+                    "先在角色里填几项（名字、定位、弱点都行），再来。"
+                _aiBusy.value = false
+                return@launch
+            }
             val relDto = relations.value.mapNotNull { r ->
                 val a = nameOf[r.fromId] ?: return@mapNotNull null
                 val b = nameOf[r.toId] ?: return@mapNotNull null

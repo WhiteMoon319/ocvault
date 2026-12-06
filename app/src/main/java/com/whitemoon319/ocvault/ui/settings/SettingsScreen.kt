@@ -169,18 +169,27 @@ fun SettingsScreen(
                 Column {
                     SectionHeader("功能")
                     SettingsGroup {
-                        SettingRow(
-                            title = "AI 辅助",
-                            description = "出题、整理、挑刺。需要先登录云端账号",
-                            enabled = false,
-                            toggled = settings.aiEnabled,
-                            onClick = { vm.setAiEnabled(!settings.aiEnabled) },
-                            trailing = {
-                                Switch(
-                                    checked = settings.aiEnabled,
-                                    onCheckedChange = null,
-                                    enabled = false,
-                                )
+                        /*
+                         * 这一行原来是「开关」，但是死的：`enabled = false` 硬编码，
+                         * onClick 永远不会执行；而 `settings.aiEnabled` 也没有任何
+                         * 业务代码读取 —— 拨了等于没拨，纯装饰。
+                         *
+                         * AI 开不开由**服务端**的 ai_enabled 决定，客户端改不了
+                         * （关了之后 AI 路由返回 403 ai_disabled）。所以这里改成
+                         * 只读状态行，至少说的是真话。
+                         */
+                        InfoRow(
+                            label = "AI 辅助",
+                            value = when {
+                                session == null -> "需先登录账号"
+                                me == null -> "状态未知"
+                                me?.aiEnabled == true -> "已启用 · 出题 / 拆字段 / 挑刺"
+                                else -> "服务端已关闭"
+                            },
+                            valueColor = if (session != null && me?.aiEnabled == true) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
                             },
                         )
                         ListItemDivider()
