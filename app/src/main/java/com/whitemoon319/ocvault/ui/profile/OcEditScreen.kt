@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -65,6 +66,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import com.whitemoon319.ocvault.data.AvatarStore
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.normalizedAccent
@@ -615,13 +617,22 @@ private fun StructureDialog(
     var picked by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     val done = result.isNotEmpty()
-
     AlertDialog(
+        /*
+         * decorFitsSystemWindows = false 是「让对话框自己处理键盘」的前置条件。
+         *
+         * 默认的对话框窗口不接收 ime insets —— 键盘弹起来时它既不缩也不移，
+         * 于是这个多行输入框的下半截被键盘盖住，而对话框又没有滚动条能带
+         * 你下去看。关掉之后配合下面的 imePadding，整个对话框会浮到键盘上方。
+         */
+        properties = DialogProperties(decorFitsSystemWindows = false),
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(if (done) "勾选要加进去的字段" else "AI 拆字段") },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .imePadding(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (!done) {

@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -460,10 +462,15 @@ private fun LoginDialog(
     val ready = username.isNotBlank() && password.isNotBlank() && !busy
 
     AlertDialog(
+        /* 键盘弹起时对话框要浮上去，否则密码框会被盖住 */
+        properties = DialogProperties(decorFitsSystemWindows = false),
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text("登录") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            Column(
+                modifier = Modifier.imePadding(),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md),
+            ) {
                 OutlinedTextField(
                     value = username,
                     onValueChange = { username = it },

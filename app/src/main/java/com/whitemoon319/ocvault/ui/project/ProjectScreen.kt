@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
@@ -174,6 +176,8 @@ fun ProjectScreen(
 
     if (showCreate) {
         AlertDialog(
+            /* 键盘弹起时对话框要浮上去，否则单行输入框会被盖住 */
+            properties = DialogProperties(decorFitsSystemWindows = false),
             onDismissRequest = { showCreate = false },
             title = { Text("新企划") },
             text = {
@@ -183,6 +187,7 @@ fun ProjectScreen(
                     placeholder = { Text("比如：南疆纪事") },
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.imePadding(),
                 )
             },
             confirmButton = {
