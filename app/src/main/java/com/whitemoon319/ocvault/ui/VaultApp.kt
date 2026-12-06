@@ -70,12 +70,49 @@ fun VaultApp(vm: VaultViewModel = viewModel()) {
                         NavigationBarItem(
                             selected = selected,
                             onClick = {
-                                if (!selected) {
+                                if (selected) {
+                                    /*
+                                     * 已经在这个 Tab 上，再点一次回到它的根页面。
+                                     *
+                                     * 原来这里是 `if (!selected) {...}` —— 点当前 Tab
+                                     * 什么都不做。于是「档案 → 某个角色 → 想回列表」
+                                     * 只能靠返回键，点底部那颗「档案」是死的。
+                                     */
+                                    nav.popBackStack(tab.route, inclusive = false)
+                                } else {
+                                    /*
+                                     * 切 Tab。
+                                     *
+                                     * ── 为什么去掉了 saveState / restoreState ──
+                                     *
+                                     * 原来是这个组合：
+                                     *
+                                     *   popUpTo(findStartDestination().id) { saveState = true }
+                                     *   launchSingleTop = true
+                                     *   restoreState = true
+                                     *
+                                     * 从「企划」进到「档案」之后（栈：[projects, profile]），
+                                     * 再点底部那颗「企划」，会先 pop 掉 profile 并把它的
+                                     * 状态存进 backStackMap，然后 navigate("projects")。
+                                     * 问题就出在这里：restoreState 会在导航到 projects 时
+                                     * 尝试恢复 projects 的已保存状态，而 popUpTo 的目标
+                                     * 恰好也是 projects —— 两者撞在一起，等价于「把刚 pop
+                                     * 掉的那一段又原样放回来」，于是屏幕上还是档案页，
+                                     * 表现就是「点企划永远点不进去」。
+                                     *
+                                     * 现在只保留「清到根 + 单例」，行为可以一步步推：
+                                     *   popUpTo(projects, inclusive = false)  → 栈变成 [projects]
+                                     *   launchSingleTop                        → 复用栈顶，不再压一层
+                                     *
+                                     * 代价是各 Tab 的子页面不再跨 Tab 保留（在角色页切走，
+                                     * 回来会回到列表）。这个代价换来的是「点哪儿去哪儿」，
+                                     * 比状态保留重要。
+                                     */
                                     nav.navigate(tab.route) {
-                                        // 切 Tab 不堆栈，回到已有的那个实例
-                                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                                        popUpTo(nav.graph.findStartDestination().id) {
+                                            inclusive = false
+                                        }
                                         launchSingleTop = true
-                                        restoreState = true
                                     }
                                 }
                             },
