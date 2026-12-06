@@ -2,8 +2,16 @@ package com.whitemoon319.ocvault.data.net
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -26,6 +34,18 @@ import java.util.concurrent.TimeUnit
 
 @Serializable
 data class UserDto(
+    /**
+     * ds-account 的用户 id 是**自增整数**（`"id":1`），不是字符串。
+     *
+     * 一开始这里写的是 `String`，结果登录直接失败：
+     *   Unexpected JSON token at offset 281: Expected quotation mark '"',
+     *   but had '1' instead at path: $.user.id
+     * kotlinx.serialization 是严格类型，一个字段类型不符整条响应都解不出来。
+     *
+     * 用 [FlexibleString] 而不是直接改成 `Long`：这个字段我们只当字符串用
+     * （存进 Session、做 key），哪天服务端换成 UUID 也不会再炸一次。
+     */
+    @Serializable(with = FlexibleString::class)
     val id: String = "",
     val username: String = "",
     val displayName: String = "",
@@ -35,6 +55,29 @@ data class UserDto(
     val dailyTokenQuota: Long? = null,
     val rpmLimit: Int? = null,
 )
+
+/**
+ * 数字或字符串都能读成 String。
+ *
+ * 只用于「同一个字段服务端可能给 1 也可能给 "1"」这种历史包袱，
+ * 不要拿它当默认写法 —— 类型模糊的 DTO 会让调用方永远不知道拿到的是什么。
+ */
+object FlexibleString : KSerializer<String> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("FlexibleString", PrimitiveKind.STRING)
+
+    override fun deserialize(decoder: Decoder): String {
+        val input = decoder as? JsonDecoder ?: return decoder.decodeString()
+        return when (val element = input.decodeJsonElement()) {
+            is JsonPrimitive -> element.content
+            else -> element.toString()
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: String) {
+        encoder.encodeString(value)
+    }
+}
 
 @Serializable
 private data class LoginRequest(val username: String, val password: String)
