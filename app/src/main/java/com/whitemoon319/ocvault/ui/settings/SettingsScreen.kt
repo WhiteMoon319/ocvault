@@ -117,6 +117,7 @@ fun SettingsScreen(
     val authError by vm.authError.collectAsStateWithLifecycle()
     val authBusy by vm.authBusy.collectAsStateWithLifecycle()
     var showLogin by remember { mutableStateOf(false) }
+    var showConflicts by remember { mutableStateOf(false) }
 
     // 进设置页时拉一次云端资料（余额、用量）。没登录就什么都不做。
     LaunchedEffect(session?.token) {
@@ -273,10 +274,21 @@ fun SettingsScreen(
                         )
                         if (conflicts.isNotEmpty()) {
                             ListItemDivider()
-                            InfoRow(
-                                "冲突",
-                                "${conflicts.size} 条待处理",
-                                valueColor = MaterialTheme.colorScheme.error,
+                            /*
+                             * 可点的冲突入口。原来是只读的 InfoRow —— 看得到
+                             * 却处理不了，等于给用户看一个他不知道怎么办的数字。
+                             */
+                            SettingRow(
+                                title = "冲突",
+                                description = "${conflicts.size} 条待处理 · 点开逐条选",
+                                onClick = { showConflicts = true },
+                                trailing = {
+                                    Icon(
+                                        Icons.Outlined.ChevronRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
+                                },
                             )
                         }
                     }
@@ -310,6 +322,22 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    /*
+     * 冲突处理。
+     *
+     * 传的是 [conflicts] 这个 Flow 的当前值而不是快照：作者处理完一条，
+     * Flow 会推新的列表进来，对话框自己就少一条，不需要手动刷新。
+     */
+    if (showConflicts) {
+        ConflictDialog(
+            conflicts = conflicts,
+            onKeepLocal = { vm.resolveConflict(it, true) },
+            onKeepServer = { vm.resolveConflict(it, false) },
+            onKeepBoth = { vm.keepBoth(it) },
+            onDismiss = { showConflicts = false },
+        )
     }
 
     if (showLogin) {

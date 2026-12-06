@@ -637,4 +637,9 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     fun resolveConflict(conflict: ConflictEntity, keepLocal: Boolean) = scope.launch {
         repo.resolveConflict(conflict, keepLocal)
     }
+
+    /** 「都留」：本地版本另存为副本，原条目采用服务端版本 */
+    fun keepBoth(conflict: ConflictEntity) = scope.launch {
+        repo.keepBothConflicts(conflict)
+    }
 }

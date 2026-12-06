@@ -16,6 +16,9 @@ import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.data.model.nowMs
 import com.whitemoon319.ocvault.data.model.todayKey
 import com.whitemoon319.ocvault.data.net.SyncRecord
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
@@ -431,6 +434,75 @@ class VaultRepo(
     }
 
     suspend fun clearResolvedConflicts() = conflicts.clearResolved()
+
+    /**
+     * 「都留」：本地版本另存成一条新记录，原条目采用服务端版本。
+     *
+     * 通用做法 —— 只改 JSON 里的 `id`，再给标题加个「（副本）」后缀，
+     * 其余字段原样保留。这条规则对六种 kind 都成立，不必为每种实体
+     * 写一遍拷贝逻辑，也不会因为将来加了新 kind 就漏掉。
+     *
+     * 副本走 `dirty = true`、`rev = 0`，下次同步作为全新记录推上去，
+     * 服务端会分配 rev=1，和原条目互不相干。
+     *
+     * 为什么必须「都留」而不是二选一：作者可能上午改了弱点、下午改了
+     * 年龄，两台设备各自同步了其中一半。让他二选一，等于逼他放弃另一半。
+     */
+    suspend fun keepBothConflicts(conflict: ConflictEntity) {
+        val obj = runCatching {
+            json.parseToJsonElement(conflict.localPayload) as? JsonObject
+        }.getOrNull()
+
+        if (obj != null) {
+            val copyId = newId()
+            val map = obj.toMutableMap()
+            map["id"] = JsonPrimitive(copyId)
+
+            /*
+             * 标题加后缀。不加的话列表里会并排出现两条一模一样的记录，
+             * 作者根本分不出哪条是副本，也就失去了「都留」的意义。
+             */
+            val nameKey = when {
+                map["name"] != null -> "name"
+                map["title"] != null -> "title"
+                else -> null
+            }
+            if (nameKey != null) {
+                val base = (map[nameKey] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                if (base.isNotBlank()) map[nameKey] = JsonPrimitive("$base（副本）")
+            }
+
+            items.upsert(
+                ItemEntity(
+                    ownerUid = uid,
+                    id = copyId,
+                    kind = conflict.kind,
+                    rev = 0,
+                    serverSeq = 0,
+                    deleted = false,
+                    payload = JsonObject(map).toString(),
+                    clientUpdatedAt = nowMs(),
+                    updatedAt = nowMs(),
+                    dirty = true,
+                )
+            )
+        }
+
+        /* 原条目采用服务端的版本 */
+        val prev = items.get(uid, conflict.itemId)
+        if (prev != null) {
+            items.upsert(
+                prev.copy(
+                    rev = conflict.serverRev,
+                    serverSeq = conflict.serverSeq,
+                    payload = conflict.serverPayload,
+                    dirty = false,
+                    updatedAt = nowMs(),
+                )
+            )
+        }
+        conflicts.markResolved(conflict.id)
+    }
 
     /* ------------------------- 内部 ------------------------- */
 
