@@ -6,6 +6,7 @@ import com.whitemoon319.ocvault.data.auth.TokenStore
 import com.whitemoon319.ocvault.data.db.AppDb
 import com.whitemoon319.ocvault.data.repo.VaultRepo
 import com.whitemoon319.ocvault.notify.Reminder
+import com.whitemoon319.ocvault.data.sync.SyncEngine
 
 /**
  * 手写依赖注入：三个单例，不值得为它引 Hilt。
@@ -29,12 +30,17 @@ class OcApp : Application() {
     lateinit var auth: HttpAuthProvider
         private set
 
+    /** 同步引擎。无状态（进度存在 Room 里），所以单例够用 */
+    lateinit var sync: SyncEngine
+        private set
+
     override fun onCreate() {
         super.onCreate()
         db = AppDb.get(this)
         repo = VaultRepo(db)
         // TokenStore 构造时会解密一次本地会话，几毫秒，放 onCreate 可以接受
         auth = HttpAuthProvider(TokenStore(this))
+        sync = SyncEngine(this, repo, auth)
 
         /*
          * 通知渠道在进程一启动就建好，而不是等到第一次要发通知时。

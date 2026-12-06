@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -105,6 +107,8 @@ fun SettingsScreen(
     val answers by vm.answers.collectAsStateWithLifecycle()
     val projects by vm.projects.collectAsStateWithLifecycle()
     val dirty by vm.dirtyCount.collectAsStateWithLifecycle()
+    val syncBusy by vm.syncBusy.collectAsStateWithLifecycle()
+    val syncNote by vm.syncNote.collectAsStateWithLifecycle()
     val conflicts by vm.openConflicts.collectAsStateWithLifecycle()
 
     /* ── 账号（M2）── */
@@ -236,7 +240,37 @@ fun SettingsScreen(
                         ListItemDivider()
                         InfoRow("回答", "${answers.size} 条 · 连续 ${settings.streak} 天")
                         ListItemDivider()
-                        InfoRow("待同步", "$dirty 条（M3 接同步）")
+                        /*
+                         * 同步入口。
+                         *
+                         * 文案分四档而不是统一一句「同步」：
+                         * 「已是最新」和「3 条待推送」是两种完全不同的处境，
+                         * 前者不该让用户点，后者他点了才知道在等什么。
+                         */
+                        SettingRow(
+                            title = "同步",
+                            description = when {
+                                syncBusy -> "正在同步…"
+                                !syncNote.isNullOrBlank() -> syncNote.orEmpty()
+                                dirty > 0 -> "$dirty 条本地改动待推送"
+                                else -> "已是最新"
+                            },
+                            onClick = { if (!syncBusy) vm.syncNow() },
+                            trailing = {
+                                if (syncBusy) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                } else {
+                                    Text(
+                                        "同步",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            },
+                        )
                         if (conflicts.isNotEmpty()) {
                             ListItemDivider()
                             InfoRow(

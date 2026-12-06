@@ -50,6 +50,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     private val repo = (app as OcApp).repo
     private val auth = (app as OcApp).auth
+    private val syncEngine = (app as OcApp).sync
     private val scope = viewModelScope
 
     /* ═══════════════════ M2：账号 ═══════════════════ */
@@ -605,6 +606,33 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /* -------------------------- 冲突 -------------------------- */
+
+    /* ═══════════════════ M3：同步 ═══════════════════ */
+
+    private val _syncBusy = MutableStateFlow(false)
+    val syncBusy: StateFlow<Boolean> = _syncBusy.asStateFlow()
+
+    /**
+     * 上一次同步的一句话结果。null = 还没同步过。
+     *
+     * 不做成弹窗/toast：同步是后台行为，成功不需要打断用户。
+     * 失败时这行字会留在设置页，他什么时候看都行。
+     */
+    private val _syncNote = MutableStateFlow<String?>(null)
+    val syncNote: StateFlow<String?> = _syncNote.asStateFlow()
+
+    fun syncNow() = scope.launch {
+        if (_syncBusy.value) return@launch
+        _syncBusy.value = true
+        _syncNote.value = null
+        val report = syncEngine.syncNow()
+        _syncNote.value = report.summary
+        _syncBusy.value = false
+    }
+
+    fun clearSyncNote() {
+        _syncNote.value = null
+    }
 
     fun resolveConflict(conflict: ConflictEntity, keepLocal: Boolean) = scope.launch {
         repo.resolveConflict(conflict, keepLocal)

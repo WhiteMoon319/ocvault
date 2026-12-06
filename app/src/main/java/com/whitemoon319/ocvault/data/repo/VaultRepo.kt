@@ -15,6 +15,7 @@ import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.data.model.nowMs
 import com.whitemoon319.ocvault.data.model.todayKey
+import com.whitemoon319.ocvault.data.net.SyncRecord
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
@@ -302,6 +303,134 @@ class VaultRepo(
         saveSettings(next)
         return next
     }
+
+    /* ------------------------- 同步（M3） ------------------------- */
+
+    /** 待推送的本地改动，按 updatedAt 升序 —— 先改的先推，冲突时行为更可预期 */
+    suspend fun dirtyItems(): List<ItemEntity> = items.dirtyOf(uid)
+
+    /** 取原始行（不解码成领域对象）。同步层要的是 payload 字符串本身 */
+    suspend fun rawItem(id: String): ItemEntity? = items.get(uid, id)
+
+    /** 推送成功：回填服务端分配的 rev / serverSeq，并退出 dirty 队列 */
+    suspend fun markPushed(id: String, rev: Int, serverSeq: Long) {
+        val prev = items.get(uid, id) ?: return
+        items.upsert(prev.copy(rev = rev, serverSeq = serverSeq, dirty = false))
+    }
+
+    /**
+     * 把服务端的一条变更落到本地。返回 true 表示本地数据真的变了。
+     *
+     * 三种情况刻意不覆盖：
+     *
+     * 1. **本地有未推改动（dirty）** —— 覆盖会把作者刚写的东西吃掉。
+     *    留着，等推送时由服务端判冲突，两份都能被看见。
+     * 2. **服务端 rev 不比本地大** —— 说明这条已经在本地了（多半是自己
+     *    刚推上去的回音），只推进 serverSeq 让游标能往前走。
+     * 3. 本地没有 → 直接落，dirty = false。
+     *
+     * 注意情形 1 和 2 也要推进 serverSeq：游标不前进，下次 pull 又会拿到
+     * 同一条，同步会卡在原地反复空转。
+     */
+    suspend fun applyRemote(rec: SyncRecord): Boolean {
+        val remotePayload = rec.payload.toString()
+        val prev = items.get(uid, rec.id)
+
+        if (prev == null) {
+            items.upsert(
+                ItemEntity(
+                    ownerUid = uid,
+                    id = rec.id,
+                    kind = rec.kind,
+                    rev = rec.rev,
+                    serverSeq = rec.serverSeq,
+                    deleted = rec.deleted,
+                    payload = remotePayload,
+                    clientUpdatedAt = rec.clientUpdatedAt,
+                    updatedAt = rec.updatedAt,
+                    dirty = false,
+                )
+            )
+            return true
+        }
+
+        if (prev.dirty) {
+            if (rec.serverSeq > prev.serverSeq) items.upsert(prev.copy(serverSeq = rec.serverSeq))
+            return false
+        }
+
+        if (rec.rev <= prev.rev) {
+            if (rec.serverSeq > prev.serverSeq) {
+                items.upsert(prev.copy(serverSeq = rec.serverSeq))
+            }
+            return false
+        }
+
+        items.upsert(
+            prev.copy(
+                kind = rec.kind,
+                rev = rec.rev,
+                serverSeq = rec.serverSeq,
+                deleted = rec.deleted,
+                payload = remotePayload,
+                clientUpdatedAt = rec.clientUpdatedAt,
+                updatedAt = rec.updatedAt,
+                dirty = false,
+            )
+        )
+        return true
+    }
+
+    /**
+     * 记一次冲突。
+     *
+     * 本地行会被置成 `dirty = false`：否则每次同步都会撞上同一个冲突，
+     * 用户的冲突列表会无限膨胀。本地那份并没有丢 —— 它躺在
+     * [ConflictEntity.localPayload] 里，等作者自己选。
+     */
+    suspend fun recordConflict(local: ItemEntity, server: SyncRecord) {
+        conflicts.insert(
+            ConflictEntity(
+                id = "${local.id}@${server.rev}",
+                itemId = local.id,
+                kind = local.kind,
+                localPayload = local.payload,
+                serverPayload = server.payload.toString(),
+                serverRev = server.rev,
+                serverSeq = server.serverSeq,
+                createdAt = nowMs(),
+                resolved = false,
+            )
+        )
+        items.upsert(local.copy(dirty = false))
+    }
+
+    suspend fun syncCursor(): Long = syncState.get(uid)?.since ?: 0L
+
+    /** 拉完一批后推进游标。since 必须单调递增，回退会导致重复拉 */
+    suspend fun savePulled(since: Long, at: Long) {
+        val prev = syncState.get(uid) ?: SyncStateEntity(ownerUid = uid)
+        syncState.upsert(
+            prev.copy(
+                since = maxOf(prev.since, since),
+                lastPullAt = at,
+                lastError = "",
+            )
+        )
+    }
+
+    suspend fun savePushed(at: Long) {
+        val prev = syncState.get(uid) ?: SyncStateEntity(ownerUid = uid)
+        syncState.upsert(prev.copy(lastPushAt = at, lastError = ""))
+    }
+
+    /** 同步失败只记一句话，不抛给 UI —— 离线是常态，不是错误状态 */
+    suspend fun saveSyncError(message: String) {
+        val prev = syncState.get(uid) ?: SyncStateEntity(ownerUid = uid)
+        syncState.upsert(prev.copy(lastError = message.take(300)))
+    }
+
+    suspend fun clearResolvedConflicts() = conflicts.clearResolved()
 
     /* ------------------------- 内部 ------------------------- */
 

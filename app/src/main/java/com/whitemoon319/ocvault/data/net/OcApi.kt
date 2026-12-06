@@ -390,4 +390,38 @@ object OcApi {
         )
         return json.decodeFromString(LintResponse.serializer(), text)
     }
+
+    /* ───────────────────────── 同步（M3） ───────────────────────── */
+
+    /**
+     * 拉取增量。
+     *
+     * [since] 是上次拿到的最大的 serverSeq。服务端按 seq 升序返回，
+     * 保证游标单调 —— 按 updated_at 排会在同一秒内乱序，游标推进会漏记录。
+     */
+    suspend fun syncPull(token: String, since: Long, limit: Int = 200): SyncPullResponse {
+        val text = exec(
+            authBuilder("/oc/sync/pull?since=$since&limit=$limit", token).get().build()
+        )
+        return json.decodeFromString(SyncPullResponse.serializer(), text)
+    }
+
+    /**
+     * 推送一批操作。
+     *
+     * 服务端在一个事务里处理整批：不能逐条提交，否则重试时会出现
+     * 「前 3 条成功、第 4 条失败」，客户端拿到的 results 只覆盖一半，
+     * 状态就乱了。
+     *
+     * 单次上限 200 条（超了 413 too_many_ops），调用方负责分批。
+     */
+    suspend fun syncPush(token: String, req: SyncPushRequest): SyncPushResponse {
+        val body = json.encodeToString(SyncPushRequest.serializer(), req)
+        val text = exec(
+            authBuilder("/oc/sync/push", token)
+                .post(body.toRequestBody(JSON_MEDIA))
+                .build()
+        )
+        return json.decodeFromString(SyncPushResponse.serializer(), text)
+    }
 }
