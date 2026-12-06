@@ -2,6 +2,8 @@ package com.whitemoon319.ocvault.ui.profile
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,12 +48,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.whitemoon319.ocvault.data.AvatarStore
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.OcField
 import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.ui.VaultViewModel
+import com.whitemoon319.ocvault.ui.components.OcAvatar
 import kotlinx.coroutines.delay
 
 private val PRESET_COLORS = listOf(
@@ -65,6 +70,18 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
     var draft by remember(ocId) { mutableStateOf<Oc?>(null) }
     var loaded by remember(ocId) { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+
+    val ctx = LocalContext.current
+    /*
+     * 系统相册选择器（SAF / Photo Picker）。不需要任何存储权限 ——
+     * 系统把选中的那一张以 URI 授权给本应用，我们只读一次就落盘。
+     */
+    val pickAvatar = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val name = AvatarStore.save(ctx, ocId, uri)
+            if (name != null) draft = draft?.copy(avatar = name)
+        }
+    }
 
     LaunchedEffect(ocId) {
         draft = vm.loadOc(ocId)
@@ -149,6 +166,43 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { Spacer(Modifier.height(4.dp)) }
+
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OcAvatar(
+                        oc = oc,
+                        size = 88.dp,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { pickAvatar.launch("image/*") },
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "头像",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "点左边的圆从相册选一张，会自动居中裁成方形。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (oc.avatar.isNotBlank()) {
+                            TextButton(
+                                onClick = {
+                                    AvatarStore.delete(ctx, oc.avatar)
+                                    draft = oc.copy(avatar = "")
+                                },
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                            ) {
+                                Text("移除头像", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+            }
 
             item {
                 OutlinedTextField(

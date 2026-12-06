@@ -47,6 +47,14 @@ data class Oc(
     val role: String = "主角",
     /** ARGB，存 Long 是因为 Compose 的 Color 不能直接序列化 */
     val colorArgb: Long = 0xFF7C6FF0,
+    /**
+     * 头像文件名（不是绝对路径）。
+     *
+     * 只存 "xxx.jpg"，真正的目录由 AvatarStore 拼 —— 存绝对路径的话，
+     * 应用数据目录一变（重装、换设备、多用户）整批头像就全失效。
+     * 空字符串 = 没有头像，UI 回退到「首字 + 主题色」的圆形。
+     */
+    val avatar: String = "",
     val fields: List<OcField> = emptyList(),
     val tags: List<String> = emptyList(),
     val createdAt: Long = nowMs(),

@@ -1,62 +1,91 @@
 package com.whitemoon319.ocvault.ui.relation
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CenterFocusStrong
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.ui.VaultViewModel
+import com.whitemoon319.ocvault.ui.components.OcAvatar
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
+
+/** 节点占位尺寸。布局按它算最小间距，必须和实际渲染一致 */
+private val NODE_W = 88.dp
+private val NODE_H = 96.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -68,9 +97,19 @@ fun RelationScreen(
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val relations by vm.relations.collectAsStateWithLifecycle()
 
+    var selectedId by remember { mutableStateOf<String?>(null) }
+    var listExpanded by remember { mutableStateOf(false) }
+    var showCreate by remember { mutableStateOf(false) }
     var newFrom by remember { mutableStateOf<String?>(null) }
     var newTo by remember { mutableStateOf<String?>(null) }
-    var showCreate by remember { mutableStateOf(false) }
+    var resetTick by remember { mutableStateOf(0) }
+
+    val selectedOc = ocs.firstOrNull { it.id == selectedId }
+    val shown = remember(relations, selectedId) {
+        val sel = selectedId
+        if (sel == null) relations
+        else relations.filter { it.fromId == sel || it.toId == sel }
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -80,13 +119,20 @@ fun RelationScreen(
                 title = {
                     Column {
                         Text("关系", style = MaterialTheme.typography.headlineMedium)
-                        if (relations.isNotEmpty()) {
-                            Text(
-                                "${relations.size} 条连线",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                        Text(
+                            when {
+                                selectedOc != null -> "已选中「${selectedOc.name.ifBlank { "未命名" }}」，再点一次取消"
+                                relations.isEmpty() -> "还没有连线"
+                                else -> "${ocs.size} 人 · ${relations.size} 条线 · 双指可缩放"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { resetTick++ }) {
+                        Icon(Icons.Outlined.CenterFocusStrong, contentDescription = "重新排布")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -114,52 +160,30 @@ fun RelationScreen(
                         Text("还没有角色", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "关系图需要至少两个人。先去「档案」建两个。",
+                            "关系图至少需要两个人。先去「档案」建两个，再回来连线。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
             } else {
-                GraphCanvas(
+                GraphArea(
                     ocs = ocs,
                     relations = relations,
-                    modifier = Modifier.fillMaxWidth().weight(0.52f),
-                    onNodeTap = { ocId ->
-                        // 点人 = 看他所有关系里最早的那条（没有就什么都不做）
-                        relations.firstOrNull { it.fromId == ocId || it.toId == ocId }
-                            ?.let { onOpen(it.id) }
-                    },
+                    selectedId = selectedId,
+                    onSelect = { selectedId = if (selectedId == it) null else it },
+                    resetTick = resetTick,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
                 )
 
-                Spacer(Modifier.height(4.dp))
-
-                if (relations.isEmpty()) {
-                    Box(Modifier.fillMaxWidth().weight(0.4f), contentAlignment = Alignment.TopCenter) {
-                        Text(
-                            "点右下角「连线」，把两个人接起来。\n关系是双向的，可以分别写他怎么看她、她怎么看他。",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(0.48f),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                            start = 16.dp, end = 16.dp, bottom = 96.dp,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(relations, key = { it.id }) { rel ->
-                            RelationCard(
-                                rel = rel,
-                                fromName = ocs.firstOrNull { it.id == rel.fromId }?.name.orEmpty(),
-                                toName = ocs.firstOrNull { it.id == rel.toId }?.name.orEmpty(),
-                                onClick = { onOpen(rel.id) },
-                            )
-                        }
-                    }
-                }
+                RelationPanel(
+                    relations = shown,
+                    ocs = ocs,
+                    selectedName = selectedOc?.name,
+                    expanded = listExpanded || selectedId != null,
+                    onToggle = { listExpanded = !listExpanded },
+                    onOpen = onOpen,
+                )
             }
         }
     }
@@ -169,7 +193,7 @@ fun RelationScreen(
         val pickedB = newTo
         AlertDialog(
             onDismissRequest = { showCreate = false },
-            title = { Text("和谁有关？") },
+            title = { Text("谁和谁？") },
             text = {
                 Column {
                     Text("第一个", style = MaterialTheme.typography.labelSmall)
@@ -225,45 +249,304 @@ fun RelationScreen(
     }
 }
 
+/* ------------------------------ 画布 ------------------------------ */
+
 @Composable
-private fun RelationCard(
-    rel: Relation,
-    fromName: String,
-    toName: String,
-    onClick: () -> Unit,
+private fun GraphArea(
+    ocs: List<Oc>,
+    relations: List<Relation>,
+    selectedId: String?,
+    onSelect: (String) -> Unit,
+    resetTick: Int,
+    modifier: Modifier = Modifier,
 ) {
+    val density = LocalDensity.current
+    var scale by remember { mutableFloatStateOf(1f) }
+    var pan by remember { mutableStateOf(Offset.Zero) }
+    // 用户拖过的位置；没有记录就用算法算的
+    val userPos = remember { mutableStateMapOf<String, Offset>() }
+
+    // Canvas 的 draw lambda 不是 @Composable，主题色必须在这里先取出来
+    val primary = MaterialTheme.colorScheme.primary
+    val baseLine = MaterialTheme.colorScheme.outline
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
+    val chipBg = MaterialTheme.colorScheme.surface
+
+    LaunchedEffect(resetTick) { userPos.clear() }
+
+    BoxWithConstraints(modifier) {
+        val w = with(density) { maxWidth.toPx() }
+        val h = with(density) { maxHeight.toPx() }
+
+        val nodeW = with(density) { NODE_W.toPx() }
+        val nodeH = with(density) { NODE_H.toPx() }
+        val minGap = nodeW + with(density) { 12.dp.toPx() }
+
+        val idKey = ocs.joinToString { it.id }
+        val edgeKey = relations.joinToString { "${it.fromId}>${it.toId}" }
+
+        val base = remember(idKey, edgeKey, w, h) {
+            if (w <= 0f || h <= 0f) emptyMap()
+            else forceLayout(
+                ids = ocs.map { it.id },
+                edges = relations.map { it.fromId to it.toId },
+                width = w,
+                height = h,
+                minGap = minGap,
+            )
+        }
+
+        val transformState = rememberTransformableState { zoom, panChange, _ ->
+            scale = (scale * zoom).coerceIn(0.55f, 2.4f)
+            pan += panChange
+        }
+
+        Box(
+            Modifier
+                .fillMaxSize()
+                .transformable(transformState)
+                .graphicsLayer(
+                    scaleX = scale,
+                    scaleY = scale,
+                    translationX = pan.x,
+                    translationY = pan.y,
+                )
+        ) {
+            /* ---------------- 连线 ---------------- */
+            Canvas(Modifier.fillMaxSize()) {
+                val nodeR = with(density) { 26.dp.toPx() }
+                val textPx = with(density) { 10.sp.toPx() }
+                val padX = with(density) { 7.dp.toPx() }
+                val padY = with(density) { 3.dp.toPx() }
+                val arrow = with(density) { 7.dp.toPx() }
+
+                relations.forEach { rel ->
+                    val a = base[rel.fromId]
+                    val b = base[rel.toId]
+                    if (a == null || b == null) return@forEach
+                    val pa = userPos[rel.fromId] ?: a
+                    val pb = userPos[rel.toId] ?: b
+
+                    val touching = selectedId == null ||
+                        selectedId == rel.fromId || selectedId == rel.toId
+                    val alpha = if (touching) 1f else 0.16f
+                    val color = if (selectedId != null && touching) primary else baseLine
+
+                    drawLine(
+                        color = color.copy(alpha = alpha * 0.85f),
+                        start = pa,
+                        end = pb,
+                        strokeWidth = (1f + rel.intensity * 0.7f),
+                    )
+
+                    // 箭头落在靠近 to 的一侧，让「谁指向谁」看得出来
+                    val d = pb - pa
+                    val len = sqrt(d.x * d.x + d.y * d.y)
+                    if (len > 1f) {
+                        val ux = d.x / len
+                        val uy = d.y / len
+                        val tip = pb - Offset(ux, uy) * (nodeR + 8f)
+                        val path = Path().apply {
+                            moveTo(tip.x, tip.y)
+                            lineTo(tip.x - ux * arrow - uy * arrow * 0.55f, tip.y - uy * arrow + ux * arrow * 0.55f)
+                            lineTo(tip.x - ux * arrow + uy * arrow * 0.55f, tip.y - uy * arrow - ux * arrow * 0.55f)
+                            close()
+                        }
+                        drawPath(path, color.copy(alpha = alpha))
+                    }
+
+                    // 关系名挂在中点，垫一个胶囊底色，压在线上也读得清
+                    if (rel.type.isNotBlank()) {
+                        val mid = Offset((pa.x + pb.x) / 2f, (pa.y + pb.y) / 2f)
+                        val paint = android.graphics.Paint().apply {
+                            this.color = labelColor
+                            this.textSize = textPx
+                            this.textAlign = android.graphics.Paint.Align.CENTER
+                            this.isAntiAlias = true
+                            this.alpha = (alpha * 255).toInt()
+                        }
+                        val tw = paint.measureText(rel.type)
+                        val bw = tw + padX * 2
+                        val bh = textPx + padY * 2
+                        drawRoundRect(
+                            color = chipBg.copy(alpha = if (touching) 0.95f else 0.5f),
+                            topLeft = Offset(mid.x - bw / 2, mid.y - bh / 2),
+                            size = Size(bw, bh),
+                            cornerRadius = CornerRadius(bh / 2),
+                        )
+                        drawIntoCanvas { canvas ->
+                            canvas.nativeCanvas.drawText(rel.type, mid.x, mid.y + textPx * 0.36f, paint)
+                        }
+                    }
+                }
+            }
+
+            /* ---------------- 节点 ---------------- */
+            ocs.forEach { oc ->
+                val p = userPos[oc.id] ?: base[oc.id] ?: Offset(w / 2f, h / 2f)
+                val isSel = selectedId == oc.id
+                val related = relations.any {
+                    (it.fromId == selectedId && it.toId == oc.id) ||
+                        (it.toId == selectedId && it.fromId == oc.id)
+                }
+                val dim = selectedId != null && !isSel && !related
+                val alpha by animateFloatAsState(if (dim) 0.3f else 1f, label = "nodeAlpha")
+
+                Column(
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                (p.x - nodeW / 2f).roundToInt(),
+                                (p.y - nodeH / 2f).roundToInt(),
+                            )
+                        }
+                        .width(NODE_W)
+                        .graphicsLayer(alpha = alpha)
+                        .pointerInput(oc.id) {
+                            detectDragGestures { change, delta ->
+                                change.consume()
+                                userPos[oc.id] = (userPos[oc.id] ?: base[oc.id] ?: p) + delta
+                            }
+                        }
+                        .clickable { onSelect(oc.id) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    OcAvatar(
+                        oc = oc,
+                        size = if (isSel) 56.dp else 48.dp,
+                        ring = true,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = oc.name.ifBlank { "未命名" },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSel) primary else MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        text = oc.role,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.outline,
+                        fontSize = 9.sp,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/* ---------------------------- 底部关系面板 ---------------------------- */
+
+@Composable
+private fun RelationPanel(
+    relations: List<Relation>,
+    ocs: List<Oc>,
+    selectedName: String?,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onOpen: (String) -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        tonalElevation = 3.dp,
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { onToggle() }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (selectedName != null) "「${selectedName.ifBlank { "未命名" }}」的关系（${relations.size}）"
+                    else "全部关系（${relations.size}）",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    if (expanded) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            if (expanded) {
+                if (relations.isEmpty()) {
+                    Box(
+                        Modifier.fillMaxWidth().height(96.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "这个范围里还没有连线",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().height(200.dp),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(relations, key = { it.id }) { rel ->
+                            RelationRow(
+                                rel = rel,
+                                from = ocs.firstOrNull { it.id == rel.fromId },
+                                to = ocs.firstOrNull { it.id == rel.toId },
+                                onClick = { onOpen(rel.id) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RelationRow(rel: Relation, from: Oc?, to: Oc?, onClick: () -> Unit) {
     Card(
         onClick = onClick,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        shape = RoundedCornerShape(12.dp),
     ) {
-        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
+        Row(
+            Modifier.fillMaxWidth().padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (from != null) OcAvatar(from, size = 28.dp)
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                 Text(
-                    "${fromName.ifBlank { "?" }} → ${toName.ifBlank { "?" }}",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
+                    "${from?.name?.ifBlank { "?" } ?: "?"} → ${to?.name?.ifBlank { "?" } ?: "?"}",
+                    style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Spacer(Modifier.height(2.dp))
                 Text(
-                    rel.type + if (rel.note.isNotBlank()) " · ${rel.note}" else "",
-                    style = MaterialTheme.typography.bodySmall,
+                    buildString {
+                        append(rel.type)
+                        if (rel.note.isNotBlank()) append(" · ").append(rel.note)
+                    },
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            // 强度用小圆点表示，比数字直观
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 repeat(5) { i ->
                     Box(
                         Modifier
-                            .size(6.dp)
+                            .size(5.dp)
                             .background(
                                 if (i < rel.intensity) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.surfaceVariant,
+                                else MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
                                 CircleShape,
                             )
                     )
@@ -273,150 +556,53 @@ private fun RelationCard(
     }
 }
 
-/**
- * 力导向图。
- *
- * 不用第三方图库（GraphView 之类）的原因：那些库要么只画有向图、要么
- * 不支持「点人名跳转」，而这里一共就几十个节点，一百行迭代足够。
- *
- * 迭代次数固定 240 次、在 remember 里算一次，滑动时不再重算 —— 移动端
- * 每帧跑物理模拟会掉帧，而静态图完全够看。
- */
-@Composable
-private fun GraphCanvas(
-    ocs: List<Oc>,
-    relations: List<Relation>,
-    modifier: Modifier = Modifier,
-    onNodeTap: (String) -> Unit,
-) {
-    val density = LocalDensity.current
-    val nameColor = MaterialTheme.colorScheme.onBackground.toArgb()
-    val lineColor = MaterialTheme.colorScheme.outline
-    val bg = MaterialTheme.colorScheme.surfaceVariant
-
-    BoxWithConstraints(modifier) {
-        val w = with(density) { maxWidth.toPx() }
-        val h = with(density) { maxHeight.toPx() }
-
-        val nodeKey = ocs.joinToString { it.id + it.colorArgb }
-        val edgeKey = relations.joinToString { "${it.fromId}>${it.toId}${it.type}${it.intensity}" }
-
-        val positions = remember(nodeKey, edgeKey, w, h) {
-            forceLayout(
-                nodes = ocs.map { it.id },
-                edges = relations.map { it.fromId to it.toId },
-                width = w,
-                height = h,
-            )
-        }
-
-        val radius = with(density) { 15.dp.toPx() }
-        val textSize = with(density) { 11.sp.toPx() }
-        val textGap = with(density) { 13.dp.toPx() }
-
-        Canvas(
-            Modifier
-                .fillMaxSize()
-                .pointerInput(nodeKey, positions) {
-                    detectTapGestures { tap ->
-                        val hit = ocs.firstOrNull { oc ->
-                            val p = positions[oc.id] ?: return@firstOrNull false
-                            (tap - p).getDistance() <= radius * 1.8f
-                        }
-                        if (hit != null) onNodeTap(hit.id)
-                    }
-                }
-        ) {
-            // 底：淡淡的网格，让人感觉这是张图而不是散落的点
-            val step = with(density) { 28.dp.toPx() }
-            var x = 0f
-            while (x < size.width) {
-                drawLine(bg, Offset(x, 0f), Offset(x, size.height), 0.6f)
-                x += step
-            }
-            var y = 0f
-            while (y < size.height) {
-                drawLine(bg, Offset(0f, y), Offset(size.width, y), 0.6f)
-                y += step
-            }
-
-            relations.forEach { rel ->
-                val a = positions[rel.fromId] ?: return@forEach
-                val b = positions[rel.toId] ?: return@forEach
-                drawLine(
-                    color = lineColor.copy(alpha = 0.25f + 0.1f * rel.intensity),
-                    start = a,
-                    end = b,
-                    strokeWidth = with(density) { (1f + rel.intensity * 0.8f) },
-                )
-            }
-
-            ocs.forEach { oc ->
-                val p = positions[oc.id] ?: return@forEach
-                val accent = Color(oc.colorArgb.toInt())
-                drawCircle(color = accent.copy(alpha = 0.18f), radius = radius * 1.9f, center = p)
-                drawCircle(color = accent, radius = radius, center = p)
-
-                drawIntoCanvas { canvas ->
-                    val paint = android.graphics.Paint().apply {
-                        color = nameColor
-                        // 右侧的 textSize 是外层那个 val（局部变量优先于 receiver），
-                        // 左边必须写 this.，否则 K2 编译器把它当成给 val 赋值
-                        this.textSize = textSize
-                        textAlign = android.graphics.Paint.Align.CENTER
-                        isAntiAlias = true
-                        typeface = android.graphics.Typeface.DEFAULT_BOLD
-                    }
-                    val label = oc.name.ifBlank { "未命名" }
-                    canvas.nativeCanvas.drawText(label, p.x, p.y + radius + textGap, paint)
-                }
-            }
-        }
-    }
-}
+/* ---------------------------- 布局算法 ---------------------------- */
 
 /**
- * 简单力导向。
+ * 力导向 + 碰撞分离。
  *
- * 三步：节点互相排斥、有边的互相吸引、所有节点被拉向中心。
- * 初始位置用圆环，但每个点加一点随机抖动 —— 否则对称的初始状态
- * 会算出对称的结果，几个人会叠在一起。
+ * 上一版只有斥力和引力，人一多就叠在一起 —— 因为公式允许两个点重合。
+ * 这一版每轮迭代末尾强制把距离小于 minGap 的点推开，保证每个头像都看得见。
+ *
+ * 迭代 160 次：再加次数肉眼看不出来，但角色多时会在主线程上卡一下。
  */
 private fun forceLayout(
-    nodes: List<String>,
+    ids: List<String>,
     edges: List<Pair<String, String>>,
     width: Float,
     height: Float,
-    iterations: Int = 240,
+    minGap: Float,
+    iterations: Int = 160,
 ): Map<String, Offset> {
-    if (nodes.isEmpty() || width <= 0f || height <= 0f) return emptyMap()
+    if (ids.isEmpty() || width <= 0f || height <= 0f) return emptyMap()
+
     val cx = width / 2f
     val cy = height / 2f
     val rnd = Random(0x5EED)
+    val pad = minGap / 2f
 
-    val pos = HashMap<String, Offset>(nodes.size)
-    nodes.forEachIndexed { i, id ->
-        val angle = (2 * Math.PI * i / nodes.size).toFloat()
-        val r = minOf(width, height) * 0.32f
+    val pos = HashMap<String, Offset>(ids.size)
+    ids.forEachIndexed { i, id ->
+        val angle = (2.0 * Math.PI * i / ids.size).toFloat()
+        val r = minOf(width, height) * 0.33f
         pos[id] = Offset(
-            cx + r * kotlin.math.cos(angle) + rnd.nextFloat() * 12f - 6f,
-            cy + r * kotlin.math.sin(angle) + rnd.nextFloat() * 12f - 6f,
+            (cx + r * cos(angle) + rnd.nextFloat() * 10f - 5f).coerceIn(pad, width - pad),
+            (cy + r * sin(angle) + rnd.nextFloat() * 10f - 5f).coerceIn(pad, height - pad),
         )
     }
 
-    val idealEdge = minOf(width, height) * 0.34f
-    val k = minOf(width, height) * 0.5f
+    val k = minOf(width, height) * 0.42f
 
     repeat(iterations) { iter ->
-        val temp = (1f - iter.toFloat() / iterations) * (minOf(width, height) * 0.06f) + 0.5f
-        val disp = HashMap<String, Offset>(nodes.size)
-        nodes.forEach { disp[it] = Offset.Zero }
+        val temp = (1f - iter.toFloat() / iterations) * (minOf(width, height) * 0.05f) + 0.4f
+        val disp = HashMap<String, Offset>(ids.size)
+        ids.forEach { disp[it] = Offset.Zero }
 
         // 斥力
-        for (i in nodes.indices) {
-            for (j in i + 1 until nodes.size) {
-                val a = nodes[i]
-                val b = nodes[j]
+        for (i in ids.indices) {
+            for (j in i + 1 until ids.size) {
+                val a = ids[i]
+                val b = ids[j]
                 val pa = pos.getValue(a)
                 val pb = pos.getValue(b)
                 var d = pa - pb
@@ -439,32 +625,51 @@ private fun forceLayout(
             val pb = pos[b] ?: return@forEach
             val d = pa - pb
             val dist = sqrt(d.x * d.x + d.y * d.y).coerceAtLeast(0.01f)
-            val f = (dist * dist) / k * 0.08f
+            val f = (dist * dist) / k * 0.055f
             val ux = d.x / dist
             val uy = d.y / dist
             disp[a] = (disp[a] ?: Offset.Zero) - Offset(ux * f, uy * f)
             disp[b] = (disp[b] ?: Offset.Zero) + Offset(ux * f, uy * f)
         }
 
-        // 向心力 + 落位
-        nodes.forEach { id ->
+        // 向心 + 落位
+        ids.forEach { id ->
             val p = pos.getValue(id)
             val d = disp.getValue(id)
             val toCenter = Offset(cx - p.x, cy - p.y) * 0.012f
-            var step = d * 0.02f + toCenter
+            var step = d * 0.016f + toCenter
             val len = sqrt(step.x * step.x + step.y * step.y)
             if (len > temp) step = step * (temp / len)
-            var next = p + step
-
-            // 别让节点飞出画布
-            next = Offset(
-                next.x.coerceIn(radiusPad, width - radiusPad),
-                next.y.coerceIn(radiusPad, height - radiusPad),
+            pos[id] = Offset(
+                (p.x + step.x).coerceIn(pad, width - pad),
+                (p.y + step.y).coerceIn(pad, height - pad),
             )
-            pos[id] = next
+        }
+
+        // 碰撞分离：这一步才是「人多也不重叠」的关键
+        for (i in ids.indices) {
+            for (j in i + 1 until ids.size) {
+                val a = ids[i]
+                val b = ids[j]
+                val pa = pos.getValue(a)
+                val pb = pos.getValue(b)
+                val d = pa - pb
+                val dist = sqrt(d.x * d.x + d.y * d.y)
+                if (dist > 0.01f && dist < minGap) {
+                    val push = (minGap - dist) / 2f
+                    val ux = d.x / dist
+                    val uy = d.y / dist
+                    pos[a] = Offset(
+                        (pa.x + ux * push).coerceIn(pad, width - pad),
+                        (pa.y + uy * push).coerceIn(pad, height - pad),
+                    )
+                    pos[b] = Offset(
+                        (pb.x - ux * push).coerceIn(pad, width - pad),
+                        (pb.y - uy * push).coerceIn(pad, height - pad),
+                    )
+                }
+            }
         }
     }
     return pos
 }
-
-private const val radiusPad = 40f
