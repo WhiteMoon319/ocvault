@@ -182,10 +182,22 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
      * draft 还是 null（数据是 LaunchedEffect 里异步读的）。原来直接写
      * `draft?.let { vm.saveOc(it) }`，表达式永远拿到 null，这个保险一直是坏的。
      */
+    /*
+     * 删除标记。
+     *
+     * onDispose 里的「离开前再存一次」在删除场景下是灾难：确认删除后立刻
+     * onBack()，两条写入路径抢同一个 id，保存后到就复活。
+     *
+     * Repo 层已经堵住了（write 拒绝写墓碑），这里是第二道 —— 让那条保存
+     * 压根不发出去。两道都留着：Repo 那道防「任何迟到的保存」，
+     * 这道让删除路径本身干净。
+     */
+    val deletedNow = remember { mutableStateOf(false) }
+
     val latestDraft by rememberUpdatedState(draft)
     DisposableEffect(ocId) {
         onDispose {
-            latestDraft?.let { vm.saveOc(it) }
+            if (!deletedNow.value) latestDraft?.let { vm.saveOc(it) }
         }
     }
 
@@ -509,12 +521,20 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("删除「${oc.name.ifBlank { "未命名" }}」？") },
-            text = { Text("会保留一条删除记录，这样以后多端同步时不会又冒出来。") },
+            text = { Text("会从列表移除，并在本地留一条删除标记。这样多端同步时，别的设备上的旧版本不会把它推回来。") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
-                    vm.deleteOc(oc.id)
-                    onBack()
+                    /*
+                     * 先立旗，再删。
+                     *
+                     * 旗子必须在 onBack() 之前立好 —— onBack 会立刻触发
+                     * onDispose，而 onDispose 是同步读这个 flag 的。
+                     * 顺序反了，那道保险就照常触发，等于白立。
+                     */
+                    deletedNow.value = true
+                    // 删完才返回：列表不会「先显示再消失」闪一下
+                    vm.deleteOc(oc.id) { onBack() }
                 }) { Text("删除", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {

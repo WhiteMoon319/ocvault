@@ -677,6 +677,27 @@ class VaultRepo(
 
     private suspend fun write(id: String, kind: Kind, payload: String) {
         val prev = items.get(uid, id)
+
+        /*
+         * 已经打了墓碑的记录，拒绝写入。
+         *
+         * ── 这是在修一个真实 bug：「删了之后瞬间再冒出来」 ──────────
+         *
+         * 删除按钮按下后，编辑页立刻 onBack()，而 deleteOc 和
+         * onDispose 里的「最后一道保险保存」是两个独立的协程 —— 谁先落库
+         * 取决于调度。如果保存后到，write 会把 deleted 写回 false，
+         * 记录当场复活。
+         *
+         * 堵在 write 这一层而不是只改调用方：删除路径不止一条
+         * （delete / deleteProject 级联 / deleteQuestion），而且任何
+         * 迟到的防抖保存都会走这里。漏一条就继续冒。
+         *
+         * 代价：目前没有「恢复已删记录」的功能，所以这个拒绝不会挡住
+         * 任何正常写入。将来真要做还原，得单独开一条恢复路径，
+         * 而不是让普通的 save 把墓碑冲掉。
+         */
+        if (prev?.deleted == true) return
+
         val ts = nowMs()
 
         /*

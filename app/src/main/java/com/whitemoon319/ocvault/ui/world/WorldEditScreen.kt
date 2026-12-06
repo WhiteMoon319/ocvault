@@ -67,8 +67,15 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
         vm.saveWorld(d)
     }
 
+    /*
+     * 删除标记。删除确认后立刻 onBack()，onDispose 里那道「离开前保存」
+     * 会把已打墓碑的记录再写一次 —— 写回 deleted=false 就复活了。
+     * Repo 层已经拦了（write 拒绝写墓碑），这里是第二道，让它压根不发。
+     */
+    val deletedNow = remember { mutableStateOf(false) }
+
     DisposableEffect(id) {
-        onDispose { draft?.let { vm.saveWorld(it) } }
+        onDispose { if (!deletedNow.value) draft?.let { vm.saveWorld(it) } }
     }
 
     val entry = draft
@@ -212,13 +219,17 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("删除「${entry.title.ifBlank { "未命名" }}」？") },
-            text = { Text("会保留一条删除记录，多端同步时不会又冒出来。") },
+            text = { Text("会从列表移除，并在本地留一条删除标记。它下面的子条目也会一起删掉。") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
-                    // 级联：它下面的子条目也一起打墓碑，否则会留下指向已删节点的孤儿
-                    vm.deleteWorldCascade(entry.id)
-                    onBack()
+                    deletedNow.value = true
+                    /*
+                     * 级联：它下面的子条目也一起打墓碑，否则会留下指向
+                     * 已删节点的孤儿。删完才 onBack —— 列表不会闪，
+                     * 也不会和 onDispose 保存抢同一个 id。
+                     */
+                    vm.deleteWorldCascade(entry.id) { onBack() }
                 }) { Text("删除", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {

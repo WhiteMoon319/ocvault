@@ -16,7 +16,6 @@ import com.whitemoon319.ocvault.data.net.QuizQuestion
 import com.whitemoon319.ocvault.data.net.QuizRelation
 import com.whitemoon319.ocvault.data.net.QuizRequest
 import com.whitemoon319.ocvault.data.db.ConflictEntity
-import com.whitemoon319.ocvault.data.repo.VaultRepo
 import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Project
@@ -504,7 +503,20 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun loadOc(id: String): Oc? = repo.getOc(id)
 
-    fun deleteOc(id: String) = scope.launch { repo.delete(id) }
+    /**
+     * 删除角色。
+     *
+     * [onDone] 在**落库之后**才触发，调用方靠它决定什么时候 onBack()。
+     *
+     * 原来是「先 onBack 再删」：列表立刻重组，那条记录还在、几十毫秒后
+     * 又消失，肉眼看得见闪一下。更要命的是那一刻 onDispose 的
+     * 「离开前保存」和删除在抢同一个 id，谁后落库谁赢 —— 保存后到
+     * 就把 deleted 写回 false，记录当场复活。
+     */
+    fun deleteOc(id: String, onDone: () -> Unit = {}) = scope.launch {
+        repo.delete(id)
+        onDone()
+    }
 
     /* -------------------------- 世界 -------------------------- */
 
@@ -536,7 +548,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      * 否则会留下一堆 parentId 指向已删节点的孤儿 —— 树里看不见，
      * 但它们还在库里，以后同步还会推上去。
      */
-    fun deleteWorldCascade(id: String) = scope.launch {
+    fun deleteWorldCascade(id: String, onDone: () -> Unit = {}) = scope.launch {
         suspend fun collect(target: String, all: List<WorldEntry>, acc: MutableSet<String>) {
             if (!acc.add(target)) return
             all.filter { it.parentId == target }.forEach { collect(it.id, all, acc) }
@@ -545,6 +557,8 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         val ids = mutableSetOf<String>()
         collect(id, all, ids)
         ids.forEach { repo.delete(it) }
+        // 全部墓碑落库后才回调 —— 调用方靠它决定何时 onBack()
+        onDone()
     }
 
     /* -------------------------- 关系 -------------------------- */
@@ -553,7 +567,10 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun loadRelation(id: String): Relation? = repo.getRelation(id)
 
-    fun deleteRelation(id: String) = scope.launch { repo.delete(id) }
+    fun deleteRelation(id: String, onDone: () -> Unit = {}) = scope.launch {
+        repo.delete(id)
+        onDone()
+    }
 
     fun createRelation(fromId: String, toId: String, onCreated: (String) -> Unit) {
         val pid = _currentProjectId.value
