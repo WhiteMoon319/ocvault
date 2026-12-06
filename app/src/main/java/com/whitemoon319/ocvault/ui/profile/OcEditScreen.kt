@@ -649,7 +649,7 @@ private fun StructureDialog(
                             busy = false
                         }
                     },
-                ) { Text(if (busy) "拆解中…" else "开始拆") }
+                ) { Text(if (busy) "拆解中…（长文可能要一两分钟）" else "开始拆") }
             } else {
                 TextButton(
                     enabled = picked.isNotEmpty(),

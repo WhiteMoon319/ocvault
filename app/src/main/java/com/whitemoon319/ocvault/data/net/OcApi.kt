@@ -254,14 +254,18 @@ object OcApi {
     private val http = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
         /*
-         * readTimeout 给到 60 秒，不是为了慢，是因为 AI 真的慢。
+         * readTimeout 给到 180 秒。
          *
-         * 实测：/oc/ai/quiz 出 2 道题耗时 10.65 秒（inTok 276 / outTok 682）。
-         * 出 12 道题时 maxTokens 会翻几倍，输出更长、思考更久，20 秒很容易撞线。
-         * 撞线的表现是 SocketTimeoutException —— 用户看到「网络错误」，
-         * 但服务端其实已经把这次调用算进 token 用量了，白花钱还拿不到题。
+         * 实测：/oc/ai/quiz 出 2 道题 10.65 秒，/oc/ai/structure 拆 250 字 14.4 秒。
+         * 但这是**思考型**模型，耗时随输入长度非线性增长 —— 1448 字的人物小传
+         * 跑过 60 秒是常事，20 秒更是必撞。
+         *
+         * 这里必须比服务端的 OC_AI_TIMEOUT_MS（170 秒）更长。如果客户端先断，
+         * 用户看到的是 OkHttp 抛出的裸 "timeout"：既不知道是内容太多、模型卡住
+         * 还是网络抖动，也不知道这次调用其实已经计过费。让服务端先超时，
+         * 它能把 ai_truncated / upstream_unavailable 这类具体原因带回来。
          */
-        .readTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(180, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS)
         .build()
 
