@@ -25,6 +25,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import androidx.room.withTransaction
 import kotlinx.serialization.json.Json
 
 /**
@@ -365,6 +366,24 @@ class VaultRepo(
             return false
         }
 
+        /*
+         * 本地是墓碑、服务端还活着 → 保留墓碑。
+         *
+         * 这条是「删了又冒出来」最隐蔽的一条路：删除在本地打了墓碑，但
+         * 推送被判冲突（baseRev 对不上）、或者那批推送失败，于是服务端
+         * 仍然认为这条活着。之后一次 pull 把服务端的旧版本拉下来，只要
+         * 它的 rev 比本地大，就会被当成「更新的版本」覆盖回本地 ——
+         * 用户什么都没做，记录自己回来了。
+         *
+         * 判据很简单：**本地墓碑优先**。删除是用户明确表达的意图，服务端
+         * 上的活记录只能说明「它还没收到这个意图」，不能说明用户反悔。
+         * 真要恢复，走「都留」或手动新建，而不是让同步默默撤销删除。
+         */
+        if (prev.deleted && !rec.deleted) {
+            if (rec.serverSeq > prev.serverSeq) items.upsert(prev.copy(serverSeq = rec.serverSeq))
+            return false
+        }
+
         if (rec.rev <= prev.rev) {
             if (rec.serverSeq > prev.serverSeq) {
                 items.upsert(prev.copy(serverSeq = rec.serverSeq))
@@ -701,31 +720,50 @@ class VaultRepo(
         val ts = nowMs()
 
         /*
-         * 历史只在内容真的变了的时候记。
+         * 真正的写入包在一个数据库事务里，事务内再查一次墓碑。
          *
-         * 编辑页每敲一个字都会调 save —— 500ms 防抖之后仍可能一秒写三次。
-         * 不加这道判断，历史会被「祁」「祁昭」「祁昭·」这种中间态塞满，
-         * 三十条上限一天就用光了。
+         * 上面那句 `if (prev?.deleted == true) return` 只是一次快速失败 ——
+         * 它读到的 prev 是**几微秒之前**的快照，而读和写之间还隔着记版本、
+         * 算时间戳这些 IO。用户的删除完全可能恰好落在这中间：那一刻判断
+         * 已经过时，upsert 就把墓碑冲掉了。这才是「删了又冒出来」的真身 ——
+         * 不是谁的逻辑写错，是两条写入路径交错。
+         *
+         * Room 的写事务是串行的：事务内 get 到的 deleted 和随后的 upsert
+         * 之间不可能插进一条 tombstone。
          */
-        if (prev?.payload != payload) {
-            recordVersion(id, prev?.rev ?: 0, prev?.payload, payload)
+        val written = db.withTransaction {
+            if (items.get(uid, id)?.deleted == true) {
+                false
+            } else {
+                items.upsert(
+                    ItemEntity(
+                        ownerUid = uid,
+                        id = id,
+                        kind = kind.wire,
+                        // rev 在 M1 永远是 0；推送成功后由同步器回填服务端的值
+                        rev = prev?.rev ?: 0,
+                        serverSeq = prev?.serverSeq ?: 0,
+                        deleted = false,
+                        payload = payload,
+                        clientUpdatedAt = ts,
+                        updatedAt = ts,
+                        dirty = true,
+                    )
+                )
+                true
+            }
         }
 
-        items.upsert(
-            ItemEntity(
-                ownerUid = uid,
-                id = id,
-                kind = kind.wire,
-                // rev 在 M1 永远是 0；推送成功后由同步器回填服务端的值
-                rev = prev?.rev ?: 0,
-                serverSeq = prev?.serverSeq ?: 0,
-                deleted = false,
-                payload = payload,
-                clientUpdatedAt = ts,
-                updatedAt = ts,
-                dirty = true,
-            )
-        )
+        /*
+         * 历史只在两件事同时成立时记：真的写进去了，且内容确实变了。
+         *
+         * 顺序不能反。先记版本再写，遇到墓碑被拦下时就会留下一条指向
+         * 「一次没有发生的改动」的版本 —— 历史里凭空多出一版，点开跟上一版
+         * 一模一样。
+         */
+        if (written && prev?.payload != payload) {
+            recordVersion(id, prev?.rev ?: 0, prev?.payload, payload)
+        }
     }
 
     /*

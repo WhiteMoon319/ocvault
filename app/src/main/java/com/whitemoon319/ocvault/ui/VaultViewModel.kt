@@ -632,7 +632,37 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun saveProject(project: Project) = scope.launch { repo.saveProject(project) }
+    /**
+     * 已经（或正在）被删掉的 id。
+     *
+     * ── 为什么要这个登记表 ────────────────────────────────────
+     *
+     * 「删了又冒出来」不是某一页的 bug，是**删除和保存两条写入路径抢同一条
+     * 记录**的必然结果。原来只在角色编辑页加了 `deletedNow` 旗，世界条目、
+     * 关系、企划各自都要再写一遍 —— 漏一个就继续冒，而且漏的那个通常不是
+     * 你正在测的那个。
+     *
+     * 现在把判断收到这一层：删除发生时把 id 登记下来，所有 save* 入口先查
+     * 一眼。这样无论哪个页面、哪条路径（防抖保存、离开时保存、级联保存、
+     * 启动时补挂企划）迟到的写入都发不出来。
+     *
+     * 用 synchronizedSet：登记在 UI 线程（点击时同步加），查询在 IO 线程的
+     * 协程里，两边都不是同一个调度器。
+     *
+     * id 不做清理：App 没有「恢复已删记录」这个功能，而在副本类操作
+     * （keepBoth）里新记录拿的是新 id。集合大小等于本次进程内删过的条数，
+     * 几十个字符串，不值得为它写回收逻辑。
+     */
+    private val deletedIds: MutableSet<String> =
+        java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    /** 保存的统一入口：登记的删除 id 一律不落库 */
+    private fun saveGuarded(id: String, block: suspend () -> Unit) = scope.launch {
+        if (id in deletedIds) return@launch
+        block()
+    }
+
+    fun saveProject(project: Project) = saveGuarded(project.id) { repo.saveProject(project) }
 
     suspend fun loadProject(id: String): Project? =
         repo.listProjects().firstOrNull { it.id == id }
@@ -641,18 +671,28 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      * 删企划会连带删掉它下面的角色、世界、关系。
      * UI 必须二次确认，这里只负责执行。
      */
-    fun deleteProject(id: String, onDone: () -> Unit = {}) = scope.launch {
-        repo.deleteProject(id)
-        val rest = repo.listProjects()
-        if (_currentProjectId.value == id) {
-            setCurrentProject(rest.firstOrNull()?.id ?: repo.ensureProjectScope())
+    fun deleteProject(id: String, onDone: () -> Unit = {}) {
+        /*
+         * 先登记再启动协程。
+         *
+         * 登记必须是**同步**的：如果等协程里算完子孙再登记，中间这段时间
+         * 足够一次防抖保存落库，墓碑就被冲掉了 —— 而这段时间在真机上
+         * 有几十毫秒，完全够。
+         */
+        deletedIds += id
+        scope.launch {
+            repo.deleteProject(id)
+            val rest = repo.listProjects()
+            if (_currentProjectId.value == id) {
+                setCurrentProject(rest.firstOrNull()?.id ?: repo.ensureProjectScope())
+            }
+            onDone()
         }
-        onDone()
     }
 
     /* --------------------------- OC --------------------------- */
 
-    fun saveOc(oc: Oc) = scope.launch { repo.saveOc(oc) }
+    fun saveOc(oc: Oc) = saveGuarded(oc.id) { repo.saveOc(oc) }
 
     fun createOc(onCreated: (String) -> Unit) {
         val pid = _currentProjectId.value
@@ -676,14 +716,17 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      * 「离开前保存」和删除在抢同一个 id，谁后落库谁赢 —— 保存后到
      * 就把 deleted 写回 false，记录当场复活。
      */
-    fun deleteOc(id: String, onDone: () -> Unit = {}) = scope.launch {
-        repo.delete(id)
-        onDone()
+    fun deleteOc(id: String, onDone: () -> Unit = {}) {
+        deletedIds += id
+        scope.launch {
+            repo.delete(id)
+            onDone()
+        }
     }
 
     /* -------------------------- 世界 -------------------------- */
 
-    fun saveWorld(entry: WorldEntry) = scope.launch { repo.saveWorld(entry) }
+    fun saveWorld(entry: WorldEntry) = saveGuarded(entry.id) { repo.saveWorld(entry) }
 
     fun createWorld(parentId: String?, category: String, onCreated: (String) -> Unit) {
         val pid = _currentProjectId.value
@@ -703,36 +746,52 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun loadWorld(id: String): WorldEntry? = repo.getWorld(id)
 
-    fun deleteWorld(id: String) = scope.launch { repo.delete(id) }
+    fun deleteWorld(id: String) {
+        deletedIds += id
+        scope.launch { repo.delete(id) }
+    }
 
     /**
      * 删一个世界条目时，它下面的子孙也要一起打墓碑。
      *
      * 否则会留下一堆 parentId 指向已删节点的孤儿 —— 树里看不见，
      * 但它们还在库里，以后同步还会推上去。
+     *
+     * 这里就是「世界条目删了又冒出来」的现场：目标 id 立刻登记，子孙在
+     * 协程里递归算出来后追加登记 —— 每个 id 都在**它自己的墓碑落库之前**
+     * 就进了登记表，所以那一瞬间的任何迟到保存都会被拦下。
      */
-    fun deleteWorldCascade(id: String, onDone: () -> Unit = {}) = scope.launch {
-        suspend fun collect(target: String, all: List<WorldEntry>, acc: MutableSet<String>) {
-            if (!acc.add(target)) return
-            all.filter { it.parentId == target }.forEach { collect(it.id, all, acc) }
+    fun deleteWorldCascade(id: String, onDone: () -> Unit = {}) {
+        deletedIds += id
+        scope.launch {
+            suspend fun collect(target: String, all: List<WorldEntry>, acc: MutableSet<String>) {
+                if (!acc.add(target)) return
+                all.filter { it.parentId == target }.forEach { collect(it.id, all, acc) }
+            }
+            val all = repo.listWorlds()
+            val ids = mutableSetOf<String>()
+            collect(id, all, ids)
+            ids.forEach {
+                deletedIds += it
+                repo.delete(it)
+            }
+            // 全部墓碑落库后才回调 —— 调用方靠它决定何时 onBack()
+            onDone()
         }
-        val all = repo.listWorlds()
-        val ids = mutableSetOf<String>()
-        collect(id, all, ids)
-        ids.forEach { repo.delete(it) }
-        // 全部墓碑落库后才回调 —— 调用方靠它决定何时 onBack()
-        onDone()
     }
 
     /* -------------------------- 关系 -------------------------- */
 
-    fun saveRelation(r: Relation) = scope.launch { repo.saveRelation(r) }
+    fun saveRelation(r: Relation) = saveGuarded(r.id) { repo.saveRelation(r) }
 
     suspend fun loadRelation(id: String): Relation? = repo.getRelation(id)
 
-    fun deleteRelation(id: String, onDone: () -> Unit = {}) = scope.launch {
-        repo.delete(id)
-        onDone()
+    fun deleteRelation(id: String, onDone: () -> Unit = {}) {
+        deletedIds += id
+        scope.launch {
+            repo.delete(id)
+            onDone()
+        }
     }
 
     fun createRelation(fromId: String, toId: String, onCreated: (String) -> Unit) {
@@ -770,7 +829,10 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun deleteQuestion(id: String) = scope.launch { repo.deleteQuestion(id) }
+    fun deleteQuestion(id: String) {
+        deletedIds += id
+        scope.launch { repo.deleteQuestion(id) }
+    }
 
     /* -------------------------- 设置 -------------------------- */
 
