@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    圆形图标。
+
+    内容其实和方形那个一模一样 —— 自适应图标本来就会被系统按启动器的形状裁切，
+    这里单独给一个 round 只是为了让「某些老启动器」在读取 roundIcon 时
+    不要退回成位图。minSdk 26 已全面支持 adaptive-icon，所以两个文件可以同形。
+-->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@drawable/ic_launcher_foreground" />
+</adaptive-icon>

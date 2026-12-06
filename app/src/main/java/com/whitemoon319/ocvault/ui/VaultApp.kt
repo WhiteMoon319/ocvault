@@ -17,6 +17,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -51,6 +55,32 @@ fun VaultApp(vm: VaultViewModel = viewModel()) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
+
+    /*
+     * 自动同步的两个触发点。
+     *
+     * ① 应用启动 —— 上次没推完的改动，一开 App 就补上
+     * ② 离开编辑页 —— 写完一段就推，用户不需要记得去点「同步」
+     *
+     * 在 VaultApp 统一监听路由，而不是每个编辑页各写一个 DisposableEffect：
+     * 编辑页有五个（角色 / 设定 / 关系 / 企划…），漏掉哪一个都会造成
+     * 「这个页面改了不同步」的诡异现象，而且很难被发现。
+     */
+    LaunchedEffect(Unit) { vm.autoSync() }
+
+    var prevRoute by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(route) {
+        val prev = prevRoute
+        prevRoute = route
+        /*
+         * 只看「上一个路由带参数」的情况 —— 这里带 `{}` 的只有详情/编辑页
+         * （oc/{id}、world/{id}、relation/{id}）。列表切列表不算编辑结束，
+         * 那种切换去同步没有意义。
+         */
+        if (prev != null && prev != route && prev.contains("{")) {
+            vm.autoSync()
+        }
+    }
 
     // 编辑页全屏，不显示底栏 —— 写东西的时候底部那排图标只是噪音
     val showBar = TABS.any { it.route == route }

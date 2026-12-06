@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    图标前景：一张折了角的档案卡。
+
+    ── 为什么是「卡片 + 折角」而不是「书」或「笔」 ──────────────
+    这个 App 存的是 OC 档案，不是笔记本、不是写作工具。折角卡片是最直接的
+    「一页档案」隐喻，而且在小尺寸（48dp 桌面图标）下仍然认得出来 ——
+    书的轮廓和笔的笔尖在那个尺寸会糊成一团。
+
+    ── 尺寸约束 ──────────────────────────────────────────────
+    自适应图标是 108×108，但系统会按桌面启动器的形状裁切（圆 / 方 / 水滴）。
+    真正安全的是中心直径 66dp 的圆。所以图形控制在 36..76 的范围里，
+    任何裁切形状下都不会被切掉边缘。
+
+    ── 颜色 ──────────────────────────────────────────────────
+    主体用主题主色松烟绿。折角用浅一档的 #8FCFAF 而不是更深的颜色 ——
+    深色折角在暗色桌面上会和主体糊在一起，浅色才有「翻起来」的层次。
+    文字行用纸色挖空，在深色桌面上也一样清晰（不依赖背景色）。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 卡片主体：36..74 × 28..76，圆角 5 -->
+    <path
+        android:fillColor="#3F6B58"
+        android:pathData="M41,28 H69 A5,5 0 0 1 74,33 V71 A5,5 0 0 1 69,76 H41 A5,5 0 0 1 36,71 V33 A5,5 0 0 1 41,28 Z" />
+
+    <!-- 右上折角 -->
+    <path
+        android:fillColor="#8FCFAF"
+        android:pathData="M56,28 L74,46 L56,46 Z" />
+
+    <!-- 三条文字行 -->
+    <path
+        android:fillColor="#F7F5F1"
+        android:pathData="M42,52 h18 v3 h-18 z" />
+    <path
+        android:fillColor="#F7F5F1"
+        android:pathData="M42,59 h24 v3 h-24 z" />
+    <path
+        android:fillColor="#F7F5F1"
+        android:pathData="M42,66 h20 v3 h-20 z" />
+</vector>

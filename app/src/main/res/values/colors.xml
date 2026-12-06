@@ -2,4 +2,12 @@
 <resources>
     <!-- 启动窗口的底色。不设的话冷启动会先闪一帧白，深色模式下特别刺眼 -->
     <color name="window_bg">#FAF9FC</color>
+
+    <!--
+        自适应图标的底。
+
+        用暖纸色而不是白：白底在白桌面壁纸上会「消失」，只剩一个浮着的绿块。
+        纸色和 App 内部的主题底一致，观感上是同一套东西。
+    -->
+    <color name="ic_launcher_background">#F7F5F1</color>
 </resources>

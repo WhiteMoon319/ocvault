@@ -16,7 +16,6 @@ import com.whitemoon319.ocvault.data.net.QuizQuestion
 import com.whitemoon319.ocvault.data.net.QuizRelation
 import com.whitemoon319.ocvault.data.net.QuizRequest
 import com.whitemoon319.ocvault.data.db.ConflictEntity
-import com.whitemoon319.ocvault.data.repo.VaultRepo
 import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Project
@@ -629,6 +628,50 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         val report = syncEngine.syncNow()
         _syncNote.value = report.summary
         _syncBusy.value = false
+    }
+
+    /**
+     * 自动同步。
+     *
+     * 触发点：应用启动、离开编辑页。
+     *
+     * 和 [syncNow] 的区别：
+     *
+     * 1. **静默** —— 失败不弹任何东西。离线是常态，出门就没网，
+     *    每次退出编辑都弹一个「同步失败」等于天天报假警。
+     * 2. **节流 5 秒** —— 连着开关几个编辑页不该发几次请求。
+     * 3. **未登录直接跳过** —— 没账号的人本来就没有同步这件事。
+     *
+     * 真正的内容安全由本地库保证：所有编辑都先落本地，同步只是把本地
+     * 推上去的附加动作。同步失败不会丢一个字。
+     */
+    fun autoSync() {
+        if (_syncBusy.value) return
+        if (auth.current() == null) return
+
+        val now = System.currentTimeMillis()
+        if (now - lastAutoSyncAt < AUTO_SYNC_MIN_GAP_MS) return
+        lastAutoSyncAt = now
+
+        scope.launch {
+            _syncBusy.value = true
+            val report = syncEngine.syncNow()
+            // 失败也写进 note —— 用户下次进设置页能看见，但不打断他
+            _syncNote.value = report.summary
+            _syncBusy.value = false
+        }
+    }
+
+    private var lastAutoSyncAt = 0L
+
+    private companion object {
+        /**
+         * 自动同步最小间隔。
+         *
+         * 5 秒足够挡住「连续退出几个编辑页」这种抖动，又不会让用户等太久。
+         * 这个值不需要精确 —— 同步本来就只是把本地推上去，晚 5 秒没有代价。
+         */
+        const val AUTO_SYNC_MIN_GAP_MS = 5_000L
     }
 
     fun clearSyncNote() {

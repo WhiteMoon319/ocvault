@@ -6,6 +6,38 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+/**
+ * versionCode = git 提交数。
+ *
+ * ── 为什么不用手写的 1、2、3 ──────────────────────────────────
+ *
+ * 手写必然忘。忘的后果不是「版本号不好看」，是**装不上**：Android 拒绝
+ * 用相同或更低的 versionCode 覆盖安装，用户会收到「应用未安装」，
+ * 而真正的原因藏在 versionCode 里，跟代码一点关系都没有。
+ *
+ * 提交数是单调递增的，正好是 versionCode 需要的语义。而且它不撒谎 ——
+ * 「第 35 个构建」比「版本 1」诚实得多。
+ *
+ * ── 取不到的兜底 ────────────────────────────────────────────
+ *
+ * 从 zip 包解压出来的源码没有 .git，这时 `git rev-list` 会失败。
+ * 兜底成 1 会让它比现有的 35 小 —— 覆盖安装会失败，但至少**不会**
+ * 悄悄装上一个 versionCode 顺高的包，把「这一版到底是哪一版」搞乱。
+ *
+ * 打包成 zip 分发时请附带 .git，或者手工传 -PversionCode=N。
+ */
+fun gitCommitCount(repoDir: java.io.File): Int = try {
+    val proc = ProcessBuilder("git", "rev-list", "--count", "HEAD")
+        .directory(repoDir)
+        .redirectErrorStream(true)
+        .start()
+    val text = proc.inputStream.bufferedReader().use { it.readText() }.trim()
+    proc.waitFor()
+    text.toIntOrNull() ?: 1
+} catch (e: Exception) {
+    1
+}
+
 android {
     namespace = "com.whitemoon319.ocvault"
     compileSdk = 34
@@ -17,8 +49,17 @@ android {
         applicationId = "com.whitemoon319.ocvault"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        /*
+         * versionCode 走 git 提交数，可以用 -PversionCode=N 手工覆盖
+         * （打 zip 分发包、.git 缺失时用得上）。
+         *
+         * versionName 是给人看的，versionCode 是给系统判断「谁更新」的。
+         * 两者不需要有关系 —— alpha 阶段 versionName 变了很多次，
+         * versionCode 只认提交数。
+         */
+        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull()
+            ?: gitCommitCount(rootDir)
+        versionName = "0.1.0-alpha.1"
         vectorDrawables { useSupportLibrary = true }
     }
 
