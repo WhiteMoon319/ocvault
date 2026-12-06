@@ -13,9 +13,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -23,8 +24,6 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -50,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.data.model.Project
 import com.whitemoon319.ocvault.ui.VaultViewModel
+import com.whitemoon319.ocvault.ui.components.ListItemDivider
 
 /**
  * 企划列表 —— 整个 App 的第一屏。
@@ -131,11 +131,10 @@ fun ProjectScreen(
     ) { pad ->
         LazyColumn(
             modifier = Modifier.padding(pad).fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 100.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(bottom = 100.dp),
         ) {
-            items(projects, key = { it.id }) { p ->
-                ProjectCard(
+            itemsIndexed(projects, key = { _, p -> p.id }) { index, p ->
+                ProjectRow(
                     project = p,
                     ocCount = ocCount[p.id] ?: 0,
                     worldCount = worldCount[p.id] ?: 0,
@@ -146,6 +145,9 @@ fun ProjectScreen(
                     },
                     onDelete = { pendingDelete = p },
                 )
+                if (index != projects.lastIndex) {
+                    ListItemDivider(startInset = 16.dp)
+                }
             }
 
             if (projects.isEmpty()) {
@@ -220,7 +222,7 @@ fun ProjectScreen(
 }
 
 @Composable
-private fun ProjectCard(
+private fun ProjectRow(
     project: Project,
     ocCount: Int,
     worldCount: Int,
@@ -230,64 +232,61 @@ private fun ProjectCard(
 ) {
     val accent = Color(project.colorArgb.toInt())
 
-    Card(
-        onClick = onClick,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        shape = MaterialTheme.shapes.medium,
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = 16.dp, end = 4.dp, top = 14.dp, bottom = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.padding(16.dp).weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    /*
-                     * 企划识色做成标题前的小圆点。
-                     *
-                     * 原来是左侧一条 width(8.dp).height(84.dp) 的色带 ——
-                     * 高度写死，卡片有 summary 时和没 summary 时对不上，
-                     * 要么色带比内容短一截，要么卡片被撑高留白。
-                     * 圆点只在标题行占位，跟卡片高度完全解耦。
-                     */
-                    Box(
-                        Modifier
-                            .size(10.dp)
-                            .background(accent, CircleShape)
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        project.name.ifBlank { "未命名企划" },
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (project.summary.isNotBlank()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        project.summary,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    MiniStat("角色", ocCount)
-                    MiniStat("设定", worldCount)
-                    MiniStat("关系", relationCount)
-                }
-            }
-            IconButton(onClick = onDelete) {
-                Icon(
-                    Icons.Outlined.DeleteOutline,
-                    contentDescription = "删除企划",
-                    tint = MaterialTheme.colorScheme.outline,
-                    modifier = Modifier.size(20.dp),
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                /*
+                 * 企划识色做成标题前的小圆点。
+                 *
+                 * 原来是左侧一条 width(8.dp).height(84.dp) 的色带 ——
+                 * 高度写死，有 summary 时和没 summary 时对不上，
+                 * 要么色带比内容短一截，要么行被撑高留白。
+                 * 圆点只在标题行占位，跟行高完全解耦。
+                 */
+                Box(
+                    Modifier
+                        .size(10.dp)
+                        .background(accent, CircleShape)
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    project.name.ifBlank { "未命名企划" },
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
+            if (project.summary.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    project.summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                MiniStat("角色", ocCount)
+                MiniStat("设定", worldCount)
+                MiniStat("关系", relationCount)
+            }
+        }
+        IconButton(onClick = onDelete) {
+            Icon(
+                Icons.Outlined.DeleteOutline,
+                contentDescription = "删除企划",
+                tint = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }

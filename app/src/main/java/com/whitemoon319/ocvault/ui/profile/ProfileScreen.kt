@@ -1,15 +1,14 @@
 package com.whitemoon319.ocvault.ui.profile
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,13 +16,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -50,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.ui.VaultViewModel
+import com.whitemoon319.ocvault.ui.components.ListItemDivider
 import com.whitemoon319.ocvault.ui.components.OcAvatar
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -87,16 +85,7 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text("档案", style = MaterialTheme.typography.headlineMedium)
-                        if (ocs.isNotEmpty()) {
-                            Text(
-                                "${ocs.size} 个角色",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                    Text("档案", style = MaterialTheme.typography.headlineMedium)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
@@ -136,18 +125,25 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
             if (shown.isEmpty()) {
                 EmptyHint(hasAny = ocs.isNotEmpty())
             } else {
-                LazyColumn(
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                        start = 16.dp, end = 16.dp, bottom = 96.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(shown, key = { it.id }) { oc ->
-                        OcCard(
+                /*
+                 * 通讯录式列表：不套卡片，行直接铺在页面底色上，靠分隔线划分。
+                 *
+                 * 之前每个角色一张 Card —— elevation 抬起来 + 圆角 + 卡片底色，
+                 * 十几个角色就是十几个浮起的小方块，视觉上是「一堆贴纸」。
+                 * 现在整块连续，只有 0.5dp 的分隔线，滚动时也不会每帧重算
+                 * 十几张卡片的圆角与裁剪。
+                 */
+                LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+                    itemsIndexed(shown, key = { _, oc -> oc.id }) { index, oc ->
+                        OcRow(
                             oc = oc,
                             projectName = projectName[oc.projectId],
                             onClick = { onOpen(oc.id) },
                         )
+                        if (index != shown.lastIndex) {
+                            // 缩进到头像右缘，让分隔线从名字左边开始
+                            ListItemDivider(startInset = 72.dp)
+                        }
                     }
                 }
             }
@@ -156,83 +152,79 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
 }
 
 @Composable
-private fun OcCard(oc: Oc, projectName: String?, onClick: () -> Unit) {
+private fun OcRow(oc: Oc, projectName: String?, onClick: () -> Unit) {
     val accent = Color(oc.colorArgb.toInt())
 
-    Card(
-        onClick = onClick,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        shape = MaterialTheme.shapes.medium,
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OcAvatar(oc = oc, size = 46.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = oc.name.ifBlank { "未命名" },
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    RolePill(oc.role)
+        OcAvatar(oc = oc, size = 44.dp)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = oc.name.ifBlank { "未命名" },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Spacer(Modifier.width(8.dp))
+                RolePill(oc.role)
+            }
+            /*
+             * 「一句话定位」和「所属企划」合成一行，不新起 Text。
+             *
+             * 每多一个带 maxLines + Ellipsis 的 Text，滚动时就要多做一轮
+             * 「在哪断字、省略号放哪」的测量。拼成一行既省测量，又不会让
+             * 行变高（高度一变，LazyColumn 就要重新算位置）。
+             */
+            val meta = buildString {
+                if (oc.subtitle.isNotBlank()) append(oc.subtitle)
+                if (projectName != null) {
+                    if (isNotEmpty()) append("  ·  ")
+                    append(projectName)
                 }
-                /*
-                 * 「一句话定位」和「所属企划」合成一行，不新起 Text。
-                 *
-                 * 卡片里每多一个带 maxLines + Ellipsis 的 Text，滚动时就要
-                 * 多做一轮「在哪断字、省略号放哪」的测量。拼成一行既省测量，
-                 * 又不会让卡片变高（高度一变，LazyColumn 就要重新算位置）。
-                 */
-                val meta = buildString {
-                    if (oc.subtitle.isNotBlank()) append(oc.subtitle)
-                    if (projectName != null) {
-                        if (isNotEmpty()) append("  ·  ")
-                        append(projectName)
-                    }
-                }
-                if (meta.isNotEmpty()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = meta,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val total = oc.fields.size.coerceAtLeast(1)
-                    val filled = oc.filledCount
+            }
+            if (meta.isNotEmpty()) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = meta,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(7.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val total = oc.fields.size.coerceAtLeast(1)
+                val filled = oc.filledCount
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                ) {
                     Box(
                         Modifier
-                            .weight(1f)
+                            .fillMaxWidth(filled.toFloat() / total)
                             .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
-                    ) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth(filled.toFloat() / total)
-                                .height(3.dp)
-                                .background(accent)
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "$filled/$total",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            .background(accent)
                     )
                 }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "$filled/$total",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

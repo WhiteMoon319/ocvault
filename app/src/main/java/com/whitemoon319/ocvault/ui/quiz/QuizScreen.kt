@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.ui.quiz
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -49,6 +51,7 @@ import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.todayKey
 import com.whitemoon319.ocvault.ui.VaultViewModel
+import com.whitemoon319.ocvault.ui.components.ListItemDivider
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -246,8 +249,11 @@ fun QuizScreen(vm: VaultViewModel) {
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
-                items(todayAnswered, key = { "today-${it.id}" }) { log ->
-                    AnswerCard(log, highlighted = true)
+                itemsIndexed(todayAnswered, key = { _, log -> "today-${log.id}" }) { i, log ->
+                    AnswerRow(log, highlighted = true)
+                    if (i != todayAnswered.lastIndex) {
+                        ListItemDivider(startInset = 16.dp)
+                    }
                 }
             }
 
@@ -279,8 +285,11 @@ fun QuizScreen(vm: VaultViewModel) {
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
-                    items(logs, key = { "hist-${it.id}" }) { log ->
-                        AnswerCard(log, highlighted = false)
+                    itemsIndexed(logs, key = { _, log -> "hist-${log.id}" }) { i, log ->
+                        AnswerRow(log, highlighted = false)
+                        if (i != logs.lastIndex) {
+                            ListItemDivider(startInset = 16.dp)
+                        }
                     }
                 }
             } else if (q == null) {
@@ -299,35 +308,41 @@ fun QuizScreen(vm: VaultViewModel) {
 }
 
 @Composable
-private fun AnswerCard(log: AnswerLog, highlighted: Boolean) {
-    Card(
-        /*
-         * 今天的记录用 surfaceContainerLow（和普通卡片同色，但只有它是
-         * 高亮的），历史记录压暗一档。原来是用 alpha 让卡片半透明，
-         * 深色下会透出背景、显得脏，改用容器色分级。
-         */
-        colors = CardDefaults.cardColors(
-            containerColor = if (highlighted) MaterialTheme.colorScheme.surfaceContainerLow
-            else MaterialTheme.colorScheme.surfaceContainer,
-        ),
-        shape = MaterialTheme.shapes.medium,
-    ) {
-        Column(Modifier.padding(14.dp)) {
-            Text(
-                log.questionText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+private fun AnswerRow(log: AnswerLog, highlighted: Boolean) {
+    /*
+     * 高亮用整行底色，不用卡片。
+     *
+     * 原来是每答一条就一张 Card —— 回看区一天十几条，就是十几张浮起的
+     * 小卡片，中间还要靠 12dp 间隙分开，滚动时整屏都在动。
+     * 现在整块连续，今天的记录用 surfaceContainerLow 压一层底，历史记录
+     * 就是干净的行，靠缩进分隔线分条。
+     */
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .then(
+                if (highlighted) {
+                    Modifier.background(MaterialTheme.colorScheme.surfaceContainerLow)
+                } else {
+                    Modifier
+                }
             )
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Text(
+            log.questionText,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(log.answer, style = MaterialTheme.typography.bodyMedium)
+        if (log.ocName.isNotBlank()) {
             Spacer(Modifier.height(6.dp))
-            Text(log.answer, style = MaterialTheme.typography.bodyMedium)
-            if (log.ocName.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "— ${log.ocName}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline,
-                )
-            }
+            Text(
+                "— ${log.ocName}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.outline,
+            )
         }
     }
 }
