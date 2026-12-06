@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.data.model.Oc
+import com.whitemoon319.ocvault.data.model.normalizedAccent
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.ListItemDivider
 import com.whitemoon319.ocvault.ui.components.OcAvatar
@@ -153,7 +154,7 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
 
 @Composable
 private fun OcRow(oc: Oc, projectName: String?, onClick: () -> Unit) {
-    val accent = Color(oc.colorArgb.toInt())
+    val accent = Color(oc.colorArgb.normalizedAccent().toInt())
 
     Row(
         modifier = Modifier

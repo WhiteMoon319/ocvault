@@ -100,19 +100,21 @@ private val DarkTones = Tones(
 
 /* ─────────────────────── 强调色 ─────────────────────── */
 
-// 主色保留紫，但把饱和度压下来一点，落在暖底上不刺眼
-private val Plum = Color(0xFF6C5AE0)
-private val PlumDark = Color(0xFFAFA2FF)
+// 主色：松烟绿。暖纸底上一点青，像旧宣纸上压着的墨，不抢内容。
+// 之前用的是紫 #6C5AE0 —— 冷色压在暖底上发脏，而且任何"紫"在
+// Android 上都会让人先想到 Material 的默认色板。
+private val Moss = Color(0xFF3F6B58)
+private val MossDark = Color(0xFF8FCFAF)
 // 第二个强调色：赭石。给「时间 / 溯源 / 记录」这类信息用，
 // 不引入第三种色相，只做亮度区分
 private val Clay = Color(0xFF9C6B3F)
 private val ClayDark = Color(0xFFD9B68E)
 
 private val LightColors: ColorScheme = lightColorScheme(
-    primary = Plum,
+    primary = Moss,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFEAE6FF),
-    onPrimaryContainer = Color(0xFF1E1450),
+    primaryContainer = Color(0xFFD8E8DE),
+    onPrimaryContainer = Color(0xFF10301F),
 
     secondary = LightOnSurfaceVariant,
     onSecondary = Color.White,
@@ -141,7 +143,7 @@ private val LightColors: ColorScheme = lightColorScheme(
     errorContainer = Color(0xFFFFDAD6),
     onErrorContainer = Color(0xFF410002),
 
-    inversePrimary = PlumDark,
+    inversePrimary = MossDark,
     inverseSurface = Color(0xFF31302C),
     inverseOnSurface = Color(0xFFF4F1EC),
 
@@ -155,10 +157,10 @@ private val LightColors: ColorScheme = lightColorScheme(
 )
 
 private val DarkColors: ColorScheme = darkColorScheme(
-    primary = PlumDark,
+    primary = MossDark,
     onPrimary = Color(0xFF1C1145),
-    primaryContainer = Color(0xFF3B2E85),
-    onPrimaryContainer = Color(0xFFEAE6FF),
+    primaryContainer = Color(0xFF2A4C3D),
+    onPrimaryContainer = Color(0xFFD8E8DE),
 
     secondary = DarkOnSurfaceVariant,
     onSecondary = Color(0xFF2A2724),
@@ -187,7 +189,7 @@ private val DarkColors: ColorScheme = darkColorScheme(
     errorContainer = Color(0xFF93000A),
     onErrorContainer = Color(0xFFFFDAD6),
 
-    inversePrimary = Plum,
+    inversePrimary = Moss,
     inverseSurface = Color(0xFFF2F0EC),
     inverseOnSurface = Color(0xFF31302C),
 

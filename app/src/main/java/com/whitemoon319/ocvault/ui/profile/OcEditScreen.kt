@@ -56,15 +56,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.whitemoon319.ocvault.data.AvatarStore
 import com.whitemoon319.ocvault.data.model.Oc
+import com.whitemoon319.ocvault.data.model.normalizedAccent
 import com.whitemoon319.ocvault.data.model.OcField
 import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.OcAvatar
 import kotlinx.coroutines.delay
 
+/*
+ * 角色识色：跟 Project.COLORS 同一套。
+ *
+ * 原来的第一个是 0xFF7C6FF0（紫）—— 新建角色默认就是紫的，
+ * 和企划的紫还不完全一样，同一屏能看见两种紫。
+ */
 private val PRESET_COLORS = listOf(
-    0xFF7C6FF0L, 0xFFE05A6DL, 0xFF2FA8A0L, 0xFFE0913AL,
-    0xFF5B8DEFL, 0xFF9B59B6L, 0xFF4CAF7DL, 0xFF8A8F98L,
+    0xFF3F6B58L, 0xFF8A5A3CL, 0xFF4A6C8CL, 0xFF9C5B5BL,
+    0xFF6E7A4EL, 0xFF7A6A5AL, 0xFF4E7A78L, 0xFF8A8F98L,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -279,7 +286,7 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PRESET_COLORS.forEach { argb ->
-                        val picked = oc.colorArgb == argb
+                        val picked = oc.colorArgb.normalizedAccent() == argb
                         Box(
                             Modifier
                                 .size(if (picked) 34.dp else 28.dp)

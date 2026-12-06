@@ -37,16 +37,42 @@ data class Project(
     val id: String = newId(),
     val name: String = "",
     val summary: String = "",
-    val colorArgb: Long = 0xFF6C5CE7,
+    val colorArgb: Long = 0xFF3F6B58,
     val createdAt: Long = nowMs(),
     val updatedAt: Long = nowMs(),
 ) {
     companion object {
+        /*
+         * 企划识色。
+         *
+         * 原来第一个是 0xFF6C5CE7（紫），新建企划就自带一个紫点 —— 那正是
+         * 「默认是紫色」的来源。现在换成一套压在暖纸底上的低饱和色：松绿、
+         * 赭石、靛青、绛、橄榄、烟褐、青碧、石灰。
+         *
+         * 顺序有意义：COLORS[0] 是新建时的默认值，所以它跟主题主色同一个绿。
+         */
         val COLORS = listOf(
-            0xFF6C5CE7L, 0xFFE05A6DL, 0xFF2FA8A0L, 0xFFE0913AL,
-            0xFF5B8DEFL, 0xFF9B59B6L, 0xFF4CAF7DL, 0xFF8A8F98L,
+            0xFF3F6B58L, 0xFF8A5A3CL, 0xFF4A6C8CL, 0xFF9C5B5BL,
+            0xFF6E7A4EL, 0xFF7A6A5AL, 0xFF4E7A78L, 0xFF8A8F98L,
         )
     }
+}
+
+/**
+ * 把 M1 早期的两个默认紫归一成现在的默认色。
+ *
+ * 0xFF6C5CE7（企划）和 0xFF7C6FF0（角色）是早期写死的默认值，已经落进
+ * 用户数据库了 —— 改 `colorArgb` 的默认值只影响**新建**的记录，旧数据
+ * 还是紫的。与其写 Room 迁移去改数据，不如在渲染时做一次映射：
+ *
+ *   · 不动数据库，用户如果自己选过紫，那是他选的，不会被改
+ *   · 只在读到「恰好等于旧默认值」时才换，语义上就是「没选过色的人用新默认」
+ *
+ * 注意：如果以后又要换主色，这里要一起加。
+ */
+fun Long.normalizedAccent(): Long = when (this) {
+    0xFF6C5CE7L, 0xFF7C6FF0L -> 0xFF3F6B58L
+    else -> this
 }
 
 /**
@@ -72,8 +98,8 @@ data class Oc(
     /** 一句话定位，列表里显示在名字下面 */
     val subtitle: String = "",
     val role: String = "主角",
-    /** ARGB，存 Long 是因为 Compose 的 Color 不能直接序列化 */
-    val colorArgb: Long = 0xFF7C6FF0,
+    /** ARGB，存 Long 是因为 Compose 的 Color 不能直接序列化。默认跟主题主色同一个绿。 */
+    val colorArgb: Long = 0xFF3F6B58,
     /**
      * 头像文件名（不是绝对路径）。
      *

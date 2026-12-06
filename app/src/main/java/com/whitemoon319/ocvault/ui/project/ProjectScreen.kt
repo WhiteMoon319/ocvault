@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.data.model.Project
+import com.whitemoon319.ocvault.data.model.normalizedAccent
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.ListItemDivider
 
@@ -230,7 +231,7 @@ private fun ProjectRow(
     onClick: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val accent = Color(project.colorArgb.toInt())
+    val accent = Color(project.colorArgb.normalizedAccent().toInt())
 
     Row(
         Modifier

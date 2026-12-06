@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import com.whitemoon319.ocvault.data.AvatarStore
 import com.whitemoon319.ocvault.data.initialOf
 import com.whitemoon319.ocvault.data.model.Oc
+import com.whitemoon319.ocvault.data.model.normalizedAccent
 
 /**
  * 角色头像。
@@ -54,7 +55,7 @@ fun OcAvatar(
     ) {
         if (value == null) value = AvatarStore.loadAsync(ctx, oc.avatar)
     }
-    val accent = Color(oc.colorArgb.toInt())
+    val accent = Color(oc.colorArgb.normalizedAccent().toInt())
     val textSize = with(LocalDensity.current) { (size * 0.40f).toSp() }
 
     Box(
