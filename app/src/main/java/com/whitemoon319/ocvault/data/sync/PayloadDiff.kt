@@ -2,38 +2,51 @@ package com.whitemoon319.ocvault.data.sync
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
 /**
- * 一行差异。
+ * 行级 diff 的三种行。
  *
- * 三列而不是两列：字段名、本地值、服务端值。用户看冲突时脑子里在做的事
- * 就是「这两份哪儿不一样」，直接把这个答案摆出来，比让他自己读两段 JSON 强。
+ * 命名沿用 GitHub / unified diff 的语义：
+ *
+ * - [Removed] = `-` 行（红），**本地有、服务端没有**，或本地那一版的值
+ * - [Added]   = `+` 行（绿），**服务端有、本地没有**，或服务端那一版的值
+ * - [Same]    = 无前缀行（灰），两边一样，只作上下文
+ *
+ * 一个字段被改写会产出两行：先 Removed 再 Added。这和 GitHub 看到的一模一样，
+ * 不要为了「省一行」把两边塞进同一个格子 —— 那样就退回成对照表了。
  */
-data class DiffLine(
+enum class DiffKind { Same, Removed, Added }
+
+/** diff 里的一行。label 是字段名，value 是值 */
+data class DiffRow(
+    val kind: DiffKind,
     val label: String,
-    val local: String,
-    val server: String,
+    val value: String,
 )
 
 /**
- * payload 差异计算。
+ * payload 差异计算（unified diff 风格）。
+ *
+ * ── 为什么是行级而不是两列对照 ────────────────────────────────
+ *
+ * 两列对照（「本地：怕火 / 服务端：怕水」）看起来整齐，但它回答不了
+ * 「哪边是改过的」。行级 diff 用 `-` / `+` 直接把「原来的」和「现在的」
+ * 摆成上下两行，阅读路径和读代码、读 PR 完全一致 —— 用户不需要学。
  *
  * ── 为什么只比一层，不递归 ──────────────────────────────────
  *
- * 递归 diff 会产出「fields[3].value 从 A 变成 B」这种路径式输出，对作者来说
- * 等于没解释。档案的语义单位是「字段名」（弱点 / 年龄 / 背景），所以
- * `fields` 数组专门按字段名对齐逐条比，其余顶层键直接比。
- *
- * 再深的嵌套（比如 tags 数组里换了一项）就整段显示 —— 这种情况极少，
- * 而且「标签从 [a,b] 变成 [a,c]」本来也够清楚。
+ * 递归会产出 `fields[3].value 从 A 变成 B` 这种路径式输出，对作者等于没说。
+ * 档案的语义单位是「字段名」（弱点 / 年龄 / 背景故事），所以 `fields`
+ * 数组专门按字段名对齐逐条比，其余顶层键直接比。
  *
  * ── 哪些键不比 ────────────────────────────────────────────
  *
- * id 是身份，两份必然相同（不同就不会是同一个 item 的冲突）。
- * createdAt / updatedAt 是记账字段，改了不改变内容，列出来只会干扰判断。
+ * id 是身份（不同就不会是同一个 item 的冲突）；createdAt / updatedAt
+ * 是记账字段，改了不改变内容，摆出来只会干扰判断。
  */
 object PayloadDiff {
 
@@ -67,17 +80,32 @@ object PayloadDiff {
         "entryText" to "条目",
     )
 
-    fun diff(localPayload: String, serverPayload: String): List<DiffLine> {
+    /**
+     * 完整 diff。[localPayload] 是本地那份（对应 `-` 行），
+     * [serverPayload] 是服务端那份（对应 `+` 行）。
+     */
+    fun diff(localPayload: String, serverPayload: String): List<DiffRow> {
         val a = parse(localPayload) ?: return emptyList()
         val b = parse(serverPayload) ?: return emptyList()
-        val out = mutableListOf<DiffLine>()
+        val out = mutableListOf<DiffRow>()
 
         /* 顶层字段。fields 跳过，下面单独处理 */
-        val keys = ((a.keys + b.keys) - SKIP - "fields").toList().sorted()
+        val keys = ((a.keys + b.keys) - SKIP - "fields").sorted()
         keys.forEach { k ->
+            val label = LABELS[k] ?: k
+            val ha = a.containsKey(k)
+            val hb = b.containsKey(k)
             val va = render(k, a[k])
             val vb = render(k, b[k])
-            if (va != vb) out += DiffLine(LABELS[k] ?: k, va, vb)
+            when {
+                !hb -> out += DiffRow(DiffKind.Removed, label, va)
+                !ha -> out += DiffRow(DiffKind.Added, label, vb)
+                va != vb -> {
+                    out += DiffRow(DiffKind.Removed, label, va)
+                    out += DiffRow(DiffKind.Added, label, vb)
+                }
+                else -> out += DiffRow(DiffKind.Same, label, va)
+            }
         }
 
         /* Oc.fields：按字段名对齐，一条一条比 */
@@ -100,7 +128,7 @@ object PayloadDiff {
      * [key] 只用于一处特判：主题色在 JSON 里是 ARGB 整数，直接摆一串
      * 十进制数字（4282132824）没人看得懂，转成 #AARRGGBB。
      */
-    private fun render(key: String, el: kotlinx.serialization.json.JsonElement?): String {
+    private fun render(key: String, el: JsonElement?): String {
         if (el == null) return "（没有）"
         if (el is JsonPrimitive) {
             if (el.isString) return el.content.ifBlank { "（空）" }
@@ -115,30 +143,40 @@ object PayloadDiff {
         return if (s.length > 120) s.take(120) + "…" else s
     }
 
-    private fun diffFields(a: JsonArray?, b: JsonArray?): List<DiffLine> {
-        fun toMap(arr: JsonArray?): Map<String, String> = buildMap {
+    private fun diffFields(a: JsonArray?, b: JsonArray?): List<DiffRow> {
+        /** 保持原顺序，而不是排序 —— 字段顺序是作者自己排的，有语义 */
+        fun ordered(arr: JsonArray?): List<Pair<String, String>> {
+            val list = mutableListOf<Pair<String, String>>()
             arr?.forEach { el ->
                 val o = el as? JsonObject ?: return@forEach
                 val n = (o["name"] as? JsonPrimitive)?.contentOrNull ?: return@forEach
                 val v = (o["value"] as? JsonPrimitive)?.contentOrNull ?: ""
-                put(n, v)
+                list += n to v
             }
+            return list
         }
-        val ma = toMap(a)
-        val mb = toMap(b)
-        return (ma.keys + mb.keys).mapNotNull { n ->
+
+        val la = ordered(a)
+        val lb = ordered(b)
+        val ma = la.toMap()
+        val mb = lb.toMap()
+        val names = (la.map { it.first } + lb.map { it.first }).distinct()
+
+        val out = mutableListOf<DiffRow>()
+        names.forEach { n ->
             val x = ma[n]
             val y = mb[n]
-            if (x == y) {
-                null
-            } else {
-                DiffLine(
-                    label = n,
-                    local = x ?: "（没有这一项）",
-                    server = y ?: "（没有这一项）",
-                )
+            when {
+                y == null -> out += DiffRow(DiffKind.Removed, n, x.orEmpty())
+                x == null -> out += DiffRow(DiffKind.Added, n, y)
+                x != y -> {
+                    out += DiffRow(DiffKind.Removed, n, x)
+                    out += DiffRow(DiffKind.Added, n, y)
+                }
+                else -> out += DiffRow(DiffKind.Same, n, x)
             }
         }
+        return out
     }
 
     /**
@@ -155,4 +193,7 @@ object PayloadDiff {
         }
         return "未命名"
     }
+
+    /** 只算「真的改了」的行数，用来决定要不要折叠上下文 */
+    fun changedCount(rows: List<DiffRow>): Int = rows.count { it.kind != DiffKind.Same }
 }
