@@ -1,0 +1,212 @@
+package com.whitemoon319.ocvault.ui.world
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.whitemoon319.ocvault.data.model.WorldEntry
+import com.whitemoon319.ocvault.ui.VaultViewModel
+import kotlinx.coroutines.delay
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
+    var draft by remember(id) { mutableStateOf<WorldEntry?>(null) }
+    var loaded by remember(id) { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val ocs by vm.ocs.collectAsStateWithLifecycle()
+
+    LaunchedEffect(id) {
+        draft = vm.loadWorld(id)
+        loaded = true
+    }
+
+    LaunchedEffect(draft) {
+        val d = draft
+        if (!loaded || d == null) return@LaunchedEffect
+        delay(500)
+        vm.saveWorld(d)
+    }
+
+    DisposableEffect(id) {
+        onDispose { draft?.let { vm.saveWorld(it) } }
+    }
+
+    val entry = draft
+    if (entry == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(if (loaded) "这条记录已经不存在了" else "载入中…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        return
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Outlined.ArrowBack, contentDescription = "返回")
+                    }
+                },
+                title = { Text(entry.title.ifBlank { "新条目" }, style = MaterialTheme.typography.titleLarge) },
+                actions = {
+                    IconButton(onClick = { confirmDelete = true }) {
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除",
+                            tint = MaterialTheme.colorScheme.error)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
+            )
+        },
+    ) { pad ->
+        LazyColumn(
+            modifier = Modifier.padding(pad).fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                start = 16.dp, end = 16.dp, bottom = 40.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                OutlinedTextField(
+                    value = entry.title,
+                    onValueChange = { draft = entry.copy(title = it) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("标题") },
+                    placeholder = { Text("比如：青云宗禁火令") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                )
+            }
+
+            item {
+                Text("分类", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(6.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WorldEntry.CATEGORIES.forEach { cat ->
+                        FilterChip(
+                            selected = entry.category == cat,
+                            onClick = { draft = entry.copy(category = cat) },
+                            label = { Text(cat) },
+                        )
+                    }
+                }
+            }
+
+            item {
+                OutlinedTextField(
+                    value = entry.content,
+                    onValueChange = { draft = entry.copy(content = it) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("内容") },
+                    placeholder = { Text("写清楚这条设定背后的为什么，以及它会怎么影响人。") },
+                    minLines = 6,
+                    maxLines = 20,
+                    shape = RoundedCornerShape(14.dp),
+                )
+            }
+
+            if (ocs.isNotEmpty()) {
+                item {
+                    Spacer(Modifier.height(4.dp))
+                    Text("关联角色", style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "关联之后，关系图和搜索都能顺着这条设定找到人。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                item {
+                    Column {
+                        ocs.forEach { oc ->
+                            val on = oc.id in entry.linkedOcIds
+                            AssistChip(
+                                onClick = {
+                                    draft = entry.copy(
+                                        linkedOcIds = if (on) entry.linkedOcIds - oc.id
+                                        else entry.linkedOcIds + oc.id
+                                    )
+                                },
+                                label = {
+                                    Text(oc.name.ifBlank { "未命名" } + if (on) " ✓" else "")
+                                },
+                                modifier = Modifier.padding(end = 8.dp, bottom = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                Spacer(Modifier.height(24.dp))
+                Text(
+                    "改动会自动保存到本机。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("删除「${entry.title.ifBlank { "未命名" }}」？") },
+            text = { Text("会保留一条删除记录，多端同步时不会又冒出来。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    vm.deleteWorld(entry.id)
+                    onBack()
+                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("算了") }
+            },
+        )
+    }
+}

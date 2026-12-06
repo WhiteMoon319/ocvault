@@ -1,0 +1,219 @@
+package com.whitemoon319.ocvault.ui.relation
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.whitemoon319.ocvault.data.model.Relation
+import com.whitemoon319.ocvault.ui.VaultViewModel
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
+    var draft by remember(id) { mutableStateOf<Relation?>(null) }
+    var loaded by remember(id) { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val ocs by vm.ocs.collectAsStateWithLifecycle()
+
+    LaunchedEffect(id) {
+        draft = vm.loadRelation(id)
+        loaded = true
+    }
+
+    LaunchedEffect(draft) {
+        val d = draft
+        if (!loaded || d == null) return@LaunchedEffect
+        delay(500)
+        vm.saveRelation(d)
+    }
+
+    DisposableEffect(id) {
+        onDispose { draft?.let { vm.saveRelation(it) } }
+    }
+
+    val rel = draft
+    if (rel == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Text(if (loaded) "这条关系已经不存在了" else "载入中…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        return
+    }
+
+    val fromName = ocs.firstOrNull { it.id == rel.fromId }?.name ?: "？"
+    val toName = ocs.firstOrNull { it.id == rel.toId }?.name ?: "？"
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Outlined.ArrowBack, contentDescription = "返回")
+                    }
+                },
+                title = { Text("$fromName ↔ $toName", style = MaterialTheme.typography.titleLarge) },
+                actions = {
+                    IconButton(onClick = { confirmDelete = true }) {
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除",
+                            tint = MaterialTheme.colorScheme.error)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
+            )
+        },
+    ) { pad ->
+        LazyColumn(
+            modifier = Modifier.padding(pad).fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                start = 16.dp, end = 16.dp, bottom = 40.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item {
+                Text("关系类型", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(6.dp))
+            }
+
+            item {
+                // 两行 chips，避免一行塞不下
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Relation.TYPES.chunked(4).forEach { rowTypes ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            rowTypes.forEach { type ->
+                                FilterChip(
+                                    selected = rel.type == type,
+                                    onClick = { draft = rel.copy(type = type) },
+                                    label = { Text(type) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Text(
+                    "强度  ${rel.intensity}/5",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Slider(
+                    value = rel.intensity.toFloat(),
+                    onValueChange = {
+                        val v = it.roundToInt().coerceIn(1, 5)
+                        if (v != rel.intensity) draft = rel.copy(intensity = v)
+                    },
+                    valueRange = 1f..5f,
+                    steps = 3,
+                )
+            }
+
+            item {
+                OutlinedTextField(
+                    value = rel.fromView,
+                    onValueChange = { draft = rel.copy(fromView = it) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("$fromName 怎么看 $toName") },
+                    placeholder = { Text("他嘴上说的，和他实际做的，往往不是一回事。") },
+                    minLines = 3,
+                    maxLines = 10,
+                    shape = RoundedCornerShape(14.dp),
+                )
+            }
+
+            item {
+                OutlinedTextField(
+                    value = rel.toView,
+                    onValueChange = { draft = rel.copy(toView = it) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("$toName 怎么看 $fromName") },
+                    placeholder = { Text("两边可以完全不对称 —— 那通常才是好戏。") },
+                    minLines = 3,
+                    maxLines = 10,
+                    shape = RoundedCornerShape(14.dp),
+                )
+            }
+
+            item {
+                OutlinedTextField(
+                    value = rel.note,
+                    onValueChange = { draft = rel.copy(note = it) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("备注") },
+                    placeholder = { Text("一句话概括这段关系，比如：替他顶过一次罪。") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                )
+            }
+
+            item {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "改动会自动保存到本机。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("删掉这条关系？") },
+            text = { Text("会保留一条删除记录，多端同步时不会又冒出来。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDelete = false
+                    vm.deleteRelation(rel.id)
+                    onBack()
+                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) { Text("算了") }
+            },
+        )
+    }
+}

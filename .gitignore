@@ -1,0 +1,34 @@
+# Gradle / AGP
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.properties
+
+# 本机配置：sdk.dir 是绝对路径，换台机器就废，不该入库
+local.properties
+
+# Android Studio
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+
+# 产物
+*.apk
+*.aab
+*.ap_
+*.dex
+output-metadata.json
+
+# 签名：绝不上传
+*.jks
+*.keystore
+
+# 系统
+.DS_Store
+Thumbs.db
+*.swp
+
+# 注意：app/schemas/ 必须入库。
+# 那是 Room 导出的表结构快照，是写 Migration 的唯一依据，
+# 丢了就只能靠猜，而猜错的代价是用户的档案全丢。
