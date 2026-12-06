@@ -38,6 +38,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.text.tr
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -100,10 +103,10 @@ fun ProjectScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("企划", style = MaterialTheme.typography.headlineMedium)
+                        Text(tr(R.string.tab_projects), style = MaterialTheme.typography.headlineMedium)
                         Text(
-                            if (projects.isEmpty()) "还没有企划"
-                            else "${projects.size} 个企划 · ${allOcs.size} 个角色",
+                            if (projects.isEmpty()) tr(R.string.proj_empty)
+                            else tr(R.string.proj_subtitle_count, projects.size, allOcs.size),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -111,7 +114,7 @@ fun ProjectScreen(
                 },
                 actions = {
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Outlined.Settings, contentDescription = "设置")
+                        Icon(Icons.Outlined.Settings, contentDescription = tr(R.string.label_settings))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -126,7 +129,7 @@ fun ProjectScreen(
                     showCreate = true
                 },
                 icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = { Text("新企划") },
+                text = { Text(tr(R.string.proj_new)) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             )
@@ -160,10 +163,10 @@ fun ProjectScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("还没有企划", style = MaterialTheme.typography.titleMedium)
+                            Text(tr(R.string.proj_empty), style = MaterialTheme.typography.titleMedium)
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "企划是最上层的容器：一个企划下面可以有多个世界、任意个角色。\n点右下角新建一个。",
+                                tr(R.string.proj_empty_hint),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -179,12 +182,12 @@ fun ProjectScreen(
             /* 键盘弹起时对话框要浮上去，否则单行输入框会被盖住 */
             properties = DialogProperties(decorFitsSystemWindows = false),
             onDismissRequest = { showCreate = false },
-            title = { Text("新企划") },
+            title = { Text(tr(R.string.proj_new)) },
             text = {
                 OutlinedTextField(
                     value = newName,
                     onValueChange = { newName = it },
-                    placeholder = { Text("比如：南疆纪事") },
+                    placeholder = { Text(tr(R.string.proj_name_hint)) },
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
                     modifier = Modifier.imePadding(),
@@ -194,10 +197,10 @@ fun ProjectScreen(
                 TextButton(onClick = {
                     showCreate = false
                     vm.createProject(newName) { onOpenProject() }
-                }) { Text("创建") }
+                }) { Text(tr(R.string.proj_create)) }
             },
             dismissButton = {
-                TextButton(onClick = { showCreate = false }) { Text("取消") }
+                TextButton(onClick = { showCreate = false }) { Text(tr(R.string.label_cancel)) }
             },
         )
     }
@@ -207,21 +210,18 @@ fun ProjectScreen(
         val worlds = worldCount[p.id] ?: 0
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text("删除「${p.name.ifBlank { "未命名" }}」？") },
+            title = { Text(tr(R.string.proj_delete_title, displayName(p))) },
             text = {
-                Text(
-                    "这个企划下的 $ocs 个角色、$worlds 条设定，以及它们之间的关系" +
-                        "都会一起删掉。删除会留墓碑，但界面上看不到了。"
-                )
+                Text(tr(R.string.proj_delete_body, ocs, worlds))
             },
             confirmButton = {
                 TextButton(onClick = {
                     pendingDelete = null
                     vm.deleteProject(p.id)
-                }) { Text("删除", color = MaterialTheme.colorScheme.error) }
+                }) { Text(tr(R.string.label_delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text("算了") }
+                TextButton(onClick = { pendingDelete = null }) { Text(tr(R.string.proj_nevermind)) }
             },
         )
     }
@@ -262,7 +262,7 @@ private fun ProjectRow(
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    project.name.ifBlank { "未命名企划" },
+                    project.name.ifBlank { tr(R.string.proj_unnamed) },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -281,15 +281,15 @@ private fun ProjectRow(
             }
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                MiniStat("角色", ocCount)
-                MiniStat("设定", worldCount)
-                MiniStat("关系", relationCount)
+                MiniStat(tr(R.string.label_character), ocCount)
+                MiniStat(tr(R.string.label_lore), worldCount)
+                MiniStat(tr(R.string.label_relation), relationCount)
             }
         }
         IconButton(onClick = onDelete) {
             Icon(
                 Icons.Outlined.DeleteOutline,
-                contentDescription = "删除企划",
+                contentDescription = tr(R.string.proj_delete_cd),
                 tint = MaterialTheme.colorScheme.outline,
                 modifier = Modifier.size(20.dp),
             )
@@ -314,3 +314,6 @@ private fun MiniStat(label: String, value: Int) {
         )
     }
 }
+/** 企划名。空的时候给一个本地化的「未命名」—— 不能在里面直接调 stringResource，所以包成函数 */
+@Composable
+private fun displayName(p: Project): String = p.name.ifBlank { tr(R.string.label_untitled) }

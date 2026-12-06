@@ -17,6 +17,10 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.text.tr
+import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -42,14 +46,19 @@ import com.whitemoon319.ocvault.ui.settings.SettingsScreen
 import com.whitemoon319.ocvault.ui.world.WorldEditScreen
 import com.whitemoon319.ocvault.ui.world.WorldScreen
 
-private data class Tab(val route: String, val label: String, val icon: ImageVector)
+private data class Tab(
+    val route: String,
+    /* 存资源 id 而不是已经取好的字符串：TABS 是顶层 val，取资源得在 composition 里 */
+    @StringRes val labelRes: Int,
+    val icon: ImageVector,
+)
 
 private val TABS = listOf(
-    Tab("projects", "企划", Icons.Outlined.Dashboard),
-    Tab("profile", "档案", Icons.Outlined.Person),
-    Tab("world", "世界", Icons.Outlined.Public),
-    Tab("relation", "关系", Icons.Outlined.Hub),
-    Tab("quiz", "每日", Icons.Outlined.Psychology),
+    Tab("projects", R.string.tab_projects, Icons.Outlined.Dashboard),
+    Tab("profile", R.string.tab_profile, Icons.Outlined.Person),
+    Tab("world", R.string.tab_world, Icons.Outlined.Public),
+    Tab("relation", R.string.tab_relation, Icons.Outlined.Hub),
+    Tab("quiz", R.string.tab_quiz, Icons.Outlined.Psychology),
 )
 
 @Composable
@@ -165,8 +174,8 @@ fun VaultApp(vm: VaultViewModel = viewModel()) {
                                     }
                                 }
                             },
-                            icon = { Icon(tab.icon, contentDescription = tab.label) },
-                            label = { Text(tab.label) },
+                            icon = { Icon(tab.icon, contentDescription = tr(tab.labelRes)) },
+                            label = { Text(tr(tab.labelRes)) },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = MaterialTheme.colorScheme.primary,
                                 selectedTextColor = MaterialTheme.colorScheme.primary,

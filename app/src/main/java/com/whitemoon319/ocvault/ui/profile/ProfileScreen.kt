@@ -31,6 +31,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.text.tr
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -67,7 +70,7 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
      * 他退出去看标题更省事。先建索引，别在每张卡里 firstOrNull。
      */
     val projectName = remember(projects) {
-        projects.associate { it.id to it.name.ifBlank { "未命名企划" } }
+        projects.associate { it.id to it.name.ifBlank { tr(R.string.proj_unnamed) } }
     }
 
     val shown = remember(ocs, query) {
@@ -86,7 +89,7 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
         topBar = {
             TopAppBar(
                 title = {
-                    Text("档案", style = MaterialTheme.typography.headlineMedium)
+                    Text(tr(R.string.prof_title), style = MaterialTheme.typography.headlineMedium)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
@@ -104,7 +107,7 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                     }
                 },
                 icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = { Text("新角色") },
+                text = { Text(tr(R.string.prof_new)) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             )
@@ -115,7 +118,7 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                placeholder = { Text("搜名字、定位、或任意字段内容") },
+                placeholder = { Text(tr(R.string.prof_search_hint)) },
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                 singleLine = true,
                 shape = MaterialTheme.shapes.medium,
@@ -168,7 +171,7 @@ private fun OcRow(oc: Oc, projectName: String?, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = oc.name.ifBlank { "未命名" },
+                    text = oc.name.ifBlank { tr(R.string.label_untitled) },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
@@ -253,13 +256,13 @@ private fun EmptyHint(hasAny: Boolean) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(64.dp))
             Text(
-                if (hasAny) "没找到" else "还没有角色",
+                if (hasAny) tr(R.string.prof_not_found) else tr(R.string.prof_empty),
                 style = MaterialTheme.typography.titleMedium,
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                if (hasAny) "换个词试试，搜索会翻遍所有字段"
-                else "点右下角新建一个。所有内容先存在手机里，飞行模式也能写。",
+                if (hasAny) tr(R.string.prof_not_found_hint)
+                else tr(R.string.prof_empty_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

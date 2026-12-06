@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    每个 App 支持的语言列表。
+
+    Android 13（API 33）起，系统「设置 → 应用 → 本应用 → 语言」会读这个文件，
+    让用户**单独**给这个 App 选语言，不用改系统语言。低于 13 的版本忽略它，
+    按系统 Locale 走。
+
+    只列这两个：默认资源是中文（values/），英文在 values-en/。
+    zh-CN 放第一位 = 默认（用户没选过、系统里也没有匹配时用它）。
+-->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="zh-CN" />
+    <locale android:name="en" />
+</locale-config>

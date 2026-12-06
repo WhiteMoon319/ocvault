@@ -19,6 +19,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.text.tr
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,7 +84,7 @@ fun VersionHistoryDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("版本历史") },
+        title = { Text(tr(R.string.ver_title)) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
@@ -89,7 +92,7 @@ fun VersionHistoryDialog(
             ) {
                 if (versions.isEmpty()) {
                     Text(
-                        "还没有历史。每改一次、保存一次，这里就多一版。",
+                        tr(R.string.ver_empty),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -121,7 +124,7 @@ fun VersionHistoryDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("关闭") }
+            TextButton(onClick = onDismiss) { Text(tr(R.string.label_close)) }
         },
     )
 }
@@ -161,9 +164,9 @@ private fun VersionRow(
         Spacer(Modifier.weight(1f))
         Text(
             when {
-                v.anchor -> "锚点 · ${v.changed} 项"
-                v.changed == 0 -> "无变化"
-                else -> "改 ${v.changed} 处"
+                v.anchor -> tr(R.string.ver_anchor, v.changed)
+                v.changed == 0 -> tr(R.string.ver_nochange)
+                else -> tr(R.string.ver_changed, v.changed)
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.outline,
@@ -185,20 +188,20 @@ private fun VersionDetail(
     ) {
         when {
             loading -> Text(
-                "正在还原这一版…",
+                tr(R.string.ver_restoring),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             diff == null || diff.isEmpty() -> Text(
-                "这一版和当前内容一样。",
+                tr(R.string.ver_same),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             else -> {
                 Text(
-                    "红 = 当前 · 绿 = 这一版",
+                    tr(R.string.ver_legend),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.outline,
                 )
@@ -220,7 +223,7 @@ private fun VersionDetail(
                 vertical = 2.dp,
             ),
         ) {
-            Text("回到这一版", style = MaterialTheme.typography.labelLarge)
+            Text(tr(R.string.ver_restore), style = MaterialTheme.typography.labelLarge)
         }
     }
 }

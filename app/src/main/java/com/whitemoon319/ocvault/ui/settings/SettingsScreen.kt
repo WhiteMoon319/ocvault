@@ -42,6 +42,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.text.tr
+import com.whitemoon319.ocvault.ui.text.StylePref
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -112,6 +116,9 @@ fun SettingsScreen(
     val projects by vm.projects.collectAsStateWithLifecycle()
     val dirty by vm.dirtyCount.collectAsStateWithLifecycle()
     val syncBusy by vm.syncBusy.collectAsStateWithLifecycle()
+
+    /* 文采开关：雅言 / 白话。和语言（locale）正交，见 ui/text/Words.kt */
+    val literary by StylePref.literary.collectAsStateWithLifecycle()
     val syncNote by vm.syncNote.collectAsStateWithLifecycle()
     val conflicts by vm.openConflicts.collectAsStateWithLifecycle()
 
@@ -135,11 +142,11 @@ fun SettingsScreen(
             TopAppBar(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Outlined.ArrowBack, contentDescription = "返回")
+                        Icon(Icons.Outlined.ArrowBack, contentDescription = tr(R.string.label_back))
                     }
                 },
                 title = {
-                    Text("设置", style = MaterialTheme.typography.headlineMedium)
+                    Text(tr(R.string.label_settings), style = MaterialTheme.typography.headlineMedium)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
@@ -160,7 +167,7 @@ fun SettingsScreen(
         ) {
             item {
                 Column {
-                    SectionHeader("账号")
+                    SectionHeader(tr(R.string.label_account))
                     AccountSection(
                         session = session,
                         me = me,
@@ -176,7 +183,7 @@ fun SettingsScreen(
 
             item {
                 Column {
-                    SectionHeader("功能")
+                    SectionHeader(tr(R.string.set_features))
                     SettingsGroup {
                         /*
                          * 这一行原来是「开关」，但是死的：`enabled = false` 硬编码，
@@ -188,12 +195,12 @@ fun SettingsScreen(
                          * 只读状态行，至少说的是真话。
                          */
                         InfoRow(
-                            label = "AI 辅助",
+                            label = tr(R.string.set_ai),
                             value = when {
-                                session == null -> "需先登录账号"
-                                me == null -> "状态未知"
-                                me?.aiEnabled == true -> "已启用 · 出题 / 拆字段 / 挑刺"
-                                else -> "服务端已关闭"
+                                session == null -> tr(R.string.set_ai_need_login)
+                                me == null -> tr(R.string.set_ai_unknown)
+                                me?.aiEnabled == true -> tr(R.string.set_ai_on)
+                                else -> tr(R.string.set_ai_off)
                             },
                             valueColor = if (session != null && me?.aiEnabled == true) {
                                 MaterialTheme.colorScheme.primary
@@ -203,8 +210,8 @@ fun SettingsScreen(
                         )
                         ListItemDivider()
                         SettingRow(
-                            title = "每日提醒",
-                            description = "每天 ${settings.reminderHour}:00 提醒你答一问",
+                            title = tr(R.string.set_reminder),
+                            description = tr(R.string.set_reminder_desc, settings.reminderHour),
                             toggled = settings.dailyReminder,
                             onClick = {
                                 val turnOn = !settings.dailyReminder
@@ -228,22 +235,45 @@ fun SettingsScreen(
                                 )
                             },
                         )
+                        ListItemDivider()
+                        /*
+                         * 文采开关。
+                         *
+                         * 刻意不放在「语言」那一栏：语言是 locale（中文 / 英文），
+                         * 文采是同一种语言里的两种写法。两者正交，混在一起会让人
+                         * 以为「切白话 = 切语言」。
+                         *
+                         * 用 StylePref（SharedPreferences）而不是 Settings 模型：
+                         * 这是纯显示偏好，不该跟着同步走 —— 一台机器爱雅言、
+                         * 另一台爱白话，各随其便。
+                         */
+                        SettingRow(
+                            title = tr(R.string.set_style),
+                            description = tr(
+                                if (literary) R.string.set_style_on else R.string.set_style_off
+                            ),
+                            toggled = literary,
+                            onClick = { StylePref.set(ctx, !literary) },
+                            trailing = {
+                                Switch(checked = literary, onCheckedChange = null)
+                            },
+                        )
                     }
                 }
             }
 
             item {
                 Column {
-                    SectionHeader("内容")
+                    SectionHeader(tr(R.string.set_content))
                     SettingsGroup {
-                        InfoRow("企划", "${projects.size} 个")
+                        InfoRow(tr(R.string.label_project), tr(R.string.set_count_projects, projects.size))
                         ListItemDivider()
                         InfoRow(
-                            "角色 / 设定 / 关系",
+                            tr(R.string.set_chars_all),
                             "${allOcs.size} / ${allWorlds.size} / ${allRelations.size}",
                         )
                         ListItemDivider()
-                        InfoRow("回答", "${answers.size} 条 · 连续 ${settings.streak} 天")
+                        InfoRow(tr(R.string.set_answers), tr(R.string.set_count_answers, answers.size, settings.streak))
                         ListItemDivider()
                         /*
                          * 同步入口。
@@ -253,12 +283,12 @@ fun SettingsScreen(
                          * 前者不该让用户点，后者他点了才知道在等什么。
                          */
                         SettingRow(
-                            title = "同步",
+                            title = tr(R.string.label_sync),
                             description = when {
-                                syncBusy -> "正在同步…"
+                                syncBusy -> tr(R.string.set_syncing)
                                 !syncNote.isNullOrBlank() -> syncNote.orEmpty()
-                                dirty > 0 -> "$dirty 条本地改动待推送"
-                                else -> "已是最新"
+                                dirty > 0 -> tr(R.string.set_sync_dirty, dirty)
+                                else -> tr(R.string.set_synced)
                             },
                             onClick = { if (!syncBusy) vm.syncNow() },
                             trailing = {
@@ -269,7 +299,7 @@ fun SettingsScreen(
                                     )
                                 } else {
                                     Text(
-                                        "同步",
+                                        tr(R.string.label_sync),
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.primary,
                                     )
@@ -283,8 +313,8 @@ fun SettingsScreen(
                              * 却处理不了，等于给用户看一个他不知道怎么办的数字。
                              */
                             SettingRow(
-                                title = "冲突",
-                                description = "${conflicts.size} 条待处理 · 点开逐条选",
+                                title = tr(R.string.set_conflicts),
+                                description = tr(R.string.set_conflicts_desc, conflicts.size),
                                 onClick = { showConflicts = true },
                                 trailing = {
                                     Icon(
@@ -301,7 +331,7 @@ fun SettingsScreen(
 
             item {
                 Column {
-                    SectionHeader("关于")
+                    SectionHeader(tr(R.string.set_about))
                     SettingsGroup {
                         /*
                          * 版本号从构建注入，不手写。
@@ -316,18 +346,18 @@ fun SettingsScreen(
                          * 对照时不用去翻安装包的来源。
                          */
                         InfoRow(
-                            "版本",
+                            tr(R.string.set_version),
                             "${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）",
                         )
                         ListItemDivider()
-                        InfoRow("构建", BuildConfig.BUILD_TYPE)
+                        InfoRow(tr(R.string.set_build), BuildConfig.BUILD_TYPE)
                         ListItemDivider()
-                        InfoRow("包名", BuildConfig.APPLICATION_ID)
+                        InfoRow(tr(R.string.set_package), BuildConfig.APPLICATION_ID)
                         ListItemDivider()
-                        InfoRow("存储", "Room / ocvault.db")
+                        InfoRow(tr(R.string.set_storage), "Room / ocvault.db")
                         ListItemDivider()
                         /* 从 OcApi.BASE 取，换域名只改那一行，这里跟着变 */
-                        InfoRow("服务端", OcApi.BASE.substringAfter("://"))
+                        InfoRow(tr(R.string.set_server), OcApi.BASE.substringAfter("://"))
                     }
                 }
             }
@@ -336,9 +366,24 @@ fun SettingsScreen(
                 Column {
                     Spacer(Modifier.height(Spacing.xs))
                     Text(
-                        "内容只存在这台手机上。登录只用于同步与 AI，写的东西不会自动上传。",
+                        tr(R.string.set_local_only),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = Spacing.xs),
+                    )
+                    /*
+                     * 关于页的落款。
+                     *
+                     * 「函绵邈于尺素，吐滂沛乎寸心」出自陆机《文赋》—— 意思是
+                     * 把辽远的情思收进一尺白绢，从方寸之心里倒出滂沛的文章。
+                     * App 名「尺素寸心」就是从这句里取的，放在这里，任何时候
+                     * 打开设置都能看到出处。
+                     */
+                    Spacer(Modifier.height(Spacing.md))
+                    Text(
+                        tr(R.string.about_quote),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.tertiary,
                         modifier = Modifier.padding(start = Spacing.xs),
                     )
                 }
@@ -398,8 +443,8 @@ private fun AccountSection(
     SettingsGroup {
         if (session == null) {
             SettingRow(
-                title = "登录云端账号",
-                description = "同步档案、用 AI 出题。账号沿用 ds 账号体系",
+                title = tr(R.string.set_login),
+                description = tr(R.string.set_login_desc),
                 onClick = onLoginClick,
                 trailing = {
                     Icon(
@@ -423,20 +468,20 @@ private fun AccountSection(
                 }
             }
         } else {
-            InfoRow("账号", session.displayName.ifBlank { session.username })
+            InfoRow(tr(R.string.label_account), session.displayName.ifBlank { session.username })
             ListItemDivider()
-            InfoRow("用户名", session.username)
+            InfoRow(tr(R.string.set_username), session.username)
             ListItemDivider()
-            InfoRow("余额", me?.balance?.text ?: "—")
+            InfoRow(tr(R.string.set_balance), me?.balance?.text ?: "—")
             ListItemDivider()
             InfoRow(
-                "有效期",
-                if (session.expiresAt == Long.MAX_VALUE) "本地模式"
-                else "${session.daysLeft().coerceAtLeast(0)} 天后到期",
+                tr(R.string.set_expiry),
+                if (session.expiresAt == Long.MAX_VALUE) tr(R.string.set_local_mode)
+                else tr(R.string.set_expiry_desc, session.daysLeft().coerceAtLeast(0)),
             )
             ListItemDivider()
             SettingRow(
-                title = "退出登录",
+                title = tr(R.string.set_logout),
                 onClick = onLogout,
             )
         }
@@ -465,7 +510,7 @@ private fun LoginDialog(
         /* 键盘弹起时对话框要浮上去，否则密码框会被盖住 */
         properties = DialogProperties(decorFitsSystemWindows = false),
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("登录") },
+        title = { Text(tr(R.string.set_sign_in)) },
         text = {
             Column(
                 modifier = Modifier.imePadding(),
@@ -474,7 +519,7 @@ private fun LoginDialog(
                 OutlinedTextField(
                     value = username,
                     onValueChange = { username = it },
-                    label = { Text("用户名") },
+                    label = { Text(tr(R.string.set_username)) },
                     singleLine = true,
                     shape = MaterialTheme.shapes.small,
                     keyboardOptions = KeyboardOptions(
@@ -486,7 +531,7 @@ private fun LoginDialog(
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("密码") },
+                    label = { Text(tr(R.string.set_password)) },
                     singleLine = true,
                     shape = MaterialTheme.shapes.small,
                     visualTransformation = PasswordVisualTransformation(),
@@ -504,7 +549,7 @@ private fun LoginDialog(
                     )
                 }
                 Text(
-                    "登录凭据只发往 creat.whitemoon319.top，密码不会被存到手机上。",
+                    tr(R.string.set_login_note),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -514,10 +559,10 @@ private fun LoginDialog(
             TextButton(
                 onClick = { onSubmit(username, password) },
                 enabled = ready,
-            ) { Text(if (busy) "登录中…" else "登录") }
+            ) { Text(if (busy) tr(R.string.set_logging_in) else tr(R.string.set_sign_in)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) { Text("取消") }
+            TextButton(onClick = onDismiss, enabled = !busy) { Text(tr(R.string.label_cancel)) }
         },
     )
 }

@@ -15,6 +15,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.text.tr
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,11 +53,11 @@ fun ConflictDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("冲突 ${conflicts.size} 条") },
+        title = { Text(tr(R.string.conf_title, conflicts.size)) },
         text = {
             if (conflicts.isEmpty()) {
                 Text(
-                    "都处理完了。",
+                    tr(R.string.conf_done),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -71,7 +74,7 @@ fun ConflictDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("关闭") }
+            TextButton(onClick = onDismiss) { Text(tr(R.string.label_close)) }
         },
     )
 }
@@ -112,7 +115,7 @@ private fun ConflictBlock(
              * 都点了保存而没改动）。说明白，别让人盯着空白发愣。
              */
             Text(
-                "两份内容一样，只是版本号不同。随便留一份都一样。",
+                tr(R.string.conf_same),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -127,16 +130,16 @@ private fun ConflictBlock(
                 }
             }
             Text(
-                "红 = 本地 · 绿 = 服务端",
+                tr(R.string.conf_legend),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.outline,
             )
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            ActionButton("留本地") { onKeepLocal(c) }
-            ActionButton("留服务端") { onKeepServer(c) }
-            ActionButton("都留") { onKeepBoth(c) }
+            ActionButton(tr(R.string.conf_keep_local)) { onKeepLocal(c) }
+            ActionButton(tr(R.string.conf_keep_server)) { onKeepServer(c) }
+            ActionButton(tr(R.string.conf_keep_both)) { onKeepBoth(c) }
         }
     }
 }
@@ -151,15 +154,21 @@ private fun ActionButton(text: String, onClick: () -> Unit) {
     }
 }
 
-/** kind 的 wire 值 → 中文。没收录的直接显示原值，不去猜 */
+/**
+ * kind 的 wire 值 → 显示名。没收录的直接显示原值，不去猜。
+ *
+ * 这个函数要读字符串资源，所以是 @Composable：资源是按当前 Locale 查的，
+ * 不能在一个普通的纯函数里取。调用点都在 composable 里，没问题。
+ */
+@Composable
 private fun kindLabel(kind: String): String = when (kind) {
-    "oc" -> "角色"
-    "project" -> "企划"
-    "relation" -> "关系"
-    "world" -> "设定"
-    "answer" -> "回答"
-    "question" -> "题目"
-    "questionQueue" -> "题目队列"
-    "setting" -> "设置"
+    "oc" -> tr(R.string.conf_kind_oc)
+    "project" -> tr(R.string.conf_kind_project)
+    "relation" -> tr(R.string.conf_kind_relation)
+    "world" -> tr(R.string.conf_kind_world)
+    "answer" -> tr(R.string.conf_kind_answer)
+    "question" -> tr(R.string.conf_kind_question)
+    "questionQueue" -> tr(R.string.conf_kind_queue)
+    "setting" -> tr(R.string.conf_kind_setting)
     else -> kind
 }
