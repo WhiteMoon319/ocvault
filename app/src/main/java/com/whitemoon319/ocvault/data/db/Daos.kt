@@ -40,13 +40,30 @@ interface ItemDao {
     suspend fun upsertAll(entities: List<ItemEntity>)
 
     /**
-     * 删除 = 打墓碑 + rev 自增 + 标记待推送。
+     * 删除 = 打墓碑 + 标记待推送。**rev 不动**。
      *
-     * rev 也要 +1：否则另一台设备拿旧 rev 推上来，服务端会认为「版本没变，
-     * 直接覆盖」—— 把墓碑又写回成活着的记录。
+     * ── 曾经 rev + 1，那是个 bug ────────────────────────────
+     *
+     * 原来的注释说「rev 也要 +1，否则另一台设备拿旧 rev 推上来，服务端
+     * 会认为版本没变直接覆盖」。查了服务端源码（oc-service/src/sync.mjs）
+     * 之后发现这个担心是多余的，而 +1 反而制造了一个新问题：
+     *
+     *   if (!Number.isFinite(baseRev) || baseRev !== exist.rev) → conflict
+     *
+     * 服务端只接受「baseRev 恰好等于当前 rev」的更新。本地把 rev 加一之后，
+     * 下一次推送带的 baseRev 就永远比服务端大 1 —— **每一次删除都会判成
+     * 冲突**。而冲突列表里选「留服务端」就等于把刚删掉的东西恢复回来，
+     * 于是「删了又冒出来」看起来像个神秘 bug。
+     *
+     * 而它想防的那件事，服务端本来就会防：删除被接受后服务端 rev 变成
+     * R+1，另一台设备拿旧 rev R 推上来，baseRev R ≠ R+1，照样判冲突。
+     *
+     * 所以本地 rev 保持「我最后一次知道的、服务端那个值」，把判断交给
+     * 服务端。新建记录 rev 是 0、服务端没有对应行时会走「新建」分支
+     * （那条路不看 baseRev），也不受影响。
      */
     @Query(
-        "UPDATE oc_item SET deleted = 1, dirty = 1, rev = rev + 1, " +
+        "UPDATE oc_item SET deleted = 1, dirty = 1, " +
             "updatedAt = :ts, clientUpdatedAt = :ts WHERE ownerUid = :uid AND id = :id"
     )
     suspend fun tombstone(uid: String, id: String, ts: Long)
