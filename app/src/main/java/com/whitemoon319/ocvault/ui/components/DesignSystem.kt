@@ -1,0 +1,280 @@
+package com.whitemoon319.ocvault.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.whitemoon319.ocvault.ui.theme.Spacing
+
+/* ═════════════════════════════════════════════════════════════════════════
+ * 列表 / 设置页的设计系统
+ *
+ * 整套做法对照 Aliothmoon/MAA-Meow 的 presentation/components
+ * （SectionHeader.kt / SettingRow.kt / InfoCard.kt）。
+ *
+ * 它那套的六条规矩，逐条对应我们之前违背的地方：
+ *
+ *   1. 分区标题是「小字 + 灰」。bodySmall(13sp) + onSurfaceVariant，
+ *      不是加粗大字。之前我们用 11sp 太碎，用大字号又抢戏。
+ *   2. 一张卡片装一组行，不是「一行一张卡」。之前设置页每个开关都套
+ *      一张 Card，屏幕被切成一个个小方块，视觉上非常碎。
+ *   3. 卡片 elevation = 0、颜色 = surface。不浮起来，靠分隔线划分。
+ *      M3 默认 Card 用 surfaceContainerLow + tonalElevation，一旦
+ *      surfaceTint 没改还会被染色，越叠越脏。
+ *   4. 行与行之间 0.5dp 分隔线，且**左侧缩进**对齐文字。整条贯穿到
+ *      圆角边缘的分隔线是老式 Android 的做法。
+ *   5. 行最小高度 56dp（Material 触摸目标下限），标题 17sp、描述 13sp。
+ *   6. 整行可点，点击目标不是文字而是行 —— 这也是 56dp 的意义。
+ * ═════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * 行内水平留白。
+ *
+ * 在 [SettingsGroup] 里会被设成卡片内边距，这样 [SettingRow] 的可点区域
+ * 能撑满整张卡片，而它的内容仍然和卡片边缘对齐。
+ *
+ * 分隔线也读这个值来缩进 —— 于是「分隔线从文字左边开始」这件事是自动的，
+ * 不需要每个调用点手写 padding。
+ */
+private val LocalRowBleed = staticCompositionLocalOf { 0.dp }
+
+/** 分区标题：小字、灰、不抢戏。 */
+@Composable
+fun SectionHeader(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(start = 4.dp, bottom = Spacing.sm),
+    )
+}
+
+/**
+ * 通用卡片。
+ *
+ * 与 M3 默认 [Card] 的区别：elevation 固定 0、容器色默认 `surface`。
+ * 卡片不靠阴影「浮起来」，靠它和背景之间那一点点明度差 + 分隔线。
+ */
+@Composable
+fun AppCard(
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    contentPadding: PaddingValues = PaddingValues(Spacing.lg),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(contentPadding),
+            content = content,
+        )
+    }
+}
+
+/**
+ * 一组设置行。
+ *
+ * 卡片**只留垂直 4dp**，水平方向完全交给行自己（[LocalRowBleed] = 16dp）。
+ * 如果卡片也给 16dp 水平内边距，行再加 16 就变成 32dp，内容会被推到中间，
+ * 和顶栏标题对不齐。
+ *
+ * 这样做的另一个好处：行的可点区域横向撑满整张卡片（圆角处除外），
+ * 手指点在行的最边上也算点到。
+ */
+@Composable
+fun SettingsGroup(
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    AppCard(
+        modifier = modifier,
+        containerColor = containerColor,
+        contentPadding = PaddingValues(vertical = Spacing.xs),
+    ) {
+        CompositionLocalProvider(LocalRowBleed provides Spacing.lg) {
+            content()
+        }
+    }
+}
+
+/**
+ * 一行设置。
+ *
+ * @param toggled 非空时整行是 Switch 语义（读屏会念「开关」），点哪儿都能切
+ * @param onClick 普通可点行
+ * @param trailing 右侧内容（Switch / 数值 / 箭头）
+ */
+@Composable
+fun SettingRow(
+    title: String,
+    modifier: Modifier = Modifier,
+    description: String? = null,
+    enabled: Boolean = true,
+    verticalPadding: Dp = Spacing.md,
+    leading: @Composable (() -> Unit)? = null,
+    trailing: @Composable (() -> Unit)? = null,
+    toggled: Boolean? = null,
+    onClick: (() -> Unit)? = null,
+) {
+    val bleed = LocalRowBleed.current
+    val titleColor = if (enabled) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+    }
+    val descColor = if (enabled) {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+    }
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                when {
+                    toggled != null && onClick != null -> Modifier.toggleable(
+                        value = toggled,
+                        enabled = enabled,
+                        role = Role.Switch,
+                        onValueChange = { onClick() },
+                    )
+                    onClick != null -> Modifier.clickable(enabled = enabled, onClick = onClick)
+                    else -> Modifier
+                }
+            )
+            .heightIn(min = 56.dp)
+            .padding(horizontal = bleed, vertical = verticalPadding),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (leading != null) {
+            leading()
+            Spacer(Modifier.width(Spacing.lg))
+        }
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs + 2.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = titleColor,
+            )
+            if (description != null) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = descColor,
+                )
+            }
+        }
+        trailing?.invoke()
+    }
+}
+
+/**
+ * 缩进分隔线。
+ *
+ * 0.5dp、outlineVariant 压到 60% —— 深色下 outlineVariant 本身已经够暗，
+ * 再用全不透明度会显得像一道裂口。
+ */
+@Composable
+fun ListItemDivider(
+    modifier: Modifier = Modifier,
+    startInset: Dp = Spacing.lg,
+) {
+    HorizontalDivider(
+        modifier = modifier.padding(start = startInset),
+        thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+    )
+}
+
+/**
+ * 标签 + 值 的一行。
+ *
+ * 值用等宽数字（tabular figures 在这里不好指定，改靠右对齐 + Medium 权重）
+ * 让多行数字能对齐成一列。
+ */
+@Composable
+fun InfoRow(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    valueColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = LocalRowBleed.current)
+            .heightIn(min = 44.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = valueColor,
+        )
+    }
+}
+
+/** 小圆角色块标签（角色定位、企划名这类）。 */
+@Composable
+fun Tag(
+    text: String,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
+    contentColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = contentColor,
+        maxLines = 1,
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(containerColor)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    )
+}
