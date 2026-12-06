@@ -101,11 +101,13 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
             )
         },
         floatingActionButton = {
+            // 同上：tr 不能在 onClick 里调，组合期先取出来
+            val newWorldCategory = tr(R.string.world_title)
             ExtendedFloatingActionButton(
                 onClick = {
                     if (creating) return@ExtendedFloatingActionButton
                     creating = true
-                    vm.createWorld(null, tr(R.string.world_title)) { id ->
+                    vm.createWorld(null, newWorldCategory) { id ->
                         creating = false
                         onOpen(id)
                     }

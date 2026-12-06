@@ -530,9 +530,11 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
 
             item {
                 Spacer(Modifier.height(4.dp))
+                // tr 是 @Composable，只能在组合期取；onClick 是普通 lambda
+                val newFieldName = tr(R.string.ed_field_new)
                 AssistChip(
                     onClick = {
-                        draft = oc.copy(fields = oc.fields + OcField(name = tr(R.string.ed_field_new), value = ""))
+                        draft = oc.copy(fields = oc.fields + OcField(name = newFieldName, value = ""))
                     },
                     label = { Text(tr(R.string.ed_field_add)) },
                     leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null) },
