@@ -6,6 +6,8 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 
@@ -69,6 +71,27 @@ object AvatarStore {
             bmp.asImageBitmap().also { cache.put(name, it) }
         }.getOrNull()
     }
+
+    /**
+     * 只查内存缓存，不碰磁盘。
+     *
+     * 给 Compose 的 produceState 做初始值：这一句在主线程上跑，所以必须
+     * O(1) 且绝不做 IO。命中就直接显示图，没命中先显示「首字」，等
+     * [loadAsync] 回来再替换。
+     */
+    fun peek(name: String): ImageBitmap? =
+        if (name.isBlank()) null else cache.get(name)
+
+    /**
+     * 异步读盘解码。
+     *
+     * 列表滚动时 LazyColumn 会不断把旧 item 的槽位换成新 item，
+     * `remember(oc.avatar)` 每次都重新执行 —— 如果里面是同步的
+     * `BitmapFactory.decodeFile`，那就是在主线程上一边滑一边解 JPEG，
+     * 中低端机上必然掉帧。挪到 IO 线程后，滑动手感只取决于合成，不取决于磁盘。
+     */
+    suspend fun loadAsync(ctx: Context, name: String): ImageBitmap? =
+        withContext(Dispatchers.IO) { load(ctx, name) }
 
     fun delete(ctx: Context, name: String) {
         if (name.isBlank()) return

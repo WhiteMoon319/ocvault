@@ -15,7 +15,9 @@ import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.data.model.nowMs
 import com.whitemoon319.ocvault.data.model.todayKey
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 
@@ -47,10 +49,30 @@ class VaultRepo(
 
     /* --------------------------- 读 --------------------------- */
 
+    /*
+     * 所有 observe* 都带 flowOn(Dispatchers.Default)。
+     *
+     * ── 为什么必须加 ────────────────────────────────────────────────
+     *
+     * Room 的 Flow 只负责把「查询结果（ItemEntity 行）」发出来，真正的
+     * JSON 解码、filter、sortedBy 都写在下面的 map 里 —— 而 map 跑在
+     * **收集者的 context**上。ViewModel 用的是 viewModelScope，也就是
+     * Dispatchers.Main.immediate。等于每次有人写库，几百条记录的
+     * kotlinx.serialization 解码全在 UI 线程上跑。
+     *
+     * 更糟的是 oc_item 是单表：编辑一个角色的字段，Room 会对整表发
+     * invalidation，于是六七个 observeKind 的 Flow 全部重新发射、
+     * 全部重新解码 —— 而编辑页是 500ms 防抖自动保存，打字过程中
+     * 一直在触发。这是「滑动卡、打字卡」最直接的来源。
+     *
+     * flowOn 把上游（包括 map 里的解码）挪到 Default 线程池，下游
+     * stateIn 仍然在 Main 只做一次赋值，UI 拿到的还是同一份 List。
+     */
+
     fun observeProjects(): Flow<List<Project>> =
         items.observeKind(uid, Kind.Project.wire).map { rows ->
             rows.mapNotNull { decodeProject(it) }.sortedBy { it.createdAt }
-        }
+        }.flowOn(Dispatchers.Default)
 
     /**
      * 下面三个都按企划过滤。
@@ -65,36 +87,42 @@ class VaultRepo(
         items.observeKind(uid, Kind.Oc.wire).map { rows ->
             rows.mapNotNull { decodeOc(it) }
                 .filter { projectId == null || it.projectId == projectId }
-        }
+        }.flowOn(Dispatchers.Default)
 
     fun observeWorlds(projectId: String?): Flow<List<WorldEntry>> =
         items.observeKind(uid, Kind.World.wire).map { rows ->
             rows.mapNotNull { decodeWorld(it) }
                 .filter { projectId == null || it.projectId == projectId }
-        }
+        }.flowOn(Dispatchers.Default)
 
     fun observeRelations(projectId: String?): Flow<List<Relation>> =
         items.observeKind(uid, Kind.Relation.wire).map { rows ->
             rows.mapNotNull { decodeRelation(it) }
                 .filter { projectId == null || it.projectId == projectId }
-        }
+        }.flowOn(Dispatchers.Default)
 
     /** 自定义题目。内置题库在 QuizBank 里，不进库 —— 进库就得处理「内置题被删了要不要恢复」 */
     fun observeCustomQuestions(): Flow<List<Question>> =
-        items.observeKind(uid, Kind.Question.wire).map { rows -> rows.mapNotNull { decodeQuestion(it) } }
+        items.observeKind(uid, Kind.Question.wire)
+            .map { rows -> rows.mapNotNull { decodeQuestion(it) } }
+            .flowOn(Dispatchers.Default)
 
     fun observeAnswers(): Flow<List<AnswerLog>> =
         items.observeKind(uid, Kind.Answer.wire).map { rows ->
             rows.mapNotNull { decodeAnswer(it) }.sortedByDescending { it.createdAt }
-        }
+        }.flowOn(Dispatchers.Default)
 
-    fun observeDirtyCount(): Flow<Int> = items.observeDirtyCount(uid)
+    fun observeDirtyCount(): Flow<Int> =
+        items.observeDirtyCount(uid).flowOn(Dispatchers.Default)
 
-    fun observeOpenConflicts(): Flow<List<ConflictEntity>> = conflicts.observeOpen()
+    fun observeOpenConflicts(): Flow<List<ConflictEntity>> =
+        conflicts.observeOpen().flowOn(Dispatchers.Default)
 
-    fun observeOpenConflictCount(): Flow<Int> = conflicts.observeOpenCount()
+    fun observeOpenConflictCount(): Flow<Int> =
+        conflicts.observeOpenCount().flowOn(Dispatchers.Default)
 
-    fun observeSyncState(): Flow<SyncStateEntity?> = syncState.observe(uid)
+    fun observeSyncState(): Flow<SyncStateEntity?> =
+        syncState.observe(uid).flowOn(Dispatchers.Default)
 
     suspend fun getOc(id: String): Oc? = items.get(uid, id)?.let { decodeOc(it) }
 

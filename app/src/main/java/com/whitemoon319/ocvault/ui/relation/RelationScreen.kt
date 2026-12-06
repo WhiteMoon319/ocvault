@@ -111,6 +111,8 @@ fun RelationScreen(
         else relations.filter { it.fromId == sel || it.toId == sel }
     }
 
+    val ocById = remember(ocs) { ocs.associateBy { it.id } }
+
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
@@ -178,7 +180,7 @@ fun RelationScreen(
 
                 RelationPanel(
                     relations = shown,
-                    ocs = ocs,
+                    ocById = ocById,
                     selectedName = selectedOc?.name,
                     expanded = listExpanded || selectedId != null,
                     onToggle = { listExpanded = !listExpanded },
@@ -272,6 +274,38 @@ private fun GraphArea(
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
     val chipBg = MaterialTheme.colorScheme.surface
 
+    /*
+     * 复用同一个 Paint。
+     *
+     * Canvas 的 draw lambda 每一帧都会跑 —— 缩放、拖拽、选中节点时那几个
+     * animateFloatAsState 的淡入淡出，全都会触发重绘。原来是在 lambda 里
+     * `android.graphics.Paint()`，等于每帧、每一条关系都新建一个 Java 对象
+     * 再 measureText 一次。关系多的时候这就是纯 GC 压力。
+     *
+     * 属性（color / textSize / alpha）每次画之前重设，对象只建一次。
+     */
+    val labelPaint = remember {
+        android.graphics.Paint().apply {
+            isAntiAlias = true
+            textAlign = android.graphics.Paint.Align.CENTER
+        }
+    }
+
+    /*
+     * 邻接表：判断「某个节点是否与选中节点相连」不必每次都遍历全部关系。
+     *
+     * 原来每个节点每帧都要 relations.any { ... } 全扫一遍 —— 那是
+     * O(节点 × 关系)，且每次重组重算。建一次表之后是 O(1) 查找。
+     */
+    val neighbors = remember(relations) {
+        val m = HashMap<String, MutableSet<String>>()
+        relations.forEach { r ->
+            m.getOrPut(r.fromId) { mutableSetOf() }.add(r.toId)
+            m.getOrPut(r.toId) { mutableSetOf() }.add(r.fromId)
+        }
+        m
+    }
+
     LaunchedEffect(resetTick) { userPos.clear() }
 
     BoxWithConstraints(modifier) {
@@ -358,14 +392,11 @@ private fun GraphArea(
                     // 关系名挂在中点，垫一个胶囊底色，压在线上也读得清
                     if (rel.type.isNotBlank()) {
                         val mid = Offset((pa.x + pb.x) / 2f, (pa.y + pb.y) / 2f)
-                        val paint = android.graphics.Paint().apply {
-                            this.color = labelColor
-                            this.textSize = textPx
-                            this.textAlign = android.graphics.Paint.Align.CENTER
-                            this.isAntiAlias = true
-                            this.alpha = (alpha * 255).toInt()
-                        }
-                        val tw = paint.measureText(rel.type)
+                        // 复用外部那个 Paint，只改属性，不 new
+                        labelPaint.color = labelColor
+                        labelPaint.textSize = textPx
+                        labelPaint.alpha = (alpha * 255).toInt()
+                        val tw = labelPaint.measureText(rel.type)
                         val bw = tw + padX * 2
                         val bh = textPx + padY * 2
                         drawRoundRect(
@@ -375,7 +406,7 @@ private fun GraphArea(
                             cornerRadius = CornerRadius(bh / 2),
                         )
                         drawIntoCanvas { canvas ->
-                            canvas.nativeCanvas.drawText(rel.type, mid.x, mid.y + textPx * 0.36f, paint)
+                            canvas.nativeCanvas.drawText(rel.type, mid.x, mid.y + textPx * 0.36f, labelPaint)
                         }
                     }
                 }
@@ -385,10 +416,9 @@ private fun GraphArea(
             ocs.forEach { oc ->
                 val p = userPos[oc.id] ?: base[oc.id] ?: Offset(w / 2f, h / 2f)
                 val isSel = selectedId == oc.id
-                val related = relations.any {
-                    (it.fromId == selectedId && it.toId == oc.id) ||
-                        (it.toId == selectedId && it.fromId == oc.id)
-                }
+                // 邻接表 O(1) 查找，不再每帧遍历全部关系
+                val related = selectedId != null &&
+                    neighbors[selectedId]?.contains(oc.id) == true
                 val dim = selectedId != null && !isSel && !related
                 val alpha by animateFloatAsState(if (dim) 0.3f else 1f, label = "nodeAlpha")
 
@@ -444,7 +474,7 @@ private fun GraphArea(
 @Composable
 private fun RelationPanel(
     relations: List<Relation>,
-    ocs: List<Oc>,
+    ocById: Map<String, Oc>,
     selectedName: String?,
     expanded: Boolean,
     onToggle: () -> Unit,
@@ -497,8 +527,8 @@ private fun RelationPanel(
                         items(relations, key = { it.id }) { rel ->
                             RelationRow(
                                 rel = rel,
-                                from = ocs.firstOrNull { it.id == rel.fromId },
-                                to = ocs.firstOrNull { it.id == rel.toId },
+                                from = ocById[rel.fromId],
+                                to = ocById[rel.toId],
                                 onClick = { onOpen(rel.id) },
                             )
                         }

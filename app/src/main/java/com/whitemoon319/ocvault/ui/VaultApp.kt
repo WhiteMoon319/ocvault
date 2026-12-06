@@ -31,6 +31,7 @@ import com.whitemoon319.ocvault.ui.project.ProjectScreen
 import com.whitemoon319.ocvault.ui.quiz.QuizScreen
 import com.whitemoon319.ocvault.ui.relation.RelationEditScreen
 import com.whitemoon319.ocvault.ui.relation.RelationScreen
+import com.whitemoon319.ocvault.ui.settings.SettingsScreen
 import com.whitemoon319.ocvault.ui.world.WorldEditScreen
 import com.whitemoon319.ocvault.ui.world.WorldScreen
 
@@ -102,7 +103,18 @@ fun VaultApp(vm: VaultViewModel = viewModel()) {
                 ProjectScreen(
                     vm = vm,
                     onOpenProject = { nav.navigate("profile") },
+                    onOpenSettings = { nav.navigate("settings") },
                 )
+            }
+
+            /*
+             * 设置是全局页，不属于任何企划，也不进底栏。
+             *
+             * 不在 TABS 里 → showBar 为 false → 自动不显示底部导航栏，
+             * 也不用吃底栏高度。低频动作占一个常驻 Tab 是浪费。
+             */
+            composable("settings") {
+                SettingsScreen(vm = vm, onBack = { nav.popBackStack() })
             }
 
             composable("profile") {

@@ -55,28 +55,18 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             list.firstOrNull { it.id == id }
         }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /* ---------------- 按当前企划过滤的三条主数据 ---------------- */
-
-    val ocs: StateFlow<List<Oc>> =
-        combine(repo.observeOcs(null), currentProjectId) { all, pid ->
-            if (pid.isBlank()) emptyList() else all.filter { it.projectId == pid }
-        }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    val worlds: StateFlow<List<WorldEntry>> =
-        combine(repo.observeWorlds(null), currentProjectId) { all, pid ->
-            if (pid.isBlank()) emptyList() else all.filter { it.projectId == pid }
-        }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    val relations: StateFlow<List<Relation>> =
-        combine(repo.observeRelations(null), currentProjectId) { all, pid ->
-            if (pid.isBlank()) emptyList() else all.filter { it.projectId == pid }
-        }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    /* ---------------------- 全局数据 ---------------------- */
+    /* --------- 全量数据（先声明，下面三条从它们派生） --------- */
 
     /**
-     * 不分企划的全量数据。只给企划列表页算「每个企划有多少东西」用，
-     * 其他页面一律用上面过滤过的三条。
+     * 不分企划的全量数据。
+     *
+     * 声明顺序不能动：Kotlin 的 object/class 属性按**书写顺序**初始化，
+     * 下面的 ocs/worlds/relations 在初始化时会读 allOcs/allWorlds/
+     * allRelations，写在后面就是读一个还没赋值的 val。
+     *
+     * 先全量、再派生，还有一个实打实的性能收益：原来 ocs 直接订阅
+     * repo.observeOcs(null)，allOcs 又订阅一次，同一个 kind 的表被查
+     * 两遍、JSON 解码两遍。现在只订阅一次，派生用 combine 在内存里过滤。
      */
     val allOcs: StateFlow<List<Oc>> = repo.observeOcs(null)
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -86,6 +76,25 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     val allRelations: StateFlow<List<Relation>> = repo.observeRelations(null)
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /* ---------------- 按当前企划过滤的三条主数据 ---------------- */
+
+    val ocs: StateFlow<List<Oc>> =
+        combine(allOcs, currentProjectId) { all, pid ->
+            if (pid.isBlank()) emptyList() else all.filter { it.projectId == pid }
+        }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val worlds: StateFlow<List<WorldEntry>> =
+        combine(allWorlds, currentProjectId) { all, pid ->
+            if (pid.isBlank()) emptyList() else all.filter { it.projectId == pid }
+        }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val relations: StateFlow<List<Relation>> =
+        combine(allRelations, currentProjectId) { all, pid ->
+            if (pid.isBlank()) emptyList() else all.filter { it.projectId == pid }
+        }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /* ---------------------- 全局数据 ---------------------- */
 
     /** 回答是全局的：换企划不会把你之前的记录藏起来 */
     val answers: StateFlow<List<AnswerLog>> = repo.observeAnswers()

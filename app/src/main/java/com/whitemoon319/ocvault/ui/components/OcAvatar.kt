@@ -10,6 +10,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,8 +41,19 @@ fun OcAvatar(
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
-    // key 用 avatar 文件名：换了图片文件名会变，会自动重新解码
-    val bmp = remember(oc.avatar) { AvatarStore.load(ctx, oc.avatar) }
+    /*
+     * 先查内存缓存（O(1)、无 IO），没命中就先显示「首字」，再异步解码。
+     *
+     * 之前在 remember 里直接调 AvatarStore.load —— 那是同步的
+     * BitmapFactory.decodeFile，跑在组合线程上。列表一滚，每张新进来的
+     * 卡片都要在主线程解一次 JPEG。
+     */
+    val bmp by produceState(
+        initialValue = remember(oc.avatar) { AvatarStore.peek(oc.avatar) },
+        key1 = oc.avatar,
+    ) {
+        if (value == null) value = AvatarStore.loadAsync(ctx, oc.avatar)
+    }
     val accent = Color(oc.colorArgb.toInt())
     val textSize = with(LocalDensity.current) { (size * 0.40f).toSp() }
 

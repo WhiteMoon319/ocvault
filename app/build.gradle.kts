@@ -23,7 +23,17 @@ android {
     }
 
     buildTypes {
+        /*
+         * release 复用 debug 签名。
+         *
+         * 目的只有一个：让 `./gradlew assembleRelease` 出来的包能直接
+         * 覆盖安装到同一台手机上，用来对照「卡」到底是代码问题还是
+         * debug 构建问题。证书一致 → 可以直接覆盖，不用卸载。
+         *
+         * 正式发布前必须换成自己的 keystore，这一行不能留。
+         */
         release {
+            signingConfig = signingConfigs.getByName("debug")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
