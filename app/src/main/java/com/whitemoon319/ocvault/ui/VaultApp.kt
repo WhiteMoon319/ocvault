@@ -1,5 +1,7 @@
 package com.whitemoon319.ocvault.ui
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.calculateBottomPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Hub
@@ -53,6 +55,7 @@ fun VaultApp(vm: VaultViewModel = viewModel()) {
     val showBar = TABS.any { it.route == route }
 
     Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             if (showBar) {
@@ -86,7 +89,14 @@ fun VaultApp(vm: VaultViewModel = viewModel()) {
         NavHost(
             navController = nav,
             startDestination = "profile",
-            modifier = Modifier.padding(padding),
+            /*
+             * 只吃底栏高度。
+             *
+             * 顶部一像素都不要拿 —— 状态栏那块由每个屏幕自己的 TopAppBar
+             * 处理（它的 windowInsets 默认就含 statusBar）。两边都要就是
+             * 吃两次，标题会被推下去一大截。
+             */
+            modifier = Modifier.padding(bottom = padding.calculateBottomPadding()),
         ) {
             composable("profile") {
                 ProfileScreen(
