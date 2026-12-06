@@ -78,7 +78,9 @@ dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.activity:activity-compose:1.9.1")
 
-    implementation(platform("androidx.compose:compose-bom:2024.06.00"))
+    // 主题里用了 IndicationNodeFactory 自己做「无水波纹」的 indication，
+    // 那是 Compose foundation 1.7 才有的接口；2024.06.00（1.6.8）编不过
+    implementation(platform("androidx.compose:compose-bom:2024.09.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
