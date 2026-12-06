@@ -203,25 +203,28 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
                 asked = asked,
             )
 
-            OcApi.quiz(s.token, req)
-                .onSuccess { r ->
-                    _aiQuestions.value = r.questions
-                    _aiNote.value = buildString {
-                        if (r.questions.isEmpty()) append("AI 这次没给出能用的题")
-                        if (r.dropped > 0) {
-                            if (isNotEmpty()) append("；")
-                            append("${r.dropped} 道题拿不出档案依据，已丢弃")
-                        }
-                        if (r.truncated) {
-                            if (isNotEmpty()) append("；")
-                            append("输出被截断，题目可能不完整")
-                        }
-                    }.ifBlank { null }
-                }
-                .onFailure { e ->
-                    _aiQuestions.value = emptyList()
-                    _aiNote.value = e.message ?: "AI 请求失败"
-                }
+            /*
+             * OcApi.quiz 直接返回 QuizResponse，失败是抛 ApiException ——
+             * 不是 Result，不能接 onSuccess/onFailure（那套只有 Result 才有）。
+             */
+            try {
+                val r = OcApi.quiz(s.token, req)
+                _aiQuestions.value = r.questions
+                _aiNote.value = buildString {
+                    if (r.questions.isEmpty()) append("AI 这次没给出能用的题")
+                    if (r.dropped > 0) {
+                        if (isNotEmpty()) append("；")
+                        append("${r.dropped} 道题拿不出档案依据，已丢弃")
+                    }
+                    if (r.truncated) {
+                        if (isNotEmpty()) append("；")
+                        append("输出被截断，题目可能不完整")
+                    }
+                }.ifBlank { null }
+            } catch (e: Exception) {
+                _aiQuestions.value = emptyList()
+                _aiNote.value = e.message ?: "AI 请求失败"
+            }
 
             _aiBusy.value = false
         }
