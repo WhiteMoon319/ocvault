@@ -69,8 +69,12 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
      * （同名角色分布在不同世界线的情况很常见），卡上有个企划名，比让
      * 他退出去看标题更省事。先建索引，别在每张卡里 firstOrNull。
      */
-    val projectName = remember(projects) {
-        projects.associate { it.id to it.name.ifBlank { tr(R.string.proj_unnamed) } }
+    // tr() 是 @Composable，不能写进 remember 的 lambda 里（remember 的 block 标了
+    // @DisallowComposableCalls）。先取出来，再把它当成 remember 的 key 之一 ——
+    // 文风一换，索引跟着重建成新名字，不会留着旧文风的字符串。
+    val unnamed = tr(R.string.proj_unnamed)
+    val projectName = remember(projects, unnamed) {
+        projects.associate { it.id to it.name.ifBlank { unnamed } }
     }
 
     val shown = remember(ocs, query) {
