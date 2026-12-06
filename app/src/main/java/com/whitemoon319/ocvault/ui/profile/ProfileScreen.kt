@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -56,8 +57,20 @@ import com.whitemoon319.ocvault.ui.components.OcAvatar
 @Composable
 fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
     val ocs by vm.ocs.collectAsStateWithLifecycle()
+    val projects by vm.projects.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     var creating by remember { mutableStateOf(false) }
+
+    /*
+     * 角色卡上要标「他属于哪个企划」。
+     *
+     * 档案页本来就只显示当前企划的角色，但作者经常在同一批人里来回切
+     * （同名角色分布在不同世界线的情况很常见），卡上有个企划名，比让
+     * 他退出去看标题更省事。先建索引，别在每张卡里 firstOrNull。
+     */
+    val projectName = remember(projects) {
+        projects.associate { it.id to it.name.ifBlank { "未命名企划" } }
+    }
 
     val shown = remember(ocs, query) {
         val q = query.trim()
@@ -131,7 +144,11 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     items(shown, key = { it.id }) { oc ->
-                        OcCard(oc = oc, onClick = { onOpen(oc.id) })
+                        OcCard(
+                            oc = oc,
+                            projectName = projectName[oc.projectId],
+                            onClick = { onOpen(oc.id) },
+                        )
                     }
                 }
             }
@@ -140,7 +157,7 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
 }
 
 @Composable
-private fun OcCard(oc: Oc, onClick: () -> Unit) {
+private fun OcCard(oc: Oc, projectName: String?, onClick: () -> Unit) {
     val accent = Color(oc.colorArgb.toInt())
 
     Card(
@@ -164,9 +181,15 @@ private fun OcCard(oc: Oc, onClick: () -> Unit) {
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        // fill = false：名字短的时候不占满，把空间留给右边的标签
+                        modifier = Modifier.weight(1f, fill = false),
                     )
                     Spacer(Modifier.width(8.dp))
                     RolePill(oc.role)
+                    if (projectName != null) {
+                        Spacer(Modifier.width(6.dp))
+                        ProjectPill(projectName)
+                    }
                 }
                 if (oc.subtitle.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
@@ -220,6 +243,32 @@ private fun RolePill(role: String) {
             role,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+    }
+}
+
+/**
+ * 企划标签。
+ *
+ * 用 outline 而不是 primaryContainer —— 它和「角色定位」是两种不同性质的
+ * 信息（一个是人设，一个是归属），颜色不能抢，否则一行里两个同色胶囊
+ * 分不出主次。宽度封顶 108dp，企划名再长也只显示省略号。
+ */
+@Composable
+private fun ProjectPill(name: String) {
+    Box(
+        Modifier
+            .widthIn(max = 108.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+    ) {
+        Text(
+            name,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

@@ -31,10 +31,12 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldColors
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -43,6 +45,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -72,6 +75,27 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
     var confirmDelete by remember { mutableStateOf(false) }
 
     val ctx = LocalContext.current
+
+    /*
+     * 输入框统一走 filled 而不是 outlined。
+     *
+     * Material3 的 OutlinedTextField 每次绘制都要用 Path 描一圈圆角边框
+     * （TextFieldDefaults → drawOutline），而这个页面光字段就有 17 组、
+     * 每组两个输入框。滚动时每个新进入视口的框都要重新测量 + 描边，
+     * 在 debug 构建上就是肉眼可见的掉帧。
+     *
+     * filled 变体只需要画一个圆角矩形底（drawRoundRect），不构建 Path，
+     * 也没有 label 的描边避让计算。这里用很淡的 surfaceVariant 当底、
+     * 去掉底部指示线，看上去是一块浅色输入块，比描边更贴合内容型页面。
+     */
+    val fieldColors = TextFieldDefaults.colors(
+        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+        disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
+        focusedIndicatorColor = Color.Transparent,
+        unfocusedIndicatorColor = Color.Transparent,
+        disabledIndicatorColor = Color.Transparent,
+    )
     /*
      * 系统相册选择器（SAF / Photo Picker）。不需要任何存储权限 ——
      * 系统把选中的那一张以 URI 授权给本应用，我们只读一次就落盘。
@@ -108,12 +132,17 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
      * 离开时再存一次。
      *
      * 上面那个防抖意味着「打完字 500ms 内按返回」会漏掉最后一次改动。
-     * onDispose 是最后一道保险 —— 它跑（vm.saveOc 只是往 viewModelScope
-     * 扔个任务，不阻塞），比让用户丢一句话强。
+     * onDispose 是最后一道保险。
+     *
+     * ⚠ 必须走 rememberUpdatedState。DisposableEffect 的 effect 块只在
+     * key 变化时执行，onDispose 捕获的是**创建那一刻**的 draft —— 而那时
+     * draft 还是 null（数据是 LaunchedEffect 里异步读的）。原来直接写
+     * `draft?.let { vm.saveOc(it) }`，表达式永远拿到 null，这个保险一直是坏的。
      */
+    val latestDraft by rememberUpdatedState(draft)
     DisposableEffect(ocId) {
         onDispose {
-            draft?.let { vm.saveOc(it) }
+            latestDraft?.let { vm.saveOc(it) }
         }
     }
 
@@ -205,18 +234,19 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
             }
 
             item {
-                OutlinedTextField(
+                TextField(
                     value = oc.name,
                     onValueChange = { draft = oc.copy(name = it) },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("名字") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
+                    colors = fieldColors,
                 )
             }
 
             item {
-                OutlinedTextField(
+                TextField(
                     value = oc.subtitle,
                     onValueChange = { draft = oc.copy(subtitle = it) },
                     modifier = Modifier.fillMaxWidth(),
@@ -224,6 +254,7 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                     placeholder = { Text("比如：青云宗外门弟子，剑修，右手有旧伤") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
+                    colors = fieldColors,
                 )
             }
 
@@ -281,19 +312,26 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                 }
             }
 
-            items(oc.fields, key = { it.id }) { field ->
-                FieldRow(
-                    field = field,
-                    onChange = { updated ->
-                        draft = oc.copy(
-                            fields = oc.fields.map { if (it.id == field.id) updated else it }
-                        )
-                    },
-                    onRemove = {
-                        draft = oc.copy(fields = oc.fields.filterNot { it.id == field.id })
-                    },
-                )
-            }
+            /*
+                 * contentType 告诉 LazyColumn「这些 item 是同一种东西」。
+                 *
+                 * 不加的话类型一律是 null，回收池按位置复用；加了之后
+                 * 字段行之间的复用不会误用头部/说明这种不同高度的 item。
+                 */
+                items(oc.fields, key = { it.id }, contentType = { "field" }) { field ->
+                    FieldRow(
+                        field = field,
+                        colors = fieldColors,
+                        onChange = { updated ->
+                            draft = oc.copy(
+                                fields = oc.fields.map { if (it.id == field.id) updated else it }
+                            )
+                        },
+                        onRemove = {
+                            draft = oc.copy(fields = oc.fields.filterNot { it.id == field.id })
+                        },
+                    )
+                }
 
             item {
                 Spacer(Modifier.height(4.dp))
@@ -336,22 +374,24 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
 @Composable
 private fun FieldRow(
     field: OcField,
+    colors: TextFieldColors,
     onChange: (OcField) -> Unit,
     onRemove: () -> Unit,
 ) {
     Row(verticalAlignment = Alignment.Top) {
         Column(Modifier.width(92.dp)) {
-            OutlinedTextField(
+            TextField(
                 value = field.name,
                 onValueChange = { onChange(field.copy(name = it)) },
                 modifier = Modifier.fillMaxWidth(),
                 textStyle = MaterialTheme.typography.labelSmall,
                 singleLine = true,
                 shape = RoundedCornerShape(10.dp),
+                colors = colors,
             )
         }
         Spacer(Modifier.width(8.dp))
-        OutlinedTextField(
+        TextField(
             value = field.value,
             onValueChange = { onChange(field.copy(value = it)) },
             modifier = Modifier.weight(1f),
@@ -360,6 +400,7 @@ private fun FieldRow(
             minLines = 1,
             maxLines = 8,
             shape = RoundedCornerShape(10.dp),
+            colors = colors,
         )
         IconButton(onClick = onRemove, modifier = Modifier.padding(top = 4.dp)) {
             Icon(
