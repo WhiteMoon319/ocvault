@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -181,20 +180,28 @@ private fun OcCard(oc: Oc, projectName: String?, onClick: () -> Unit) {
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        // fill = false：名字短的时候不占满，把空间留给右边的标签
-                        modifier = Modifier.weight(1f, fill = false),
                     )
                     Spacer(Modifier.width(8.dp))
                     RolePill(oc.role)
+                }
+                /*
+                 * 「一句话定位」和「所属企划」合成一行，不新起 Text。
+                 *
+                 * 卡片里每多一个带 maxLines + Ellipsis 的 Text，滚动时就要
+                 * 多做一轮「在哪断字、省略号放哪」的测量。拼成一行既省测量，
+                 * 又不会让卡片变高（高度一变，LazyColumn 就要重新算位置）。
+                 */
+                val meta = buildString {
+                    if (oc.subtitle.isNotBlank()) append(oc.subtitle)
                     if (projectName != null) {
-                        Spacer(Modifier.width(6.dp))
-                        ProjectPill(projectName)
+                        if (isNotEmpty()) append("  ·  ")
+                        append(projectName)
                     }
                 }
-                if (oc.subtitle.isNotBlank()) {
+                if (meta.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = oc.subtitle,
+                        text = meta,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -243,32 +250,6 @@ private fun RolePill(role: String) {
             role,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
-    }
-}
-
-/**
- * 企划标签。
- *
- * 用 outline 而不是 primaryContainer —— 它和「角色定位」是两种不同性质的
- * 信息（一个是人设，一个是归属），颜色不能抢，否则一行里两个同色胶囊
- * 分不出主次。宽度封顶 108dp，企划名再长也只显示省略号。
- */
-@Composable
-private fun ProjectPill(name: String) {
-    Box(
-        Modifier
-            .widthIn(max = 108.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(horizontal = 6.dp, vertical = 2.dp)
-    ) {
-        Text(
-            name,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }
