@@ -142,7 +142,35 @@ data class Relation(
     val projectId: String = "",
     val fromId: String = "",
     val toId: String = "",
+    /**
+     * 关系类型的**单一字符串**，形如 `"朋友"` 或 `"朋友、利用"`。
+     *
+     * 它不再是「唯一的那个类型」，而是 [types] 拼出来的显示文本 ——
+     * 留着这个字段有两个现实原因：
+     *
+     * 1. 画关系图要一个短标签，图上没有位置画三个 chip。读 [type] 就够了，
+     *    不用每个渲染点都去 join 一次。
+     * 2. **老版本客户端的兼容。** 服务端的 payload 是不透明 JSON，但另一端
+     *    跑的还是老代码，它只认 `type`。多选写进去以后，老客户端至少还能
+     *    显示「朋友、利用」这个串，而不是一片空白。
+     *
+     * 写入请走 [withTypes]，别直接 copy(type = ...) —— 那样会和 [types]
+     * 不一致，下次读出来就翻车。
+     */
     val type: String = "朋友",
+    /**
+     * 关系类型，可多选。
+     *
+     * ── 为什么是「列表」而不是「一个枚举」 ────────────────────
+     *
+     * 真实的关系很少只有一个词：师徒兼养父子、宿敌但是同伴、利用里带着守护。
+     * 原来单选逼作者挑一个「最主要的」，结果是把另外两个维度丢了 ——
+     * 而丢了的东西在 AI 出题和挑刺里等于不存在。
+     *
+     * 空列表 = 从来没多选过。这时回退读 [type]（见 [typeList]），
+     * 保证本轮改动之前存下的记录原样显示。
+     */
+    val types: List<String> = emptyList(),
     /** 他怎么看对方 */
     val fromView: String = "",
     /** 对方怎么看他 —— 双向关系常常不对称，这正是好看的地方 */
@@ -151,6 +179,27 @@ data class Relation(
     val note: String = "",
     val updatedAt: Long = nowMs(),
 ) {
+    /**
+     * 当前生效的类型列表。
+     *
+     * 老数据只有 [type] 没有 [types]，回退成单元素列表 —— 这样编辑页的
+     * chip 选中态对旧记录也是对的，不需要写数据库迁移。
+     */
+    val typeList: List<String>
+        get() = types.ifEmpty {
+            if (type.isBlank()) emptyList() else listOf(type)
+        }
+
+    /**
+     * 多选的唯一写入口。
+     *
+     * 同时维护 [types] 和 [type]：前者是真相，后者是给关系图和老客户端看的
+     * 展示串。两处必须一起改 —— 只改一边的后果是「编辑页显示三个 chip，
+     * 关系图上只显示第一个」，而且下次读库时 typeList 又会退回单值。
+     */
+    fun withTypes(picked: List<String>): Relation =
+        copy(types = picked, type = picked.joinToString("、"))
+
     companion object {
         val TYPES = listOf(
             "朋友", "挚友", "同伴", "师徒", "亲属", "恋人",

@@ -122,23 +122,52 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             item {
                 Text("关系类型", style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "可以多选。师徒兼养父子、宿敌但是同伴 —— 只留一个词，另外两个维度就丢了。",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline,
+                )
                 Spacer(Modifier.height(6.dp))
             }
-
             item {
-                // 两行 chips，避免一行塞不下
+                /*
+                 * 两行 chips，避免一行塞不下。选中态来自 typeList 而不是
+                 * types：老记录只有 type 没有 types，直接读 types 会让它
+                 * 显示成「一个都没选」，作者一碰就把它清空了。
+                 */
+                val pickedTypes = rel.typeList
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Relation.TYPES.chunked(4).forEach { rowTypes ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             rowTypes.forEach { type ->
                                 FilterChip(
-                                    selected = rel.type == type,
-                                    onClick = { draft = rel.copy(type = type) },
+                                    selected = type in pickedTypes,
+                                    onClick = {
+                                        /*
+                                         * 切换而不只是「设为」。取消掉最后一个也算
+                                         * 合法状态（type 变空串），关系图上就不画
+                                         * 标签 —— 比逼用户至少选一个要诚实。
+                                         */
+                                        val next = if (type in pickedTypes) {
+                                            pickedTypes - type
+                                        } else {
+                                            pickedTypes + type
+                                        }
+                                        draft = rel.withTypes(next)
+                                    },
                                     label = { Text(type) },
                                 )
                             }
                         }
                     }
+                }
+                if (pickedTypes.isEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "还没选类型 —— 关系图上这条会没有标签。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.outline,
+                    )
                 }
             }
 
