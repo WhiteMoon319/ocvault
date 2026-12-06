@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -21,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -67,6 +69,23 @@ fun VaultApp(vm: VaultViewModel = viewModel()) {
      * 「这个页面改了不同步」的诡异现象，而且很难被发现。
      */
     LaunchedEffect(Unit) { vm.autoSync() }
+
+    /*
+     * AI 任务的完成提示。
+     *
+     * 挂在根节点，不在编辑页里收 —— 后台任务跑完的时候，用户很可能已经
+     * 切到别的 Tab 甚至退到桌面了。提示必须跟 App 走，不是跟某个页面走。
+     *
+     * 用 Toast 而不是 Snackbar：Snackbar 需要一个 Scaffold 的 host，而这里
+     * 每个页面各自有 Scaffold；Toast 是系统级浮层，页面在哪都能看到，也
+     * 不占底部空间。
+     */
+    val appCtx = LocalContext.current
+    LaunchedEffect(vm) {
+        vm.hint.collect { msg ->
+            Toast.makeText(appCtx, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     var prevRoute by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(route) {

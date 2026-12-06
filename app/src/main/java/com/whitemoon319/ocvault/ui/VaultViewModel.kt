@@ -9,6 +9,7 @@ import com.whitemoon319.ocvault.data.auth.Session
 import com.whitemoon319.ocvault.data.net.ApiException
 import com.whitemoon319.ocvault.data.net.FieldSuggestion
 import com.whitemoon319.ocvault.data.net.LintRequest
+import com.whitemoon319.ocvault.data.net.LintIssue
 import com.whitemoon319.ocvault.data.net.LintResponse
 import com.whitemoon319.ocvault.data.net.MeResponse
 import com.whitemoon319.ocvault.data.net.OcApi
@@ -26,8 +27,10 @@ import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.data.model.nowMs
 import com.whitemoon319.ocvault.data.model.todayKey
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -238,6 +241,15 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val r = OcApi.quiz(s.token, req)
                 _aiQuestions.value = r.questions
+                /*
+                 * 出题这一路早就在 viewModelScope 里跑，本来就是「后台」的；
+                 * 缺的是**跑完怎么让人知道**。用户为了等它可能已经翻到别的
+                 * 页面，回来看到的是「没反应」。
+                 */
+                emitHint(
+                    if (r.questions.isEmpty()) "AI 这次没给出能用的题"
+                    else "出了 ${r.questions.size} 道题"
+                )
                 _aiNote.value = buildString {
                     if (r.questions.isEmpty()) append("AI 这次没给出能用的题")
                     if (r.dropped > 0) {
@@ -252,6 +264,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 _aiQuestions.value = emptyList()
                 _aiNote.value = e.message ?: "AI 请求失败"
+                emitHint("出题失败：${e.message ?: "未知原因"}")
             }
 
             _aiBusy.value = false
@@ -334,11 +347,161 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             if (e is ApiException && e.isUnauthorized) forgetSession()
         }
     }
-
     /** 401 时清本地会话（和 me() 里的处理保持一致） */
     private fun forgetSession() {
         auth.forget()
     }
+
+    /* ═══════════════ 后台 AI 任务：拆字段 / 挑刺 ═══════════════ */
+
+    /**
+     * 一次「拆字段」任务的状态。
+     *
+     * ── 为什么状态要活在 ViewModel 里 ──────────────────────────
+     *
+     * 原来这两个 AI 调用跑在对话框的 rememberCoroutineScope 里：对话框一关
+     * （或者用户按返回），协程连同请求一起被取消 —— 而服务端那边早就开始
+     * 计费、模型已经在思考了。用户看到的是「点了取消，什么都没发生」，
+     * 实际上那次调用花掉了钱，结果被扔了。
+     *
+     * 挪到 viewModelScope 之后：页面怎么翻都不影响请求，结果留在 flow 里，
+     * 回到这个角色时还在。跑完由 [emitHint] 弹一句提示。
+     */
+    data class StructureState(
+        val ocId: String,
+        /** 原文也存下来，窗口关掉再打开时不用重新贴 */
+        val raw: String = "",
+        val busy: Boolean = false,
+        /** 请求已结束（成功或失败）。busy = false 且 done = true 才算有结果可看 */
+        val done: Boolean = false,
+        val fields: List<FieldSuggestion> = emptyList(),
+        val error: String? = null,
+    )
+
+    data class LintState(
+        val ocId: String,
+        val busy: Boolean = false,
+        val done: Boolean = false,
+        /** null = 没跑过；空列表 = 跑完了但没挑出问题 —— 这两个语义必须分开 */
+        val issues: List<LintIssue>? = null,
+        val truncated: Boolean = false,
+        val error: String? = null,
+    )
+
+    private val _structure = MutableStateFlow<StructureState?>(null)
+    val structure: StateFlow<StructureState?> = _structure.asStateFlow()
+
+    private val _lint = MutableStateFlow<LintState?>(null)
+    val lint: StateFlow<LintState?> = _lint.asStateFlow()
+
+    /**
+     * 给用户的一句话提示（VaultApp 里转成 Toast）。
+     *
+     * extraBufferCapacity 不能省：默认 0 缓冲的 MutableSharedFlow 在没有
+     * 活跃订阅者时 tryEmit 直接返回 false，提示会被静默丢掉 —— 而「任务
+     * 在后台跑完的那一刻」正是最可能没有订阅者的时候（用户切到了别的页面）。
+     */
+    private val _hint = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val hint: SharedFlow<String> = _hint
+
+    private fun emitHint(msg: String) {
+        _hint.tryEmit(msg)
+    }
+
+    fun setStructureRaw(ocId: String, raw: String) {
+        val cur = _structure.value
+        _structure.value = if (cur?.ocId == ocId) {
+            cur.copy(raw = raw)
+        } else {
+            StructureState(ocId = ocId, raw = raw)
+        }
+    }
+
+    fun clearStructure() {
+        _structure.value = null
+    }
+
+    fun clearLint() {
+        _lint.value = null
+    }
+
+    /**
+     * 后台拆字段。
+     *
+     * 调用后立刻返回，UI 应该把这个窗口关掉 —— 让用户盯着一个转圈十秒钟
+     * 什么也做不了，而这十秒里服务端已经在算钱。
+     */
+    fun startStructure(ocId: String, raw: String) {
+        if (_structure.value?.busy == true) {
+            emitHint("上一次拆解还在跑，稍等")
+            return
+        }
+        _structure.value = StructureState(ocId = ocId, raw = raw, busy = true)
+        emitHint("正在后台拆解，可以先做别的")
+        scope.launch {
+            val r = structureText(raw)
+            val cur = _structure.value
+            /*
+             * 期间用户可能改了角色、或者重新发起了一次（那时 busy 已经被
+             * 新任务覆盖）。只有「还是同一次任务」才把结果写回，否则会把
+             * 新任务的状态用旧结果冲掉。
+             */
+            if (cur == null || cur.ocId != ocId || !cur.busy) return@launch
+            _structure.value = r.fold(
+                onSuccess = { cur.copy(busy = false, done = true, fields = it) },
+                onFailure = {
+                    cur.copy(busy = false, done = true, error = it.message ?: "拆解失败")
+                },
+            )
+            r.fold(
+                onSuccess = { list ->
+                    emitHint(
+                        if (list.isEmpty()) "拆完了，但没抽出可用的字段"
+                        else "拆好了：${list.size} 个字段"
+                    )
+                },
+                onFailure = { emitHint("拆解失败：${it.message ?: "未知原因"}") },
+            )
+        }
+    }
+
+    /**
+     * 后台挑刺。
+     *
+     * [oc] 和 [others] 在这一刻被快照进请求。传引用没意义 —— 调用方手里的
+     * List 随时会被 Flow 推新的替换，而这次请求要的是「点下去那一刻的档案」。
+     */
+    fun startLint(oc: Oc, others: List<Oc>) {
+        if (_lint.value?.busy == true) {
+            emitHint("上一次挑刺还在跑，稍等")
+            return
+        }
+        _lint.value = LintState(ocId = oc.id, busy = true)
+        emitHint("正在后台挑刺，可以先做别的")
+        scope.launch {
+            val r = lintOc(oc, others)
+            val cur = _lint.value
+            if (cur == null || cur.ocId != oc.id || !cur.busy) return@launch
+            _lint.value = r.fold(
+                onSuccess = {
+                    cur.copy(busy = false, done = true, issues = it.issues, truncated = it.truncated)
+                },
+                onFailure = {
+                    cur.copy(busy = false, done = true, error = it.message ?: "挑刺失败")
+                },
+            )
+            r.fold(
+                onSuccess = {
+                    emitHint(
+                        if (it.issues.isEmpty()) "挑完了，没挑出矛盾"
+                        else "挑刺完成：${it.issues.size} 条"
+                    )
+                },
+                onFailure = { emitHint("挑刺失败：${it.message ?: "未知原因"}") },
+            )
+        }
+    }
+
 
     private val _settings = MutableStateFlow(Settings())
     val settings: StateFlow<Settings> = _settings.asStateFlow()

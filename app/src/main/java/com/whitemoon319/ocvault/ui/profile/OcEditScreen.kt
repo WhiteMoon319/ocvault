@@ -108,6 +108,35 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
     var currentPayload by remember { mutableStateOf("") }
     val versionList by vm.versionList.collectAsStateWithLifecycle()
     val allOcs by vm.ocs.collectAsStateWithLifecycle()
+
+    /*
+     * 两个 AI 任务的状态。
+     *
+     * 任务本身在 viewModelScope 里跑，这里只订阅「跑到哪了」。所以用户随时
+     * 可以关掉窗口、返回列表、去别的 Tab —— 请求不会跟着一起死，跑完
+     * 会由 VaultApp 弹一句 Toast，并且这里的 done 一变就把结果窗口重新拉起来。
+     */
+    val structureState by vm.structure.collectAsStateWithLifecycle()
+    val lintState by vm.lint.collectAsStateWithLifecycle()
+    val myStructure = structureState?.takeIf { it.ocId == ocId }
+    val myLint = lintState?.takeIf { it.ocId == ocId }
+
+    /*
+     * 跑完就自动把结果窗口拉起来。
+     *
+     * 用户刚才主动点了「拆字段」或「挑刺」，结果出来了当然要看；如果他已经
+     * 翻到别的页面，这段 LaunchedEffect 不会执行，结果留在 flow 里，等他
+     * 回到这个角色时再弹 —— 这比「弹一个跟当前页面无关的对话框」正确。
+     */
+    LaunchedEffect(myStructure?.done, myStructure?.fields?.size) {
+        val s = myStructure
+        if (s != null && s.done && s.fields.isNotEmpty()) showStructure = true
+    }
+    LaunchedEffect(myLint?.done) {
+        val s = myLint
+        if (s != null && s.done) showLint = true
+    }
+
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -327,35 +356,71 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
              */
             item {
                 /*
-                 * 两个 AI 入口并排放。文字都很短 —— 1200px（412dp）宽下
-                 * 「贴一段小传，AI 拆成字段」这种长度会直接换行撑破一行。
-                 */
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AssistChip(
-                        onClick = { showStructure = true },
-                        label = { Text("拆字段") },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Outlined.AutoAwesome,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                    )
-                    AssistChip(
-                        onClick = { showLint = true },
-                        label = { Text("挑刺") },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Outlined.FactCheck,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                    )
+                     * 两个 AI 入口并排放。文字都很短 —— 1200px（412dp）宽下
+                     * 「贴一段小传，AI 拆成字段」这种长度会直接换行撑破一行。
+                     *
+                     * 标签本身兼当状态显示：正在跑就写「拆解中…」，跑完了
+                     * 写「拆好了 N」。这样用户关掉窗口去做别的事之后，回来
+                     * 一眼就知道那次调用到底怎么了，不用再点一次。
+                     */
+                    val structureLabel = myStructure.let { st ->
+                        when {
+                            st == null -> "拆字段"
+                            st.busy -> "拆解中…"
+                            st.done && st.fields.isNotEmpty() -> "拆好了 ${st.fields.size}"
+                            st.done && st.error != null -> "拆解失败"
+                            else -> "拆字段"
+                        }
+                    }
+                    val lintLabel = myLint.let { st ->
+                        when {
+                            st == null -> "挑刺"
+                            st.busy -> "挑刺中…"
+                            st.done && st.error != null -> "挑刺失败"
+                            st.done -> "结果 ${st.issues?.size ?: 0} 条"
+                            else -> "挑刺"
+                        }
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AssistChip(
+                            onClick = { showStructure = true },
+                            label = { Text(structureLabel) },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Outlined.AutoAwesome,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                        )
+                        AssistChip(
+                            onClick = {
+                                /*
+                                 * 挑刺不需要输入，点了就直接在后台跑。
+                                 *
+                                 * 以前是先开窗口再在窗口里发请求 —— 结果用户
+                                 * 一关窗口请求就被取消，服务端已经开始计费。
+                                 * 现在窗口只用于「看结果」，跑的时候根本不开。
+                                 */
+                                val st = myLint
+                                if (st != null && st.done) {
+                                    showLint = true
+                                } else if (st?.busy != true) {
+                                    vm.startLint(oc, allOcs)
+                                }
+                            },
+                            label = { Text(lintLabel) },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Outlined.FactCheck,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                        )
                     AssistChip(
                         onClick = { showHistory = true },
                         label = { Text("历史") },
@@ -481,16 +546,23 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
     }
 
     /*
-     * AI 结构化回填的对话框。
-     *
-     * 只在 draft 非空时渲染 —— OcEditScreen 的数据是异步读的，刚进页面
+     * AI 结构化回填。只在 draft 非空时渲染 —— 数据是异步读的，刚进页面
      * 那一瞬间 draft 还是 null，直接解引用会崩。
+     *
+     * 窗口的三种形态完全由 [StructureState] 决定：没跑过 → 输入原文；
+     * 正在跑 → 告诉他可以关掉；跑完了 → 勾选结果。窗口本身不再持有请求。
      */
     val ocForStructure = draft
     if (showStructure && ocForStructure != null) {
         StructureDialog(
-            vm = vm,
+            stage = myStructure,
             existing = ocForStructure.fields.associate { it.name to it.value },
+            onRawChange = { vm.setStructureRaw(ocForStructure.id, it) },
+            onStart = { raw ->
+                vm.startStructure(ocForStructure.id, raw)
+                /* 立刻关窗：让用户盯着转圈十秒什么也做不了，而这十秒服务端已在算钱 */
+                showStructure = false
+            },
             onApply = { picked ->
                 /*
                  * 同名的写进已有那一条，**不新增**。
@@ -514,22 +586,23 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                     .filter { it.name !in known }
                     .map { OcField(name = it.name, value = it.value) }
                 draft = ocForStructure.copy(fields = filled + added)
+                /* 结果用掉了，清掉状态，标签回到「拆字段」 */
+                vm.clearStructure()
             },
             onDismiss = { showStructure = false },
         )
     }
 
     /*
-     * AI 挑刺对话框。同样只在 draft 非空时渲染。
+     * AI 挑刺结果。同样只在 draft 非空时渲染。
      *
-     * others 传的是「其他角色」—— 自己会被 lintOc 跳过，所以这里不用先过滤。
+     * 请求不在这里发 —— 点「挑刺」那一刻就已经在后台跑了，这个窗口只负责
+     * 展示 issues。所以它没有「正在跑」的开窗形态，只有结果与失败。
      */
     val ocForLint = draft
     if (showLint && ocForLint != null) {
         LintDialog(
-            vm = vm,
-            oc = ocForLint,
-            others = allOcs,
+            stage = myLint,
             onDismiss = { showLint = false },
         )
     }
@@ -729,59 +802,79 @@ private fun FieldRow(
 }
 
 /**
- * AI 结构化回填对话框。
+ * AI 拆字段：三种形态共用这一个窗口。
+ *
+ * ── 形态由 [stage] 决定，窗口自己不持有请求 ────────────────
+ *
+ *   没跑过            → 输入原文，点「开始拆」
+ *   busy               → 告诉他可以关掉走人，别盯着转圈
+ *   done + 有结果      → 勾选要填进档案的字段
+ *   done + 无结果/报错 → 说明原因，关掉
+ *
+ * 请求本身在 ViewModel 的 viewModelScope 里跑。这是这一版和上一版最根本的
+ * 区别：上一版请求挂在对话框的 rememberCoroutineScope 上，窗口一关协程
+ * 就被取消，而服务端那边早就开始计费、模型已经在思考 —— 用户看到的是
+ * 「取消了，什么都没发生」，实际上钱花了，结果被扔了。
  *
  * ── 为什么是「先看再勾」而不是「一键填充」───────────────
  *
- * 服务端给的每条都带 confidence，但那只是模型的自评，不是事实。
- * 模型会：
+ * 服务端给的每条都带 confidence，但那只是模型的自评，不是事实。模型会：
  *   · 把形容词当字段值（「他很冷漠」→ 性格:很冷漠，这是同义反复）
  *   · 拆出同名的字段，和作者已经写好的重叠
  *   · 在信息不足时硬凑一条低分项
  *
  * 所以这里必须让作者自己勾。
  *
- * ── 同名字段的处理：改成「填进去」，不再是「不许勾」────────
+ * ── 同名字段：勾选 = 填进去，不是新增 ───────────────────
  *
- * 原来的做法是同名一律禁用勾选。理由是不覆盖作者写好的东西 —— 方向没错，
- * 但结论错了：最常见的场景恰恰是**字段建好了、值还没填**（预设 18 个字段
- * 全是空的），这时 AI 拆出来的「性格关键词」正是要用它填的那一格，而它
- * 被禁用了。作者只能手动复制粘贴，或者先删掉空字段再加一条新的 ——
- * 后者还会让字段 id 变掉，历史里看起来像一删一建。
- *
- * 现在的规则：
- *   · 同名 → 勾选后**写进已有的那一条**，不新增重复字段
- *   · 原值非空时会被覆盖 —— 所以行内标明白「会覆盖」，并且这次覆盖
- *     会进版本历史，回滚一次就能拿回来
- *   · 默认仍然不选同名项。默认值只影响「懒得看的人」，不该替他做决定
+ * 最常见的场景恰恰是**字段建好了、值还没填**（预设 18 个字段全是空的），
+ * 这时 AI 拆出来的「性格关键词」正是要用它填的那一格。允许勾同名项，
+ * 但勾上表示「写进已有那一条」；原值非空的行标「同名 · 覆盖」并把原值
+ * 摆出来，而且这次覆盖会进版本历史，回滚一次就拿回来。
  */
 @Composable
 private fun StructureDialog(
-    vm: VaultViewModel,
-    /** 字段名 → 当前值。用 Map 而不是 Set，是为了能告诉作者「这一格现在写的是什么」 */
+    stage: VaultViewModel.StructureState?,
+    /** 字段名 → 当前值。用 Map 而不是 Set，是为了能说清「这一格现在写的是什么」 */
     existing: Map<String, String>,
+    onRawChange: (String) -> Unit,
+    onStart: (String) -> Unit,
     onApply: (List<FieldSuggestion>) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-    var raw by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var result by remember { mutableStateOf<List<FieldSuggestion>>(emptyList()) }
-    var picked by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val raw = stage?.raw.orEmpty()
+    val busy = stage?.busy == true
+    val done = stage?.done == true
+    val fields = stage?.fields.orEmpty()
+    val error = stage?.error
 
-    val done = result.isNotEmpty()
+    /* 结果换了就重算默认勾选；同一个结果里用户的勾选不被覆盖 */
+    var picked by remember(fields) { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(fields) {
+        if (fields.isEmpty()) return@LaunchedEffect
+        picked = fields
+            .filter {
+                val v = existing[it.name]
+                /* 新增字段、或同名但值为空 —— 这两种都没有覆盖风险，默认勾上 */
+                v == null || v.isBlank()
+            }
+            .map { it.name }
+            .toSet()
+    }
+
+    val showResult = done && fields.isNotEmpty()
+
     AlertDialog(
-        /*
-         * decorFitsSystemWindows = false 是「让对话框自己处理键盘」的前置条件。
-         *
-         * 默认的对话框窗口不接收 ime insets —— 键盘弹起来时它既不缩也不移，
-         * 于是这个多行输入框的下半截被键盘盖住，而对话框又没有滚动条能带
-         * 你下去看。关掉之后配合下面的 imePadding，整个对话框会浮到键盘上方。
-         */
-        properties = DialogProperties(decorFitsSystemWindows = false),
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(if (done) "勾选要加进去的字段" else "AI 拆字段") },
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                when {
+                    busy -> "AI 拆字段（后台进行中）"
+                    showResult -> "勾选要加进去的字段"
+                    else -> "AI 拆字段"
+                }
+            )
+        },
         text = {
             Column(
                 modifier = Modifier
@@ -789,228 +882,213 @@ private fun StructureDialog(
                     .imePadding(),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                if (!done) {
-                    OutlinedTextField(
-                        value = raw,
-                        onValueChange = { raw = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("把人物小传、或随手写的设定贴进来") },
-                        minLines = 6,
-                        maxLines = 12,
-                        enabled = !busy,
-                        shape = MaterialTheme.shapes.small,
-                    )
-                    if (!error.isNullOrBlank()) {
+                when {
+                    busy -> {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                "已经发出去了，在后台跑。",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                         Text(
-                            error.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
+                            "这个窗口可以关掉 —— 可以回去改别的字段、切到别的页面，都行。" +
+                                "跑完会弹一句提示，再回到这个角色就能看到结果。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Text(
-                        "只抽原文写到的内容，不推测、不补全。一次最多 8000 字（现在 ${raw.length}）。",
-                        style = MaterialTheme.typography.labelSmall,
+
+                    done && error != null -> Text(
+                        error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+
+                    done && fields.isEmpty() -> Text(
+                        "AI 没从这段文字里抽出可用的字段。\n\n" +
+                            "多数时候是原文里没有能当字段的事实（比如只有情绪描写），" +
+                            "或者原文太短。原文不会丢，改一改再拆一次就行。",
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                } else {
-                    result.forEach { f ->
-                        /* null = 档案里没有这个字段名；非 null = 有，值是它的当前值 */
-                        val dupValue: String? = existing[f.name]
-                        val dup = dupValue != null
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                /*
-                                 * 同名的也能勾。勾上表示「填进已有那一格」，
-                                 * 不是「再加一条同名的」—— 见文件顶部的说明。
-                                 */
-                                checked = f.name in picked,
-                                onCheckedChange = { on ->
-                                    picked = if (on) picked + f.name else picked - f.name
-                                },
-                            )
-                            Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        f.name,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        "${(f.confidence * 100).toInt()}%",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.outline,
-                                    )
-                                    if (dup) {
+
+                    showResult -> {
+                        fields.forEach { f ->
+                            val dupValue: String? = existing[f.name]
+                            val dup = dupValue != null
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(
+                                    checked = f.name in picked,
+                                    onCheckedChange = { on ->
+                                        picked = if (on) picked + f.name else picked - f.name
+                                    },
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            f.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
                                         Spacer(Modifier.width(6.dp))
                                         Text(
-                                            if (dupValue.isNullOrBlank()) "同名 · 填入" else "同名 · 覆盖",
+                                            "${(f.confidence * 100).toInt()}%",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = if (dupValue.isNullOrBlank()) {
-                                                MaterialTheme.colorScheme.tertiary
-                                            } else {
-                                                MaterialTheme.colorScheme.error
-                                            },
+                                            color = MaterialTheme.colorScheme.outline,
                                         )
+                                        if (dup) {
+                                            Spacer(Modifier.width(6.dp))
+                                            Text(
+                                                if (dupValue.isNullOrBlank()) "同名 · 填入" else "同名 · 覆盖",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (dupValue.isNullOrBlank()) {
+                                                    MaterialTheme.colorScheme.tertiary
+                                                } else {
+                                                    MaterialTheme.colorScheme.error
+                                                },
+                                            )
+                                        }
                                     }
-                                }
-                                Text(
-                                    f.value,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                /*
-                                 * 会覆盖的时候把原值也摆出来。
-                                 *
-                                 * 不摆的话，「覆盖」两个字没有分量 —— 作者不知道
-                                 * 自己将要丢掉的是什么，也就不会去看。原值在这里
-                                 * 只截两行，够他认出「这是我写过的那段」。
-                                 */
-                                if (dup && !dupValue.isNullOrBlank()) {
                                     Text(
-                                        "现在：${dupValue.replace("\n", " ").take(60)}"
-                                            + if (dupValue.length > 60) "…" else "",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.outline,
-                                        maxLines = 2,
+                                        f.value,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 3,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                    /*
+                                     * 会覆盖的时候把原值也摆出来。
+                                     *
+                                     * 不摆的话，「覆盖」两个字没有分量 —— 作者不知道
+                                     * 自己将要丢掉的是什么，也就不会去看。原值在这里
+                                     * 只截两行，够他认出「这是我写过的那段」。
+                                     */
+                                    if (dup && !dupValue.isNullOrBlank()) {
+                                        Text(
+                                            "现在：${dupValue.replace("\n", " ").take(60)}" +
+                                                if (dupValue.length > 60) "…" else "",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.outline,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                    if (!error.isNullOrBlank()) {
+
+                    else -> {
+                        OutlinedTextField(
+                            value = raw,
+                            onValueChange = onRawChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text("把人物小传、或随手写的设定贴进来") },
+                            minLines = 6,
+                            maxLines = 12,
+                            shape = MaterialTheme.shapes.small,
+                        )
                         Text(
-                            error.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
+                            "只抽原文写到的内容，不推测、不补全。一次最多 8000 字（现在 ${raw.length}）。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            "点「开始拆」后这个窗口会关掉，请求在后台跑 —— 十秒钟不发呆，" +
+                                "跑完会弹提示。原文保存在缓冲里，回来还在。",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline,
                         )
                     }
                 }
             }
         },
         confirmButton = {
-            if (!done) {
-                TextButton(
-                    enabled = raw.isNotBlank() && !busy,
-                    onClick = {
-                        scope.launch {
-                            busy = true
-                            error = null
-                            vm.structureText(raw)
-                                .onSuccess { list ->
-                                    result = list
-                                    /*
-                                     * 默认勾选规则：
-                                     *   · 档案里没这个字段名 → 勾（纯新增，没有风险）
-                                     *   · 有名字但值是空的 → 勾（预设的 18 个空字段
-                                     *     正是最需要 AI 填的地方，这也正是这次要修的）
-                                     *   · 有值且非空 → 不勾（会覆盖作者的原文，让他自己决定）
-                                     */
-                                    picked = list
-                                        .filter {
-                                            val v = existing[it.name]
-                                            v == null || v.isBlank()
-                                        }
-                                        .map { it.name }
-                                        .toSet()
-                                    if (list.isEmpty()) error = "AI 没从这段文字里抽出可用的字段"
-                                }
-                                .onFailure { error = it.message ?: "拆解失败" }
-                            busy = false
-                        }
-                    },
-                ) { Text(if (busy) "拆解中…（长文可能要一两分钟）" else "开始拆") }
-            } else {
-                TextButton(
+            when {
+                busy -> TextButton(onClick = onDismiss) { Text("知道了") }
+                showResult -> TextButton(
                     enabled = picked.isNotEmpty(),
                     onClick = {
-                        onApply(result.filter { it.name in picked })
+                        onApply(fields.filter { it.name in picked })
                         onDismiss()
                     },
                 ) { Text("应用 ${picked.size} 项") }
+                else -> TextButton(onClick = onDismiss) { Text("关闭") }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) {
-                Text(if (done) "取消" else "关闭")
+            if (!busy && !showResult) {
+                TextButton(
+                    enabled = raw.isNotBlank(),
+                    onClick = { onStart(raw) },
+                ) { Text("开始拆") }
             }
         },
     )
 }
 
 /**
- * AI 挑刺对话框。
+ * AI 挑刺的结果窗口。
  *
- * 和 [StructureDialog] 的关键区别：**它没有可「应用」的东西**。
- * 挑刺只输出文字提醒，不改任何数据，所以流程是单向的 —— 进来就开始，
- * 看完点关闭，没有确认步骤。
+ * 和 [StructureDialog] 的关键区别：**它没有可「应用」的东西**。挑刺只输出
+ * 文字提醒，不改任何数据，所以流程是单向的 —— 看完点关闭。
  *
- * 进来即调用（而不是像拆字段那样等用户点按钮）是因为这里没有输入成本：
- * 用户既然点了「挑刺」，意图已经很明确，再让他点一次「开始」是浪费。
+ * 请求也不在这里发：点「挑刺」那一刻已经在后台跑了。所以这个窗口只有
+ * 「结果」和「失败」两种形态，没有转圈形态 —— 转圈对外面那枚 chip 负责。
  */
 @Composable
 private fun LintDialog(
-    vm: VaultViewModel,
-    oc: Oc,
-    others: List<Oc>,
+    stage: VaultViewModel.LintState?,
     onDismiss: () -> Unit,
 ) {
-    var busy by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var issues by remember { mutableStateOf<List<LintIssue>?>(null) }
-    var truncated by remember { mutableStateOf(false) }
-
-    LaunchedEffect(oc.id) {
-        vm.lintOc(oc, others)
-            .onSuccess { r ->
-                issues = r.issues
-                truncated = r.truncated
-            }
-            .onFailure { error = it.message ?: "挑刺失败" }
-        busy = false
-    }
+    val issues = stage?.issues
+    val error = stage?.error
+    val truncated = stage?.truncated == true
 
     AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
+        onDismissRequest = onDismiss,
         title = { Text("AI 挑刺") },
+        properties = DialogProperties(decorFitsSystemWindows = false),
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .imePadding(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                val err = error
-                val list = issues
                 when {
-                    busy -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    stage?.busy == true -> Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            "正在通读全档…（比出题慢一些）",
+                            "还在跑…可以关掉等提示。",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
 
-                    err != null -> Text(
-                        err,
+                    error != null -> Text(
+                        error,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
 
-                    list == null || list.isEmpty() -> Text(
+                    issues == null || issues.isEmpty() -> Text(
                         "没挑出矛盾。\n\n这不等于档案没问题 —— 只是模型这次没找到可指摘的地方。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
 
                     else -> {
-                        list.forEach { issue ->
+                        issues.forEach { issue ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Box(
                                     Modifier
@@ -1058,7 +1136,7 @@ private fun LintDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) { Text("关闭") }
+            TextButton(onClick = onDismiss) { Text("关闭") }
         },
     )
 }
