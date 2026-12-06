@@ -68,9 +68,11 @@ fun OcAvatar(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        if (bmp != null) {
+        // bmp 是 by 委托属性，K2 不给它做 smart cast：先取一次局部快照
+        val bitmap = bmp
+        if (bitmap != null) {
             Image(
-                bitmap = bmp,
+                bitmap = bitmap,
                 contentDescription = oc.name,
                 modifier = Modifier.fillMaxSize(),
                 contentScale = ContentScale.Crop,
