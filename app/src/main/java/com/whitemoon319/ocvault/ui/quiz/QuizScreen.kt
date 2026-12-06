@@ -90,7 +90,7 @@ fun QuizScreen(vm: VaultViewModel) {
             TopAppBar(
                 title = {
                     Column {
-                        Text("每日一问", style = MaterialTheme.typography.headlineSmall)
+                        Text("每日一问", style = MaterialTheme.typography.headlineMedium)
                         Text(
                             "${todayKey()} · 已连续 ${settings.streak} 天",
                             style = MaterialTheme.typography.bodySmall,

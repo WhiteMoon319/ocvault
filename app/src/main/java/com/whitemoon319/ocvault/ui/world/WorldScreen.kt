@@ -82,7 +82,7 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
             TopAppBar(
                 title = {
                     Column {
-                        Text("世界", style = MaterialTheme.typography.headlineSmall)
+                        Text("世界", style = MaterialTheme.typography.headlineMedium)
                         Text(
                             project?.name?.ifBlank { "未命名企划" } ?: "未选择企划",
                             style = MaterialTheme.typography.bodySmall,

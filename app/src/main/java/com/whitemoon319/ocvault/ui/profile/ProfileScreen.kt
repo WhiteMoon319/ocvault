@@ -88,7 +88,7 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
             TopAppBar(
                 title = {
                     Column {
-                        Text("档案", style = MaterialTheme.typography.headlineSmall)
+                        Text("档案", style = MaterialTheme.typography.headlineMedium)
                         if (ocs.isNotEmpty()) {
                             Text(
                                 "${ocs.size} 个角色",

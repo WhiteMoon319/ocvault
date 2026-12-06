@@ -120,7 +120,7 @@ fun RelationScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("关系", style = MaterialTheme.typography.headlineSmall)
+                        Text("关系", style = MaterialTheme.typography.headlineMedium)
                         Text(
                             when {
                                 selectedOc != null -> "已选中「${selectedOc.name.ifBlank { "未命名" }}」，再点一次取消"

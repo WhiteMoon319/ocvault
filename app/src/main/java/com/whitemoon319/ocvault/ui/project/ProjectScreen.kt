@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -96,7 +97,7 @@ fun ProjectScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("企划", style = MaterialTheme.typography.headlineSmall)
+                        Text("企划", style = MaterialTheme.typography.headlineMedium)
                         Text(
                             if (projects.isEmpty()) "还没有企划"
                             else "${projects.size} 个企划 · ${allOcs.size} 个角色",
@@ -238,23 +239,32 @@ private fun ProjectCard(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // 左边一块实色，比一条细线更能区分企划
-            Box(
-                Modifier
-                    .width(8.dp)
-                    .height(84.dp)
-                    .background(accent)
-            )
-            Column(Modifier.padding(14.dp).weight(1f)) {
-                Text(
-                    project.name.ifBlank { "未命名企划" },
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Column(Modifier.padding(16.dp).weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    /*
+                     * 企划识色做成标题前的小圆点。
+                     *
+                     * 原来是左侧一条 width(8.dp).height(84.dp) 的色带 ——
+                     * 高度写死，卡片有 summary 时和没 summary 时对不上，
+                     * 要么色带比内容短一截，要么卡片被撑高留白。
+                     * 圆点只在标题行占位，跟卡片高度完全解耦。
+                     */
+                    Box(
+                        Modifier
+                            .size(10.dp)
+                            .background(accent, CircleShape)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        project.name.ifBlank { "未命名企划" },
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (project.summary.isNotBlank()) {
-                    Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.height(4.dp))
                     Text(
                         project.summary,
                         style = MaterialTheme.typography.bodySmall,
@@ -263,7 +273,7 @@ private fun ProjectCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     MiniStat("角色", ocCount)
                     MiniStat("设定", worldCount)

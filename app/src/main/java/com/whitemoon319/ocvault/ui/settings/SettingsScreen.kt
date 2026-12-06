@@ -74,7 +74,7 @@ fun SettingsScreen(
                 },
                 title = {
                     Column {
-                        Text("设置", style = MaterialTheme.typography.headlineSmall)
+                        Text("设置", style = MaterialTheme.typography.headlineMedium)
                         Text(
                             "全局 · 不随企划切换",
                             style = MaterialTheme.typography.bodySmall,
