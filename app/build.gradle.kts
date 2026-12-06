@@ -34,7 +34,17 @@ android {
          */
         release {
             signingConfig = signingConfigs.getByName("debug")
-            isMinifyEnabled = false
+            /*
+             * 开 R8。
+             *
+             * 这不是"发布前才做的事"——它现在就是性能对照实验的实验组。
+             * debug 构建下 Compose 没有内联、没有裁剪、每个 Composable
+             * 都是独立对象，还带调试插桩；同一份代码在 debug 和 release
+             * 上的滚动性能可以差两三倍。不装 release 就永远分不清"卡"是
+             * 代码问题还是构建类型问题。
+             */
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
