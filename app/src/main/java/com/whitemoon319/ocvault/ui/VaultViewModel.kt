@@ -7,6 +7,7 @@ import com.whitemoon319.ocvault.OcApp
 import com.whitemoon319.ocvault.data.QuizBank
 import com.whitemoon319.ocvault.data.auth.Session
 import com.whitemoon319.ocvault.data.net.ApiException
+import com.whitemoon319.ocvault.data.net.FieldSuggestion
 import com.whitemoon319.ocvault.data.net.MeResponse
 import com.whitemoon319.ocvault.data.net.OcApi
 import com.whitemoon319.ocvault.data.net.QuizQuestion
@@ -222,6 +223,36 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
             _aiBusy.value = false
         }
+    }
+
+    /**
+     * 结构化回填：一段随手写的文本 → 若干档案字段。
+     *
+     * 返回的每项带 confidence（模型自评 0-1）。**UI 必须让作者自己勾选**，
+     * 不能全量写进档案 —— 模型会抽错、会重复你说过的话、也会把形容词当
+     * 字段值。这里是「建议」，不是「结果」。
+     */
+    suspend fun structureText(rawText: String): Result<List<FieldSuggestion>> {
+        val s = auth.current()
+            ?: return Result.failure(ApiException(401, "no_session", "请先在设置里登录云端账号"))
+        val text = rawText.trim()
+        if (text.isEmpty()) {
+            return Result.failure(IllegalArgumentException("先贴一段文字"))
+        }
+        if (text.length > 8000) {
+            return Result.failure(
+                IllegalArgumentException("一次最多 8000 字，现在 ${text.length} 字")
+            )
+        }
+        return runCatching { OcApi.structure(s.token, text).fields }
+            .onFailure { e ->
+                if (e is ApiException && e.isUnauthorized) forgetSession()
+            }
+    }
+
+    /** 401 时清本地会话（和 me() 里的处理保持一致） */
+    private fun forgetSession() {
+        auth.forget()
     }
 
     private val _settings = MutableStateFlow(Settings())

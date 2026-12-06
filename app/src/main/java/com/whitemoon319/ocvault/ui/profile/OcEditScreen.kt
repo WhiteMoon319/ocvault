@@ -2,6 +2,8 @@ package com.whitemoon319.ocvault.ui.profile
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.WindowInsets
@@ -24,13 +26,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,6 +50,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,7 +67,9 @@ import com.whitemoon319.ocvault.data.model.OcField
 import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.OcAvatar
+import com.whitemoon319.ocvault.data.net.FieldSuggestion
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /*
  * 角色识色：跟 Project.COLORS 同一套。
@@ -80,7 +88,8 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
     var draft by remember(ocId) { mutableStateOf<Oc?>(null) }
     var loaded by remember(ocId) { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-
+    // AI 结构化回填（M2）：贴一段人物小传，让服务端拆成字段
+    var showStructure by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
 
     /*
@@ -265,6 +274,27 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                 )
             }
 
+            /*
+             * AI 结构化回填。
+             *
+             * 这里不做「自动填」——填 17 个字段是作者的事，AI 只负责把一段
+             * 随手写的文字拆开。拆完必须由他逐条勾选，因为模型会抽错、
+             * 会重复原话、也会把形容词当字段值。
+             */
+            item {
+                AssistChip(
+                    onClick = { showStructure = true },
+                    label = { Text("贴一段小传，AI 拆成字段") },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Outlined.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                )
+            }
+
             item {
                 Text("身份", style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -359,6 +389,26 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
         }
     }
 
+    /*
+     * AI 结构化回填的对话框。
+     *
+     * 只在 draft 非空时渲染 —— OcEditScreen 的数据是异步读的，刚进页面
+     * 那一瞬间 draft 还是 null，直接解引用会崩。
+     */
+    val ocForStructure = draft
+    if (showStructure && ocForStructure != null) {
+        StructureDialog(
+            vm = vm,
+            existing = ocForStructure.fields.map { it.name }.toSet(),
+            onApply = { picked ->
+                val add = picked.map { OcField(name = it.name, value = it.value) }
+                // 追加而不是覆盖：作者已经写好的字段不该被 AI 的建议顶掉
+                draft = ocForStructure.copy(fields = ocForStructure.fields + add)
+            },
+            onDismiss = { showStructure = false },
+        )
+    }
+
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -418,4 +468,159 @@ private fun FieldRow(
             )
         }
     }
+}
+
+/**
+ * AI 结构化回填对话框。
+ *
+ * ── 为什么是「先看再勾」而不是「一键填充」───────────────
+ *
+ * 服务端给的每条都带 confidence，但那只是模型的自评，不是事实。
+ * 模型会：
+ *   · 把形容词当字段值（「他很冷漠」→ 性格:很冷漠，这是同义反复）
+ *   · 拆出同名的字段，和作者已经写好的重叠
+ *   · 在信息不足时硬凑一条低分项
+ *
+ * 所以这里必须让作者自己勾。**同名的一律禁用勾选**并标「已有同名」——
+ * 覆盖他写好的东西，比少加一条字段恶劣得多。
+ */
+@Composable
+private fun StructureDialog(
+    vm: VaultViewModel,
+    existing: Set<String>,
+    onApply: (List<FieldSuggestion>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var raw by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var result by remember { mutableStateOf<List<FieldSuggestion>>(emptyList()) }
+    var picked by remember { mutableStateOf<Set<String>>(emptySet()) }
+
+    val done = result.isNotEmpty()
+
+    AlertDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(if (done) "勾选要加进去的字段" else "AI 拆字段") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (!done) {
+                    OutlinedTextField(
+                        value = raw,
+                        onValueChange = { raw = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("把人物小传、或随手写的设定贴进来") },
+                        minLines = 6,
+                        maxLines = 12,
+                        enabled = !busy,
+                        shape = MaterialTheme.shapes.small,
+                    )
+                    if (!error.isNullOrBlank()) {
+                        Text(
+                            error.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    Text(
+                        "只抽原文写到的内容，不推测、不补全。一次最多 8000 字（现在 ${raw.length}）。",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    result.forEach { f ->
+                        val dup = f.name in existing
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = !dup && f.name in picked,
+                                onCheckedChange = { on ->
+                                    picked = if (on) picked + f.name else picked - f.name
+                                },
+                                enabled = !dup,
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        f.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        "${(f.confidence * 100).toInt()}%",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.outline,
+                                    )
+                                    if (dup) {
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            "已有同名",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.tertiary,
+                                        )
+                                    }
+                                }
+                                Text(
+                                    f.value,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                    if (!error.isNullOrBlank()) {
+                        Text(
+                            error.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (!done) {
+                TextButton(
+                    enabled = raw.isNotBlank() && !busy,
+                    onClick = {
+                        scope.launch {
+                            busy = true
+                            error = null
+                            vm.structureText(raw)
+                                .onSuccess { list ->
+                                    result = list
+                                    // 同名的默认不选，其余默认全选
+                                    picked = list
+                                        .filter { it.name !in existing }
+                                        .map { it.name }
+                                        .toSet()
+                                    if (list.isEmpty()) error = "AI 没从这段文字里抽出可用的字段"
+                                }
+                                .onFailure { error = it.message ?: "拆解失败" }
+                            busy = false
+                        }
+                    },
+                ) { Text(if (busy) "拆解中…" else "开始拆") }
+            } else {
+                TextButton(
+                    enabled = picked.isNotEmpty(),
+                    onClick = {
+                        onApply(result.filter { it.name in picked })
+                        onDismiss()
+                    },
+                ) { Text("加入 ${picked.size} 项") }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !busy) {
+                Text(if (done) "取消" else "关闭")
+            }
+        },
+    )
 }
