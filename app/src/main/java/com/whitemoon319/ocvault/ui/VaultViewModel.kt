@@ -8,6 +8,10 @@ import com.whitemoon319.ocvault.data.QuizBank
 import com.whitemoon319.ocvault.data.auth.Session
 import com.whitemoon319.ocvault.data.net.ApiException
 import com.whitemoon319.ocvault.data.net.MeResponse
+import com.whitemoon319.ocvault.data.net.OcApi
+import com.whitemoon319.ocvault.data.net.QuizQuestion
+import com.whitemoon319.ocvault.data.net.QuizRelation
+import com.whitemoon319.ocvault.data.net.QuizRequest
 import com.whitemoon319.ocvault.data.db.ConflictEntity
 import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Oc
@@ -110,6 +114,114 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearAuthError() {
         _authError.value = null
+    }
+
+    /* ═══════════════════ M2：AI 出题（手动触发） ═══════════════════ */
+
+    /**
+     * 本次会话里 AI 出的题。
+     *
+     * **不落库**，是刻意的：AI 的题是「这一批候选」，作者从里面挑一道来答。
+     * 落库会污染题库（题库是作者自己攒的问题），而且下次打开还在，会让人
+     * 以为这些是他自己写的。答案会落库，题面跟着答案存在 AnswerLog 里。
+     */
+    private val _aiQuestions = MutableStateFlow<List<QuizQuestion>>(emptyList())
+    val aiQuestions: StateFlow<List<QuizQuestion>> = _aiQuestions.asStateFlow()
+
+    private val _aiBusy = MutableStateFlow(false)
+    val aiBusy: StateFlow<Boolean> = _aiBusy.asStateFlow()
+
+    /** 给用户看的说明：被丢了几道、是否截断、或者失败原因 */
+    private val _aiNote = MutableStateFlow<String?>(null)
+    val aiNote: StateFlow<String?> = _aiNote.asStateFlow()
+
+    fun clearAi() {
+        _aiQuestions.value = emptyList()
+        _aiNote.value = null
+    }
+
+    /**
+     * 让 AI 出几道题。
+     *
+     * 实测一次约 10 秒，所以**必须手动触发**，不能挂在页面打开上。
+     * 失败不自动降级到本地题库 —— 用户点了没反应比悄悄换成本地题更好理解。
+     */
+    fun requestAiQuestions(count: Int = 5) {
+        if (_aiBusy.value) return
+        scope.launch {
+            _aiBusy.value = true
+            _aiNote.value = null
+
+            val s = auth.current()
+            if (s == null) {
+                _aiNote.value = "请先在设置里登录云端账号"
+                _aiBusy.value = false
+                return@launch
+            }
+
+            val ocList = ocs.value
+            if (ocList.isEmpty()) {
+                _aiNote.value = "当前企划还没有角色，AI 没有可读的档案"
+                _aiBusy.value = false
+                return@launch
+            }
+
+            /*
+             * digest 是扁平的「字段名 → 值」，服务端直接 Object.entries() 摊成行。
+             * 多个角色靠「角色名·字段名」做前缀区分 —— 不这样的话第二个角色的
+             * 「弱点」会覆盖第一个的，模型看到的是残缺档案。
+             */
+            val digest = buildMap {
+                ocList.forEach { oc ->
+                    val who = oc.name.ifBlank { "未命名" }
+                    if (oc.subtitle.isNotBlank()) put("$who·定位", oc.subtitle)
+                    oc.fields.forEach { f ->
+                        if (f.name.isNotBlank() && f.value.isNotBlank()) {
+                            put("$who·${f.name}", f.value)
+                        }
+                    }
+                }
+            }
+
+            val nameOf = ocList.associate { it.id to it.name.ifBlank { "未命名" } }
+            val relDto = relations.value.mapNotNull { r ->
+                val a = nameOf[r.fromId] ?: return@mapNotNull null
+                val b = nameOf[r.toId] ?: return@mapNotNull null
+                QuizRelation(from = a, to = b, type = r.type, note = r.fromView.take(40))
+            }
+
+            // 服务端只取最后 40 条，这里给全量也没用
+            val asked = answers.value.map { it.questionText }
+
+            val req = QuizRequest(
+                count = count.coerceIn(1, 12),
+                digest = digest,
+                relations = relDto,
+                asked = asked,
+            )
+
+            OcApi.quiz(s.token, req)
+                .onSuccess { r ->
+                    _aiQuestions.value = r.questions
+                    _aiNote.value = buildString {
+                        if (r.questions.isEmpty()) append("AI 这次没给出能用的题")
+                        if (r.dropped > 0) {
+                            if (isNotEmpty()) append("；")
+                            append("${r.dropped} 道题拿不出档案依据，已丢弃")
+                        }
+                        if (r.truncated) {
+                            if (isNotEmpty()) append("；")
+                            append("输出被截断，题目可能不完整")
+                        }
+                    }.ifBlank { null }
+                }
+                .onFailure { e ->
+                    _aiQuestions.value = emptyList()
+                    _aiNote.value = e.message ?: "AI 请求失败"
+                }
+
+            _aiBusy.value = false
+        }
     }
 
     private val _settings = MutableStateFlow(Settings())

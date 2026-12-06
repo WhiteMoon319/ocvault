@@ -1,6 +1,7 @@
 package com.whitemoon319.ocvault.ui.quiz
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -41,13 +44,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.data.QuizBank
+import com.whitemoon319.ocvault.data.net.QuizQuestion
 import com.whitemoon319.ocvault.data.model.AnswerLog
+import com.whitemoon319.ocvault.data.model.Question
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.todayKey
 import com.whitemoon319.ocvault.ui.VaultViewModel
@@ -69,8 +75,25 @@ fun QuizScreen(vm: VaultViewModel) {
     var newQuestionText by remember { mutableStateOf("") }
 
     val pickedOc: Oc? = ocs.firstOrNull { it.id == pickedOcId }
+
+    /* ── AI 出题（手动触发）── */
+    val aiQuestions by vm.aiQuestions.collectAsStateWithLifecycle()
+    val aiBusy by vm.aiBusy.collectAsStateWithLifecycle()
+    val aiNote by vm.aiNote.collectAsStateWithLifecycle()
+    var aiPicked by remember { mutableStateOf<QuizQuestion?>(null) }
+
     val q = question
-    val prompt = if (q != null) QuizBank.render(q.text, pickedOc) else ""
+    /*
+     * AI 的题优先。
+     *
+     * 作者点了那一行，就是要用这道题作答 —— 如果还让本地题库盖在上面，
+     * 他会以为点了没反应。清掉选择（再点一次同一道 / 收起）才回到本地题。
+     */
+    val prompt = when {
+        aiPicked != null -> aiPicked!!.text
+        q != null -> QuizBank.render(q.text, pickedOc)
+        else -> ""
+    }
 
     // 回看：按日期分组，最近的在前。
     //
@@ -140,6 +163,74 @@ fun QuizScreen(vm: VaultViewModel) {
                     }
                 }
 
+                /* ─────────────────── AI 出题（手动触发） ─────────────────── */
+                item {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AssistChip(
+                            onClick = {
+                                if (aiBusy) return@AssistChip
+                                if (aiQuestions.isNotEmpty()) {
+                                    vm.clearAi()
+                                    aiPicked = null
+                                } else {
+                                    vm.requestAiQuestions()
+                                }
+                            },
+                            label = {
+                                Text(if (aiQuestions.isNotEmpty()) "收起" else "让 AI 出几道")
+                            },
+                            enabled = !aiBusy,
+                        )
+                        if (aiBusy) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Text(
+                                "AI 正在读档案…（约 10 秒）",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                if (!aiNote.isNullOrBlank()) {
+                    item {
+                        Text(
+                            aiNote.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                if (aiQuestions.isNotEmpty()) {
+                    item {
+                        Text(
+                            "点一道来答 · 括号里是它在档案里的依据",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    itemsIndexed(
+                        items = aiQuestions,
+                        key = { i, qa -> "ai-$i-${qa.text.hashCode()}" },
+                    ) { i, qa ->
+                        AiQuestionRow(
+                            qa = qa,
+                            selected = aiPicked?.text == qa.text,
+                            onClick = {
+                                aiPicked = if (aiPicked?.text == qa.text) null else qa
+                            },
+                        )
+                        if (i != aiQuestions.lastIndex) ListItemDivider(startInset = 16.dp)
+                    }
+                }
+
                 if (ocs.isNotEmpty()) {
                     item {
                         Text(
@@ -198,9 +289,26 @@ fun QuizScreen(vm: VaultViewModel) {
                         AssistChip(
                             onClick = {
                                 if (answerText.isBlank()) return@AssistChip
-                                vm.answerToday(q, answerText, pickedOc)
+                                /*
+                                 * 选中的 AI 题临时包一个 Question 走同一条作答路径。
+                                 *
+                                 * 不落题库（builtin = false 只是不让它被当成内置题），
+                                 * id 用 text 的 hashCode 是为了同一道题重复作答时有稳定的
+                                 * 去重依据；真正的 id 由 answerToday 里重新生成的 AnswerLog 持有。
+                                 */
+                                val target = aiPicked?.let { a ->
+                                    Question(
+                                        id = "ai-${a.text.hashCode()}",
+                                        text = a.text,
+                                        scope = a.scope,
+                                        builtin = false,
+                                    )
+                                } ?: q
+                                if (target == null) return@AssistChip
+                                vm.answerToday(target, answerText, pickedOc)
                                 answerText = ""
                                 pickedOcId = null
+                                aiPicked = null
                             },
                             label = { Text("记下来") },
                             leadingIcon = { Icon(Icons.Outlined.Check, contentDescription = null) },
@@ -303,6 +411,55 @@ fun QuizScreen(vm: VaultViewModel) {
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * 一行 AI 出题候选。
+ *
+ * 把 anchor（档案依据）显示出来是刻意的：作者能一眼看出「这题是从哪句话
+ * 推出来的」，而不只是相信模型。服务端已经把 anchor 为空的题丢掉了，
+ * 所以这里一定拿得到值。
+ *
+ * 选中时整行压一层 surfaceContainerLow —— 和「今天记了 N 条」的高亮一致，
+ * 都是「这一条是当前关注的」。
+ */
+@Composable
+private fun AiQuestionRow(
+    qa: QuizQuestion,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .background(
+                if (selected) MaterialTheme.colorScheme.surfaceContainerLow
+                else Color.Transparent
+            )
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Text(qa.text, style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(5.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                qa.anchor,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.tertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Text(
+                "难度 ${qa.difficulty}/5",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.outline,
+            )
         }
     }
 }
