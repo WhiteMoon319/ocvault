@@ -130,6 +130,14 @@ android {
     }
     buildFeatures {
         compose = true
+        /*
+         * 关掉的话 BuildConfig 根本不会生成，「关于」里的版本号只能手写，
+         * 而手写的版本号一定会和 build.gradle 里的 versionName 不同步 ——
+         * 用户看到的是 0.3.0，装的是 0.1.0-alpha.1，报 bug 时对不上号。
+         *
+         * AGP 8 起 buildConfig 默认是 false（省生成代码），要显式打开。
+         */
+        buildConfig = true
     }
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"

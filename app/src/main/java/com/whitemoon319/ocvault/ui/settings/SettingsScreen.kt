@@ -8,6 +8,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import com.whitemoon319.ocvault.BuildConfig
+import com.whitemoon319.ocvault.data.net.OcApi
 import com.whitemoon319.ocvault.notify.Reminder
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -299,13 +301,31 @@ fun SettingsScreen(
                 Column {
                     SectionHeader("关于")
                     SettingsGroup {
-                        InfoRow("版本", "0.3.0（M2 · 账号）")
+                        /*
+                         * 版本号从构建注入，不手写。
+                         *
+                         * 上一版这里写死的是 "0.3.0（M2 · 账号）"，而 build.gradle
+                         * 里的 versionName 早就是 0.1.0-alpha.1 了 —— 界面骗人。
+                         * 这类硬编码最难发现：不崩、不报错，只是让用户报 bug 时
+                         * 说不清自己装的是哪一版。
+                         *
+                         * versionCode 就是 git 提交数，括号里带上它，一眼能对上
+                         * 是哪次构建；BUILD_TYPE 单独一行，做 debug/release 性能
+                         * 对照时不用去翻安装包的来源。
+                         */
+                        InfoRow(
+                            "版本",
+                            "${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）",
+                        )
                         ListItemDivider()
-                        InfoRow("包名", "com.whitemoon319.ocvault")
+                        InfoRow("构建", BuildConfig.BUILD_TYPE)
+                        ListItemDivider()
+                        InfoRow("包名", BuildConfig.APPLICATION_ID)
                         ListItemDivider()
                         InfoRow("存储", "Room / ocvault.db")
                         ListItemDivider()
-                        InfoRow("服务端", "creat.whitemoon319.top")
+                        /* 从 OcApi.BASE 取，换域名只改那一行，这里跟着变 */
+                        InfoRow("服务端", OcApi.BASE.substringAfter("://"))
                     }
                 }
             }
