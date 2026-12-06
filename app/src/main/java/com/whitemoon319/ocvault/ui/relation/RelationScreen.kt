@@ -292,6 +292,17 @@ private fun GraphArea(
     }
 
     /*
+     * 箭头的 Path 只建一个，画之前 reset。
+     *
+     * Path 在 Compose 里背后是 Skia 的 native 对象：每 new 一个都要向
+     * native 堆申请内存、再由 GC 释放。Canvas 的 draw lambda 每次缩放、
+     * 拖动、选中动画都会重跑，如果每条边都在里面 new Path，就是每帧
+     * 几十上百次 native 分配 —— 这也是采样里 __memset 和 GC 那些样本的
+     * 一部分来源。
+     */
+    val arrowPath = remember { Path() }
+
+    /*
      * 邻接表：判断「某个节点是否与选中节点相连」不必每次都遍历全部关系。
      *
      * 原来每个节点每帧都要 relations.any { ... } 全扫一遍 —— 那是
@@ -355,11 +366,28 @@ private fun GraphArea(
                 val arrow = with(density) { 7.dp.toPx() }
 
                 relations.forEach { rel ->
-                    val a = base[rel.fromId]
-                    val b = base[rel.toId]
-                    if (a == null || b == null) return@forEach
+                    val a = base[rel.fromId] ?: return@forEach
+                    val b = base[rel.toId] ?: return@forEach
                     val pa = userPos[rel.fromId] ?: a
                     val pb = userPos[rel.toId] ?: b
+
+                    /*
+                     * 坐标全部拆成 float 局部变量。
+                     *
+                     * Offset 是 value class，正常会被内联成几条指令；但在
+                     * debug 构建下主线程大量走 ART 解释器，每次 .x / .y /
+                     * plus / minus 都是一次真实的方法调用。采样显示
+                     * Offset.getX-impl + getY-impl + OffsetKt.Offset +
+                     * constructor-impl 合计超过主线程的 3%。
+                     *
+                     * 这里每条边每帧至少做十几次 Offset 运算，关系一多就是
+                     * 每帧上千次解释调用。改成 float 之后，只有交给
+                     * drawLine/drawRoundRect 的两处才构造 Offset。
+                     */
+                    val ax = pa.x
+                    val ay = pa.y
+                    val bx = pb.x
+                    val by = pb.y
 
                     val touching = selectedId == null ||
                         selectedId == rel.fromId || selectedId == rel.toId
@@ -368,30 +396,45 @@ private fun GraphArea(
 
                     drawLine(
                         color = color.copy(alpha = alpha * 0.85f),
-                        start = pa,
-                        end = pb,
+                        start = Offset(ax, ay),
+                        end = Offset(bx, by),
                         strokeWidth = (1f + rel.intensity * 0.7f),
                     )
 
                     // 箭头落在靠近 to 的一侧，让「谁指向谁」看得出来
-                    val d = pb - pa
-                    val len = sqrt(d.x * d.x + d.y * d.y)
+                    val dx = bx - ax
+                    val dy = by - ay
+                    val len = sqrt(dx * dx + dy * dy)
                     if (len > 1f) {
-                        val ux = d.x / len
-                        val uy = d.y / len
-                        val tip = pb - Offset(ux, uy) * (nodeR + 8f)
-                        val path = Path().apply {
-                            moveTo(tip.x, tip.y)
-                            lineTo(tip.x - ux * arrow - uy * arrow * 0.55f, tip.y - uy * arrow + ux * arrow * 0.55f)
-                            lineTo(tip.x - ux * arrow + uy * arrow * 0.55f, tip.y - uy * arrow - ux * arrow * 0.55f)
-                            close()
-                        }
-                        drawPath(path, color.copy(alpha = alpha))
+                        val ux = dx / len
+                        val uy = dy / len
+                        val tipX = bx - ux * (nodeR + 8f)
+                        val tipY = by - uy * (nodeR + 8f)
+                        /*
+                         * 复用同一个 Path 并 reset。
+                         *
+                         * Path 背后是 native 对象，每帧每条边 new 一个
+                         * 就是在不停地向 native 堆申请 8 个点、再交给 GC。
+                         * reset 只清空路径数据，不重新申请内存。
+                         */
+                        arrowPath.reset()
+                        arrowPath.moveTo(tipX, tipY)
+                        arrowPath.lineTo(
+                            tipX - ux * arrow - uy * arrow * 0.55f,
+                            tipY - uy * arrow + ux * arrow * 0.55f,
+                        )
+                        arrowPath.lineTo(
+                            tipX - ux * arrow + uy * arrow * 0.55f,
+                            tipY - uy * arrow - ux * arrow * 0.55f,
+                        )
+                        arrowPath.close()
+                        drawPath(arrowPath, color.copy(alpha = alpha))
                     }
 
                     // 关系名挂在中点，垫一个胶囊底色，压在线上也读得清
                     if (rel.type.isNotBlank()) {
-                        val mid = Offset((pa.x + pb.x) / 2f, (pa.y + pb.y) / 2f)
+                        val midX = (ax + bx) / 2f
+                        val midY = (ay + by) / 2f
                         // 复用外部那个 Paint，只改属性，不 new
                         labelPaint.color = labelColor
                         labelPaint.textSize = textPx
@@ -401,12 +444,12 @@ private fun GraphArea(
                         val bh = textPx + padY * 2
                         drawRoundRect(
                             color = chipBg.copy(alpha = if (touching) 0.95f else 0.5f),
-                            topLeft = Offset(mid.x - bw / 2, mid.y - bh / 2),
+                            topLeft = Offset(midX - bw / 2, midY - bh / 2),
                             size = Size(bw, bh),
                             cornerRadius = CornerRadius(bh / 2),
                         )
                         drawIntoCanvas { canvas ->
-                            canvas.nativeCanvas.drawText(rel.type, mid.x, mid.y + textPx * 0.36f, labelPaint)
+                            canvas.nativeCanvas.drawText(rel.type, midX, midY + textPx * 0.36f, labelPaint)
                         }
                     }
                 }
