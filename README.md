@@ -8,13 +8,14 @@
 用 Android Studio 直接 `Open` 这个目录（`OCVault/`），等 Gradle 同步完按运行。
 
 ```bash
-# 命令行（需要有 gradle 8.7+）
+# 命令行（JDK 17+ 即可，Gradle 由 wrapper 提供）
 ./gradlew :app:assembleDebug
 ```
 
-- AGP 8.5.2 / Gradle 8.7 / Kotlin 1.9.24 / compileSdk 34 / minSdk 26
-- Room 走 KSP（`com.google.devtools.ksp` 1.9.24-1.0.20）
-- 没有 `gradle-wrapper.jar`，第一次用 AS 打开时它会自己补
+- AGP 9.1.1 / Gradle 9.3.1 / Kotlin 2.4.21 / compileSdk 34 / minSdk 26 / build-tools 36.0.0
+- AGP 9 起 Kotlin 编译内置（built-in Kotlin），不再需要 `org.jetbrains.kotlin.android` 插件
+- Room 2.8.5 走 KSP（`com.google.devtools.ksp` 2.3.15）；导出的 schema 在 `app/schemas/`，必须入版本库
+- `gradle-wrapper.jar` 已入库，clone 下来直接 `./gradlew` 就能跑
 
 ## M1 做了什么
 

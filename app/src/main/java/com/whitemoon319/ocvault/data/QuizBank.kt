@@ -20,12 +20,8 @@ import java.time.LocalDate
  */
 object QuizBank {
 
-    val all: List<Question> = buildList {
-        addAll(anyQuestions)
-        addAll(ocQuestions)
-        addAll(relationQuestions)
-        addAll(worldQuestions)
-    }
+    // all 放在四个题库后面声明：Kotlin 的属性按书写顺序初始化，
+    // 写在前面会在 anyQuestions 还没赋值时就读它（K2 直接编译不过）。
 
     /** 每天一道：用日期做种子，保证同一天多次打开是同一道，换天才换 */
     fun todayQuestion(pool: List<Question>, date: String = LocalDate.now().toString()): Question? {
@@ -128,4 +124,12 @@ object QuizBank {
         scope = scope,
         builtin = true,
     )
+
+    /** 内置题库全量。声明位置必须在四个题库之后，见文件顶部注释 */
+    val all: List<Question> = buildList {
+        addAll(anyQuestions)
+        addAll(ocQuestions)
+        addAll(relationQuestions)
+        addAll(worldQuestions)
+    }
 }

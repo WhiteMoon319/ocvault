@@ -358,7 +358,9 @@ private fun GraphCanvas(
                 drawIntoCanvas { canvas ->
                     val paint = android.graphics.Paint().apply {
                         color = nameColor
-                        textSize = textSize
+                        // 右侧的 textSize 是外层那个 val（局部变量优先于 receiver），
+                        // 左边必须写 this.，否则 K2 编译器把它当成给 val 赋值
+                        this.textSize = textSize
                         textAlign = android.graphics.Paint.Align.CENTER
                         isAntiAlias = true
                         typeface = android.graphics.Typeface.DEFAULT_BOLD
