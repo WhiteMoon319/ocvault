@@ -29,6 +29,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0   # versionCode = 提交数；git-cliff 也要全历史
+          fetch-tags: true # 不取 tags，git-cliff 会报 No suitable tags found
           ref: ${{ github.event.inputs.tag || github.ref }}
 
       - uses: actions/setup-java@v4
@@ -144,7 +145,8 @@ jobs:
             echo "git-cliff 生成成功"
           else
             echo "::warning::git-cliff 失败，退回 git log"
-            PREV=$(git tag --sort=-creatordate | grep -v "^$TAG$" | head -1)
+            # 必须是 HEAD 的祖先 tag：直接取「最新 tag」会拿到后代，区间算成空的
+            PREV=$(git describe --tags --abbrev=0 "HEAD^" 2>/dev/null || echo "")
             {
               echo "## 更新内容"
               echo
