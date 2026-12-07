@@ -13,6 +13,12 @@ import com.whitemoon319.ocvault.R
 internal object LiteraryMap {
     private val map: Map<Int, Int> = mapOf(
         R.string.about_quote to R.string.about_quote_lit,
+        R.string.filter_all to R.string.filter_all_lit,
+        R.string.filter_tag_clear to R.string.filter_tag_clear_lit,
+        R.string.label_tags to R.string.label_tags_lit,
+        R.string.tag_add_hint to R.string.tag_add_hint_lit,
+        R.string.tag_empty to R.string.tag_empty_lit,
+        R.string.tag_remove to R.string.tag_remove_lit,
         R.string.conf_done to R.string.conf_done_lit,
         R.string.conf_keep_both to R.string.conf_keep_both_lit,
         R.string.conf_keep_local to R.string.conf_keep_local_lit,

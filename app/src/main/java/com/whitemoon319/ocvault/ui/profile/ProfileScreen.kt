@@ -2,6 +2,8 @@ package com.whitemoon319.ocvault.ui.profile
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +25,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -53,6 +56,7 @@ import com.whitemoon319.ocvault.data.model.normalizedAccent
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.ListItemDivider
 import com.whitemoon319.ocvault.ui.components.OcAvatar
+import com.whitemoon319.ocvault.ui.components.Tag
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,6 +65,8 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
     val projects by vm.projects.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     var creating by remember { mutableStateOf(false) }
+    /* 当前选中的标签；null = 不过滤 */
+    var activeTag by remember { mutableStateOf<String?>(null) }
 
     /*
      * 角色卡上要标「他属于哪个企划」。
@@ -77,13 +83,29 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
         projects.associate { it.id to it.name.ifBlank { unnamed } }
     }
 
-    val shown = remember(ocs, query) {
+    /*
+     * 当前企划里出现过的全部标签。
+     *
+     * 在内存里扫一遍就够 —— 标签藏在 payload 的 JSON 里，要用 SQL 拿只能上
+     * json_extract（索引全废）；几百条记录扫一次是微秒级的事。
+     */
+    val allTags = remember(ocs) { ocs.flatMap { it.tags }.distinct().sorted() }
+
+    /*
+     * 搜索与标签是「与」关系：先按标签过一遍，再在里面找关键词。
+     * 两者都为空时原样返回，不做无意义的 copy —— LazyColumn 的 key 没变，
+     * 列表就不会重建。
+     */
+    val shown = remember(ocs, query, activeTag) {
         val q = query.trim()
-        if (q.isEmpty()) ocs
-        else ocs.filter { oc ->
-            oc.name.contains(q, true) ||
-                oc.subtitle.contains(q, true) ||
-                oc.fields.any { it.value.contains(q, true) }
+        ocs.filter { oc ->
+            (activeTag == null || activeTag in oc.tags) &&
+                (
+                    q.isEmpty() ||
+                        oc.name.contains(q, true) ||
+                        oc.subtitle.contains(q, true) ||
+                        oc.fields.any { it.value.contains(q, true) }
+                    )
         }
     }
 
@@ -129,6 +151,21 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
             )
 
             Spacer(Modifier.height(12.dp))
+
+            /*
+             * 标签筛选条。
+             *
+             * 一个标签都没有时整条不渲染 —— 否则「全部」这个 chip 单独杵在那里，
+             * 点它什么也不变，用户会以为筛选坏了。
+             */
+            if (allTags.isNotEmpty()) {
+                TagFilterRow(
+                    tags = allTags,
+                    active = activeTag,
+                    onPick = { activeTag = if (activeTag == it) null else it },
+                )
+                Spacer(Modifier.height(4.dp))
+            }
 
             if (shown.isEmpty()) {
                 EmptyHint(hasAny = ocs.isNotEmpty())
@@ -209,6 +246,25 @@ private fun OcRow(oc: Oc, projectName: String?, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            /*
+             * 标签行：最多三个，多出来的折成 +N。
+             *
+             * 只显示前三个而不是全显示 —— 行高固定，卡片才等距。想看全部就点进去，
+             * 那里有完整的标签编辑区。
+             */
+            if (oc.tags.isNotEmpty()) {
+                Spacer(Modifier.height(5.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    oc.tags.take(3).forEach { t -> Tag(text = t) }
+                    if (oc.tags.size > 3) {
+                        Tag(text = "+${oc.tags.size - 3}")
+                    }
+                }
+            }
             Spacer(Modifier.height(7.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val total = oc.fields.size.coerceAtLeast(1)
@@ -269,6 +325,44 @@ private fun EmptyHint(hasAny: Boolean) {
                 else tr(R.string.prof_empty_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * 标签筛选条。
+ *
+ * 「全部」是一个**显式**的 chip，而不是「再点一次已选中的标签来取消」——
+ * 后者要靠猜：用户不知道再点一次会发生什么，也不知道当前是不是已经全选。
+ *
+ * 横向滚动而不折行：标签一多，折行会把列表整体往下推，滚动位置跟着跳，
+ * 想找一个人得先滑过两排 chip。
+ */
+@Composable
+private fun TagFilterRow(
+    tags: List<String>,
+    active: String?,
+    onPick: (String?) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FilterChip(
+            selected = active == null,
+            onClick = { onPick(null) },
+            label = { Text(tr(R.string.filter_all)) },
+        )
+        tags.forEach { t ->
+            FilterChip(
+                selected = active == t,
+                onClick = { onPick(t) },
+                label = { Text(t) },
             )
         }
     }

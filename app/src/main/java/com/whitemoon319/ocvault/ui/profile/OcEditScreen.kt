@@ -2,6 +2,8 @@ package com.whitemoon319.ocvault.ui.profile
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.FactCheck
@@ -363,6 +366,19 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
                     colors = fieldColors,
+                )
+            }
+
+            /*
+             * 标签。
+             *
+             * 放在「名字 / 定位」之后、「角色定位」之前 —— 它是索引，不是正文。
+             * 正文（那些 fields）往下排；标签往上靠，因为读者扫列表时先看标签。
+             */
+            item {
+                TagEditor(
+                    tags = oc.tags,
+                    onChange = { draft = oc.copy(tags = it) },
                 )
             }
 
@@ -1222,4 +1238,87 @@ private fun levelColor(level: String) = when (level) {
     "error" -> MaterialTheme.colorScheme.error
     "warn" -> MaterialTheme.colorScheme.tertiary
     else -> MaterialTheme.colorScheme.outline
+}
+
+/**
+ * 标签编辑。
+ *
+ * ── 为什么是「一个输入框 + 回车」而不是标签管理页 ──────────────
+ *
+ * 标签的价值在**筛选**，不在维护。真正会写标签的时刻，就是新建这个角色的
+ * 那一分钟；隔三天再回来整理标签，谁都不愿意做。所以入口必须就地在档案页，
+ * 一行输入、回车即加、点 × 即删。
+ *
+ * 去重与 trim 放在这里，不指望调用方 —— 将来世界条目复用这个组件时，
+ * 不必再各自想一遍「空字符串算不算一个标签」。
+ */
+@Composable
+private fun TagEditor(tags: List<String>, onChange: (List<String>) -> Unit) {
+    var input by remember { mutableStateOf("") }
+    val add = {
+        val v = input.trim()
+        if (v.isNotEmpty() && v !in tags) onChange(tags + v)
+        input = ""
+    }
+    Column {
+        Text(
+            tr(R.string.label_tags),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(6.dp))
+        if (tags.isEmpty()) {
+            Text(
+                tr(R.string.tag_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            /*
+             * 横向滚动，不折行。
+             *
+             * 换成 FlowRow 会把编辑器撑高 —— 一个角色的标签可能十来个，
+             * 折成三行以后，「角色定位」就被挤到屏幕外，得滑一下才看得到。
+             * 横滑一行高固定，手感和下面的 chip 区一致。
+             */
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                tags.forEach { t ->
+                    AssistChip(
+                        onClick = { onChange(tags - t) },
+                        label = { Text(t) },
+                        trailingIcon = {
+                            Icon(
+                                Icons.Outlined.Close,
+                                contentDescription = tr(R.string.tag_remove),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            value = input,
+            onValueChange = { input = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(tr(R.string.tag_add_hint)) },
+            singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            keyboardActions = KeyboardActions(onDone = { add() }),
+            trailingIcon = {
+                if (input.isNotBlank()) {
+                    IconButton(onClick = add) {
+                        Icon(Icons.Outlined.Add, contentDescription = tr(R.string.label_tags))
+                    }
+                }
+            },
+        )
+    }
 }
