@@ -24,6 +24,21 @@ enum class Kind(val wire: String) {
     Question("question"),
     QuestionQueue("questionQueue"),
     Setting("setting"),
+
+    /**
+     * 时间轴。**一个企划一条**（`projectId` 指向所属企划）。
+     *
+     * 一条记录里同时装纪元表、事件表和各条目的状态覆盖 —— 而不是拆成
+     * 「纪元 / 事件 / 覆盖」三种 kind：
+     *
+     *   · 时间轴是一个整体，纪元表离开了事件没有意义；
+     *   · 每次编辑都要保证三者一致（删纪元得连带处理事件里的引用），
+     *     拆成三条记录就有了「只同步成功两条」的窗口；
+     *   · 体积可控：几十个事件 + 覆盖文本，远不到 1MB。
+     *
+     * 后端 `KIND_ALLOWED` 必须同时加 `timeline`，否则整条记录会被 400 打回。
+     */
+    Timeline("timeline"),
 }
 
 /**
@@ -98,6 +113,13 @@ data class Oc(
     /** 一句话定位，列表里显示在名字下面 */
     val subtitle: String = "",
     val role: String = "主角",
+    /**
+     * 生日（时间轴坐标）。
+     *
+     * 有了它，任意时间点上的年龄就是一次减法 —— 不用在每条事件里手填「此时 24 岁」。
+     * `null` = 没填，年龄显示成「—」而不是 0：0 岁和不知道是两件事。
+     */
+    val birth: Stamp? = null,
     /** ARGB，存 Long 是因为 Compose 的 Color 不能直接序列化。默认跟主题主色同一个绿。 */
     val colorArgb: Long = 0xFF3F6B58,
     /**
@@ -246,6 +268,14 @@ data class WorldEntry(
     val category: String = "世界",
     val title: String = "",
     val content: String = "",
+    /**
+     * 建立 / 灭亡（时间轴坐标）。
+     *
+     * 两个都填 → 「国祚」= 两者之差；只填了建立 → 「至今年数」随查看的时间点变。
+     * 放在世界条目上而不是时间轴事件里：这是条目的固有属性，不是某一刻的状态。
+     */
+    val founded: Stamp? = null,
+    val ended: Stamp? = null,
     val tags: List<String> = emptyList(),
     val linkedOcIds: List<String> = emptyList(),
     val updatedAt: Long = nowMs(),
@@ -322,3 +352,96 @@ data class Settings(
      */
     val graphPos: Map<String, List<Float>> = emptyMap(),
 )
+
+/* ═══════════════════════════ 时间轴 ═══════════════════════════ */
+
+/**
+ * 纪元。
+ *
+ * 用户自己定义的计时体系：「公元」「开元」「第三纪元」「魔历」都行。
+ *
+ * [startAbsolute] 是**本纪元第 1 年**对应的「绝对年」—— 这是整个时间轴唯一的
+ * 坐标轴。所有跨纪元比较、年龄差、国祚，都是先换到绝对年再算。
+ *
+ *   公元   startAbsolute = 1     → 公元 618 年 = 绝对 618
+ *   第三纪元 startAbsolute = 3001 → 第三纪元 1 年 = 绝对 3001（接在公元 3000 年后）
+ *
+ * 为什么不用「绝对年 + 偏移量」两套字段：一个数字能表达的事，两个数字只会出现
+ * 「到底是加还是减」的争论。
+ */
+@Serializable
+data class Era(
+    val id: String = newId(),
+    val name: String = "公元",
+    /** 本纪元第 1 年 = 绝对第几年。允许为负（公元前） */
+    val startAbsolute: Long = 1,
+)
+
+/**
+ * 一个时间点。
+ *
+ * 月和日**可以为 0**，表示「没精确到这一级」。这是必须支持的：
+ *
+ *   · 用户常常只知道「公元 618 年他当了皇子」，不知道具体月日；
+ *   · 强行要求填月日，用户就会瞎填 1 月 1 日，然后所有年龄都算错一天。
+ *
+ * 0 的语义是「不知道」，不是「1 月 1 日」—— 见 [TimelineMath.ageYears]。
+ */
+@Serializable
+data class Stamp(
+    /** 空字符串 = 用第一个纪元（只有一个纪元时用户不必选） */
+    val eraId: String = "",
+    val year: Long = 0,
+    val month: Int = 0,
+    val day: Int = 0,
+)
+
+/**
+ * 时间轴上的一个事件点 —— 也是「这一刻各条目长什么样」的那张快照。
+ *
+ * [overrides] 是 `目标 id → 字段名 → 那一刻的值`。目标可以是角色也可以是世界条目：
+ *
+ * ```
+ * overrides["oc_li_shimin"] = {"role": "皇子", "subtitle": "秦王"}
+ * overrides["oc_li_shimin"] 在 630 年那条里 = {"role": "皇帝"}
+ * ```
+ *
+ * 为什么存「覆盖」而不是「整份拷贝」：
+ *
+ *   · 角色有 18 个字段，一条事件存一份全量，10 个事件就是 10 份 —— 改一个没被
+ *     覆盖的字段（比如补个头像），得改 10 处；
+ *   · 覆盖读起来就是「这一刻变了什么」，正好是用户想写的东西；
+ *   · 显示时是「基线 + 覆盖」，用户在角色页看到的是默认形态，在时间轴看到的是
+ *     那一刻的形态，两者不会互相污染。
+ */
+@Serializable
+data class TimelineEvent(
+    val id: String = newId(),
+    val stamp: Stamp = Stamp(),
+    /** 事件名，如「玄武门之变」。留空就显示时间本身 */
+    val title: String = "",
+    val note: String = "",
+    /** 目标 id（oc / world）→ 字段名 → 值 */
+    val overrides: Map<String, Map<String, String>> = emptyMap(),
+    val updatedAt: Long = nowMs(),
+)
+
+/**
+ * 一个企划的时间轴。`projectId` 指向所属企划。
+ *
+ * [eras] 永远至少有一个元素 —— 空列表会让「年」这个概念失去参照，所有计算都返回
+ * null，UI 上一层空白。默认给一个「公元」。
+ */
+@Serializable
+data class Timeline(
+    val projectId: String = "",
+    val eras: List<Era> = listOf(DEFAULT_ERA),
+    val events: List<TimelineEvent> = emptyList(),
+    val updatedAt: Long = nowMs(),
+) {
+    companion object {
+        /** 固定 id，不用 newId()：默认纪元的 id 每台设备都该一样，否则同步来同步去对不上 */
+        const val DEFAULT_ERA_ID = "era-gongyuan"
+        val DEFAULT_ERA = Era(id = DEFAULT_ERA_ID, name = "公元", startAbsolute = 1)
+    }
+}
