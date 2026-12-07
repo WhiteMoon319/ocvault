@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
@@ -61,6 +62,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -275,6 +278,58 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
     var draggingFieldId by remember { mutableStateOf<String?>(null) }
     var dragAccum by remember { mutableFloatStateOf(0f) }
     val dragStepPx = with(LocalDensity.current) { 40.dp.toPx() }
+
+    /*
+     * ── 撤销栈 ────────────────────────────────────────────────────
+     *
+     * 这个页面是 500ms 防抖自动保存，没有「保存」按钮 —— 于是「刚才手滑删了
+     * 一整段」没有任何退路，只能去版本历史里整条回滚（那会把这次会话的其他
+     * 改动一起带走）。这个栈只解决「上一步」。
+     *
+     * ── 为什么 800ms 内覆盖栈顶而不是新增 ──────────────────────────
+     *
+     * 输入一个字就是一次 draft 变更。全记下来的话，撤销一次只退一个字符，
+     * 20 步容量连一句话都退不完，而用户心里的「一步」是「我刚写的那一段」。
+     * 窗口按「距上次入栈」算，不看按键次数 —— 打字时的停顿天然就是断句。
+     */
+    val undoStack = remember { mutableStateListOf<Oc>() }
+    var undoRestoring by remember { mutableStateOf(false) }
+    var lastUndoPushAt by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(draft) {
+        val d = draft ?: return@LaunchedEffect
+        if (undoRestoring) {
+            // 这次变化是撤销本身造成的，别再记一步 —— 否则栈永远退不完
+            undoRestoring = false
+            return@LaunchedEffect
+        }
+        val top = undoStack.lastOrNull()
+        if (top != null && top.id != d.id) undoStack.clear()   // 换了角色，栈作废
+        if (top == d) return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        if (undoStack.isNotEmpty() && now - lastUndoPushAt < 800L) {
+            undoStack[undoStack.lastIndex] = d
+        } else {
+            undoStack.add(d)
+            if (undoStack.size > 20) undoStack.removeAt(0)
+        }
+        lastUndoPushAt = now
+    }
+
+    /*
+     * 撤销上一段改动。
+     *
+     * 栈里至少要两个状态才有得退：栈顶是「现在」，它下面那个才是「上一步」。
+     * 退完之后把栈顶弹掉，并用 undoRestoring 让那个 LaunchedEffect 跳过这次
+     * 记录 —— 否则刚才退回去的状态会被当成一次新的编辑又压进栈里。
+     */
+    val undoLast = {
+        if (undoStack.size >= 2) {
+            undoStack.removeAt(undoStack.lastIndex)
+            undoRestoring = true
+            draft = undoStack.last()
+        }
+    }
     DisposableEffect(ocId) {
         onDispose {
             if (!deletedNow.value) latestDraft?.let { vm.saveOc(it) }
@@ -308,6 +363,24 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                     )
                 },
                 actions = {
+                    /*
+                     * 撤销。
+                     *
+                     * 可撤销与否直接看栈深度（≥ 2 才有一对「现在 / 上一步」），
+                     * 不另存一个布尔 —— 两份状态迟早会走岔，那时候按钮亮着却
+                     * 点不动，比按钮灰着更让人困惑。
+                     */
+                    IconButton(onClick = undoLast, enabled = undoStack.size >= 2) {
+                        Icon(
+                            Icons.Outlined.Undo,
+                            contentDescription = tr(R.string.ed_undo),
+                            tint = if (undoStack.size >= 2) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            },
+                        )
+                    }
                     IconButton(onClick = { confirmDelete = true }) {
                         Icon(
                             Icons.Outlined.DeleteOutline,

@@ -71,6 +71,8 @@
     <string name="filter_role_lit">By role</string>
     <string name="ed_field_drag_hint">Long-press ⋮ on the right to drag and reorder</string>
     <string name="ed_field_drag_hint_lit">Long-press ⋮ on the right to drag and reorder</string>
+    <string name="ed_undo">Undo last change</string>
+    <string name="ed_undo_lit">Undo last change</string>
     <string name="label_sync">Sync</string>
     <string name="label_sync_lit">Sync</string>
     <string name="label_account">Account</string>
