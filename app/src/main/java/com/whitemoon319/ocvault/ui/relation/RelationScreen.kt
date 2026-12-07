@@ -66,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -148,8 +149,14 @@ fun RelationScreen(
             val canvas = android.graphics.Canvas(bmp)
             canvas.translate(-b.left, -b.top)
             hostView.draw(canvas)
-            savePng(ctx, bmp)
+            val wrote = savePng(ctx, bmp)
             bmp.recycle()
+            /*
+             * 块的最后一句必须有值：`runCatching { }` 的类型取自最后一句表达式。
+             * 原来最后一句是 bmp.recycle()（Unit），于是 getOrDefault(false) 拿到
+             * RunCatching<Unit>，推断成 Any 并报 "Condition type mismatch"。
+             */
+            wrote
         }.getOrDefault(false)
         android.widget.Toast.makeText(
             ctx,
