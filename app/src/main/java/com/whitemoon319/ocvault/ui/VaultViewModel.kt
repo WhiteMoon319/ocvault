@@ -24,10 +24,13 @@ import com.whitemoon319.ocvault.data.db.ConflictEntity
 import com.whitemoon319.ocvault.data.repo.VaultRepo
 import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Oc
+import com.whitemoon319.ocvault.data.model.Era
 import com.whitemoon319.ocvault.data.model.Project
 import com.whitemoon319.ocvault.data.model.Question
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.Settings
+import com.whitemoon319.ocvault.data.model.Timeline
+import com.whitemoon319.ocvault.data.model.TimelineEvent
 import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.data.model.nowMs
@@ -530,6 +533,16 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     private val _settings = MutableStateFlow(Settings())
     val settings: StateFlow<Settings> = _settings.asStateFlow()
 
+    /*
+     * 时间轴的状态放这里（跟着 _settings），而不是放在下面「时间轴」那一段的开头。
+     *
+     * Kotlin 的属性初始化器和 init 块**按源码顺序执行**，而本类的 init 会读时间轴
+     * 做首次加载 —— 声明写在 init 之后，等于在初始化阶段碰一个尚未赋值的字段。
+     * 方法体里引用不受这个约束，所以相关函数留在下面那一段即可。
+     */
+    private val _timeline = MutableStateFlow(Timeline())
+    val timeline: StateFlow<Timeline> = _timeline.asStateFlow()
+
     private val _currentProjectId = MutableStateFlow("")
     val currentProjectId: StateFlow<String> = _currentProjectId.asStateFlow()
 
@@ -675,6 +688,8 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
                 _settings.value = s
             }
             _settings.value = repo.touchActiveDay()
+            /* 时间轴跟着企划走：启动时把上次那个企划的时间轴读出来 */
+            _timeline.value = repo.loadTimeline(target)
         }
     }
 
@@ -685,6 +700,8 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         val next = _settings.value.copy(currentProjectId = id)
         repo.saveSettings(next)
         _settings.value = next
+        /* 换企划 = 换一条时间轴。不重读的话会把上一个企划的事件显示在新企划里 */
+        _timeline.value = repo.loadTimeline(id)
     }
 
     fun createProject(name: String, onCreated: (String) -> Unit = {}) {
@@ -990,6 +1007,74 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             repo.saveSettings(next)
             _settings.value = next
         }
+    }
+
+    /* ═══════════════════ 时间轴 ═══════════════════ */
+    /*
+     * 状态（_timeline / timeline）声明在类的前面，和 _settings 放在一起 ——
+     * 原因见那里的注释：init 会读它，而属性初始化按源码顺序执行。
+     */
+
+    /**
+     * 重新读当前企划的时间轴。
+     *
+     * `timeline` 不做成 Flow<List<...>> 那样的响应式订阅：时间轴一条记录、一个企划
+     * 一份，改动全部从 VM 自己的函数进来（没有别的地方会写它）。做成 Flow 只会
+     * 多一层「库里变了但界面不知道」的复杂度。
+     */
+    fun reloadTimeline() = scope.launch {
+        val pid = _currentProjectId.value
+        _timeline.value = if (pid.isBlank()) Timeline() else repo.loadTimeline(pid)
+    }
+
+    private fun commitTimeline(next: Timeline) {
+        val stamped = next.copy(updatedAt = nowMs())
+        _timeline.value = stamped
+        scope.launch { repo.saveTimeline(stamped) }
+    }
+
+    /** 新增或改一条事件。按 id 找，找不到就是新增 */
+    fun upsertTimelineEvent(event: TimelineEvent) {
+        val cur = _timeline.value
+        val list = cur.events.toMutableList()
+        val i = list.indexOfFirst { it.id == event.id }
+        if (i >= 0) list[i] = event.copy(updatedAt = nowMs()) else list.add(event)
+        commitTimeline(cur.copy(events = list))
+    }
+
+    fun deleteTimelineEvent(id: String) {
+        val cur = _timeline.value
+        commitTimeline(cur.copy(events = cur.events.filterNot { it.id == id }))
+    }
+
+    fun upsertTimelineEra(era: Era) {
+        val cur = _timeline.value
+        val list = cur.eras.toMutableList()
+        val i = list.indexOfFirst { it.id == era.id }
+        if (i >= 0) list[i] = era else list.add(era)
+        commitTimeline(cur.copy(eras = list))
+    }
+
+    /**
+     * 删一个纪元。**至少留一个**，且把引用它的事件挪到剩下的第一个纪元上。
+     *
+     * 不挪的话，那些事件的时间点会指向一个不存在的纪元 —— `eraOf` 会回退到第一个，
+     * 表面上还能显示，但用户改纪元起点后这些事件的年份含义就悄悄变了。
+     * 显式改写、当场可见，比悄悄回退强。
+     */
+    fun deleteTimelineEra(id: String) {
+        val cur = _timeline.value
+        if (cur.eras.size <= 1) return
+        val rest = cur.eras.filterNot { it.id == id }
+        val fallback = rest.firstOrNull()?.id ?: return
+        commitTimeline(
+            cur.copy(
+                eras = rest,
+                events = cur.events.map { e ->
+                    if (e.stamp.eraId == id) e.copy(stamp = e.stamp.copy(eraId = fallback)) else e
+                },
+            )
+        )
     }
 
     /* -------------------------- 冲突 -------------------------- */

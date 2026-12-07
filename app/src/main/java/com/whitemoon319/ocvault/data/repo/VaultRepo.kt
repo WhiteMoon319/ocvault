@@ -11,6 +11,7 @@ import com.whitemoon319.ocvault.data.model.Project
 import com.whitemoon319.ocvault.data.model.Question
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.Settings
+import com.whitemoon319.ocvault.data.model.Timeline
 import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.data.model.nowMs
@@ -177,6 +178,42 @@ class VaultRepo(
         items.get(uid, SETTINGS_ID)?.let {
             runCatching { json.decodeFromString(Settings.serializer(), it.payload) }.getOrNull()
         } ?: Settings(ownerUid = uid)
+
+    /* ── 时间轴 ─────────────────────────────────────────────────── */
+
+    /**
+     * 一个企划一条时间轴，id 由 projectId **派生**出来。
+     *
+     * 派生而不是「查一遍、找到属于这个企划的那条」：时间轴和企划是一对一的关系，
+     * 让 id 本身表达它，就不会出现「同一个企划有两条时间轴」这种要在读取端去重的
+     * 脏数据。也顺带获得了幂等 —— 重复保存永远是覆盖同一条。
+     */
+    private fun timelineId(projectId: String) = "timeline-$projectId"
+
+    /**
+     * 读一个企划的时间轴。没写过就返回一个空时间轴（带默认「公元」）。
+     *
+     * 读到空纪元表时补一个默认纪元：空 `eras` 会让所有「年」失去参照、所有计算
+     * 返回 null，界面上就是一片空白 —— 与其让用户面对空白，不如给个默认起点。
+     */
+    suspend fun loadTimeline(projectId: String): Timeline {
+        if (projectId.isBlank()) return Timeline()
+        val loaded = items.get(uid, timelineId(projectId))?.let {
+            runCatching { json.decodeFromString(Timeline.serializer(), it.payload) }.getOrNull()
+        }
+        val base = loaded ?: Timeline(projectId = projectId)
+        return if (base.eras.isEmpty()) base.copy(eras = listOf(Timeline.DEFAULT_ERA)) else base
+    }
+
+    suspend fun saveTimeline(timeline: Timeline) {
+        if (timeline.projectId.isBlank()) return
+        val safe = if (timeline.eras.isEmpty()) {
+            timeline.copy(eras = listOf(Timeline.DEFAULT_ERA))
+        } else {
+            timeline
+        }
+        write(timelineId(safe.projectId), Kind.Timeline, json.encodeToString(Timeline.serializer(), safe))
+    }
 
     /*
      * ── 回收站 ───────────────────────────────────────────────────
