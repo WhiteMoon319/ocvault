@@ -3,6 +3,8 @@ package com.whitemoon319.ocvault.ui
 import android.widget.Toast
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.WindowInsets
@@ -21,6 +23,9 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.res.stringResource
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.text.tr
@@ -67,7 +72,15 @@ private val TABS = listOf(
 )
 
 @Composable
-fun VaultApp(vm: VaultViewModel = viewModel()) {
+fun VaultApp(
+    vm: VaultViewModel = viewModel(),
+    /*
+     * 背景视差信号：本组件按当前 Tab 写「-1..1」，只有 MainActivity 的背景层读它。
+     * 背景层在 VaultApp 外面，父组件拿不到子组件的导航状态，所以只能子写父读。
+     * 给默认值是为了别处（预览、测试）能直接调用。
+     */
+    parallax: MutableFloatState = remember { mutableFloatStateOf(0f) },
+) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
@@ -116,6 +129,35 @@ fun VaultApp(vm: VaultViewModel = viewModel()) {
     }
     // 编辑页全屏，不显示底栏 —— 写东西的时候底部那排图标只是噪音
     val showBar = TABS.any { it.route == route }
+
+    /*
+     * ── 背景视差 ────────────────────────────────────────────────
+     *
+     * 把「当前在第几个 Tab」映射成 -1..1 写给背景层，背景图随之前后挪一点，
+     * 于是切 Tab 时画面有一层前后关系，而不是五张完全一样的壁纸在换内容。
+     *
+     * 为什么用 LaunchedEffect 而不是在组合里直接给 target 赋值：组合期写 State
+     * 会触发一次额外的重组（backward write）；而「路由变了」这件事本来就发生在
+     * 组合之后，放 effect 里更贴合时序。
+     *
+     * 详情页 / 编辑页（tabIndex < 0）**不动**：从列表点进一个人时，背景若忽然
+     * 回到中间，会像换了一个 App。
+     *
+     * 数值照 MAA-Meow：位移上限 4% 屏宽、恒定放大 1.1 留余量（见 MainActivity）。
+     */
+    val tabIndex = TABS.indexOfFirst { it.route == route }
+    var parallaxTarget by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(tabIndex) {
+        if (tabIndex >= 0 && TABS.size > 1) {
+            parallaxTarget = tabIndex.toFloat() / (TABS.size - 1) * 2f - 1f
+        }
+    }
+    val parallaxAnim by animateFloatAsState(
+        targetValue = parallaxTarget,
+        animationSpec = tween(durationMillis = 360),
+        label = "backdrop-parallax",
+    )
+    SideEffect { parallax.floatValue = parallaxAnim }
 
     /*
      * ── 预测性返回（predictive back）───────────────────────────────

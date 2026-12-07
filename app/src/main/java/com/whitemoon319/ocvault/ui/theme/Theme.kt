@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -360,6 +361,32 @@ fun ColorScheme.toGlass(surfaceAlpha: Float = GLASS_SURFACE_ALPHA): ColorScheme 
 val LocalOpaqueColorScheme = staticCompositionLocalOf<ColorScheme?> { null }
 
 /**
+ * 以指定配色应用 MaterialTheme，**沿用当前的排版与形状**，并把内容色同步成
+ * `scheme.onSurface`。
+ *
+ * ── 为什么不能直接写 `MaterialTheme(colorScheme = scheme) { ... }` ──────────
+ *
+ * 那样会连带把 typography / shapes 重置成 M3 的默认值 —— 本项目在 [OcTheme]
+ * 里定过 AppTypography（字号、行高、字重）和 AppShapes（卡片 14dp、按钮 10dp），
+ * 一旦在某个中间层裸调 MaterialTheme，它们就全没了。症状不是报错，而是「字忽然
+ * 变大、圆角忽然变圆」，而且只在这一屏出现，很难想到根因在换配色的那一行。
+ *
+ * 另外 `LocalContentColor` 不会跟着 colorScheme 走：它只在 `Surface` 具体算出
+ * contentColor 时才更新。换配色后不同步它，文字会维持旧配色下的前景色 —— 深色
+ * 主题切玻璃时尤其明显（字压在背景图上，颜色却还是原来那套）。
+ *
+ * 这个包装对齐 MAA-Meow 的 `ProvideColorScheme`（`theme/Theme.kt`）。
+ */
+@Composable
+fun ProvideColorScheme(scheme: ColorScheme, content: @Composable () -> Unit) {
+    val typography = MaterialTheme.typography
+    val shapes = MaterialTheme.shapes
+    MaterialTheme(colorScheme = scheme, typography = typography, shapes = shapes) {
+        CompositionLocalProvider(LocalContentColor provides scheme.onSurface, content = content)
+    }
+}
+
+/**
  * 在玻璃作用域里恢复不透明配色。
  *
  * 不在玻璃作用域时（[LocalOpaqueColorScheme] 为空，或与当前配色是同一个）
@@ -371,7 +398,7 @@ fun OpaqueTheme(content: @Composable () -> Unit) {
     if (opaque == null || opaque === MaterialTheme.colorScheme) {
         content()
     } else {
-        MaterialTheme(colorScheme = opaque, content = content)
+        ProvideColorScheme(opaque, content)
     }
 }
 
