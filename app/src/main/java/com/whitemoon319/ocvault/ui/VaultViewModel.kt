@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.annotation.StringRes
 import androidx.lifecycle.viewModelScope
 import com.whitemoon319.ocvault.OcApp
+import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.QuizBank
 import com.whitemoon319.ocvault.data.auth.Session
 import com.whitemoon319.ocvault.data.repo.SearchHit
