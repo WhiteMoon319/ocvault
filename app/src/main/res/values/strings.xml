@@ -41,6 +41,16 @@
     <string name="filter_all_lit">尽数</string>
     <string name="filter_tag_clear">清除筛选</string>
     <string name="filter_tag_clear_lit">撤去所择</string>
+    <string name="trash_title">回收站</string>
+    <string name="trash_title_lit">弃档</string>
+    <string name="trash_empty">回收站是空的</string>
+    <string name="trash_empty_lit">此中空无</string>
+    <string name="trash_empty_hint">删掉的东西会留在这里，可以恢复</string>
+    <string name="trash_empty_hint_lit">删者留此，犹可复之</string>
+    <string name="trash_restore">恢复</string>
+    <string name="trash_restore_lit">复之</string>
+    <string name="trash_kind_other">其他</string>
+    <string name="trash_kind_other_lit">余者</string>
     <string name="label_sync">同步</string>
     <string name="label_sync_lit">相合</string>
     <string name="label_account">账号</string>

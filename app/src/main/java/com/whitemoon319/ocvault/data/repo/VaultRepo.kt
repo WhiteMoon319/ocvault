@@ -177,6 +177,67 @@ class VaultRepo(
             runCatching { json.decodeFromString(Settings.serializer(), it.payload) }.getOrNull()
         } ?: Settings(ownerUid = uid)
 
+    /*
+     * ── 回收站 ───────────────────────────────────────────────────
+     *
+     * 删除一直是「打墓碑 + 等同步」，但 UI 里没有任何地方能看到墓碑，
+     * 于是「删错了」这件事在体验上等价于永久丢失 —— 数据其实还在库里。
+     */
+
+    /** 墓碑列表。解出的是标题，不是整份 payload */
+    fun observeTrash(): Flow<List<TrashItem>> =
+        items.observeDeleted(uid)
+            .map { rows -> rows.map { trashOf(it) } }
+            .flowOn(Dispatchers.Default)
+
+    /**
+     * 把一条墓碑压成列表能显示的样子。
+     *
+     * 不解整份 payload：回收站不需要字段内容，逐条反序列化整份记录等于白花 CPU。
+     * 标题为空时**不在这里兜底成中文**（那是 UI 的事，Repo 没有 Context 也没有
+     * 文风开关），留空字符串让界面用 `label_untitled` 之类的 key 补。
+     */
+    private fun trashOf(e: ItemEntity): TrashItem {
+        val root = runCatching { json.parseToJsonElement(e.payload) as? JsonObject }.getOrNull()
+        fun str(key: String): String = (root?.get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
+        return when (e.kind) {
+            Kind.Oc.wire -> TrashItem(e.id, e.kind, str("name"), str("subtitle"), e.updatedAt)
+            Kind.World.wire -> TrashItem(e.id, e.kind, str("title"), str("category"), e.updatedAt)
+            Kind.Project.wire -> TrashItem(e.id, e.kind, str("name"), str("summary"), e.updatedAt)
+            Kind.Relation.wire -> TrashItem(e.id, e.kind, str("type"), "", e.updatedAt)
+            Kind.Question.wire, Kind.QuestionQueue.wire ->
+                TrashItem(e.id, e.kind, str("text"), "", e.updatedAt)
+            Kind.Answer.wire -> TrashItem(e.id, e.kind, str("question"), str("text"), e.updatedAt)
+            else -> TrashItem(e.id, e.kind, "", "", e.updatedAt)
+        }
+    }
+
+    /**
+     * 恢复一条已删记录。
+     *
+     * ── 为什么必须单独开一条路，不能走 save* ──────────────────────
+     *
+     * [write] 的第一句就是「墓碑一律拒写」，那是为了堵「删了又冒出来」的
+     * 写入路径竞争。恢复是**唯一**合法的复活，所以必须显式绕开那道闸，
+     * 并且两个字段都不能动：
+     *
+     * · **rev 保持不变**。服务端那次删除已经把 rev 自增过，本地 rev 与服务端
+     *   一致，下次 push 的 baseRev 才对得上。把 rev 清零等于伪造一条新记录，
+     *   服务端会判 rev 冲突，用户平白多一个冲突条。
+     * · **dirty = true**。不置脏，同步器根本不会看这条记录一眼，界面恢复了、
+     *   云端还是墓碑，换台设备又消失。
+     *
+     * 推送成功后服务端把 `deleted` 列改回 0 并再自增一次 rev；拉回来的
+     * `rec.rev > prev.rev`，[applyRemote] 正常接受，不需要任何特判。
+     */
+    suspend fun restoreItem(id: String): Boolean = db.withTransaction {
+        val cur = items.get(uid, id) ?: return@withTransaction false
+        if (!cur.deleted) return@withTransaction true
+        val ts = nowMs()
+        items.upsert(cur.copy(deleted = false, dirty = true, clientUpdatedAt = ts, updatedAt = ts))
+        true
+    }
+
     /** 删除 = 墓碑。绝不留一个 DELETE 让人手滑 */
     suspend fun delete(id: String) = items.tombstone(uid, id, nowMs())
 
@@ -796,3 +857,18 @@ class VaultRepo(
         const val SETTINGS_ID = "settings"
     }
 }
+
+/**
+ * 回收站里的一行。
+ *
+ * `title` / `subtitle` 可能是空字符串 —— 空标题不是错误（新建之后没填名字就删掉
+ * 也很常见），显示时由界面用 i18n key 兜底。Repo 不碰文案：它没有 Resource，
+ * 也不知道用户开关的是白话还是雅言。
+ */
+data class TrashItem(
+    val id: String,
+    val kind: String,
+    val title: String,
+    val subtitle: String,
+    val at: Long,
+)

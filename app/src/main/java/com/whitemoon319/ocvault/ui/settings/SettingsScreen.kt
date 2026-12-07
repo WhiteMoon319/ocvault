@@ -96,6 +96,7 @@ fun SettingsScreen(
     vm: VaultViewModel,
     onBack: () -> Unit,
     onOpenWallpaper: () -> Unit,
+    onOpenTrash: () -> Unit,
 ) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
@@ -288,6 +289,11 @@ fun SettingsScreen(
                                 tr(R.string.set_backdrop_none)
                             },
                             onClick = onOpenWallpaper,
+                        )
+                        SettingRow(
+                            title = tr(R.string.trash_title),
+                            description = tr(R.string.trash_empty_hint),
+                            onClick = onOpenTrash,
                         )
                     }
                 }

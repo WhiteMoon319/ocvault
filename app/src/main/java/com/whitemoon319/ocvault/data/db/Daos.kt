@@ -22,6 +22,19 @@ interface ItemDao {
     )
     fun observeKind(uid: String, kind: String): Flow<List<ItemEntity>>
 
+    /**
+     * 回收站：已打墓碑的记录。
+     *
+     * 与 [observeKind] 恰好相反 —— 那个把 `deleted = 0` 焊在 SQL 里，这里只要墓碑。
+     * 两句话分开写，是因为它们服务于两个相反的界面：列表页「看到的」和
+     * 回收站「删掉的」。共用一个查询再在内存里过滤，迟早有人忘了过滤。
+     */
+    @Query(
+        "SELECT * FROM oc_item WHERE ownerUid = :uid AND deleted = 1 " +
+            "ORDER BY updatedAt DESC"
+    )
+    fun observeDeleted(uid: String): Flow<List<ItemEntity>>
+
     @Query("SELECT * FROM oc_item WHERE ownerUid = :uid AND id = :id LIMIT 1")
     suspend fun get(uid: String, id: String): ItemEntity?
 

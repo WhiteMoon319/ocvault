@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.whitemoon319.ocvault.OcApp
 import com.whitemoon319.ocvault.data.QuizBank
 import com.whitemoon319.ocvault.data.auth.Session
+import com.whitemoon319.ocvault.data.repo.TrashItem
 import com.whitemoon319.ocvault.data.net.ApiException
 import com.whitemoon319.ocvault.data.net.FieldSuggestion
 import com.whitemoon319.ocvault.data.net.LintRequest
@@ -510,6 +511,15 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     private val _currentProjectId = MutableStateFlow("")
     val currentProjectId: StateFlow<String> = _currentProjectId.asStateFlow()
 
+    /**
+     * 回收站内容。
+     *
+     * 只订阅、不缓存：墓碑列表通常很短（个位数），而且只在回收站页面里被
+     * 收集；`WhileSubscribed` 让离开页面后自动断开，不必自己管理生命周期。
+     */
+    val trash: StateFlow<List<TrashItem>> = repo.observeTrash()
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val projects: StateFlow<List<Project>> = repo.observeProjects()
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -724,6 +734,15 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             onDone()
         }
     }
+
+    /**
+     * 从回收站恢复一条记录。
+     *
+     * 走 [VaultRepo.restoreItem]，不是 save* —— 后者会被「墓碑一律拒写」挡掉。
+     * 恢复之后不需要动 `deletedIds`：那个黑名单只为「同一个编辑会话里迟到的
+     * onDispose 保存」服务，用户恢复后重新打开的编辑页是新会话，有自己的状态。
+     */
+    fun restoreFromTrash(id: String) = scope.launch { repo.restoreItem(id) }
 
     /* -------------------------- 世界 -------------------------- */
 

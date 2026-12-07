@@ -54,6 +54,7 @@ import com.whitemoon319.ocvault.ui.quiz.QuizScreen
 import com.whitemoon319.ocvault.ui.relation.RelationEditScreen
 import com.whitemoon319.ocvault.ui.relation.RelationScreen
 import com.whitemoon319.ocvault.ui.settings.SettingsScreen
+import com.whitemoon319.ocvault.ui.settings.TrashScreen
 import com.whitemoon319.ocvault.ui.settings.WallpaperSettingsScreen
 import com.whitemoon319.ocvault.ui.world.WorldEditScreen
 import com.whitemoon319.ocvault.ui.world.WorldScreen
@@ -300,6 +301,7 @@ fun VaultApp(
                         vm = vm,
                         onBack = { nav.popBackStack() },
                         onOpenWallpaper = { nav.navigate("settings/backdrop") },
+                        onOpenTrash = { nav.navigate("settings/trash") },
                     )
                 }
                 /*
@@ -309,6 +311,10 @@ fun VaultApp(
                  */
                 composable("settings/backdrop") {
                     WallpaperSettingsScreen(onBack = { nav.popBackStack() })
+                }
+                /* 回收站。同样不在 TABS 里，进来就没有底栏 */
+                composable("settings/trash") {
+                    TrashScreen(vm = vm, onBack = { nav.popBackStack() })
                 }
 
                 composable("profile") {
