@@ -644,4 +644,64 @@
     <string name="set_backdrop_pick_lit">Choose an image</string>
     <string name="set_backdrop_replace">Replace</string>
     <string name="set_backdrop_replace_lit">Replace</string>
+    <!-- Timeline -->
+    <string name="tab_timeline">Timeline</string>
+    <string name="tab_timeline_lit">Timeline</string>
+    <string name="tl_empty">No moments yet. Add one and write what happened in a given year — ages and reigns are computed for you.</string>
+    <string name="tl_empty_lit">No moments yet. Add one and write what happened in a given year — ages and reigns are computed for you.</string>
+    <string name="tl_add">Add a moment</string>
+    <string name="tl_add_lit">Add a moment</string>
+    <string name="tl_eras">Eras</string>
+    <string name="tl_eras_lit">Eras</string>
+    <string name="tl_era_name">Era name</string>
+    <string name="tl_era_name_lit">Era name</string>
+    <string name="tl_era_start">Start (absolute year)</string>
+    <string name="tl_era_start_lit">Start (absolute year)</string>
+    <string name="tl_era_start_hint">Year 1 of this era = which absolute year? Use 1 for AD; 3001 for an era that follows AD 3000.</string>
+    <string name="tl_era_start_hint_lit">Year 1 of this era = which absolute year? Use 1 for AD; 3001 for an era that follows AD 3000.</string>
+    <string name="tl_era_keep_one">Keep at least one era</string>
+    <string name="tl_era_keep_one_lit">Keep at least one era</string>
+    <string name="tl_event_title">What is this moment called</string>
+    <string name="tl_event_title_lit">What is this moment called</string>
+    <string name="tl_event_note">Note</string>
+    <string name="tl_event_note_lit">Note</string>
+    <string name="tl_overrides">What changed here</string>
+    <string name="tl_overrides_lit">What changed here</string>
+    <string name="tl_override_baseline">Baseline: %1$s</string>
+    <string name="tl_override_baseline_lit">Baseline: %1$s</string>
+    <string name="tl_free">Extra fields</string>
+    <string name="tl_free_lit">Extra fields</string>
+    <string name="tl_free_key">Field</string>
+    <string name="tl_free_key_lit">Field</string>
+    <string name="tl_free_value">Value</string>
+    <string name="tl_free_value_lit">Value</string>
+    <string name="tl_add_row">Add a row</string>
+    <string name="tl_add_row_lit">Add a row</string>
+    <string name="tl_delete">Delete</string>
+    <string name="tl_delete_lit">Delete</string>
+    <string name="tl_age">%1$d y/o</string>
+    <string name="tl_age_lit">%1$d y/o</string>
+    <string name="tl_span">Lasted %1$d years</string>
+    <string name="tl_span_lit">Lasted %1$d years</string>
+    <string name="tl_pick_target">Pick a character or world entry</string>
+    <string name="tl_pick_target_lit">Pick a character or world entry</string>
+    <string name="tl_year">Year</string>
+    <string name="tl_year_lit">Year</string>
+    <string name="tl_month">Month</string>
+    <string name="tl_month_lit">Month</string>
+    <string name="tl_day">Day</string>
+    <string name="tl_day_lit">Day</string>
+    <string name="tl_no_changes">Nothing changed yet. Tap a field above; edits show up here.</string>
+    <string name="tl_no_changes_lit">Nothing changed yet. Tap a field above; edits show up here.</string>
+    <string name="tl_save">Save</string>
+    <string name="tl_save_lit">Save</string>
+    <string name="tl_cancel">Cancel</string>
+    <string name="tl_cancel_lit">Cancel</string>
+    <!-- Timeline: date formats -->
+    <string name="tl_d_y">%1$s %2$d</string>
+    <string name="tl_d_ym">%1$s %2$d-%3$d</string>
+    <string name="tl_d_ymd">%1$s %2$d-%3$d-%4$d</string>
+    <string name="tl_d_y_lit">%1$s %2$d</string>
+    <string name="tl_d_ym_lit">%1$s %2$d-%3$d</string>
+    <string name="tl_d_ymd_lit">%1$s %2$d-%3$d-%4$d</string>
 </resources>

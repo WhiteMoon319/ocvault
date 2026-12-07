@@ -15,6 +15,7 @@ import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -59,6 +60,7 @@ import com.whitemoon319.ocvault.ui.relation.RelationScreen
 import com.whitemoon319.ocvault.ui.settings.SettingsScreen
 import com.whitemoon319.ocvault.ui.search.SearchScreen
 import com.whitemoon319.ocvault.ui.settings.TrashScreen
+import com.whitemoon319.ocvault.ui.timeline.TimelineScreen
 import com.whitemoon319.ocvault.ui.settings.WallpaperSettingsScreen
 import com.whitemoon319.ocvault.ui.world.WorldEditScreen
 import com.whitemoon319.ocvault.ui.world.WorldScreen
@@ -75,6 +77,7 @@ private val TABS = listOf(
     Tab("profile", R.string.tab_profile, Icons.Outlined.Person),
     Tab("world", R.string.tab_world, Icons.Outlined.Public),
     Tab("relation", R.string.tab_relation, Icons.Outlined.Hub),
+    Tab("timeline", R.string.tab_timeline, Icons.Outlined.Timeline),
     Tab("quiz", R.string.tab_quiz, Icons.Outlined.Psychology),
 )
 
@@ -463,6 +466,7 @@ fun VaultApp(
                     )
                 }
 
+                composable("timeline") { TimelineScreen(vm) }
                 composable("quiz") { QuizScreen(vm) }
             }
 
