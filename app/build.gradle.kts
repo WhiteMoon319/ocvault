@@ -198,4 +198,95 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
+    // 单元测试。纯 JVM 跑、不需要设备 —— 这个项目最缺的就是「不靠用户手动编译也能验证」
+    // 的那条通路，所以先从纯函数（裁剪数学）开始覆盖。
+    testImplementation("junit:junit:4.13.2")
+
 }
+
+// ──────────────────────── i18n 校验 ────────────────────────
+/*
+ * 构建期检查两语文案的一致性。做法对齐 Aliothmoon/MAA-Meow 的 `I18nVerifyPlugin`：
+ * 那边给 Gradle 写了插件挂到 preBuild；本项目只有一个模块，一个 task 就够。
+ *
+ * 检查三件事，都是「编译会过、运行才出错」的那类：
+ *   1. values / values-en 的 key 集合必须完全相等
+ *      —— 漏翻一条，那一句会静默回退到另一种语言，没人会发现
+ *   2. 带序号的占位符（%1$s）必须一一对应
+ *      —— 对不上会崩在 String.format，堆栈里只有一行 resource id
+ *   3. 有 X_lit 的 key 必须在 LiteraryMap 里登记
+ *      —— 漏登记则雅言永远退回白话；编译不报错，界面看上去「就是这种写法」
+ *
+ * 第 3 条最容易漏：文案加了两条、界面写了 tr(...)，却忘了映射表那一行。
+ */
+tasks.register("verifyI18n") {
+    group = "verification"
+    description = "校验两语文案的 key 集合 / 占位符 / 雅言映射"
+    val res: File = layout.projectDirectory.dir("src/main/res").asFile
+    val srcRoot: File = layout.projectDirectory.dir("src/main/java").asFile
+    inputs.dir(res)
+    inputs.dir(srcRoot)
+    doLast {
+        /* 只取 key 与文本；XML 转义由 aapt 负责，这里不重复校验 */
+        val stringRe = Regex("<string\\s+name=\"([^\"]+)\"[^>]*>(.*?)</string>", RegexOption.DOT_MATCHES_ALL)
+        /* Android 带序号占位符：%1$s、%2$d、%1$04d */
+        val placeholderRe = Regex("""%\d+\$[-#+ 0-9.]*[a-zA-Z]""")
+
+        fun parse(f: File): Map<String, String> =
+            stringRe.findAll(f.readText()).associate { it.groupValues[1] to it.groupValues[2] }
+
+        fun placeholders(v: String): Map<String, Int> =
+            placeholderRe.findAll(v).map { it.value }.groupingBy { it }.eachCount()
+
+        val zh = parse(File(res, "values/strings.xml"))
+        val en = parse(File(res, "values-en/strings.xml"))
+        val errors = mutableListOf<String>()
+
+        val missing = (zh.keys - en.keys).sorted()
+        if (missing.isNotEmpty()) {
+            errors += "values-en 缺 ${missing.size} 条：${missing.take(12)}"
+        }
+        val extra = (en.keys - zh.keys).sorted()
+        if (extra.isNotEmpty()) {
+            errors += "values-en 多 ${extra.size} 条：${extra.take(12)}"
+        }
+
+        zh.keys.intersect(en.keys).sorted().forEach { k ->
+            if (placeholders(zh.getValue(k)) != placeholders(en.getValue(k))) {
+                errors += "占位符不一致：$k\n    zh: ${zh.getValue(k)}\n    en: ${en.getValue(k)}"
+            }
+        }
+
+        val mapFile = File(srcRoot, "com/whitemoon319/ocvault/ui/text/LiteraryMap.kt")
+        if (mapFile.isFile) {
+            val mapped = Regex("""R\.string\.(\w+)\s+to\s+R\.string\.\w+_lit""")
+                .findAll(mapFile.readText())
+                .map { it.groupValues[1] }
+                .toSet()
+            val need = zh.keys
+                .filter { it.endsWith("_lit") }
+                .map { it.removeSuffix("_lit") }
+                .filter { zh.containsKey(it) }
+                .toSet()
+            val notMapped = (need - mapped).sorted()
+            if (notMapped.isNotEmpty()) {
+                errors += "LiteraryMap 漏登记 ${notMapped.size} 条：${notMapped.take(12)}"
+            }
+        }
+
+        if (errors.isNotEmpty()) {
+            throw GradleException(
+                buildString {
+                    appendLine("i18n 校验失败（${errors.size} 类问题）：")
+                    errors.forEach { appendLine("  - $it") }
+                    appendLine()
+                    append("改完再跑：./gradlew :app:verifyI18n")
+                }
+            )
+        }
+        logger.lifecycle("i18n 校验通过：${zh.size} 条 key")
+    }
+}
+
+/* 每次构建都过一遍。文案出错不该等到装机才发现 */
+tasks.matching { it.name == "preBuild" }.configureEach { dependsOn("verifyI18n") }
