@@ -2,6 +2,8 @@ package com.whitemoon319.ocvault.ui.relation
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,6 +40,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -119,6 +122,41 @@ fun RelationScreen(
         else relations.filter { it.fromId == sel || it.toId == sel }
     }
 
+    /*
+     * 关系类型过滤。
+     *
+     * 空集 = 全部。多选而不是单选 —— 一段关系常常不止一个类型（宿敌 + 守护），
+     * 单选会逼用户在每个类型之间来回切，只是想看「对峙的那几条线」而已。
+     */
+    var typeFilter by remember { mutableStateOf(setOf<String>()) }
+
+    val shownByType = remember(relations, typeFilter) {
+        if (typeFilter.isEmpty()) {
+            relations
+        } else {
+            relations.filter { r -> r.typeList.any { it in typeFilter } }
+        }
+    }
+
+    /*
+     * 图里只画参与了可见关系的节点。
+     *
+     * 不这么做的话，筛「宿敌」时屏幕上会剩下十几个没有任何连线的孤点 ——
+     * 看上去像数据丢了，而不是像筛选。
+     */
+    val graphOcs = remember(ocs, shownByType, typeFilter) {
+        if (typeFilter.isEmpty()) {
+            ocs
+        } else {
+            val keep = HashSet<String>()
+            shownByType.forEach {
+                keep.add(it.fromId)
+                keep.add(it.toId)
+            }
+            ocs.filter { it.id in keep }
+        }
+    }
+
     val ocById = remember(ocs) { ocs.associateBy { it.id } }
 
     Scaffold(
@@ -177,9 +215,40 @@ fun RelationScreen(
                     }
                 }
             } else {
+                /*
+                 * 类型过滤条。
+                 *
+                 * 放在图上方而不是塞进顶栏：12 个类型横着滑，塞进顶栏会把标题挤没。
+                 * 「全部」是一个显式 chip —— 点空白处取消过滤这件事不能靠猜。
+                 */
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilterChip(
+                        selected = typeFilter.isEmpty(),
+                        onClick = { typeFilter = emptySet() },
+                        label = { Text(tr(R.string.filter_all)) },
+                    )
+                    Relation.TYPES.forEach { t ->
+                        FilterChip(
+                            selected = t in typeFilter,
+                            onClick = {
+                                typeFilter = if (t in typeFilter) typeFilter - t else typeFilter + t
+                            },
+                            label = { Text(t) },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+
                 GraphArea(
-                    ocs = ocs,
-                    relations = relations,
+                    ocs = graphOcs,
+                    relations = shownByType,
                     selectedId = selectedId,
                     onSelect = { selectedId = if (selectedId == it) null else it },
                     resetTick = resetTick,
@@ -654,7 +723,16 @@ private fun GraphArea(
                         .pointerInput(oc.id) {
                             detectDragGestures { change, delta ->
                                 change.consume()
-                                userPos[oc.id] = (userPos[oc.id] ?: base[oc.id] ?: p) + delta
+                                /*
+                                 * delta 是**屏幕像素**，而 userPos 存的是**世界坐标**。
+                                 *
+                                 * 父 Box 施加了 graphicsLayer(scale) —— 放大 2 倍时手指
+                                 * 走 100px，节点只该走 50 世界 px。原来直接 `+ delta`，
+                                 * 一缩放拖动就"飞出去"，手感完全不对，看起来像没反应或者
+                                 * 一下跳老远。除以 scale 之后，任何缩放级别下节点都跟手。
+                                 */
+                                val step = if (scale > 0f) delta / scale else delta
+                                userPos[oc.id] = (userPos[oc.id] ?: base[oc.id] ?: p) + step
                             }
                         }
                         .clickable { onSelect(oc.id) },
