@@ -69,6 +69,8 @@
     <string name="sort_filled_lit">依充实</string>
     <string name="filter_role">按定位</string>
     <string name="filter_role_lit">依身分</string>
+    <string name="ed_field_drag_hint">长按右侧 ⋮ 可拖动排序</string>
+    <string name="ed_field_drag_hint_lit">久按右侧 ⋮，可移其次</string>
     <string name="label_sync">同步</string>
     <string name="label_sync_lit">相合</string>
     <string name="label_account">账号</string>

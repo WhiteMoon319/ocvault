@@ -33,6 +33,7 @@ internal object LiteraryMap {
         R.string.sort_recent to R.string.sort_recent_lit,
         R.string.sort_title to R.string.sort_title_lit,
         R.string.filter_role to R.string.filter_role_lit,
+        R.string.ed_field_drag_hint to R.string.ed_field_drag_hint_lit,
         R.string.conf_done to R.string.conf_done_lit,
         R.string.conf_keep_both to R.string.conf_keep_both_lit,
         R.string.conf_keep_local to R.string.conf_keep_local_lit,

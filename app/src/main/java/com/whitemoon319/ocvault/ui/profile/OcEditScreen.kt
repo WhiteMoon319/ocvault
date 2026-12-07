@@ -2,6 +2,7 @@ package com.whitemoon319.ocvault.ui.profile
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.rememberScrollState
@@ -59,6 +60,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -68,7 +70,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -251,6 +255,26 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
     val deletedNow = remember { mutableStateOf(false) }
 
     val latestDraft by rememberUpdatedState(draft)
+
+    /*
+     * ── 字段拖拽排序 ────────────────────────────────────────────────
+     *
+     * 手势挂在每行右侧那个「⋮」上：长按 → 上下拖 → 每越过约 40dp 就和相邻
+     * 字段交换一次位置。菜单里的「上移 / 下移」保留 —— 长按拖拽对精细操作
+     * 不友好（比如只挪一格），而菜单对无障碍更可靠。
+     *
+     * ── 为什么用「交换」而不是「实时跟手」 ──────────────────────────
+     *
+     * 字段行高度不固定（值是 maxLines = 8 的多行框），要让拖动中的行真正
+     * 跟着手指走，得先测出每一行的实际高度、维护位移映射 —— 那是一个
+     * LazyColumn 级别的 reorder 框架。这里的需求只是「把这个词条挪上面去」，
+     * 交换式足够，而且不需要知道任何一行的尺寸：只数手指走了几格。
+     *
+     * 阈值 40dp 略高于最矮的一行：太灵敏会在想点菜单时误挪，太钝要拖半天。
+     */
+    var draggingFieldId by remember { mutableStateOf<String?>(null) }
+    var dragAccum by remember { mutableFloatStateOf(0f) }
+    val dragStepPx = with(LocalDensity.current) { 40.dp.toPx() }
     DisposableEffect(ocId) {
         onDispose {
             if (!deletedNow.value) latestDraft?.let { vm.saveOc(it) }
@@ -542,6 +566,44 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                     FieldRow(
                         field = field,
                         colors = fieldColors,
+                        dragging = draggingFieldId == field.id,
+                        onDragStart = {
+                            draggingFieldId = field.id
+                            dragAccum = 0f
+                        },
+                        onDrag = { dy ->
+                            dragAccum += dy
+                            /*
+                             * 读 latestDraft 而不是 oc。
+                             *
+                             * pointerInput 的 lambda 捕获的是**组合那一刻**的
+                             * oc；拖动中每交换一次都会触发重组，但闭包里那份
+                             * 引用不会跟着变。直接用它，第二次交换就会在旧
+                             * 下标上再算一遍 —— 表现为「拖动只动一格就卡住」。
+                             */
+                            val cur = latestDraft
+                            val curIdx = cur?.fields?.indexOfFirst { it.id == field.id } ?: -1
+                            if (cur != null && curIdx >= 0) {
+                                when {
+                                    dragAccum > dragStepPx && curIdx < cur.fields.lastIndex -> {
+                                        draft = cur.copy(
+                                            fields = cur.fields.moved(curIdx, curIdx + 1)
+                                        )
+                                        dragAccum = 0f
+                                    }
+                                    dragAccum < -dragStepPx && curIdx > 0 -> {
+                                        draft = cur.copy(
+                                            fields = cur.fields.moved(curIdx, curIdx - 1)
+                                        )
+                                        dragAccum = 0f
+                                    }
+                                }
+                            }
+                        },
+                        onDragEnd = {
+                            draggingFieldId = null
+                            dragAccum = 0f
+                        },
                         onChange = { updated ->
                             draft = oc.copy(
                                 fields = oc.fields.map { if (it.id == field.id) updated else it }
@@ -562,7 +624,19 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                 }
 
             item {
-                Spacer(Modifier.height(4.dp))
+                /*
+                 * 可发现性。
+                 *
+                 * 拖拽是隐藏手势 —— 不给一行字，用户永远不会长按那个 ⋮。
+                 * 放在字段列表末尾而不是顶部：读完一整列格子之后再看到，比
+                 * 一进来就被一行说明挡着更合适。
+                 */
+                Text(
+                    tr(R.string.ed_field_drag_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline,
+                )
+                Spacer(Modifier.height(6.dp))
                 // tr 是 @Composable，只能在组合期取；onClick 是普通 lambda
                 val newFieldName = tr(R.string.ed_field_new)
                 AssistChip(
@@ -761,8 +835,12 @@ private fun <T> List<T>.moved(from: Int, to: Int): List<T> {
 private fun FieldRow(
     field: OcField,
     colors: TextFieldColors,
+    dragging: Boolean,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
+    onDragStart: () -> Unit,
+    onDrag: (Float) -> Unit,
+    onDragEnd: () -> Unit,
     onChange: (OcField) -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
@@ -781,7 +859,25 @@ private fun FieldRow(
      */
     var confirmRemove by remember(field.id) { mutableStateOf(false) }
 
-    Row(verticalAlignment = Alignment.Top) {
+    Row(
+        verticalAlignment = Alignment.Top,
+        /*
+         * 拖动中的行给一块底色。
+         *
+         * 交换式拖拽不会让行跟手移动，所以「当前在拖哪一行」必须靠别的信号
+         * 让人看见 —— 否则手指在动、界面像是没反应。底色 + 把手变色，两样
+         * 都只在拖动期间出现。
+         */
+        modifier = if (dragging) {
+            Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.small)
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                .padding(vertical = 2.dp)
+        } else {
+            Modifier
+        },
+    ) {
         Column(Modifier.width(92.dp)) {
             TextField(
                 value = field.name,
@@ -816,12 +912,34 @@ private fun FieldRow(
         Box {
             IconButton(
                 onClick = { menuOpen = true },
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    /*
+                     * 长按 = 拖动排序。
+                     *
+                     * 手势挂在按钮自己身上，不挂整行：值输入框要能上下滑着
+                     * 看长文本，drag 挂到行上，手指在框里滑动就会变成拖行。
+                     */
+                    .pointerInput(field.id) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { onDragStart() },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                onDrag(amount.y)
+                            },
+                            onDragEnd = { onDragEnd() },
+                            onDragCancel = { onDragEnd() },
+                        )
+                    },
             ) {
                 Icon(
                     Icons.Outlined.MoreVert,
                     contentDescription = tr(R.string.ed_field_more),
-                    tint = MaterialTheme.colorScheme.outline,
+                    tint = if (dragging) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.outline
+                    },
                     modifier = Modifier.size(18.dp),
                 )
             }
