@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.CancellationException
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -355,24 +356,47 @@ fun VaultApp(
              * 反过来（把这个 handler 包在 NavHost 外面）语法上更自然，但父子
              * 之间是「父先注册、子后注册」，于是 NavHost 抢先 pop，预览动画
              * 一帧都播不出来 —— 表现是「代码在，看着没生效」，最难查的那种。
-             *
-             * 手势走完（手指抬起）时，progress 流正常结束，系统接着把返回派
-             * 发给下一个回调，也就是 NavHost 自己 —— pop 由它做。这里**不要**
-             * 手动调 popBackStack，否则一次手势会退两层。
              */
             PredictiveBackHandler(enabled = canGoBack) { progress ->
+                /*
+                 * progress 这个 Flow **正常走完**，等于「手指抬起、手势成立」；
+                 * 半路被取消，等于「手指往回拖，悔棋」。
+                 *
+                 * ── 这里踩过一个坑 ─────────────────────────────────
+                 *
+                 * 第一版我以为抬手之后系统会接着把返回派发给下一个回调
+                 * （NavHost 自己），所以只复位了缩放、没 pop。实际不是：
+                 * 这个 callback 已经在栈顶把事件消费掉了，系统不会往下传。
+                 * 表现是「手势有预览、松手页面不动」—— 返回整个失效，而且
+                 * 不报错。
+                 */
+                var completed = false
                 try {
                     progress.collect { event ->
                         backScale.snapTo(1f - backShrink * event.progress.coerceIn(0f, 1f))
                     }
+                    /* 走到这里 = 手势成立 */
+                    completed = true
+                } catch (e: CancellationException) {
+                    /* 手势取消：不返回，只复位（finally 里做），取消本身继续上抛 */
+                    throw e
                 } finally {
                     /*
-                     * 手势中途往回拖（取消）时协程被取消，这里直接复位；
-                     * 正常抬手时页面马上被 pop 掉，复位看不见，也不需要动画。
-                     * snapTo 没有挂起点，即便协程已取消也照样生效。
+                     * 只在取消时复位。完成时**不要**复位 —— 那一帧是要切走的，
+                     * 先弹回原尺寸再 pop 会闪一下。snapTo 没有挂起点，即便协程
+                     * 已取消也照样生效。
                      */
-                    backScale.snapTo(1f)
+                    if (!completed) backScale.snapTo(1f)
                 }
+                /*
+                 * 手势成立时手动 pop —— 这一步不能省，见上面那段。
+                 *
+                 * pop 之后**必须**把缩放复位：backScale 是图形层上的常量，页面
+                 * 换了它不会自己回到 1，不复位的话上一页退场、新页面却停在缩小
+                 * 状态里。pop 成功那一帧用户已经在看新页了，直接 snapTo 看不出来；
+                 * pop 失败（栈已空 / 目标不存在）才需要动画，否则画面就永远是瘦的。
+                 */
+                if (nav.popBackStack()) backScale.snapTo(1f) else backScale.animateTo(1f)
             }
         }
     }
