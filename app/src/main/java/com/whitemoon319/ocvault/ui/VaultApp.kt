@@ -20,6 +20,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -135,6 +138,18 @@ fun VaultApp(
     val showBar = TABS.any { it.route == route }
 
     /*
+     * ── 大屏：底栏换侧栏 ────────────────────────────────────────────
+     *
+     * 600dp 是 Material 的断点，平板横屏、折叠屏展开、分屏的一半都在它之上。
+     *
+     * 到了这个宽度，底部导航栏是最浪费的一种排法：它占掉整条屏宽（1200dp）
+     * 却只放 5 个图标，而内容本来可以往两边长。换成左侧 NavigationRail 之后
+     * 内容宽度几乎不变（rail 只吃 80dp），但高度全归内容 —— 平板上一屏能多
+     * 看十几行字段。
+     */
+    val wide = LocalConfiguration.current.screenWidthDp >= 600
+
+    /*
      * ── 背景视差 ────────────────────────────────────────────────
      *
      * 把「当前在第几个 Tab」映射成 -1..1 写给背景层，背景图随之前后挪一点，
@@ -189,7 +204,8 @@ fun VaultApp(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            if (showBar) {
+            /* 宽屏用侧栏，底栏整条不渲染 —— 不是隐藏，是根本不存在 */
+            if (showBar && !wide) {
                 NavigationBar(
                     // 底部栏比卡片高一档：它要压住内容，不能和列表卡片同色
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -264,6 +280,49 @@ fun VaultApp(
          * 回调先被调用」，而「之后」在 Compose 里只能是同一层的后一个子节点。
          */
         Box(Modifier.fillMaxSize()) {
+            /*
+             * 宽屏侧栏。
+             *
+             * 叠在 Box 左侧 + 给 NavHost 加 start padding，而不是把整棵树改成
+             * Row：预测性返回的 handler 必须和 NavHost 同层、且排在它后面
+             * （后注册的回调先被调用）。改成 Row 就要重新确认「谁是同层的后一个
+             * 子节点」，那是一个已经踩过坑的地方，不值得为排版再动一次。
+             */
+            if (wide && showBar) {
+                NavigationRail(
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.TopStart),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                ) {
+                    TABS.forEach { tab ->
+                        val tabSelected = tab.route == route
+                        NavigationRailItem(
+                            selected = tabSelected,
+                            onClick = {
+                                /*
+                                 * 与底栏同一套规则：点当前 Tab 回它的根页面，
+                                 * 切 Tab 只「清到根 + 单例」。两处必须同步改 ——
+                                 * 没抽成公共函数的唯一原因是底栏那段 onClick
+                                 * 里带着一大段 restoreState 的踩坑说明，搬迁时
+                                 * 很容易把说明留在原处。
+                                 */
+                                if (tabSelected) {
+                                    nav.popBackStack(tab.route, inclusive = false)
+                                } else {
+                                    nav.navigate(tab.route) {
+                                        popUpTo(nav.graph.findStartDestination().id) {
+                                            inclusive = false
+                                        }
+                                        launchSingleTop = true
+                                    }
+                                }
+                            },
+                            icon = { Icon(tab.icon, contentDescription = tr(tab.labelRes)) },
+                            label = { Text(tr(tab.labelRes)) },
+                        )
+                    }
+                }
+            }
+
             NavHost(
                 navController = nav,
                 startDestination = "projects",
@@ -275,7 +334,11 @@ fun VaultApp(
                  * 吃两次，标题会被推下去一大截。
                  */
                 modifier = Modifier
-                    .padding(bottom = padding.calculateBottomPadding())
+                    .padding(
+                        /* 宽屏时让出侧栏的 80dp —— NavigationRail 的默认宽度 */
+                        start = if (wide && showBar) 80.dp else 0.dp,
+                        bottom = padding.calculateBottomPadding(),
+                    )
                     /* 返回手势进行中，整块内容按进度缩小，松手再弹回 */
                     .graphicsLayer {
                         scaleX = backScale.value
