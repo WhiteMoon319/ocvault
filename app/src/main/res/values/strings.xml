@@ -87,6 +87,16 @@
     <string name="bulk_delete_lit">删其所择</string>
     <string name="bulk_delete_confirm">这 %1$d 项会被删掉，之后可以在回收站里恢复</string>
     <string name="bulk_delete_confirm_lit">此 %1$d 项将删，可于弃档复之</string>
+    <string name="ed_gallery">图集</string>
+    <string name="ed_gallery_lit">图册</string>
+    <string name="ed_gallery_add">加一张</string>
+    <string name="ed_gallery_add_lit">添一图</string>
+    <string name="ed_gallery_full">已满六张</string>
+    <string name="ed_gallery_full_lit">图已满六</string>
+    <string name="ed_gallery_failed">这张图压不到足够小，换一张试试</string>
+    <string name="ed_gallery_failed_lit">此图难缩，请易之</string>
+    <string name="ed_gallery_remove">移除这张图</string>
+    <string name="ed_gallery_remove_lit">去此图</string>
     <string name="label_sync">同步</string>
     <string name="label_sync_lit">相合</string>
     <string name="label_account">账号</string>

@@ -110,6 +110,17 @@ data class Oc(
     val avatar: String = "",
     val fields: List<OcField> = emptyList(),
     val tags: List<String> = emptyList(),
+    /**
+     * 图集：立绘、参考图、随手存的截图。
+     *
+     * 每项是 JPEG 的 base64（最长边 720px、单张 ≤120KB、最多 6 张，见
+     * [com.whitemoon319.ocvault.data.GalleryStore]）。直接进 payload 而不是另存
+     * 文件 —— 头像那种「本地文件 + 只存文件名」的做法换台设备就是一片空白。
+     *
+     * 空列表 = 没有图，也兼容本条改动之前的所有记录（`emptyList` 是默认值，
+     * 老 payload 里没有这个字段，`ignoreUnknownKeys` 让它安全缺省）。
+     */
+    val gallery: List<String> = emptyList(),
     val createdAt: Long = nowMs(),
     val updatedAt: Long = nowMs(),
 ) {

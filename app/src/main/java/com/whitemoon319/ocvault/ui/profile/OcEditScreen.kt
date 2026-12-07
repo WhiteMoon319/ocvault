@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.ui.profile
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -73,7 +74,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -82,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.data.AvatarStore
+import com.whitemoon319.ocvault.data.GalleryStore
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.normalizedAccent
 import com.whitemoon319.ocvault.data.model.OcField
@@ -210,6 +214,36 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
         if (uri != null) {
             val name = AvatarStore.save(ctx, ocId, uri)
             if (name != null) draft = draft?.copy(avatar = name)
+        }
+    }
+
+    /*
+     * ── 图集 ────────────────────────────────────────────────────────
+     *
+     * 选一张 → 压缩 → 追加。压缩在 IO 线程（`GalleryStore.encode` 里 withContext），
+     * 这里只等结果。
+     *
+     * 失败要说话：用户点了「加一张」却什么都不发生，会以为功能坏了。用 2.5 秒的
+     * 行内提示而不是弹窗 —— 这只是「这张图不行」，不需要用户点一下确认。
+     */
+    var galleryFailed by remember { mutableStateOf(false) }
+    LaunchedEffect(galleryFailed) {
+        if (galleryFailed) {
+            delay(2500)
+            galleryFailed = false
+        }
+    }
+    val pickGallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val b64 = GalleryStore.encode(ctx, uri)
+                val cur = draft
+                if (b64 == null) {
+                    galleryFailed = true
+                } else if (cur != null && cur.gallery.size < GalleryStore.MAX_COUNT) {
+                    draft = cur.copy(gallery = cur.gallery + b64)
+                }
+            }
         }
     }
 
@@ -477,6 +511,64 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                     tags = oc.tags,
                     onChange = { draft = oc.copy(tags = it) },
                 )
+            }
+
+            /*
+             * 图集。
+             *
+             * 图直接进 payload（base64），所以张数与体积都有硬上限；满了就
+             * 把「加一张」整个藏掉，而不是留着让人点了没反应。
+             */
+            item {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            tr(R.string.ed_gallery),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (oc.gallery.size >= GalleryStore.MAX_COUNT) {
+                                tr(R.string.ed_gallery_full)
+                            } else {
+                                "${oc.gallery.size}/${GalleryStore.MAX_COUNT}"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline,
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        oc.gallery.forEach { b64 ->
+                            GalleryThumb(
+                                b64 = b64,
+                                onRemove = { draft = oc.copy(gallery = oc.gallery - b64) },
+                            )
+                        }
+                        if (oc.gallery.size < GalleryStore.MAX_COUNT) {
+                            AssistChip(
+                                onClick = { pickGallery.launch("image/*") },
+                                label = { Text(tr(R.string.ed_gallery_add)) },
+                                leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                            )
+                        }
+                    }
+                    if (galleryFailed) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            tr(R.string.ed_gallery_failed),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
             }
 
             /*
@@ -1511,5 +1603,52 @@ private fun TagEditor(tags: List<String>, onChange: (List<String>) -> Unit) {
                 }
             },
         )
+    }
+}
+
+/**
+ * 图集里的一张缩略图。
+ *
+ * 解码结果按 base64 字符串 `remember`：这张图在重组之间不会变，但每次重组都
+ * 解一遍 base64 + JPEG 是纯浪费（拖动字段时整页在重组）。
+ *
+ * 解不出来（旧数据被截断、base64 损坏）时画一块占位底色，不崩、也不假装有图 ——
+ * 作者至少知道「这里有一张，但读不出来」。
+ */
+@Composable
+private fun GalleryThumb(b64: String, onRemove: () -> Unit) {
+    val bitmap = remember(b64) { GalleryStore.decode(b64)?.asImageBitmap() }
+    Box {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(MaterialTheme.shapes.small),
+            )
+        } else {
+            Box(
+                Modifier
+                    .size(72.dp)
+                    .clip(MaterialTheme.shapes.small)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            )
+        }
+        /* 删除按钮压在右上角：72dp 的缩略图上不另起一行 */
+        IconButton(
+            onClick = onRemove,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .size(24.dp),
+        ) {
+            Icon(
+                Icons.Outlined.Close,
+                contentDescription = tr(R.string.ed_gallery_remove),
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(14.dp),
+            )
+        }
     }
 }

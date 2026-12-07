@@ -87,6 +87,16 @@
     <string name="bulk_delete_lit">Delete selected</string>
     <string name="bulk_delete_confirm">These %1$d items will be deleted. You can restore them from Trash.</string>
     <string name="bulk_delete_confirm_lit">These %1$d items will be deleted. You can restore them from Trash.</string>
+    <string name="ed_gallery">Gallery</string>
+    <string name="ed_gallery_lit">Gallery</string>
+    <string name="ed_gallery_add">Add a picture</string>
+    <string name="ed_gallery_add_lit">Add a picture</string>
+    <string name="ed_gallery_full">Six is the limit</string>
+    <string name="ed_gallery_full_lit">Six is the limit</string>
+    <string name="ed_gallery_failed">Could not compress this picture small enough — try another</string>
+    <string name="ed_gallery_failed_lit">Could not compress this picture small enough — try another</string>
+    <string name="ed_gallery_remove">Remove this picture</string>
+    <string name="ed_gallery_remove_lit">Remove this picture</string>
     <string name="label_sync">Sync</string>
     <string name="label_sync_lit">Sync</string>
     <string name="label_account">Account</string>
