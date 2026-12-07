@@ -133,8 +133,29 @@ jobs:
 
       - name: 生成更新说明
         run: |
-          # 分组规则见 cliff.toml；[remote.github] 会调 API 把 commit 解析成 @username
-          git-cliff --current --strip header -o notes.md
+          # checkout 的是 tag 对应的代码，历史 tag 里没有 cliff.toml —— 从 main 取一份。
+          # 不取的话 git-cliff 会用默认配置，tag_pattern 对不上，直接报 No suitable tags found。
+          if [ ! -f cliff.toml ]; then
+            git show "origin/main:cliff.toml" > cliff.toml \
+              || echo "::warning::main 上也没有 cliff.toml，将退回 git log"
+          fi
+
+          if [ -f cliff.toml ] && git-cliff --config cliff.toml --current --strip header -o notes.md; then
+            echo "git-cliff 生成成功"
+          else
+            echo "::warning::git-cliff 失败，退回 git log"
+            PREV=$(git tag --sort=-creatordate | grep -v "^$TAG$" | head -1)
+            {
+              echo "## 更新内容"
+              echo
+              if [ -n "$PREV" ]; then
+                git log "$PREV..HEAD" --pretty=format:"- %s" --reverse
+              else
+                git log --pretty=format:"- %s" --reverse | head -60
+              fi
+            } > notes.md
+          fi
+
           if [ "${{ steps.gate.outputs.buildable }}" != "true" ]; then
             {
               echo ""
