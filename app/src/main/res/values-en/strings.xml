@@ -59,6 +59,16 @@
     <string name="search_idle_hint_lit">Type a keyword to search every project</string>
     <string name="search_empty_hint">Nothing found. Try another word — it may live in another project</string>
     <string name="search_empty_hint_lit">Nothing found. Try another word — it may live in another project</string>
+    <string name="sort_title">Sort</string>
+    <string name="sort_title_lit">Sort</string>
+    <string name="sort_recent">Recently updated</string>
+    <string name="sort_recent_lit">Recently updated</string>
+    <string name="sort_name">By name</string>
+    <string name="sort_name_lit">By name</string>
+    <string name="sort_filled">By completeness</string>
+    <string name="sort_filled_lit">By completeness</string>
+    <string name="filter_role">By role</string>
+    <string name="filter_role_lit">By role</string>
     <string name="label_sync">Sync</string>
     <string name="label_sync_lit">Sync</string>
     <string name="label_account">Account</string>

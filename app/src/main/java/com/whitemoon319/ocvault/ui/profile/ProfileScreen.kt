@@ -23,6 +23,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
@@ -68,6 +70,11 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit, onSearch: () -> 
     var creating by remember { mutableStateOf(false) }
     /* 当前选中的标签；null = 不过滤 */
     var activeTag by remember { mutableStateOf<String?>(null) }
+    /* 角色定位筛选；null = 全部 */
+    var roleFilter by remember { mutableStateOf<String?>(null) }
+    var sort by remember { mutableStateOf(OcSort.Recent) }
+    var sortMenu by remember { mutableStateOf(false) }
+    var roleMenu by remember { mutableStateOf(false) }
 
     /*
      * 角色卡上要标「他属于哪个企划」。
@@ -97,16 +104,31 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit, onSearch: () -> 
      * 两者都为空时原样返回，不做无意义的 copy —— LazyColumn 的 key 没变，
      * 列表就不会重建。
      */
-    val shown = remember(ocs, query, activeTag) {
+    val shown = remember(ocs, query, activeTag, roleFilter, sort) {
         val q = query.trim()
-        ocs.filter { oc ->
+        val filtered = ocs.filter { oc ->
             (activeTag == null || activeTag in oc.tags) &&
+                (roleFilter == null || oc.role == roleFilter) &&
                 (
                     q.isEmpty() ||
                         oc.name.contains(q, true) ||
                         oc.subtitle.contains(q, true) ||
                         oc.fields.any { it.value.contains(q, true) }
                     )
+        }
+        /*
+         * 排序。
+         *
+         * 「按名字」时没名字的排最后 —— 否则一堆空名字会挤在列表最前面，
+         * 而那些恰恰是最没内容可看的记录。用 '\uFFFF' 顶上去比写自定义
+         * Comparator 干净：它比任何正常字符都大。
+         */
+        when (sort) {
+            OcSort.Recent -> filtered.sortedByDescending { it.updatedAt }
+            OcSort.Name -> filtered.sortedBy { it.name.ifBlank { "\uFFFF" } }
+            OcSort.Filled -> filtered.sortedByDescending {
+                it.filledCount.toFloat() / it.fields.size.coerceAtLeast(1)
+            }
         }
     }
 
@@ -176,6 +198,66 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit, onSearch: () -> 
                 )
                 Spacer(Modifier.height(4.dp))
             }
+
+            /*
+             * 排序 / 定位。
+             *
+             * 两个 chip 都是「点开菜单」，不是「点一下切下一个值」：
+             * 排序三个值、定位六个，循环切换会点到手酸。
+             *
+             * chip 的选中态表示「偏离默认」——排序不是「最近更新」、定位不是
+             * 「全部」时才高亮。这样一眼能看出列表现在是不是被筛选过。
+             */
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box {
+                    FilterChip(
+                        selected = sort != OcSort.Recent,
+                        onClick = { sortMenu = true },
+                        label = { Text(tr(sort.labelRes)) },
+                    )
+                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                        OcSort.entries.forEach { s ->
+                            DropdownMenuItem(
+                                text = { Text(tr(s.labelRes)) },
+                                onClick = {
+                                    sort = s
+                                    sortMenu = false
+                                },
+                            )
+                        }
+                    }
+                }
+                Box {
+                    FilterChip(
+                        selected = roleFilter != null,
+                        onClick = { roleMenu = true },
+                        label = { Text(roleFilter ?: tr(R.string.filter_role)) },
+                    )
+                    DropdownMenu(expanded = roleMenu, onDismissRequest = { roleMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(tr(R.string.filter_all)) },
+                            onClick = {
+                                roleFilter = null
+                                roleMenu = false
+                            },
+                        )
+                        Oc.ROLES.forEach { r ->
+                            DropdownMenuItem(
+                                text = { Text(r) },
+                                onClick = {
+                                    roleFilter = r
+                                    roleMenu = false
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
 
             if (shown.isEmpty()) {
                 EmptyHint(hasAny = ocs.isNotEmpty())
@@ -338,6 +420,18 @@ private fun EmptyHint(hasAny: Boolean) {
             )
         }
     }
+}
+
+/**
+ * 列表排序方式。
+ *
+ * `labelRes` 存资源 id 而不是字符串：`ProfileScreen` 里要在 remember 的
+ * 计算块之外取文案（`tr()` 是 @Composable，不能进 remember 的 lambda）。
+ */
+private enum class OcSort(val labelRes: Int) {
+    Recent(R.string.sort_recent),
+    Name(R.string.sort_name),
+    Filled(R.string.sort_filled),
 }
 
 /**
