@@ -185,7 +185,8 @@ main ──────────────────────●──
                            v0.2.0
 ```
 
-- **日常开发在 `dev`**（仓库默认分支）。push 一次就触发 `.github/workflows/build-dev.yml`：
+- **默认分支是 `main`，日常开发在 `dev`**。开始干活先 `git checkout dev`；push 一次就触发
+  `.github/workflows/build-dev.yml`：
   i18n 校验 → 单元测试 → `assembleRelease` → 上传 APK 与 build 报告。dev 包的
   `versionName` 带构建号（`0.2.0-dev.42`），不会和 tag 出来的正式包混淆。
 - **`main` 只收合并**。dev 验证通过后合并进来，打 `v0.2.0` 这样的 tag，
