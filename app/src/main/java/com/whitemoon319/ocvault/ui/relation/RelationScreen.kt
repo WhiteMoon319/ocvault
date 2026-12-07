@@ -2,6 +2,8 @@ package com.whitemoon319.ocvault.ui.relation
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,10 +36,12 @@ import androidx.compose.material.icons.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,6 +66,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -104,6 +110,8 @@ fun RelationScreen(
 ) {
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val relations by vm.relations.collectAsStateWithLifecycle()
+    /* 节点构图存在 Settings 里（跟界面偏好一起同步），这里订阅它 */
+    val settings by vm.settings.collectAsStateWithLifecycle()
 
     var selectedId by remember { mutableStateOf<String?>(null) }
     var listExpanded by remember { mutableStateOf(false) }
@@ -112,11 +120,93 @@ fun RelationScreen(
     var newTo by remember { mutableStateOf<String?>(null) }
     var resetTick by remember { mutableStateOf(0) }
 
+    /*
+     * ── 导出 PNG ──────────────────────────────────────────────────
+     *
+     * 做法是「把图区域那块屏幕截下来」，不是重新用 Canvas 画一遍离屏图：
+     *
+     *   · 重画一遍等于把连线、箭头、标签、节点卡片、头像全部再实现一次 ——
+     *     只要有一处和屏幕上的不一致，导出的图就是另一个样子。
+     *   · 截图拿到的是**用户此刻看到的**（缩放、平移、拖过的位置、选中高亮），
+     *     这恰好是他按下「导出」时想留下的东西。
+     *
+     * `hostView.draw(canvas)` 画的是整棵 View 树，所以用 translate 把图区域
+     * 的窗口坐标抵消掉，得到的就是那一块。
+     */
+    var graphBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    val hostView = androidx.compose.ui.platform.LocalView.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val exportDone = tr(R.string.rel_export_done)
+    val exportFail = tr(R.string.rel_export_failed)
+
+    fun exportGraph() {
+        val b = graphBounds
+        if (b.width <= 0f || b.height <= 0f) return
+        val ok = runCatching {
+            val w = b.width.toInt().coerceAtLeast(1)
+            val h = b.height.toInt().coerceAtLeast(1)
+            val bmp = android.graphics.Bitmap.createBitmap(
+                w, h, android.graphics.Bitmap.Config.ARGB_8888,
+            )
+            val canvas = android.graphics.Canvas(bmp)
+            canvas.translate(-b.left, -b.top)
+            hostView.draw(canvas)
+            val wrote = savePng(ctx, bmp)
+            bmp.recycle()
+            /*
+             * 块的最后一句必须有值：`runCatching { }` 的类型取自最后一句表达式。
+             * 原来最后一句是 bmp.recycle()（Unit），于是 getOrDefault(false) 拿到
+             * RunCatching<Unit>，推断成 Any 并报 "Condition type mismatch"。
+             */
+            wrote
+        }.getOrDefault(false)
+        android.widget.Toast.makeText(
+            ctx,
+            if (ok) exportDone else exportFail,
+            android.widget.Toast.LENGTH_SHORT,
+        ).show()
+    }
+
     val selectedOc = ocs.firstOrNull { it.id == selectedId }
     val shown = remember(relations, selectedId) {
         val sel = selectedId
         if (sel == null) relations
         else relations.filter { it.fromId == sel || it.toId == sel }
+    }
+
+    /*
+     * 关系类型过滤。
+     *
+     * 空集 = 全部。多选而不是单选 —— 一段关系常常不止一个类型（宿敌 + 守护），
+     * 单选会逼用户在每个类型之间来回切，只是想看「对峙的那几条线」而已。
+     */
+    var typeFilter by remember { mutableStateOf(setOf<String>()) }
+
+    val shownByType = remember(relations, typeFilter) {
+        if (typeFilter.isEmpty()) {
+            relations
+        } else {
+            relations.filter { r -> r.typeList.any { it in typeFilter } }
+        }
+    }
+
+    /*
+     * 图里只画参与了可见关系的节点。
+     *
+     * 不这么做的话，筛「宿敌」时屏幕上会剩下十几个没有任何连线的孤点 ——
+     * 看上去像数据丢了，而不是像筛选。
+     */
+    val graphOcs = remember(ocs, shownByType, typeFilter) {
+        if (typeFilter.isEmpty()) {
+            ocs
+        } else {
+            val keep = HashSet<String>()
+            shownByType.forEach {
+                keep.add(it.fromId)
+                keep.add(it.toId)
+            }
+            ocs.filter { it.id in keep }
+        }
     }
 
     val ocById = remember(ocs) { ocs.associateBy { it.id } }
@@ -141,6 +231,9 @@ fun RelationScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { exportGraph() }) {
+                        Icon(Icons.Outlined.Save, contentDescription = tr(R.string.rel_export))
+                    }
                     IconButton(onClick = { resetTick++ }) {
                         Icon(Icons.Outlined.CenterFocusStrong, contentDescription = tr(R.string.rel_relayout))
                     }
@@ -177,12 +270,46 @@ fun RelationScreen(
                     }
                 }
             } else {
+                /*
+                 * 类型过滤条。
+                 *
+                 * 放在图上方而不是塞进顶栏：12 个类型横着滑，塞进顶栏会把标题挤没。
+                 * 「全部」是一个显式 chip —— 点空白处取消过滤这件事不能靠猜。
+                 */
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilterChip(
+                        selected = typeFilter.isEmpty(),
+                        onClick = { typeFilter = emptySet() },
+                        label = { Text(tr(R.string.filter_all)) },
+                    )
+                    Relation.TYPES.forEach { t ->
+                        FilterChip(
+                            selected = t in typeFilter,
+                            onClick = {
+                                typeFilter = if (t in typeFilter) typeFilter - t else typeFilter + t
+                            },
+                            label = { Text(t) },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+
                 GraphArea(
-                    ocs = ocs,
-                    relations = relations,
+                    ocs = graphOcs,
+                    relations = shownByType,
                     selectedId = selectedId,
                     onSelect = { selectedId = if (selectedId == it) null else it },
                     resetTick = resetTick,
+                    savedPositions = settings.graphPos,
+                    onPositions = vm::saveGraphPositions,
+                    onBounds = { graphBounds = it },
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 )
 
@@ -436,6 +563,11 @@ private fun GraphArea(
     selectedId: String?,
     onSelect: (String) -> Unit,
     resetTick: Int,
+    /** 已保存的构图（归一化 0..1），key = 角色 id */
+    savedPositions: Map<String, List<Float>>,
+    /** 松手时把当前构图交上去，归一化后存 */
+    onPositions: (Map<String, List<Float>>) -> Unit,
+    onBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -493,9 +625,22 @@ private fun GraphArea(
         m
     }
 
-    LaunchedEffect(resetTick) { userPos.clear() }
+    /*
+     * 「重排」按钮：清掉内存里的拖拽位置**和**存下来的构图。
+     *
+     * resetTick 初值是 0，首次组合也会跑这个 effect —— 所以必须判 > 0。
+     * 少了这个判断，就成了「一进页面把用户存好的构图清空」，比不保存还糟。
+     */
+    LaunchedEffect(resetTick) {
+        if (resetTick > 0) {
+            userPos.clear()
+            onPositions(emptyMap())
+        }
+    }
 
-    BoxWithConstraints(modifier) {
+    BoxWithConstraints(
+        modifier.onGloballyPositioned { onBounds(it.boundsInWindow()) },
+    ) {
         val w = with(density) { maxWidth.toPx() }
         val h = with(density) { maxHeight.toPx() }
 
@@ -505,16 +650,57 @@ private fun GraphArea(
 
         val idKey = ocs.joinToString { it.id }
         val edgeKey = relations.joinToString { "${it.fromId}>${it.toId}" }
-
-        val base = remember(idKey, edgeKey, w, h) {
+        /*
+         * 已经摆好的节点：归一化比例 → 当前画布的像素位置。
+         *
+         * 有了它，布局就从「整图重排」变成「**只给还没位置的节点找位置**」：
+         * 摆好的钉死不动，新节点靠斥力从它们身边挤出去。
+         * 「新增角色 / 关系时图不动」的全部实现就在这里。
+         */
+        val savedKey = savedPositions.entries.joinToString { "${it.key}:${it.value}" }
+        val pinned: Map<String, Offset> = remember(savedKey, w, h) {
             if (w <= 0f || h <= 0f) emptyMap()
+            else savedPositions.mapNotNull { (id, v) ->
+                if (v.size < 2) null else id to Offset(v[0] * w, v[1] * h)
+            }.toMap()
+        }
+        val base = remember(idKey, edgeKey, w, h, pinned) {
+            if (w <= 0f || h <= 0f) emptyMap()
+            /*
+             * 快速路径：每个节点都已经有位置，就不必再跑那 160 轮迭代。
+             *
+             * 这不是小优化 —— 松手存盘、切页面回来、改个筛选，都会走到这里；
+             * 而「所有点都被钉住」时算法跑完的结果**就是** pinned 本身。
+             * 20 个点是 160 × 190 次距离计算，白白占主线程。
+             */
+            else if (ocs.all { pinned.containsKey(it.id) }) pinned
             else forceLayout(
                 ids = ocs.map { it.id },
                 edges = relations.map { it.fromId to it.toId },
                 width = w,
                 height = h,
                 minGap = minGap,
+                pinned = pinned,
             )
+        }
+
+        /*
+         * 把当前构图存下来（归一化 0..1）。
+         *
+         * 存的是**全部节点**，不只是被拖的那一个：算法算出来的位置同样值得固化。
+         * 否则「摆好 A，再新建 B」时 B 的斥力会把 A 推走，用户只能说「我摆好了它又乱了」。
+         */
+        fun commitPositions() {
+            if (w <= 0f || h <= 0f) return
+            val enc = HashMap<String, List<Float>>(ocs.size)
+            ocs.forEach { oc ->
+                val p = userPos[oc.id] ?: base[oc.id] ?: return@forEach
+                enc[oc.id] = listOf(
+                    (p.x / w).coerceIn(0f, 1f),
+                    (p.y / h).coerceIn(0f, 1f),
+                )
+            }
+            onPositions(enc)
         }
 
         val transformState = rememberTransformableState { zoom, panChange, _ ->
@@ -652,9 +838,27 @@ private fun GraphArea(
                         .width(NODE_W)
                         .graphicsLayer(alpha = alpha)
                         .pointerInput(oc.id) {
-                            detectDragGestures { change, delta ->
+                            detectDragGestures(
+                                /*
+                                 * 松手才存。
+                                 *
+                                 * 拖动过程中每帧写一次数据库既慢又没必要；而且「拖到一半被
+                                 * 存下来」在进程被杀之后就是半张图 —— 用户下次进来会看到一个
+                                 * 他自己都没摆过的构图。
+                                 */
+                                onDragEnd = { commitPositions() },
+                            ) { change, delta ->
                                 change.consume()
-                                userPos[oc.id] = (userPos[oc.id] ?: base[oc.id] ?: p) + delta
+                                /*
+                                 * delta 是**屏幕像素**，而 userPos 存的是**世界坐标**。
+                                 *
+                                 * 父 Box 施加了 graphicsLayer(scale) —— 放大 2 倍时手指
+                                 * 走 100px，节点只该走 50 世界 px。原来直接 `+ delta`，
+                                 * 一缩放拖动就"飞出去"，手感完全不对，看起来像没反应或者
+                                 * 一下跳老远。除以 scale 之后，任何缩放级别下节点都跟手。
+                                 */
+                                val step = if (scale > 0f) delta / scale else delta
+                                userPos[oc.id] = (userPos[oc.id] ?: base[oc.id] ?: p) + step
                             }
                         }
                         .clickable { onSelect(oc.id) },
@@ -821,23 +1025,34 @@ private fun forceLayout(
     width: Float,
     height: Float,
     minGap: Float,
+    /**
+     * 已经摆好的节点。给了位置的**一步都不动**，只当障碍物。
+     *
+     * 这是「用户摆好的构图不该被算法改掉」的实现。以前每次增删节点都整图重算，
+     * 摆了两小时的关系图在新建一个角色后散架 —— 算法永远比人手更"合理"，
+     * 但用户要的是他摆的那张。
+     */
+    pinned: Map<String, Offset> = emptyMap(),
     iterations: Int = 160,
 ): Map<String, Offset> {
     if (ids.isEmpty() || width <= 0f || height <= 0f) return emptyMap()
-
     val cx = width / 2f
     val cy = height / 2f
     val rnd = Random(0x5EED)
     val pad = minGap / 2f
-
     val pos = HashMap<String, Offset>(ids.size)
     ids.forEachIndexed { i, id ->
-        val angle = (2.0 * Math.PI * i / ids.size).toFloat()
-        val r = minOf(width, height) * 0.33f
-        pos[id] = Offset(
-            (cx + r * cos(angle) + rnd.nextFloat() * 10f - 5f).coerceIn(pad, width - pad),
-            (cy + r * sin(angle) + rnd.nextFloat() * 10f - 5f).coerceIn(pad, height - pad),
-        )
+        /* 有固定位置就用它（也要夹进画布，否则窄屏上恢复出来的图会跑到屏幕外） */
+        pos[id] = pinned[id]?.let { p ->
+            Offset(p.x.coerceIn(pad, width - pad), p.y.coerceIn(pad, height - pad))
+        } ?: run {
+            val angle = (2.0 * Math.PI * i / ids.size).toFloat()
+            val r = minOf(width, height) * 0.33f
+            Offset(
+                (cx + r * cos(angle) + rnd.nextFloat() * 10f - 5f).coerceIn(pad, width - pad),
+                (cy + r * sin(angle) + rnd.nextFloat() * 10f - 5f).coerceIn(pad, height - pad),
+            )
+        }
     }
 
     val k = minOf(width, height) * 0.42f
@@ -883,6 +1098,14 @@ private fun forceLayout(
 
         // 向心 + 落位
         ids.forEach { id ->
+            /*
+             * 固定节点跳过落位。
+             *
+             * 它仍然参与上面的斥力和引力（对别的点来说是障碍物），但自己不移动。
+             * 少了这一句，钉住的点会在第一次迭代就被推走半格 ——「不动」就成了
+             * 「几乎不动」，用户一眼能看出图在偷偷抖。
+             */
+            if (pinned.containsKey(id)) return@forEach
             val p = pos.getValue(id)
             val d = disp.getValue(id)
             val toCenter = Offset(cx - p.x, cy - p.y) * 0.012f
@@ -905,20 +1128,75 @@ private fun forceLayout(
                 val d = pa - pb
                 val dist = sqrt(d.x * d.x + d.y * d.y)
                 if (dist > 0.01f && dist < minGap) {
-                    val push = (minGap - dist) / 2f
+                    val fixedA = pinned.containsKey(a)
+                    val fixedB = pinned.containsKey(b)
+                    /*
+                     * 两边都被固定：不推。
+                     *
+                     * 这是用户自己把两个节点摆重叠了 —— 可能是故意的（表示同一个人的
+                     * 两面），也可能只是懒得挪。算法没有资格替他改。
+                     */
+                    if (fixedA && fixedB) continue
+                    val push = minGap - dist
                     val ux = d.x / dist
                     val uy = d.y / dist
-                    pos[a] = Offset(
-                        (pa.x + ux * push).coerceIn(pad, width - pad),
-                        (pa.y + uy * push).coerceIn(pad, height - pad),
-                    )
-                    pos[b] = Offset(
-                        (pb.x - ux * push).coerceIn(pad, width - pad),
-                        (pb.y - uy * push).coerceIn(pad, height - pad),
-                    )
+                    /* 一方钉死时，整段位移全给另一方，否则各让一半 */
+                    if (!fixedA) {
+                        val give = if (fixedB) push else push / 2f
+                        pos[a] = Offset(
+                            (pa.x + ux * give).coerceIn(pad, width - pad),
+                            (pa.y + uy * give).coerceIn(pad, height - pad),
+                        )
+                    }
+                    if (!fixedB) {
+                        val give = if (fixedA) push else push / 2f
+                        pos[b] = Offset(
+                            (pb.x - ux * give).coerceIn(pad, width - pad),
+                            (pb.y - uy * give).coerceIn(pad, height - pad),
+                        )
+                    }
                 }
             }
         }
     }
     return pos
+}
+
+/**
+ * 把一张 Bitmap 写进相册。
+ *
+ * Android 10 起走 MediaStore 的 `RELATIVE_PATH` + `IS_PENDING`，**不需要任何权限**。
+ * 10 以下没有这两个字段，往 `EXTERNAL_CONTENT_URI` 插需要 WRITE_EXTERNAL_STORAGE ——
+ * 没申请就失败。
+ *
+ * 这是有意的取舍：minSdk 是 26，但为两代老系统多要一个存储权限，等于让所有新系统
+ * 用户也看那个授权框。宁可老机器上导出失败并提示，也不把权限塞给所有人。
+ */
+private fun savePng(ctx: android.content.Context, bmp: android.graphics.Bitmap): Boolean {
+    val resolver = ctx.contentResolver
+    val values = android.content.ContentValues().apply {
+        put(
+            android.provider.MediaStore.Images.Media.DISPLAY_NAME,
+            "relation-${System.currentTimeMillis()}.png",
+        )
+        put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/尺素寸心")
+            /* 写完之前标记 pending，避免相册里出现一张半截图 */
+            put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+        }
+    }
+    val uri = resolver.insert(
+        android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+        values,
+    ) ?: return false
+    val wrote = resolver.openOutputStream(uri)?.use {
+        bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+    } ?: false
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+        values.clear()
+        values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
+        resolver.update(uri, values, null, null)
+    }
+    return wrote
 }

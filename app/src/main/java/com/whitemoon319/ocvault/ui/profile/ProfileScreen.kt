@@ -2,6 +2,8 @@ package com.whitemoon319.ocvault.ui.profile
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,10 +23,21 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -34,7 +48,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.text.tr
+import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,14 +69,27 @@ import com.whitemoon319.ocvault.data.model.normalizedAccent
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.ListItemDivider
 import com.whitemoon319.ocvault.ui.components.OcAvatar
+import com.whitemoon319.ocvault.ui.components.Tag
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
+fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit, onSearch: () -> Unit) {
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val projects by vm.projects.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
     var creating by remember { mutableStateOf(false) }
+    /* 当前选中的标签；null = 不过滤 */
+    var activeTag by remember { mutableStateOf<String?>(null) }
+    /* 角色定位筛选；null = 全部 */
+    var roleFilter by remember { mutableStateOf<String?>(null) }
+    var sort by remember { mutableStateOf(OcSort.Recent) }
+    var sortMenu by remember { mutableStateOf(false) }
+    var roleMenu by remember { mutableStateOf(false) }
+    /* 多选：进入后每行前面出现勾选框，顶栏换成「已选 N 项」 */
+    var selecting by remember { mutableStateOf(false) }
+    val selected = remember { mutableStateListOf<String>() }
+    var bulkMoveMenu by remember { mutableStateOf(false) }
+    var confirmBulkDelete by remember { mutableStateOf(false) }
 
     /*
      * 角色卡上要标「他属于哪个企划」。
@@ -77,13 +106,44 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
         projects.associate { it.id to it.name.ifBlank { unnamed } }
     }
 
-    val shown = remember(ocs, query) {
+    /*
+     * 当前企划里出现过的全部标签。
+     *
+     * 在内存里扫一遍就够 —— 标签藏在 payload 的 JSON 里，要用 SQL 拿只能上
+     * json_extract（索引全废）；几百条记录扫一次是微秒级的事。
+     */
+    val allTags = remember(ocs) { ocs.flatMap { it.tags }.distinct().sorted() }
+
+    /*
+     * 搜索与标签是「与」关系：先按标签过一遍，再在里面找关键词。
+     * 两者都为空时原样返回，不做无意义的 copy —— LazyColumn 的 key 没变，
+     * 列表就不会重建。
+     */
+    val shown = remember(ocs, query, activeTag, roleFilter, sort) {
         val q = query.trim()
-        if (q.isEmpty()) ocs
-        else ocs.filter { oc ->
-            oc.name.contains(q, true) ||
-                oc.subtitle.contains(q, true) ||
-                oc.fields.any { it.value.contains(q, true) }
+        val filtered = ocs.filter { oc ->
+            (activeTag == null || activeTag in oc.tags) &&
+                (roleFilter == null || oc.role == roleFilter) &&
+                (
+                    q.isEmpty() ||
+                        oc.name.contains(q, true) ||
+                        oc.subtitle.contains(q, true) ||
+                        oc.fields.any { it.value.contains(q, true) }
+                    )
+        }
+        /*
+         * 排序。
+         *
+         * 「按名字」时没名字的排最后 —— 否则一堆空名字会挤在列表最前面，
+         * 而那些恰恰是最没内容可看的记录。用 '\uFFFF' 顶上去比写自定义
+         * Comparator 干净：它比任何正常字符都大。
+         */
+        when (sort) {
+            OcSort.Recent -> filtered.sortedByDescending { it.updatedAt }
+            OcSort.Name -> filtered.sortedBy { it.name.ifBlank { "\uFFFF" } }
+            OcSort.Filled -> filtered.sortedByDescending {
+                it.filledCount.toFloat() / it.fields.size.coerceAtLeast(1)
+            }
         }
     }
 
@@ -91,30 +151,144 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(tr(R.string.prof_title), style = MaterialTheme.typography.headlineMedium)
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
-            )
+            if (selecting) {
+                /*
+                 * 选择模式下的顶栏：整条换成「已选 N 项 + 全选 + 退出」。
+                 *
+                 * 不保留原顶栏再加一条工具栏 —— 顶部两条栏会把列表压掉一小截，
+                 * 而在选择模式下「这是谁的列表」已经不重要了。
+                 */
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = {
+                            selecting = false
+                            selected.clear()
+                        }) {
+                            Icon(Icons.Outlined.Close, contentDescription = tr(R.string.bulk_exit))
+                        }
+                    },
+                    title = {
+                        Text(
+                            tr(R.string.bulk_selected_n, selected.size),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    },
+                    actions = {
+                        TextButton(onClick = {
+                            if (shown.isNotEmpty() && selected.size == shown.size) {
+                                selected.clear()
+                            } else {
+                                selected.clear()
+                                selected.addAll(shown.map { it.id })
+                            }
+                        }) {
+                            Text(tr(R.string.bulk_select_all))
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                )
+            } else {
+                TopAppBar(
+                    title = {
+                        Text(tr(R.string.prof_title), style = MaterialTheme.typography.headlineMedium)
+                    },
+                    actions = {
+                        /* 全局搜索的入口。列表里那个搜索框只筛当前企划，子集，两件事 */
+                        IconButton(onClick = onSearch) {
+                            Icon(
+                                Icons.Outlined.Search,
+                                contentDescription = tr(R.string.search_title),
+                            )
+                        }
+                        IconButton(onClick = {
+                            selecting = true
+                            selected.clear()
+                        }) {
+                            Icon(
+                                Icons.Outlined.CheckCircle,
+                                contentDescription = tr(R.string.bulk_select),
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                )
+            }
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = {
-                    if (creating) return@ExtendedFloatingActionButton
-                    creating = true
-                    vm.createOc { id ->
-                        creating = false
-                        onOpen(id)
+            /* 选择模式下不显示「新建」—— 那只手在挑东西，不想新建 */
+            if (!selecting) {
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        if (creating) return@ExtendedFloatingActionButton
+                        creating = true
+                        vm.createOc { id ->
+                            creating = false
+                            onOpen(id)
+                        }
+                    },
+                    icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                    text = { Text(tr(R.string.prof_new)) },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
+        },
+        /*
+         * 选择模式下的操作条。
+         *
+         * 放在 bottomBar 而不是 FAB 的位置：这里是两个并列动作（移动 / 删除），
+         * 没有主次之分，塞进一个 FAB 会变成「点开再选」的两步操作。
+         */
+        bottomBar = {
+            if (selecting) {
+                Surface(color = MaterialTheme.colorScheme.surface) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box {
+                            Button(
+                                onClick = { bulkMoveMenu = true },
+                                enabled = selected.isNotEmpty(),
+                            ) { Text(tr(R.string.bulk_move)) }
+                            DropdownMenu(
+                                expanded = bulkMoveMenu,
+                                onDismissRequest = { bulkMoveMenu = false },
+                            ) {
+                                projects.forEach { p ->
+                                    DropdownMenuItem(
+                                        text = { Text(p.name.ifBlank { tr(R.string.proj_unnamed) }) },
+                                        onClick = {
+                                            vm.moveOcsTo(selected.toList(), p.id)
+                                            bulkMoveMenu = false
+                                            selecting = false
+                                            selected.clear()
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        TextButton(
+                            onClick = { confirmBulkDelete = true },
+                            enabled = selected.isNotEmpty(),
+                        ) {
+                            Text(
+                                tr(R.string.bulk_delete),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
                     }
-                },
-                icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = { Text(tr(R.string.prof_new)) },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            )
+                }
+            }
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
@@ -129,6 +303,81 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
             )
 
             Spacer(Modifier.height(12.dp))
+
+            /*
+             * 标签筛选条。
+             *
+             * 一个标签都没有时整条不渲染 —— 否则「全部」这个 chip 单独杵在那里，
+             * 点它什么也不变，用户会以为筛选坏了。
+             */
+            if (allTags.isNotEmpty()) {
+                TagFilterRow(
+                    tags = allTags,
+                    active = activeTag,
+                    onPick = { activeTag = if (activeTag == it) null else it },
+                )
+                Spacer(Modifier.height(4.dp))
+            }
+
+            /*
+             * 排序 / 定位。
+             *
+             * 两个 chip 都是「点开菜单」，不是「点一下切下一个值」：
+             * 排序三个值、定位六个，循环切换会点到手酸。
+             *
+             * chip 的选中态表示「偏离默认」——排序不是「最近更新」、定位不是
+             * 「全部」时才高亮。这样一眼能看出列表现在是不是被筛选过。
+             */
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box {
+                    FilterChip(
+                        selected = sort != OcSort.Recent,
+                        onClick = { sortMenu = true },
+                        label = { Text(tr(sort.labelRes)) },
+                    )
+                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                        OcSort.entries.forEach { s ->
+                            DropdownMenuItem(
+                                text = { Text(tr(s.labelRes)) },
+                                onClick = {
+                                    sort = s
+                                    sortMenu = false
+                                },
+                            )
+                        }
+                    }
+                }
+                Box {
+                    FilterChip(
+                        selected = roleFilter != null,
+                        onClick = { roleMenu = true },
+                        label = { Text(roleFilter ?: tr(R.string.filter_role)) },
+                    )
+                    DropdownMenu(expanded = roleMenu, onDismissRequest = { roleMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(tr(R.string.filter_all)) },
+                            onClick = {
+                                roleFilter = null
+                                roleMenu = false
+                            },
+                        )
+                        Oc.ROLES.forEach { r ->
+                            DropdownMenuItem(
+                                text = { Text(r) },
+                                onClick = {
+                                    roleFilter = r
+                                    roleMenu = false
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
 
             if (shown.isEmpty()) {
                 EmptyHint(hasAny = ocs.isNotEmpty())
@@ -146,7 +395,15 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                         OcRow(
                             oc = oc,
                             projectName = projectName[oc.projectId],
-                            onClick = { onOpen(oc.id) },
+                            selecting = selecting,
+                            checked = oc.id in selected,
+                            onClick = {
+                                if (selecting) {
+                                    if (oc.id in selected) selected.remove(oc.id) else selected.add(oc.id)
+                                } else {
+                                    onOpen(oc.id)
+                                }
+                            },
                         )
                         if (index != shown.lastIndex) {
                             // 缩进到头像右缘，让分隔线从名字左边开始
@@ -157,10 +414,47 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
             }
         }
     }
+    /*
+     * 批量删除确认。
+     *
+     * 不做「长按即删」：批量删除的代价是成片消失，必须有一次明确的确认。
+     * 文案里写清「可以去回收站恢复」，让人敢按下去 —— 也让人知道自己随时能反悔。
+     */
+    if (confirmBulkDelete) {
+        OpaqueTheme {
+            AlertDialog(
+                onDismissRequest = { confirmBulkDelete = false },
+                title = { Text(tr(R.string.bulk_delete)) },
+                text = { Text(tr(R.string.bulk_delete_confirm, selected.size)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val ids = selected.toList()
+                        confirmBulkDelete = false
+                        selecting = false
+                        selected.clear()
+                        vm.deleteOcs(ids)
+                    }) {
+                        Text(tr(R.string.label_delete), color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmBulkDelete = false }) {
+                        Text(tr(R.string.label_cancel))
+                    }
+                },
+            )
+        }
+    }
 }
 
 @Composable
-private fun OcRow(oc: Oc, projectName: String?, onClick: () -> Unit) {
+private fun OcRow(
+    oc: Oc,
+    projectName: String?,
+    selecting: Boolean,
+    checked: Boolean,
+    onClick: () -> Unit,
+) {
     val accent = Color(oc.colorArgb.normalizedAccent().toInt())
 
     Row(
@@ -170,6 +464,10 @@ private fun OcRow(oc: Oc, projectName: String?, onClick: () -> Unit) {
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (selecting) {
+            Checkbox(checked = checked, onCheckedChange = { onClick() })
+            Spacer(Modifier.width(4.dp))
+        }
         OcAvatar(oc = oc, size = 44.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -208,6 +506,25 @@ private fun OcRow(oc: Oc, projectName: String?, onClick: () -> Unit) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            /*
+             * 标签行：最多三个，多出来的折成 +N。
+             *
+             * 只显示前三个而不是全显示 —— 行高固定，卡片才等距。想看全部就点进去，
+             * 那里有完整的标签编辑区。
+             */
+            if (oc.tags.isNotEmpty()) {
+                Spacer(Modifier.height(5.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    oc.tags.take(3).forEach { t -> Tag(text = t) }
+                    if (oc.tags.size > 3) {
+                        Tag(text = "+${oc.tags.size - 3}")
+                    }
+                }
             }
             Spacer(Modifier.height(7.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -269,6 +586,56 @@ private fun EmptyHint(hasAny: Boolean) {
                 else tr(R.string.prof_empty_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * 列表排序方式。
+ *
+ * `labelRes` 存资源 id 而不是字符串：`ProfileScreen` 里要在 remember 的
+ * 计算块之外取文案（`tr()` 是 @Composable，不能进 remember 的 lambda）。
+ */
+private enum class OcSort(val labelRes: Int) {
+    Recent(R.string.sort_recent),
+    Name(R.string.sort_name),
+    Filled(R.string.sort_filled),
+}
+
+/**
+ * 标签筛选条。
+ *
+ * 「全部」是一个**显式**的 chip，而不是「再点一次已选中的标签来取消」——
+ * 后者要靠猜：用户不知道再点一次会发生什么，也不知道当前是不是已经全选。
+ *
+ * 横向滚动而不折行：标签一多，折行会把列表整体往下推，滚动位置跟着跳，
+ * 想找一个人得先滑过两排 chip。
+ */
+@Composable
+private fun TagFilterRow(
+    tags: List<String>,
+    active: String?,
+    onPick: (String?) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FilterChip(
+            selected = active == null,
+            onClick = { onPick(null) },
+            label = { Text(tr(R.string.filter_all)) },
+        )
+        tags.forEach { t ->
+            FilterChip(
+                selected = active == t,
+                onClick = { onPick(t) },
+                label = { Text(t) },
             )
         }
     }

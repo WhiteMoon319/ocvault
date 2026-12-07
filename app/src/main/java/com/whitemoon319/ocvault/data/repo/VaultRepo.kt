@@ -11,6 +11,7 @@ import com.whitemoon319.ocvault.data.model.Project
 import com.whitemoon319.ocvault.data.model.Question
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.Settings
+import com.whitemoon319.ocvault.data.model.Timeline
 import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.data.model.nowMs
@@ -22,6 +23,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -177,6 +179,103 @@ class VaultRepo(
             runCatching { json.decodeFromString(Settings.serializer(), it.payload) }.getOrNull()
         } ?: Settings(ownerUid = uid)
 
+    /* ── 时间轴 ─────────────────────────────────────────────────── */
+
+    /**
+     * 一个企划一条时间轴，id 由 projectId **派生**出来。
+     *
+     * 派生而不是「查一遍、找到属于这个企划的那条」：时间轴和企划是一对一的关系，
+     * 让 id 本身表达它，就不会出现「同一个企划有两条时间轴」这种要在读取端去重的
+     * 脏数据。也顺带获得了幂等 —— 重复保存永远是覆盖同一条。
+     */
+    private fun timelineId(projectId: String) = "timeline-$projectId"
+
+    /**
+     * 读一个企划的时间轴。没写过就返回一个空时间轴（带默认「公元」）。
+     *
+     * 读到空纪元表时补一个默认纪元：空 `eras` 会让所有「年」失去参照、所有计算
+     * 返回 null，界面上就是一片空白 —— 与其让用户面对空白，不如给个默认起点。
+     */
+    suspend fun loadTimeline(projectId: String): Timeline {
+        if (projectId.isBlank()) return Timeline()
+        val loaded = items.get(uid, timelineId(projectId))?.let {
+            runCatching { json.decodeFromString(Timeline.serializer(), it.payload) }.getOrNull()
+        }
+        val base = loaded ?: Timeline(projectId = projectId)
+        return if (base.eras.isEmpty()) base.copy(eras = listOf(Timeline.DEFAULT_ERA)) else base
+    }
+
+    suspend fun saveTimeline(timeline: Timeline) {
+        if (timeline.projectId.isBlank()) return
+        val safe = if (timeline.eras.isEmpty()) {
+            timeline.copy(eras = listOf(Timeline.DEFAULT_ERA))
+        } else {
+            timeline
+        }
+        write(timelineId(safe.projectId), Kind.Timeline, json.encodeToString(Timeline.serializer(), safe))
+    }
+
+    /*
+     * ── 回收站 ───────────────────────────────────────────────────
+     *
+     * 删除一直是「打墓碑 + 等同步」，但 UI 里没有任何地方能看到墓碑，
+     * 于是「删错了」这件事在体验上等价于永久丢失 —— 数据其实还在库里。
+     */
+
+    /** 墓碑列表。解出的是标题，不是整份 payload */
+    fun observeTrash(): Flow<List<TrashItem>> =
+        items.observeDeleted(uid)
+            .map { rows -> rows.map { trashOf(it) } }
+            .flowOn(Dispatchers.Default)
+
+    /**
+     * 把一条墓碑压成列表能显示的样子。
+     *
+     * 不解整份 payload：回收站不需要字段内容，逐条反序列化整份记录等于白花 CPU。
+     * 标题为空时**不在这里兜底成中文**（那是 UI 的事，Repo 没有 Context 也没有
+     * 文风开关），留空字符串让界面用 `label_untitled` 之类的 key 补。
+     */
+    private fun trashOf(e: ItemEntity): TrashItem {
+        val root = runCatching { json.parseToJsonElement(e.payload) as? JsonObject }.getOrNull()
+        fun str(key: String): String = (root?.get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
+        return when (e.kind) {
+            Kind.Oc.wire -> TrashItem(e.id, e.kind, str("name"), str("subtitle"), e.updatedAt)
+            Kind.World.wire -> TrashItem(e.id, e.kind, str("title"), str("category"), e.updatedAt)
+            Kind.Project.wire -> TrashItem(e.id, e.kind, str("name"), str("summary"), e.updatedAt)
+            Kind.Relation.wire -> TrashItem(e.id, e.kind, str("type"), "", e.updatedAt)
+            Kind.Question.wire, Kind.QuestionQueue.wire ->
+                TrashItem(e.id, e.kind, str("text"), "", e.updatedAt)
+            Kind.Answer.wire -> TrashItem(e.id, e.kind, str("question"), str("text"), e.updatedAt)
+            else -> TrashItem(e.id, e.kind, "", "", e.updatedAt)
+        }
+    }
+
+    /**
+     * 恢复一条已删记录。
+     *
+     * ── 为什么必须单独开一条路，不能走 save* ──────────────────────
+     *
+     * [write] 的第一句就是「墓碑一律拒写」，那是为了堵「删了又冒出来」的
+     * 写入路径竞争。恢复是**唯一**合法的复活，所以必须显式绕开那道闸，
+     * 并且两个字段都不能动：
+     *
+     * · **rev 保持不变**。服务端那次删除已经把 rev 自增过，本地 rev 与服务端
+     *   一致，下次 push 的 baseRev 才对得上。把 rev 清零等于伪造一条新记录，
+     *   服务端会判 rev 冲突，用户平白多一个冲突条。
+     * · **dirty = true**。不置脏，同步器根本不会看这条记录一眼，界面恢复了、
+     *   云端还是墓碑，换台设备又消失。
+     *
+     * 推送成功后服务端把 `deleted` 列改回 0 并再自增一次 rev；拉回来的
+     * `rec.rev > prev.rev`，[applyRemote] 正常接受，不需要任何特判。
+     */
+    suspend fun restoreItem(id: String): Boolean = db.withTransaction {
+        val cur = items.get(uid, id) ?: return@withTransaction false
+        if (!cur.deleted) return@withTransaction true
+        val ts = nowMs()
+        items.upsert(cur.copy(deleted = false, dirty = true, clientUpdatedAt = ts, updatedAt = ts))
+        true
+    }
+
     /** 删除 = 墓碑。绝不留一个 DELETE 让人手滑 */
     suspend fun delete(id: String) = items.tombstone(uid, id, nowMs())
 
@@ -228,6 +327,112 @@ class VaultRepo(
     /** 一次性读全部世界条目（不订阅）。级联删除要拿全树 */
     suspend fun listWorlds(): List<WorldEntry> =
         items.listKind(uid, Kind.World.wire).mapNotNull { decodeWorld(it) }
+
+    /**
+     * 全局搜索：跨企划、跨类型。
+     *
+     * ── 为什么放在 Repo，而不是让 VM 去筛它那三个 Flow ──────────────
+     *
+     * VM 里 `ocs` / `worlds` / `relations` 都是**当前企划**的 Flow。搜索要的是
+     * 全部 ——「我记得写过一条叫『血月』的设定，忘了在哪个企划」正是搜索存在的
+     * 理由。所以这里一次性读全量（`listKind` 不订阅），解码放在 Default 线程，
+     * 返回已排好序的命中；VM 只负责把关键词传下来、把结果发出去。
+     *
+     * 关键词为空返回空列表，不做「列出全部」：一屏几百条结果没有意义，
+     * 而且那会让「搜索」退化成「又一份列表」。
+     */
+    suspend fun searchAll(keyword: String, limitPerKind: Int = 30): List<SearchHit> =
+        withContext(Dispatchers.Default) {
+            val q = keyword.trim()
+            if (q.isEmpty()) return@withContext emptyList()
+
+            val projectNames = listProjects().associate { it.id to it.name }
+            fun proj(id: String) = projectNames[id].orEmpty()
+
+            val ocRows = items.listKind(uid, Kind.Oc.wire).mapNotNull { decodeOc(it) }
+            val ocNames = ocRows.associate { it.id to it.name }
+
+            val ocHits = ocRows.asSequence()
+                .mapNotNull { oc ->
+                    val hitField = oc.fields.firstOrNull { it.value.contains(q, true) }
+                    when {
+                        oc.name.contains(q, true) ->
+                            SearchHit(oc.id, Kind.Oc.wire, oc.name, oc.subtitle, proj(oc.projectId))
+                        oc.subtitle.contains(q, true) ->
+                            SearchHit(oc.id, Kind.Oc.wire, oc.name, oc.subtitle, proj(oc.projectId))
+                        oc.tags.any { it.contains(q, true) } ->
+                            SearchHit(oc.id, Kind.Oc.wire, oc.name, oc.tags.joinToString(" · "), proj(oc.projectId))
+                        hitField != null ->
+                            SearchHit(
+                                oc.id, Kind.Oc.wire, oc.name,
+                                "${hitField.name}：${clip(hitField.value, q)}",
+                                proj(oc.projectId),
+                            )
+                        else -> null
+                    }
+                }
+                .take(limitPerKind)
+                .toList()
+
+            val worldHits = items.listKind(uid, Kind.World.wire).mapNotNull { decodeWorld(it) }
+                .asSequence()
+                .mapNotNull { w ->
+                    when {
+                        w.title.contains(q, true) ->
+                            SearchHit(w.id, Kind.World.wire, w.title, w.category, proj(w.projectId))
+                        w.content.contains(q, true) ->
+                            SearchHit(w.id, Kind.World.wire, w.title, clip(w.content, q), proj(w.projectId))
+                        w.tags.any { it.contains(q, true) } ->
+                            SearchHit(w.id, Kind.World.wire, w.title, w.tags.joinToString(" · "), proj(w.projectId))
+                        else -> null
+                    }
+                }
+                .take(limitPerKind)
+                .toList()
+
+            val relHits = items.listKind(uid, Kind.Relation.wire).mapNotNull { decodeRelation(it) }
+                .asSequence()
+                .mapNotNull { r ->
+                    val a = ocNames[r.fromId].orEmpty()
+                    val b = ocNames[r.toId].orEmpty()
+                    /*
+                     * 关系没有「标题」。用「甲 — 类型 → 乙」当标题：搜出来的
+                     * 结果必须能一眼看出这是谁和谁，否则两行「宿敌」没法区分。
+                     */
+                    val title = if (a.isNotBlank() || b.isNotBlank()) {
+                        "${a.ifBlank { "?" }} — ${r.type} → ${b.ifBlank { "?" }}"
+                    } else {
+                        r.type
+                    }
+                    when {
+                        r.typeList.any { it.contains(q, true) } ->
+                            SearchHit(r.id, Kind.Relation.wire, title, r.note, proj(r.projectId))
+                        r.note.contains(q, true) ->
+                            SearchHit(r.id, Kind.Relation.wire, title, clip(r.note, q), proj(r.projectId))
+                        r.fromView.contains(q, true) || r.toView.contains(q, true) ->
+                            SearchHit(
+                                r.id, Kind.Relation.wire, title,
+                                clip(if (r.fromView.contains(q, true)) r.fromView else r.toView, q),
+                                proj(r.projectId),
+                            )
+                        else -> null
+                    }
+                }
+                .take(limitPerKind)
+                .toList()
+
+            ocHits + worldHits + relHits
+        }
+
+    /** 取命中词前后各一小截，别把整段背景故事塞进列表 */
+    private fun clip(text: String, q: String, radius: Int = 24): String {
+        val at = text.indexOf(q, ignoreCase = true)
+        if (at < 0) return text.take(radius * 2).replace('\n', ' ')
+        val from = (at - radius).coerceAtLeast(0)
+        val to = (at + q.length + radius).coerceAtMost(text.length)
+        val body = text.substring(from, to).replace('\n', ' ')
+        return (if (from > 0) "…" else "") + body + (if (to < text.length) "…" else "")
+    }
 
     /**
      * 保证至少有一个企划，并顺手把「没有归属」的数据挂进去。
@@ -796,3 +1001,35 @@ class VaultRepo(
         const val SETTINGS_ID = "settings"
     }
 }
+
+/**
+ * 回收站里的一行。
+ *
+ * `title` / `subtitle` 可能是空字符串 —— 空标题不是错误（新建之后没填名字就删掉
+ * 也很常见），显示时由界面用 i18n key 兜底。Repo 不碰文案：它没有 Resource，
+ * 也不知道用户开关的是白话还是雅言。
+ */
+data class TrashItem(
+    val id: String,
+    val kind: String,
+    val title: String,
+    val subtitle: String,
+    val at: Long,
+)
+
+/**
+ * 一条搜索命中。
+ *
+ * `kind` 决定点进去跳到哪个编辑页；`title` 是列表主文案（关系没有标题，用
+ * 「甲 — 类型 → 乙」拼）；`snippet` 是命中片段，已经裁到 ~50 字。
+ *
+ * 三样东西都在 Repo 里算好，UI 只负责摆：把「主标题 + 一行说明 + 一个类型标签」
+ * 这种排版逻辑复制三遍（角色/设定/关系各一份）是 bug 的温床。
+ */
+data class SearchHit(
+    val id: String,
+    val kind: String,
+    val title: String,
+    val snippet: String,
+    val project: String,
+)

@@ -424,4 +424,48 @@ object OcApi {
         )
         return json.decodeFromString(SyncPushResponse.serializer(), text)
     }
+
+    /* ───────────────────────── 崩溃上报 ───────────────────────── */
+
+    /**
+     * 上报一条崩溃。
+     *
+     * 这个函数**不抛异常**，返回是否送达。
+     *
+     * 理由：它是在「上次启动崩了，这次启动试着补交」的路径上被调用的。那条路径
+     * 本身已经很脆弱（进程刚起来、可能没有网络、可能 token 已过期），如果这里
+     * 再抛异常，调用方要么得再包一层 runCatching，要么就变成「补交失败顺手把
+     * 启动流程弄崩」—— 那就成笑话了。失败就留着文件，下次启动再试。
+     */
+    suspend fun reportCrash(token: String, report: CrashReportDto): Boolean = runCatching {
+        val body = json.encodeToString(CrashReportDto.serializer(), report)
+        exec(
+            authBuilder("/oc/log/crash", token)
+                .post(body.toRequestBody(JSON_MEDIA))
+                .build()
+        )
+        true
+    }.getOrDefault(false)
 }
+
+/**
+ * 崩溃上报体。
+ *
+ * [stack] 是整段堆栈（已被调用方截断到 16k）。不用 `Throwable` 直接序列化——
+ * 那个对象带着异常链、suppressed、cause 的引用图，在线程已死的情况下碰它很危险，
+ * 而且体积不可控。
+ *
+ * [android] / [device] 只收系统版本与机型，**不收** IMEI、序列号、账号。
+ * 判断一条崩溃时真正有用的是「Android 14 上的三星机」，其余都是多余的隐私。
+ */
+@Serializable
+data class CrashReportDto(
+    val app: String = "",
+    val version: String = "",
+    val android: String = "",
+    val device: String = "",
+    val thread: String = "",
+    val message: String = "",
+    val stack: String = "",
+    val at: Long = 0,
+)

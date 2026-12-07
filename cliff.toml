@@ -2,16 +2,25 @@
 #
 # 用法：
 #   git-cliff --current --strip header -o RELEASE_NOTES.md     # 只出当前 tag 这一段
-#   git-cliff -o CHANGELOG.md                                  # 全量历史
+#   git-cliff v0.3.0-alpha.1..v0.4.0 --strip header            # 补某一区间的说明
+#
+# 注意：仓库根的 CHANGELOG.md 是**手写**的（叙述式，讲清每一步为什么这么做），
+# 不要用 `git-cliff -o CHANGELOG.md` 去覆盖它 —— 机器只能列出提交标题。
 #
 # 注意：`[remote.github]` 会让 git-cliff 调 GitHub API 把 commit 解析成 @username，
 # CI 里需要 GITHUB_TOKEN；本地用 `gh auth token` 注入。
+#
+# ── 为什么把工程类 commit 折叠成一行 ──
+# 发布说明是给用户看的。`ci(release): git-cliff 用 HEAD 作 range` 这种提交对用户没有
+# 任何意义，但它确实发生过。所以：feat / fix / perf 逐条列出，其余全部归到 engineering
+# 组，只给一个数字。完整历史仍在 `git log` 里，一条都没丢。
 
 [changelog]
 header = """
-# Changelog\n
+# Changelog
 """
-body = """
+
+body = '''
 {%- macro remote_url() -%}
   https://github.com/WhiteMoon319/ocvault
 {%- endmacro -%}
@@ -45,19 +54,28 @@ body = """
 ## [Unreleased]
 {% endif -%}
 
-{% for group, commits in commits | group_by(attribute="group") %}
+{#- 正式分组：feat / fix / perf 逐条列出 -#}
+{% for group, group_commits in commits | group_by(attribute="group") %}
+{%- if group != "engineering" %}
 ### {{ group | striptags | trim | upper_first }}
-{% for commit in commits %}
+{% for commit in group_commits %}
 {%- if commit.scope -%}
 - **{{ commit.scope }}**: {{ commit.message }}{{ self::authors_suffix(commit=commit) }}
 {%- else -%}
 - {{ commit.message }}{{ self::authors_suffix(commit=commit) }}
 {%- endif %}
 {% endfor %}
+{%- endif %}
 {% endfor -%}
 
-**完整变更**：{{ self::remote_url() }}/compare/{{ previous.version }}...{{ version }}
-"""
+{#- 其余类型（CI / 文档 / 构建 / 测试 / 重构 / 杂项）只给个数，不逐条列 -#}
+{% set eng = commits | filter(attribute="group", value="engineering") | length %}
+{% if eng > 0 %}
+*另有 {{ eng }} 项工程改动（CI / 文档 / 构建 / 测试 / 重构），未逐条列出。*
+{% endif %}
+
+**完整变更**：{% if previous.version %}{{ self::remote_url() }}/compare/{{ previous.version }}...{{ version }}{% else %}{{ self::remote_url() }}/commits/{{ version }}{% endif %}
+'''
 trim = true
 postprocessors = [
   { pattern = '\((\w+)\)!?:', replace = "**${1}**:" },
@@ -69,16 +87,14 @@ filter_unconventional = false
 split_commits = false
 commit_parsers = [
   { message = "^feat", group = "<!-- 0 -->✨ 新增 | Features" },
+  # `fix(ci): gradlew 补可执行位` 对用户不是「修好了什么 bug」，归工程组。
+  # 必须排在 ^fix 之前 —— commit_parsers 是首个匹配生效。
+  { message = "^fix\\((ci|build|deps|chore|release)\\)", group = "engineering" },
   { message = "^fix", group = "<!-- 1 -->🐛 修复 | Bug Fixes" },
   { message = "^perf", group = "<!-- 2 -->⚡ 优化 | Performance" },
-  { message = "^refactor|^rft", group = "<!-- 3 -->♻️ 重构 | Refactor" },
-  { message = "^docs|^doc", group = "<!-- 4 -->📝 文档 | Documentation" },
-  { message = "^style", group = "<!-- 5 -->💄 样式 | Styling" },
-  { message = "^test", group = "<!-- 6 -->✅ 测试 | Testing" },
-  { message = "^chore", group = "<!-- 7 -->🔧 杂项 | Miscellaneous" },
-  { message = "^ci|^build", skip = true },
+  { message = "^refactor|^rft|^docs|^doc|^style|^test|^chore|^ci|^build", group = "engineering" },
   { message = "^Merge", skip = true },
-  { message = ".*", group = "<!-- 99 -->📦 其他 | Other" },
+  { message = ".*", group = "engineering" },
 ]
 protect_breaking_commits = false
 filter_commits = false

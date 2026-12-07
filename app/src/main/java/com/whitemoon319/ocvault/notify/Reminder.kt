@@ -42,6 +42,7 @@ object Reminder {
     private const val PREFS = "oc_reminder"
     private const val KEY_ON = "on"
     private const val KEY_HOUR = "hour"
+    private const val KEY_MINUTE = "minute"
 
     private const val REQ_ALARM = 4401
     private const val REQ_NOTIFY = 4402
@@ -69,10 +70,11 @@ object Reminder {
     }
 
     /** 开关或时间变了，都走这里。这是唯一会写 SharedPreferences 的入口 */
-    fun applySettings(ctx: Context, enabled: Boolean, hour: Int) {
+    fun applySettings(ctx: Context, enabled: Boolean, hour: Int, minute: Int = 0) {
         prefs(ctx).edit()
             .putBoolean(KEY_ON, enabled)
             .putInt(KEY_HOUR, hour.coerceIn(0, 23))
+            .putInt(KEY_MINUTE, minute.coerceIn(0, 59))
             .apply()
         if (enabled) {
             ensureChannel(ctx)
@@ -103,15 +105,16 @@ object Reminder {
     private fun schedule(ctx: Context) {
         val am = ctx.getSystemService(AlarmManager::class.java) ?: return
         val hour = prefs(ctx).getInt(KEY_HOUR, 21)
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTrigger(hour), alarmIntent(ctx))
+        val minute = prefs(ctx).getInt(KEY_MINUTE, 0)
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTrigger(hour, minute), alarmIntent(ctx))
     }
 
     /** 下一个 hour:00。今天这个点已经过了就排明天 */
-    private fun nextTrigger(hour: Int): Long {
+    private fun nextTrigger(hour: Int, minute: Int): Long {
         val now = Calendar.getInstance()
         val target = Calendar.getInstance().apply {
             set(Calendar.HOUR_OF_DAY, hour)
-            set(Calendar.MINUTE, 0)
+            set(Calendar.MINUTE, minute)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }

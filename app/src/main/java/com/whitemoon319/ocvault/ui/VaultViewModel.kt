@@ -2,10 +2,14 @@ package com.whitemoon319.ocvault.ui
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.annotation.StringRes
 import androidx.lifecycle.viewModelScope
 import com.whitemoon319.ocvault.OcApp
+import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.QuizBank
 import com.whitemoon319.ocvault.data.auth.Session
+import com.whitemoon319.ocvault.data.repo.SearchHit
+import com.whitemoon319.ocvault.data.repo.TrashItem
 import com.whitemoon319.ocvault.data.net.ApiException
 import com.whitemoon319.ocvault.data.net.FieldSuggestion
 import com.whitemoon319.ocvault.data.net.LintRequest
@@ -20,14 +24,18 @@ import com.whitemoon319.ocvault.data.db.ConflictEntity
 import com.whitemoon319.ocvault.data.repo.VaultRepo
 import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Oc
+import com.whitemoon319.ocvault.data.model.Era
 import com.whitemoon319.ocvault.data.model.Project
 import com.whitemoon319.ocvault.data.model.Question
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.Settings
+import com.whitemoon319.ocvault.data.model.Timeline
+import com.whitemoon319.ocvault.data.model.TimelineEvent
 import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.data.model.nowMs
 import com.whitemoon319.ocvault.data.model.todayKey
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -265,7 +273,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 _aiQuestions.value = emptyList()
                 _aiNote.value = e.message ?: "AI 请求失败"
-                emitHint("出题失败：${e.message ?: "未知原因"}")
+                emitHint(R.string.hint_quiz_failed, e.message.orEmpty())
             }
 
             _aiBusy.value = false
@@ -402,11 +410,29 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      * 活跃订阅者时 tryEmit 直接返回 false，提示会被静默丢掉 —— 而「任务
      * 在后台跑完的那一刻」正是最可能没有订阅者的时候（用户切到了别的页面）。
      */
-    private val _hint = MutableSharedFlow<String>(extraBufferCapacity = 4)
-    val hint: SharedFlow<String> = _hint
+    private val _hint = MutableSharedFlow<UiHint>(extraBufferCapacity = 4)
+    val hint: SharedFlow<UiHint> = _hint
 
+    /**
+     * 发一条给用户的提示。
+     *
+     * 传**资源 id + 参数**，不传拼好的字符串：VM 里没有 Context，也不该为一句
+     * Toast 去拿一个；更要紧的是它不知道用户此刻开的是白话还是雅言（那是 UI 层
+     * 的 StylePref），拼好的串会绕过 `tr()`，切了文风也不变。
+     */
+    private fun emitHint(@StringRes res: Int, vararg args: Any) {
+        _hint.tryEmit(UiHint(res = res, args = args.toList()))
+    }
+
+    /**
+     * 过渡期用：还在拼字符串的调用点走这条。
+     *
+     * 留着重载而不是一次性全改，是为了让迁移能分多次提交、每次都编译得过 ——
+     * 一次改十几个调用点又改签名，出问题时很难定位是哪一处。剩下的调用点
+     * 会在后续提交里搬过去。
+     */
     private fun emitHint(msg: String) {
-        _hint.tryEmit(msg)
+        _hint.tryEmit(UiHint(raw = msg))
     }
 
     fun setStructureRaw(ocId: String, raw: String) {
@@ -434,11 +460,11 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun startStructure(ocId: String, raw: String) {
         if (_structure.value?.busy == true) {
-            emitHint("上一次拆解还在跑，稍等")
+            emitHint(R.string.hint_structure_running)
             return
         }
         _structure.value = StructureState(ocId = ocId, raw = raw, busy = true)
-        emitHint("正在后台拆解，可以先做别的")
+        emitHint(R.string.hint_structure_started)
         scope.launch {
             val r = structureText(raw)
             val cur = _structure.value
@@ -461,7 +487,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
                         else "拆好了：${list.size} 个字段"
                     )
                 },
-                onFailure = { emitHint("拆解失败：${it.message ?: "未知原因"}") },
+                onFailure = { emitHint(R.string.hint_structure_failed, it.message.orEmpty()) },
             )
         }
     }
@@ -474,11 +500,11 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun startLint(oc: Oc, others: List<Oc>) {
         if (_lint.value?.busy == true) {
-            emitHint("上一次挑刺还在跑，稍等")
+            emitHint(R.string.hint_lint_running)
             return
         }
         _lint.value = LintState(ocId = oc.id, busy = true)
-        emitHint("正在后台挑刺，可以先做别的")
+        emitHint(R.string.hint_lint_started)
         scope.launch {
             val r = lintOc(oc, others)
             val cur = _lint.value
@@ -498,7 +524,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
                         else "挑刺完成：${it.issues.size} 条"
                     )
                 },
-                onFailure = { emitHint("挑刺失败：${it.message ?: "未知原因"}") },
+                onFailure = { emitHint(R.string.hint_lint_failed, it.message.orEmpty()) },
             )
         }
     }
@@ -507,8 +533,58 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     private val _settings = MutableStateFlow(Settings())
     val settings: StateFlow<Settings> = _settings.asStateFlow()
 
+    /*
+     * 时间轴的状态放这里（跟着 _settings），而不是放在下面「时间轴」那一段的开头。
+     *
+     * Kotlin 的属性初始化器和 init 块**按源码顺序执行**，而本类的 init 会读时间轴
+     * 做首次加载 —— 声明写在 init 之后，等于在初始化阶段碰一个尚未赋值的字段。
+     * 方法体里引用不受这个约束，所以相关函数留在下面那一段即可。
+     */
+    private val _timeline = MutableStateFlow(Timeline())
+    val timeline: StateFlow<Timeline> = _timeline.asStateFlow()
+
     private val _currentProjectId = MutableStateFlow("")
     val currentProjectId: StateFlow<String> = _currentProjectId.asStateFlow()
+
+    /**
+     * 回收站内容。
+     *
+     * 只订阅、不缓存：墓碑列表通常很短（个位数），而且只在回收站页面里被
+     * 收集；`WhileSubscribed` 让离开页面后自动断开，不必自己管理生命周期。
+     */
+    val trash: StateFlow<List<TrashItem>> = repo.observeTrash()
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /* --------------------------- 搜索 --------------------------- */
+
+    private val _searchHits = MutableStateFlow<List<SearchHit>>(emptyList())
+    val searchHits: StateFlow<List<SearchHit>> = _searchHits.asStateFlow()
+
+    private val _searching = MutableStateFlow(false)
+    val searching: StateFlow<Boolean> = _searching.asStateFlow()
+
+    /**
+     * 当前搜索任务。新一次输入先取消上一次 ——
+     *
+     * 搜索要读全表、解几十份 JSON，慢于用户打字。不取消的话，先发的慢查询
+     * 会后到，把刚打出来的结果盖掉：屏幕上显示的是三个字之前的结果。
+     */
+    private var searchJob: Job? = null
+
+    fun search(keyword: String) {
+        searchJob?.cancel()
+        val q = keyword.trim()
+        if (q.isEmpty()) {
+            _searchHits.value = emptyList()
+            _searching.value = false
+            return
+        }
+        searchJob = scope.launch {
+            _searching.value = true
+            _searchHits.value = repo.searchAll(q)
+            _searching.value = false
+        }
+    }
 
     val projects: StateFlow<List<Project>> = repo.observeProjects()
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -612,6 +688,8 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
                 _settings.value = s
             }
             _settings.value = repo.touchActiveDay()
+            /* 时间轴跟着企划走：启动时把上次那个企划的时间轴读出来 */
+            _timeline.value = repo.loadTimeline(target)
         }
     }
 
@@ -622,6 +700,8 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         val next = _settings.value.copy(currentProjectId = id)
         repo.saveSettings(next)
         _settings.value = next
+        /* 换企划 = 换一条时间轴。不重读的话会把上一个企划的事件显示在新企划里 */
+        _timeline.value = repo.loadTimeline(id)
     }
 
     fun createProject(name: String, onCreated: (String) -> Unit = {}) {
@@ -721,6 +801,51 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         deletedIds += id
         scope.launch {
             repo.delete(id)
+            onDone()
+        }
+    }
+
+    /**
+     * 从回收站恢复一条记录。
+     *
+     * 走 [VaultRepo.restoreItem]，不是 save* —— 后者会被「墓碑一律拒写」挡掉。
+     * 恢复之后不需要动 `deletedIds`：那个黑名单只为「同一个编辑会话里迟到的
+     * onDispose 保存」服务，用户恢复后重新打开的编辑页是新会话，有自己的状态。
+     */
+    fun restoreFromTrash(id: String) = scope.launch { repo.restoreItem(id) }
+
+    /* --------------------------- 批量 --------------------------- */
+
+    /**
+     * 批量移动企划。
+     *
+     * 逐条读、逐条走 [VaultRepo.saveOc]，不拼批量 SQL —— 每条都要改历史版本、
+     * 更新时间戳、置 dirty，这些逻辑全在 saveOc 里；绕过它写批量 UPDATE 等于把
+     * 同步相关的四个字段各实现一遍，而且历史版本会静默丢掉。
+     *
+     * 已经在该企划里的跳过：否则 updatedAt 白白变新，记录被顶到列表最上面，
+     * 用户会以为内容变了。
+     */
+    fun moveOcsTo(ids: Collection<String>, projectId: String) = scope.launch {
+        if (projectId.isBlank()) return@launch
+        ids.forEach { id ->
+            val oc = repo.getOc(id) ?: return@forEach
+            if (oc.projectId == projectId) return@forEach
+            repo.saveOc(oc.copy(projectId = projectId, updatedAt = nowMs()))
+        }
+    }
+
+    /**
+     * 批量删除。
+     *
+     * 逐条走 [repo.delete]（打墓碑），并且先把 id 全部塞进 `deletedIds` ——
+     * 那个黑名单是防「已删记录被迟到的保存写回来」的第二道闸。批量删如果绕过
+     * 它，返回栈里还留着的那几页编辑页一旦触发 onDispose，就会把其中几条救回来。
+     */
+    fun deleteOcs(ids: Collection<String>, onDone: () -> Unit = {}) {
+        ids.forEach { deletedIds += it }
+        scope.launch {
+            ids.forEach { repo.delete(it) }
             onDone()
         }
     }
@@ -849,6 +974,109 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         _settings.value = next
     }
 
+    /**
+     * 改提醒时刻（时 + 分）。
+     *
+     * 只写设置，不碰闹钟 —— 重排闹钟在 UI 层（`SettingsScreen` 拿到 Context 之后
+     * 调 `Reminder.applySettings`）。VM 里没有 Context，也不该有。
+     */
+    fun setReminderTime(hour: Int, minute: Int) = scope.launch {
+        val next = _settings.value.copy(
+            reminderHour = hour.coerceIn(0, 23),
+            reminderMinute = minute.coerceIn(0, 59),
+        )
+        repo.saveSettings(next)
+        _settings.value = next
+    }
+
+    /**
+     * 存关系图的节点位置。
+     *
+     * 传**归一化**的 `[rx, ry]`（0..1），不是像素 —— 理由见 `Settings.graphPos`。
+     * 传空 map = 清掉所有固定位置，下次进图重新用算法布局（「重排」按钮走这条）。
+     *
+     * 没有做防抖：拖动只在**松手时**存一次（`onDragEnd`），一次手势一次写入，
+     * 频率和换一个字段值同级。如果哪天改成拖动过程中实时存，就必须加防抖 ——
+     * 否则一次拖动会打上百次数据库。
+     */
+    fun saveGraphPositions(pos: Map<String, List<Float>>) {
+        /* 内容没变就不写：用户只是点了一下节点（没拖），不该产生一次数据库写入 + 一次同步 */
+        if (pos == _settings.value.graphPos) return
+        val next = _settings.value.copy(graphPos = pos)
+        scope.launch {
+            repo.saveSettings(next)
+            _settings.value = next
+        }
+    }
+
+    /* ═══════════════════ 时间轴 ═══════════════════ */
+    /*
+     * 状态（_timeline / timeline）声明在类的前面，和 _settings 放在一起 ——
+     * 原因见那里的注释：init 会读它，而属性初始化按源码顺序执行。
+     */
+
+    /**
+     * 重新读当前企划的时间轴。
+     *
+     * `timeline` 不做成 Flow<List<...>> 那样的响应式订阅：时间轴一条记录、一个企划
+     * 一份，改动全部从 VM 自己的函数进来（没有别的地方会写它）。做成 Flow 只会
+     * 多一层「库里变了但界面不知道」的复杂度。
+     */
+    fun reloadTimeline() = scope.launch {
+        val pid = _currentProjectId.value
+        _timeline.value = if (pid.isBlank()) Timeline() else repo.loadTimeline(pid)
+    }
+
+    private fun commitTimeline(next: Timeline) {
+        val stamped = next.copy(updatedAt = nowMs())
+        _timeline.value = stamped
+        scope.launch { repo.saveTimeline(stamped) }
+    }
+
+    /** 新增或改一条事件。按 id 找，找不到就是新增 */
+    fun upsertTimelineEvent(event: TimelineEvent) {
+        val cur = _timeline.value
+        val list = cur.events.toMutableList()
+        val i = list.indexOfFirst { it.id == event.id }
+        if (i >= 0) list[i] = event.copy(updatedAt = nowMs()) else list.add(event)
+        commitTimeline(cur.copy(events = list))
+    }
+
+    fun deleteTimelineEvent(id: String) {
+        val cur = _timeline.value
+        commitTimeline(cur.copy(events = cur.events.filterNot { it.id == id }))
+    }
+
+    fun upsertTimelineEra(era: Era) {
+        val cur = _timeline.value
+        val list = cur.eras.toMutableList()
+        val i = list.indexOfFirst { it.id == era.id }
+        if (i >= 0) list[i] = era else list.add(era)
+        commitTimeline(cur.copy(eras = list))
+    }
+
+    /**
+     * 删一个纪元。**至少留一个**，且把引用它的事件挪到剩下的第一个纪元上。
+     *
+     * 不挪的话，那些事件的时间点会指向一个不存在的纪元 —— `eraOf` 会回退到第一个，
+     * 表面上还能显示，但用户改纪元起点后这些事件的年份含义就悄悄变了。
+     * 显式改写、当场可见，比悄悄回退强。
+     */
+    fun deleteTimelineEra(id: String) {
+        val cur = _timeline.value
+        if (cur.eras.size <= 1) return
+        val rest = cur.eras.filterNot { it.id == id }
+        val fallback = rest.firstOrNull()?.id ?: return
+        commitTimeline(
+            cur.copy(
+                eras = rest,
+                events = cur.events.map { e ->
+                    if (e.stamp.eraId == id) e.copy(stamp = e.stamp.copy(eraId = fallback)) else e
+                },
+            )
+        )
+    }
+
     /* -------------------------- 冲突 -------------------------- */
 
     /* ═══════════════════ M3：同步 ═══════════════════ */
@@ -967,3 +1195,16 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         _versionList.value = repo.versionHistory(itemId)
     }
 }
+
+/**
+ * 一条待显示的提示。
+ *
+ * VM 只负责说「哪条文案、什么参数」；翻译与显示留在 UI —— 那里才有 Context，
+ * 也有文风开关（`tr()`）。`raw` 是过渡字段：少数还在 VM 里拼字符串的调用点
+ * 先用它，搬完就删。
+ */
+data class UiHint(
+    @StringRes val res: Int = 0,
+    val args: List<Any> = emptyList(),
+    val raw: String? = null,
+)

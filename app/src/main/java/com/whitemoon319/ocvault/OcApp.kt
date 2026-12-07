@@ -1,12 +1,16 @@
 package com.whitemoon319.ocvault
 
 import android.app.Application
+import com.whitemoon319.ocvault.data.CrashReporter
 import com.whitemoon319.ocvault.data.auth.HttpAuthProvider
 import com.whitemoon319.ocvault.data.auth.TokenStore
 import com.whitemoon319.ocvault.data.db.AppDb
 import com.whitemoon319.ocvault.data.repo.VaultRepo
 import com.whitemoon319.ocvault.notify.Reminder
 import com.whitemoon319.ocvault.data.sync.SyncEngine
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /**
  * 手写依赖注入：三个单例，不值得为它引 Hilt。
@@ -36,6 +40,11 @@ class OcApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        /*
+         * 崩溃收集要抢在所有可能崩的初始化之前 —— 晚于它的崩溃抓不到。
+         * 所以放在第一行，连 db 都还没建。
+         */
+        CrashReporter.install(this)
         db = AppDb.get(this)
         repo = VaultRepo(db)
         // TokenStore 构造时会解密一次本地会话，几毫秒，放 onCreate 可以接受
@@ -56,5 +65,13 @@ class OcApp : Application() {
          * 权限没开时这个调用是空转，不会有事。
          */
         Reminder.rescheduleIfEnabled(this)
+        /*
+         * 补交上次崩掉的堆栈。
+         *
+         * 用 application 作用域而不是页面的 lifecycleScope：这里没有 Activity，
+         * 而且补交该活到进程结束，不该跟着某个页面一起被取消。
+         * 失败不影响任何东西 —— flush 内部自己兜住了，最坏情况是文件留着下次再试。
+         */
+        CoroutineScope(Dispatchers.IO).launch { CrashReporter.flush(this@OcApp, auth) }
     }
 }

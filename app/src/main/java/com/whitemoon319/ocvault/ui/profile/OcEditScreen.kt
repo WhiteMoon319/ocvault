@@ -1,7 +1,11 @@
 package com.whitemoon319.ocvault.ui.profile
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,11 +30,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Checkbox
@@ -56,6 +62,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,13 +74,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.data.AvatarStore
+import com.whitemoon319.ocvault.data.GalleryStore
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.normalizedAccent
 import com.whitemoon319.ocvault.data.model.OcField
@@ -84,6 +98,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.text.tr
+import com.whitemoon319.ocvault.ui.timeline.StampField
 
 /*
  * 角色识色：跟 Project.COLORS 同一套。
@@ -99,6 +114,8 @@ private val PRESET_COLORS = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
+    /* 生日要用当前企划的纪元表来显示（「公元618年」而不是「618」） */
+    val timeline by vm.timeline.collectAsStateWithLifecycle()
     var draft by remember(ocId) { mutableStateOf<Oc?>(null) }
     var loaded by remember(ocId) { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -203,6 +220,36 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
         }
     }
 
+    /*
+     * ── 图集 ────────────────────────────────────────────────────────
+     *
+     * 选一张 → 压缩 → 追加。压缩在 IO 线程（`GalleryStore.encode` 里 withContext），
+     * 这里只等结果。
+     *
+     * 失败要说话：用户点了「加一张」却什么都不发生，会以为功能坏了。用 2.5 秒的
+     * 行内提示而不是弹窗 —— 这只是「这张图不行」，不需要用户点一下确认。
+     */
+    var galleryFailed by remember { mutableStateOf(false) }
+    LaunchedEffect(galleryFailed) {
+        if (galleryFailed) {
+            delay(2500)
+            galleryFailed = false
+        }
+    }
+    val pickGallery = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val b64 = GalleryStore.encode(ctx, uri)
+                val cur = draft
+                if (b64 == null) {
+                    galleryFailed = true
+                } else if (cur != null && cur.gallery.size < GalleryStore.MAX_COUNT) {
+                    draft = cur.copy(gallery = cur.gallery + b64)
+                }
+            }
+        }
+    }
+
     LaunchedEffect(ocId) {
         draft = vm.loadOc(ocId)
         loaded = true
@@ -248,6 +295,78 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
     val deletedNow = remember { mutableStateOf(false) }
 
     val latestDraft by rememberUpdatedState(draft)
+
+    /*
+     * ── 字段拖拽排序 ────────────────────────────────────────────────
+     *
+     * 手势挂在每行右侧那个「⋮」上：长按 → 上下拖 → 每越过约 40dp 就和相邻
+     * 字段交换一次位置。菜单里的「上移 / 下移」保留 —— 长按拖拽对精细操作
+     * 不友好（比如只挪一格），而菜单对无障碍更可靠。
+     *
+     * ── 为什么用「交换」而不是「实时跟手」 ──────────────────────────
+     *
+     * 字段行高度不固定（值是 maxLines = 8 的多行框），要让拖动中的行真正
+     * 跟着手指走，得先测出每一行的实际高度、维护位移映射 —— 那是一个
+     * LazyColumn 级别的 reorder 框架。这里的需求只是「把这个词条挪上面去」，
+     * 交换式足够，而且不需要知道任何一行的尺寸：只数手指走了几格。
+     *
+     * 阈值 40dp 略高于最矮的一行：太灵敏会在想点菜单时误挪，太钝要拖半天。
+     */
+    var draggingFieldId by remember { mutableStateOf<String?>(null) }
+    var dragAccum by remember { mutableFloatStateOf(0f) }
+    val dragStepPx = with(LocalDensity.current) { 40.dp.toPx() }
+
+    /*
+     * ── 撤销栈 ────────────────────────────────────────────────────
+     *
+     * 这个页面是 500ms 防抖自动保存，没有「保存」按钮 —— 于是「刚才手滑删了
+     * 一整段」没有任何退路，只能去版本历史里整条回滚（那会把这次会话的其他
+     * 改动一起带走）。这个栈只解决「上一步」。
+     *
+     * ── 为什么 800ms 内覆盖栈顶而不是新增 ──────────────────────────
+     *
+     * 输入一个字就是一次 draft 变更。全记下来的话，撤销一次只退一个字符，
+     * 20 步容量连一句话都退不完，而用户心里的「一步」是「我刚写的那一段」。
+     * 窗口按「距上次入栈」算，不看按键次数 —— 打字时的停顿天然就是断句。
+     */
+    val undoStack = remember { mutableStateListOf<Oc>() }
+    var undoRestoring by remember { mutableStateOf(false) }
+    var lastUndoPushAt by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(draft) {
+        val d = draft ?: return@LaunchedEffect
+        if (undoRestoring) {
+            // 这次变化是撤销本身造成的，别再记一步 —— 否则栈永远退不完
+            undoRestoring = false
+            return@LaunchedEffect
+        }
+        val top = undoStack.lastOrNull()
+        if (top != null && top.id != d.id) undoStack.clear()   // 换了角色，栈作废
+        if (top == d) return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        if (undoStack.isNotEmpty() && now - lastUndoPushAt < 800L) {
+            undoStack[undoStack.lastIndex] = d
+        } else {
+            undoStack.add(d)
+            if (undoStack.size > 20) undoStack.removeAt(0)
+        }
+        lastUndoPushAt = now
+    }
+
+    /*
+     * 撤销上一段改动。
+     *
+     * 栈里至少要两个状态才有得退：栈顶是「现在」，它下面那个才是「上一步」。
+     * 退完之后把栈顶弹掉，并用 undoRestoring 让那个 LaunchedEffect 跳过这次
+     * 记录 —— 否则刚才退回去的状态会被当成一次新的编辑又压进栈里。
+     */
+    val undoLast = {
+        if (undoStack.size >= 2) {
+            undoStack.removeAt(undoStack.lastIndex)
+            undoRestoring = true
+            draft = undoStack.last()
+        }
+    }
     DisposableEffect(ocId) {
         onDispose {
             if (!deletedNow.value) latestDraft?.let { vm.saveOc(it) }
@@ -281,6 +400,24 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                     )
                 },
                 actions = {
+                    /*
+                     * 撤销。
+                     *
+                     * 可撤销与否直接看栈深度（≥ 2 才有一对「现在 / 上一步」），
+                     * 不另存一个布尔 —— 两份状态迟早会走岔，那时候按钮亮着却
+                     * 点不动，比按钮灰着更让人困惑。
+                     */
+                    IconButton(onClick = undoLast, enabled = undoStack.size >= 2) {
+                        Icon(
+                            Icons.Outlined.Undo,
+                            contentDescription = tr(R.string.ed_undo),
+                            tint = if (undoStack.size >= 2) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            },
+                        )
+                    }
                     IconButton(onClick = { confirmDelete = true }) {
                         Icon(
                             Icons.Outlined.DeleteOutline,
@@ -364,6 +501,89 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                     shape = MaterialTheme.shapes.medium,
                     colors = fieldColors,
                 )
+            }
+            item {
+                /*
+                 * 生日。填了它，时间轴上任何一年的年龄都是算出来的 ——
+                 * 不用在每条事件里手写「此时 24 岁」，也不会写错。
+                 */
+                StampField(
+                    label = tr(R.string.ed_birth),
+                    stamp = oc.birth,
+                    eras = timeline.eras,
+                    onPick = { draft = oc.copy(birth = it) },
+                )
+            }
+
+            /*
+             * 标签。
+             *
+             * 放在「名字 / 定位」之后、「角色定位」之前 —— 它是索引，不是正文。
+             * 正文（那些 fields）往下排；标签往上靠，因为读者扫列表时先看标签。
+             */
+            item {
+                TagEditor(
+                    tags = oc.tags,
+                    onChange = { draft = oc.copy(tags = it) },
+                )
+            }
+
+            /*
+             * 图集。
+             *
+             * 图直接进 payload（base64），所以张数与体积都有硬上限；满了就
+             * 把「加一张」整个藏掉，而不是留着让人点了没反应。
+             */
+            item {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            tr(R.string.ed_gallery),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (oc.gallery.size >= GalleryStore.MAX_COUNT) {
+                                tr(R.string.ed_gallery_full)
+                            } else {
+                                "${oc.gallery.size}/${GalleryStore.MAX_COUNT}"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline,
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        oc.gallery.forEach { b64 ->
+                            GalleryThumb(
+                                b64 = b64,
+                                onRemove = { draft = oc.copy(gallery = oc.gallery - b64) },
+                            )
+                        }
+                        if (oc.gallery.size < GalleryStore.MAX_COUNT) {
+                            AssistChip(
+                                onClick = { pickGallery.launch("image/*") },
+                                label = { Text(tr(R.string.ed_gallery_add)) },
+                                leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                            )
+                        }
+                    }
+                    if (galleryFailed) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            tr(R.string.ed_gallery_failed),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
             }
 
             /*
@@ -526,6 +746,44 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                     FieldRow(
                         field = field,
                         colors = fieldColors,
+                        dragging = draggingFieldId == field.id,
+                        onDragStart = {
+                            draggingFieldId = field.id
+                            dragAccum = 0f
+                        },
+                        onDrag = { dy ->
+                            dragAccum += dy
+                            /*
+                             * 读 latestDraft 而不是 oc。
+                             *
+                             * pointerInput 的 lambda 捕获的是**组合那一刻**的
+                             * oc；拖动中每交换一次都会触发重组，但闭包里那份
+                             * 引用不会跟着变。直接用它，第二次交换就会在旧
+                             * 下标上再算一遍 —— 表现为「拖动只动一格就卡住」。
+                             */
+                            val cur = latestDraft
+                            val curIdx = cur?.fields?.indexOfFirst { it.id == field.id } ?: -1
+                            if (cur != null && curIdx >= 0) {
+                                when {
+                                    dragAccum > dragStepPx && curIdx < cur.fields.lastIndex -> {
+                                        draft = cur.copy(
+                                            fields = cur.fields.moved(curIdx, curIdx + 1)
+                                        )
+                                        dragAccum = 0f
+                                    }
+                                    dragAccum < -dragStepPx && curIdx > 0 -> {
+                                        draft = cur.copy(
+                                            fields = cur.fields.moved(curIdx, curIdx - 1)
+                                        )
+                                        dragAccum = 0f
+                                    }
+                                }
+                            }
+                        },
+                        onDragEnd = {
+                            draggingFieldId = null
+                            dragAccum = 0f
+                        },
                         onChange = { updated ->
                             draft = oc.copy(
                                 fields = oc.fields.map { if (it.id == field.id) updated else it }
@@ -546,7 +804,19 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                 }
 
             item {
-                Spacer(Modifier.height(4.dp))
+                /*
+                 * 可发现性。
+                 *
+                 * 拖拽是隐藏手势 —— 不给一行字，用户永远不会长按那个 ⋮。
+                 * 放在字段列表末尾而不是顶部：读完一整列格子之后再看到，比
+                 * 一进来就被一行说明挡着更合适。
+                 */
+                Text(
+                    tr(R.string.ed_field_drag_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.outline,
+                )
+                Spacer(Modifier.height(6.dp))
                 // tr 是 @Composable，只能在组合期取；onClick 是普通 lambda
                 val newFieldName = tr(R.string.ed_field_new)
                 AssistChip(
@@ -745,8 +1015,12 @@ private fun <T> List<T>.moved(from: Int, to: Int): List<T> {
 private fun FieldRow(
     field: OcField,
     colors: TextFieldColors,
+    dragging: Boolean,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
+    onDragStart: () -> Unit,
+    onDrag: (Float) -> Unit,
+    onDragEnd: () -> Unit,
     onChange: (OcField) -> Unit,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
@@ -765,7 +1039,25 @@ private fun FieldRow(
      */
     var confirmRemove by remember(field.id) { mutableStateOf(false) }
 
-    Row(verticalAlignment = Alignment.Top) {
+    Row(
+        verticalAlignment = Alignment.Top,
+        /*
+         * 拖动中的行给一块底色。
+         *
+         * 交换式拖拽不会让行跟手移动，所以「当前在拖哪一行」必须靠别的信号
+         * 让人看见 —— 否则手指在动、界面像是没反应。底色 + 把手变色，两样
+         * 都只在拖动期间出现。
+         */
+        modifier = if (dragging) {
+            Modifier
+                .fillMaxWidth()
+                .clip(MaterialTheme.shapes.small)
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                .padding(vertical = 2.dp)
+        } else {
+            Modifier
+        },
+    ) {
         Column(Modifier.width(92.dp)) {
             TextField(
                 value = field.name,
@@ -800,12 +1092,34 @@ private fun FieldRow(
         Box {
             IconButton(
                 onClick = { menuOpen = true },
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    /*
+                     * 长按 = 拖动排序。
+                     *
+                     * 手势挂在按钮自己身上，不挂整行：值输入框要能上下滑着
+                     * 看长文本，drag 挂到行上，手指在框里滑动就会变成拖行。
+                     */
+                    .pointerInput(field.id) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { onDragStart() },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                onDrag(amount.y)
+                            },
+                            onDragEnd = { onDragEnd() },
+                            onDragCancel = { onDragEnd() },
+                        )
+                    },
             ) {
                 Icon(
                     Icons.Outlined.MoreVert,
                     contentDescription = tr(R.string.ed_field_more),
-                    tint = MaterialTheme.colorScheme.outline,
+                    tint = if (dragging) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.outline
+                    },
                     modifier = Modifier.size(18.dp),
                 )
             }
@@ -1222,4 +1536,134 @@ private fun levelColor(level: String) = when (level) {
     "error" -> MaterialTheme.colorScheme.error
     "warn" -> MaterialTheme.colorScheme.tertiary
     else -> MaterialTheme.colorScheme.outline
+}
+
+/**
+ * 标签编辑。
+ *
+ * ── 为什么是「一个输入框 + 回车」而不是标签管理页 ──────────────
+ *
+ * 标签的价值在**筛选**，不在维护。真正会写标签的时刻，就是新建这个角色的
+ * 那一分钟；隔三天再回来整理标签，谁都不愿意做。所以入口必须就地在档案页，
+ * 一行输入、回车即加、点 × 即删。
+ *
+ * 去重与 trim 放在这里，不指望调用方 —— 将来世界条目复用这个组件时，
+ * 不必再各自想一遍「空字符串算不算一个标签」。
+ */
+@Composable
+private fun TagEditor(tags: List<String>, onChange: (List<String>) -> Unit) {
+    var input by remember { mutableStateOf("") }
+    val add = {
+        val v = input.trim()
+        if (v.isNotEmpty() && v !in tags) onChange(tags + v)
+        input = ""
+    }
+    Column {
+        Text(
+            tr(R.string.label_tags),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(6.dp))
+        if (tags.isEmpty()) {
+            Text(
+                tr(R.string.tag_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            /*
+             * 横向滚动，不折行。
+             *
+             * 换成 FlowRow 会把编辑器撑高 —— 一个角色的标签可能十来个，
+             * 折成三行以后，「角色定位」就被挤到屏幕外，得滑一下才看得到。
+             * 横滑一行高固定，手感和下面的 chip 区一致。
+             */
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                tags.forEach { t ->
+                    AssistChip(
+                        onClick = { onChange(tags - t) },
+                        label = { Text(t) },
+                        trailingIcon = {
+                            Icon(
+                                Icons.Outlined.Close,
+                                contentDescription = tr(R.string.tag_remove),
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        OutlinedTextField(
+            value = input,
+            onValueChange = { input = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = { Text(tr(R.string.tag_add_hint)) },
+            singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            keyboardActions = KeyboardActions(onDone = { add() }),
+            trailingIcon = {
+                if (input.isNotBlank()) {
+                    IconButton(onClick = add) {
+                        Icon(Icons.Outlined.Add, contentDescription = tr(R.string.label_tags))
+                    }
+                }
+            },
+        )
+    }
+}
+
+/**
+ * 图集里的一张缩略图。
+ *
+ * 解码结果按 base64 字符串 `remember`：这张图在重组之间不会变，但每次重组都
+ * 解一遍 base64 + JPEG 是纯浪费（拖动字段时整页在重组）。
+ *
+ * 解不出来（旧数据被截断、base64 损坏）时画一块占位底色，不崩、也不假装有图 ——
+ * 作者至少知道「这里有一张，但读不出来」。
+ */
+@Composable
+private fun GalleryThumb(b64: String, onRemove: () -> Unit) {
+    val bitmap = remember(b64) { GalleryStore.decode(b64)?.asImageBitmap() }
+    Box {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(72.dp)
+                    .clip(MaterialTheme.shapes.small),
+            )
+        } else {
+            Box(
+                Modifier
+                    .size(72.dp)
+                    .clip(MaterialTheme.shapes.small)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            )
+        }
+        /* 删除按钮压在右上角：72dp 的缩略图上不另起一行 */
+        IconButton(
+            onClick = onRemove,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .size(24.dp),
+        ) {
+            Icon(
+                Icons.Outlined.Close,
+                contentDescription = tr(R.string.ed_gallery_remove),
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+    }
 }

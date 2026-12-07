@@ -96,6 +96,7 @@ fun SettingsScreen(
     vm: VaultViewModel,
     onBack: () -> Unit,
     onOpenWallpaper: () -> Unit,
+    onOpenTrash: () -> Unit,
 ) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
@@ -113,7 +114,10 @@ fun SettingsScreen(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         vm.setDailyReminder(granted)
-        Reminder.applySettings(ctx, granted, vm.settings.value.reminderHour)
+        Reminder.applySettings(
+            ctx, granted,
+            vm.settings.value.reminderHour, vm.settings.value.reminderMinute,
+        )
     }
     val allOcs by vm.allOcs.collectAsStateWithLifecycle()
     val allWorlds by vm.allWorlds.collectAsStateWithLifecycle()
@@ -234,7 +238,7 @@ fun SettingsScreen(
                                     notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
                                 } else {
                                     vm.setDailyReminder(turnOn)
-                                    Reminder.applySettings(ctx, turnOn, settings.reminderHour)
+                                    Reminder.applySettings(ctx, turnOn, settings.reminderHour, settings.reminderMinute)
                                 }
                             },
                             trailing = {
@@ -242,6 +246,31 @@ fun SettingsScreen(
                                     checked = settings.dailyReminder,
                                     onCheckedChange = null,
                                 )
+                            },
+                        )
+                        ListItemDivider()
+                        /*
+                         * 提醒时刻。
+                         *
+                         * 只给整点是不够的 —— 21:00 常在收拾孩子、21:30 才是自己的时间。
+                         * 点开来是系统的 TimePickerDialog；改完**立刻重排闹钟**：
+                         * 只写设置不重排，用户会以为改了没生效。
+                         */
+                        SettingRow(
+                            title = tr(R.string.set_reminder_time),
+                            description = "${settings.reminderHour.toString().padStart(2, '0')}:" +
+                                settings.reminderMinute.toString().padStart(2, '0'),
+                            onClick = {
+                                android.app.TimePickerDialog(
+                                    ctx,
+                                    { _, h, m ->
+                                        vm.setReminderTime(h, m)
+                                        Reminder.applySettings(ctx, settings.dailyReminder, h, m)
+                                    },
+                                    settings.reminderHour,
+                                    settings.reminderMinute,
+                                    true,
+                                ).show()
                             },
                         )
                         ListItemDivider()
@@ -288,6 +317,11 @@ fun SettingsScreen(
                                 tr(R.string.set_backdrop_none)
                             },
                             onClick = onOpenWallpaper,
+                        )
+                        SettingRow(
+                            title = tr(R.string.trash_title),
+                            description = tr(R.string.trash_empty_hint),
+                            onClick = onOpenTrash,
                         )
                     }
                 }

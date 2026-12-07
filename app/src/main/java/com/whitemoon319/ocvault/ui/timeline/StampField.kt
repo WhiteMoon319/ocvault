@@ -1,0 +1,160 @@
+package com.whitemoon319.ocvault.ui.timeline
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.data.model.Era
+import com.whitemoon319.ocvault.data.model.Stamp
+import com.whitemoon319.ocvault.data.model.TimelineMath
+import com.whitemoon319.ocvault.ui.text.tr
+
+/**
+ * 一个时间点输入行：`生日   公元618年6月18日  ×`
+ *
+ * 抽出来是因为有三处要用（角色生日、世界建立、世界灭亡），而它们需要的行为完全一样：
+ * 点一下改、留空表示不知道、能清掉。复制三遍就会有三份不一样的「留空」语义。
+ *
+ * `stamp == null` 表示未设置 —— 和「公元 0 年」不是一回事，也和「1 月 1 日」不是
+ * 一回事。清除按钮直接给 `null`，不去造一个 `Stamp(year = 0)`。
+ */
+@Composable
+internal fun StampField(
+    label: String,
+    stamp: Stamp?,
+    eras: List<Era>,
+    onPick: (Stamp?) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(72.dp))
+        TextButton(onClick = { open = true }) {
+            Text(if (stamp == null) tr(R.string.stamp_unset) else stampText(eras, stamp))
+        }
+        if (stamp != null) {
+            TextButton(onClick = { onPick(null) }) { Text(tr(R.string.stamp_clear)) }
+        }
+    }
+    if (open) {
+        StampDialog(
+            initial = stamp,
+            eras = eras,
+            onDismiss = { open = false },
+            onConfirm = { onPick(it); open = false },
+        )
+    }
+}
+
+/** 时间点编辑对话框：纪元 + 年 + 月 + 日。月日留空 = 不知道 */
+@Composable
+private fun StampDialog(
+    initial: Stamp?,
+    eras: List<Era>,
+    onDismiss: () -> Unit,
+    onConfirm: (Stamp) -> Unit,
+) {
+    var eraId by remember {
+        mutableStateOf(initial?.eraId?.ifBlank { null } ?: eras.firstOrNull()?.id.orEmpty())
+    }
+    var year by remember { mutableStateOf(initial?.year?.takeIf { it != 0L }?.toString() ?: "") }
+    var month by remember { mutableStateOf(initial?.month?.takeIf { it > 0 }?.toString() ?: "") }
+    var day by remember { mutableStateOf(initial?.day?.takeIf { it > 0 }?.toString() ?: "") }
+
+    val stamp = Stamp(
+        eraId = eraId,
+        year = year.toLongOrNull() ?: 0L,
+        month = month.toIntOrNull()?.coerceIn(0, 12) ?: 0,
+        day = day.toIntOrNull()?.coerceIn(0, 31) ?: 0,
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stampText(eras, stamp)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                var expanded by remember { mutableStateOf(false) }
+                val eraName = TimelineMath.eraOf(eras, eraId)?.name ?: tr(R.string.tl_eras)
+                Box {
+                    TextButton(onClick = { expanded = true }) {
+                        Text(eraName)
+                        Icon(
+                            Icons.Outlined.ArrowDropDown,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        eras.forEach { era ->
+                            DropdownMenuItem(
+                                text = { Text(era.name) },
+                                onClick = { eraId = era.id; expanded = false },
+                            )
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = year,
+                        onValueChange = { year = it.filter(Char::isDigit) },
+                        label = { Text(tr(R.string.tl_year)) },
+                        singleLine = true,
+                        modifier = Modifier.width(110.dp),
+                    )
+                    OutlinedTextField(
+                        value = month,
+                        onValueChange = { month = it.filter(Char::isDigit).take(2) },
+                        label = { Text(tr(R.string.tl_month)) },
+                        singleLine = true,
+                        modifier = Modifier.width(84.dp),
+                    )
+                    OutlinedTextField(
+                        value = day,
+                        onValueChange = { day = it.filter(Char::isDigit).take(2) },
+                        label = { Text(tr(R.string.tl_day)) },
+                        singleLine = true,
+                        modifier = Modifier.width(84.dp),
+                    )
+                }
+                Text(
+                    tr(R.string.tl_era_start_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(stamp) },
+                /* 年都不填就没有时间点可言 —— 与其存一个 0 年，不如不让保存 */
+                enabled = stamp.year != 0L,
+            ) { Text(tr(R.string.tl_save)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr(R.string.tl_cancel)) } },
+    )
+}

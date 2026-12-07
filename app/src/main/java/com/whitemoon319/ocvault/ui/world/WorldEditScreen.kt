@@ -54,10 +54,14 @@ import com.whitemoon319.ocvault.ui.VaultViewModel
 import kotlinx.coroutines.delay
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.text.tr
+import com.whitemoon319.ocvault.ui.timeline.StampField
+import com.whitemoon319.ocvault.data.model.TimelineMath
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
+    /* 建立 / 灭亡、国祚都按当前企划的纪元表换算 */
+    val timeline by vm.timeline.collectAsStateWithLifecycle()
     var draft by remember(id) { mutableStateOf<WorldEntry?>(null) }
     var loaded by remember(id) { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -231,6 +235,38 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                     maxLines = 20,
                     shape = MaterialTheme.shapes.medium,
                 )
+            }
+            item {
+                /*
+                 * 建立 / 灭亡。两个都填 → 国祚；只填建立 → 不算（没有「现在」这个
+                 * 参照点，硬算成「至今 N 年」要么用系统时间、要么用时间轴最后一个
+                 * 时间点，两种都对用户没有意义，所以干脆不显示）。
+                 */
+                val span = entry.founded?.let { f ->
+                    entry.ended?.let { e -> TimelineMath.yearsBetween(timeline.eras, f, e) }
+                }
+                Column(Modifier.fillMaxWidth()) {
+                    StampField(
+                        label = tr(R.string.wd_founded),
+                        stamp = entry.founded,
+                        eras = timeline.eras,
+                        onPick = { draft = entry.copy(founded = it) },
+                    )
+                    StampField(
+                        label = tr(R.string.wd_ended),
+                        stamp = entry.ended,
+                        eras = timeline.eras,
+                        onPick = { draft = entry.copy(ended = it) },
+                    )
+                    if (span != null && span > 0) {
+                        Text(
+                            tr(R.string.tl_span, span),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(start = 72.dp, bottom = 8.dp),
+                        )
+                    }
+                }
             }
 
             if (ocs.isNotEmpty()) {
