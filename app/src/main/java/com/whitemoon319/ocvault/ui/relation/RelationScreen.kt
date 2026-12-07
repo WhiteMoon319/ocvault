@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -65,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -114,6 +116,47 @@ fun RelationScreen(
     var newFrom by remember { mutableStateOf<String?>(null) }
     var newTo by remember { mutableStateOf<String?>(null) }
     var resetTick by remember { mutableStateOf(0) }
+
+    /*
+     * ── 导出 PNG ──────────────────────────────────────────────────
+     *
+     * 做法是「把图区域那块屏幕截下来」，不是重新用 Canvas 画一遍离屏图：
+     *
+     *   · 重画一遍等于把连线、箭头、标签、节点卡片、头像全部再实现一次 ——
+     *     只要有一处和屏幕上的不一致，导出的图就是另一个样子。
+     *   · 截图拿到的是**用户此刻看到的**（缩放、平移、拖过的位置、选中高亮），
+     *     这恰好是他按下「导出」时想留下的东西。
+     *
+     * `hostView.draw(canvas)` 画的是整棵 View 树，所以用 translate 把图区域
+     * 的窗口坐标抵消掉，得到的就是那一块。
+     */
+    var graphBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
+    val hostView = androidx.compose.ui.platform.LocalView.current
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val exportDone = tr(R.string.rel_export_done)
+    val exportFail = tr(R.string.rel_export_failed)
+
+    fun exportGraph() {
+        val b = graphBounds
+        if (b.width <= 0f || b.height <= 0f) return
+        val ok = runCatching {
+            val w = b.width.toInt().coerceAtLeast(1)
+            val h = b.height.toInt().coerceAtLeast(1)
+            val bmp = android.graphics.Bitmap.createBitmap(
+                w, h, android.graphics.Bitmap.Config.ARGB_8888,
+            )
+            val canvas = android.graphics.Canvas(bmp)
+            canvas.translate(-b.left, -b.top)
+            hostView.draw(canvas)
+            savePng(ctx, bmp)
+            bmp.recycle()
+        }.getOrDefault(false)
+        android.widget.Toast.makeText(
+            ctx,
+            if (ok) exportDone else exportFail,
+            android.widget.Toast.LENGTH_SHORT,
+        ).show()
+    }
 
     val selectedOc = ocs.firstOrNull { it.id == selectedId }
     val shown = remember(relations, selectedId) {
@@ -179,6 +222,9 @@ fun RelationScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { exportGraph() }) {
+                        Icon(Icons.Outlined.Save, contentDescription = tr(R.string.rel_export))
+                    }
                     IconButton(onClick = { resetTick++ }) {
                         Icon(Icons.Outlined.CenterFocusStrong, contentDescription = tr(R.string.rel_relayout))
                     }
@@ -252,6 +298,7 @@ fun RelationScreen(
                     selectedId = selectedId,
                     onSelect = { selectedId = if (selectedId == it) null else it },
                     resetTick = resetTick,
+                    onBounds = { graphBounds = it },
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 )
 
@@ -505,6 +552,7 @@ private fun GraphArea(
     selectedId: String?,
     onSelect: (String) -> Unit,
     resetTick: Int,
+    onBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -564,7 +612,9 @@ private fun GraphArea(
 
     LaunchedEffect(resetTick) { userPos.clear() }
 
-    BoxWithConstraints(modifier) {
+    BoxWithConstraints(
+        modifier.onGloballyPositioned { onBounds(it.boundsInWindow()) },
+    ) {
         val w = with(density) { maxWidth.toPx() }
         val h = with(density) { maxHeight.toPx() }
 
@@ -999,4 +1049,43 @@ private fun forceLayout(
         }
     }
     return pos
+}
+
+/**
+ * 把一张 Bitmap 写进相册。
+ *
+ * Android 10 起走 MediaStore 的 `RELATIVE_PATH` + `IS_PENDING`，**不需要任何权限**。
+ * 10 以下没有这两个字段，往 `EXTERNAL_CONTENT_URI` 插需要 WRITE_EXTERNAL_STORAGE ——
+ * 没申请就失败。
+ *
+ * 这是有意的取舍：minSdk 是 26，但为两代老系统多要一个存储权限，等于让所有新系统
+ * 用户也看那个授权框。宁可老机器上导出失败并提示，也不把权限塞给所有人。
+ */
+private fun savePng(ctx: android.content.Context, bmp: android.graphics.Bitmap): Boolean {
+    val resolver = ctx.contentResolver
+    val values = android.content.ContentValues().apply {
+        put(
+            android.provider.MediaStore.Images.Media.DISPLAY_NAME,
+            "relation-${System.currentTimeMillis()}.png",
+        )
+        put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/尺素寸心")
+            /* 写完之前标记 pending，避免相册里出现一张半截图 */
+            put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
+        }
+    }
+    val uri = resolver.insert(
+        android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+        values,
+    ) ?: return false
+    val wrote = resolver.openOutputStream(uri)?.use {
+        bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+    } ?: false
+    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+        values.clear()
+        values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
+        resolver.update(uri, values, null, null)
+    }
+    return wrote
 }

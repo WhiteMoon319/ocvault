@@ -97,6 +97,12 @@
     <string name="ed_gallery_failed_lit">此图难缩，请易之</string>
     <string name="ed_gallery_remove">移除这张图</string>
     <string name="ed_gallery_remove_lit">去此图</string>
+    <string name="rel_export">导出图片</string>
+    <string name="rel_export_lit">图而存之</string>
+    <string name="rel_export_done">已保存到相册</string>
+    <string name="rel_export_done_lit">已存于相册</string>
+    <string name="rel_export_failed">导出失败</string>
+    <string name="rel_export_failed_lit">未能图之</string>
     <string name="label_sync">同步</string>
     <string name="label_sync_lit">相合</string>
     <string name="label_account">账号</string>

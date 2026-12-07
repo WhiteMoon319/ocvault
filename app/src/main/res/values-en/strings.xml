@@ -97,6 +97,12 @@
     <string name="ed_gallery_failed_lit">Could not compress this picture small enough — try another</string>
     <string name="ed_gallery_remove">Remove this picture</string>
     <string name="ed_gallery_remove_lit">Remove this picture</string>
+    <string name="rel_export">Export image</string>
+    <string name="rel_export_lit">Export image</string>
+    <string name="rel_export_done">Saved to gallery</string>
+    <string name="rel_export_done_lit">Saved to gallery</string>
+    <string name="rel_export_failed">Export failed</string>
+    <string name="rel_export_failed_lit">Export failed</string>
     <string name="label_sync">Sync</string>
     <string name="label_sync_lit">Sync</string>
     <string name="label_account">Account</string>
