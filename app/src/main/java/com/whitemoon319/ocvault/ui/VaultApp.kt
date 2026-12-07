@@ -1,6 +1,10 @@
 package com.whitemoon319.ocvault.ui
 
 import android.widget.Toast
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -28,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -109,9 +114,30 @@ fun VaultApp(vm: VaultViewModel = viewModel()) {
             vm.autoSync()
         }
     }
-
     // 编辑页全屏，不显示底栏 —— 写东西的时候底部那排图标只是噪音
     val showBar = TABS.any { it.route == route }
+
+    /*
+     * ── 预测性返回（predictive back）───────────────────────────────
+     *
+     * 返回手势在手指抬起**之前**就开始把进度交给应用，于是屏幕上可以提前
+     * 演出「这一页正在退场」。没有预览的返回是「手一抬，页面没了」，快得
+     * 让人不知道自己按的是返回还是误触。
+     *
+     * 这里只用缩进量这一个信号：整块内容跟着手势缩小，取消就复位。不用水平位移，
+     * 因为本项目的五个 Tab 是平级的，横移会暗示「左右还有页」，而实际上
+     * 没有。
+     *
+     * 出场条件 `nav.previousBackStackEntry != null`：
+     *   - 五个 Tab 的根页面 → 手势交给系统，系统自己播「退回桌面」的动画
+     *   - 详情 / 编辑 / 设置页 → 由下面那个 handler 接管
+     */
+    val canGoBack = nav.previousBackStackEntry != null
+    val backScale = remember { Animatable(1f) }
+
+    /* 手势位移到多少页面就缩多少。0.06 是能感觉到、又不至于让字变形的量 */
+    val backShrink = 0.06f
+
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -186,81 +212,126 @@ fun VaultApp(vm: VaultViewModel = viewModel()) {
             }
         },
     ) { padding ->
-        NavHost(
-            navController = nav,
-            startDestination = "projects",
-            /*
-             * 只吃底栏高度。
-             *
-             * 顶部一像素都不要拿 —— 状态栏那块由每个屏幕自己的 TopAppBar
-             * 处理（它的 windowInsets 默认就含 statusBar）。两边都要就是
-             * 吃两次，标题会被推下去一大截。
-             */
-            modifier = Modifier.padding(bottom = padding.calculateBottomPadding()),
-        ) {
-            /* 第一屏：选企划。点进去之后其余四个 Tab 才有内容 */
-            composable("projects") {
-                ProjectScreen(
-                    vm = vm,
-                    onOpenProject = { nav.navigate("profile") },
-                    onOpenSettings = { nav.navigate("settings") },
-                )
+        /*
+         * 这一层 Box 不只是排版用的。预测性返回的 handler 必须注册在
+         * NavHost **之后** —— 理由见下面那段长注释，一句话是「后注册的
+         * 回调先被调用」，而「之后」在 Compose 里只能是同一层的后一个子节点。
+         */
+        Box(Modifier.fillMaxSize()) {
+            NavHost(
+                navController = nav,
+                startDestination = "projects",
+                /*
+                 * 只吃底栏高度。
+                 *
+                 * 顶部一像素都不要拿 —— 状态栏那块由每个屏幕自己的 TopAppBar
+                 * 处理（它的 windowInsets 默认就含 statusBar）。两边都要就是
+                 * 吃两次，标题会被推下去一大截。
+                 */
+                modifier = Modifier
+                    .padding(bottom = padding.calculateBottomPadding())
+                    /* 返回手势进行中，整块内容按进度缩小，松手再弹回 */
+                    .graphicsLayer {
+                        scaleX = backScale.value
+                        scaleY = backScale.value
+                    },
+            ) {
+                /* 第一屏：选企划。点进去之后其余四个 Tab 才有内容 */
+                composable("projects") {
+                    ProjectScreen(
+                        vm = vm,
+                        onOpenProject = { nav.navigate("profile") },
+                        onOpenSettings = { nav.navigate("settings") },
+                    )
+                }
+
+                /*
+                 * 设置是全局页，不属于任何企划，也不进底栏。
+                 *
+                 * 不在 TABS 里 → showBar 为 false → 自动不显示底部导航栏，
+                 * 也不用吃底栏高度。低频动作占一个常驻 Tab 是浪费。
+                 */
+                composable("settings") {
+                    SettingsScreen(vm = vm, onBack = { nav.popBackStack() })
+                }
+
+                composable("profile") {
+                    ProfileScreen(
+                        vm = vm,
+                        onOpen = { nav.navigate("oc/$it") },
+                    )
+                }
+                composable("oc/{id}") { back ->
+                    OcEditScreen(
+                        vm = vm,
+                        ocId = back.arguments?.getString("id").orEmpty(),
+                        onBack = { nav.popBackStack() },
+                    )
+                }
+
+                composable("world") {
+                    WorldScreen(
+                        vm = vm,
+                        onOpen = { nav.navigate("world/$it") },
+                    )
+                }
+                composable("world/{id}") { back ->
+                    WorldEditScreen(
+                        vm = vm,
+                        id = back.arguments?.getString("id").orEmpty(),
+                        onBack = { nav.popBackStack() },
+                    )
+                }
+
+                composable("relation") {
+                    RelationScreen(
+                        vm = vm,
+                        onOpen = { nav.navigate("relation/$it") },
+                        onCreate = { a, b, created -> nav.navigate("relation/$created") },
+                    )
+                }
+                composable("relation/{id}") { back ->
+                    RelationEditScreen(
+                        vm = vm,
+                        id = back.arguments?.getString("id").orEmpty(),
+                        onBack = { nav.popBackStack() },
+                    )
+                }
+
+                composable("quiz") { QuizScreen(vm) }
             }
 
             /*
-             * 设置是全局页，不属于任何企划，也不进底栏。
+             * ── 为什么这个 handler 写在 NavHost 后面，而不是包在它外面 ──
              *
-             * 不在 TABS 里 → showBar 为 false → 自动不显示底部导航栏，
-             * 也不用吃底栏高度。低频动作占一个常驻 Tab 是浪费。
+             * 返回手势最终由 `OnBackPressedDispatcher` 派发，而它是**倒序**
+             * 调用的：最后注册的回调最先被调用。Compose 里 `BackHandler` 用
+             * DisposableEffect 注册，同一层的兄弟节点按声明顺序注册 —— 所以
+             * NavHost 内部那个回调比这里先注册，这里就排在它前面，能拿到
+             * 手势进度。
+             *
+             * 反过来（把这个 handler 包在 NavHost 外面）语法上更自然，但父子
+             * 之间是「父先注册、子后注册」，于是 NavHost 抢先 pop，预览动画
+             * 一帧都播不出来 —— 表现是「代码在，看着没生效」，最难查的那种。
+             *
+             * 手势走完（手指抬起）时，progress 流正常结束，系统接着把返回派
+             * 发给下一个回调，也就是 NavHost 自己 —— pop 由它做。这里**不要**
+             * 手动调 popBackStack，否则一次手势会退两层。
              */
-            composable("settings") {
-                SettingsScreen(vm = vm, onBack = { nav.popBackStack() })
+            PredictiveBackHandler(enabled = canGoBack) { progress ->
+                try {
+                    progress.collect { event ->
+                        backScale.snapTo(1f - backShrink * event.progress.coerceIn(0f, 1f))
+                    }
+                } finally {
+                    /*
+                     * 手势中途往回拖（取消）时协程被取消，这里直接复位；
+                     * 正常抬手时页面马上被 pop 掉，复位看不见，也不需要动画。
+                     * snapTo 没有挂起点，即便协程已取消也照样生效。
+                     */
+                    backScale.snapTo(1f)
+                }
             }
-
-            composable("profile") {
-                ProfileScreen(
-                    vm = vm,
-                    onOpen = { nav.navigate("oc/$it") },
-                )
-            }
-            composable("oc/{id}") { back ->
-                OcEditScreen(
-                    vm = vm,
-                    ocId = back.arguments?.getString("id").orEmpty(),
-                    onBack = { nav.popBackStack() },
-                )
-            }
-
-            composable("world") {
-                WorldScreen(
-                    vm = vm,
-                    onOpen = { nav.navigate("world/$it") },
-                )
-            }
-            composable("world/{id}") { back ->
-                WorldEditScreen(
-                    vm = vm,
-                    id = back.arguments?.getString("id").orEmpty(),
-                    onBack = { nav.popBackStack() },
-                )
-            }
-
-            composable("relation") {
-                RelationScreen(
-                    vm = vm,
-                    onOpen = { nav.navigate("relation/$it") },
-                    onCreate = { a, b, created -> nav.navigate("relation/$created") },
-                )
-            }
-            composable("relation/{id}") { back ->
-                RelationEditScreen(
-                    vm = vm,
-                    id = back.arguments?.getString("id").orEmpty(),
-                    onBack = { nav.popBackStack() },
-                )
-            }
-
-            composable("quiz") { QuizScreen(vm) }
         }
     }
 }

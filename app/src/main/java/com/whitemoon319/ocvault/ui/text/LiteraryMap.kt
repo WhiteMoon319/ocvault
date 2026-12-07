@@ -257,6 +257,15 @@ internal object LiteraryMap {
         R.string.rel_search_empty to R.string.rel_search_empty_lit,
         R.string.ed_qa_title to R.string.ed_qa_title_lit,
         R.string.ed_qa_count to R.string.ed_qa_count_lit,
+        R.string.set_appearance to R.string.set_appearance_lit,
+        R.string.set_backdrop to R.string.set_backdrop_lit,
+        R.string.set_backdrop_none to R.string.set_backdrop_none_lit,
+        R.string.set_backdrop_set to R.string.set_backdrop_set_lit,
+        R.string.set_backdrop_clear to R.string.set_backdrop_clear_lit,
+        R.string.set_glass to R.string.set_glass_lit,
+        R.string.set_glass_desc to R.string.set_glass_desc_lit,
+        R.string.set_blur to R.string.set_blur_lit,
+        R.string.set_scrim to R.string.set_scrim_lit,
     )
 
     /** 没有雅言版本时返回 0，调用方退回白话 */

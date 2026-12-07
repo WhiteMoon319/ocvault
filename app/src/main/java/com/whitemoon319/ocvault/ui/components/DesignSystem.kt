@@ -83,6 +83,10 @@ fun SectionHeader(
  *
  * 与 M3 默认 [Card] 的区别：elevation 固定 0、容器色默认 `surface`。
  * 卡片不靠阴影「浮起来」，靠它和背景之间那一点点明度差 + 分隔线。
+ *
+ * 玻璃模式**不在这里做**：那是配色层的事（`ColorScheme.toGlass()`），
+ * 把 surface 族整体降到 0.82 透明度，卡片拿到手就已经是半透明的。
+ * 在卡片里再涂一层半透明，等于两层叠加，颜色会越叠越脏。
  */
 @Composable
 fun AppCard(

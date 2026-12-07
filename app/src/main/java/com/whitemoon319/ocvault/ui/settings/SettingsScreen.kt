@@ -36,6 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,11 +46,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.text.tr
+import com.whitemoon319.ocvault.ui.appearance.Backdrop
+import kotlinx.coroutines.launch
 import com.whitemoon319.ocvault.ui.text.StylePref
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -119,6 +123,22 @@ fun SettingsScreen(
 
     /* 文采开关：雅言 / 白话。和语言（locale）正交，见 ui/text/Words.kt */
     val literary by StylePref.literary.collectAsStateWithLifecycle()
+
+    /* 外观：背景图 / 玻璃 / 模糊 / 压暗。与文风一样是纯显示偏好，不进同步 */
+    val hasBackdrop by Backdrop.hasImage.collectAsStateWithLifecycle()
+    val glassOn by Backdrop.glass.collectAsStateWithLifecycle()
+    val blurLevel by Backdrop.blur.collectAsStateWithLifecycle()
+    val scrimLevel by Backdrop.scrim.collectAsStateWithLifecycle()
+    val uiScope = rememberCoroutineScope()
+    val backdropPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        /*
+         * 选完立刻拷进沙箱（在 Backdrop 里做）。相册那条 URI 的读权限
+         * 活不过这次 Intent，直接存 URI 下次启动就是一张空图。
+         */
+        if (uri != null) uiScope.launch { Backdrop.setImage(ctx, uri) }
+    }
     val syncNote by vm.syncNote.collectAsStateWithLifecycle()
     val conflicts by vm.openConflicts.collectAsStateWithLifecycle()
 
@@ -258,6 +278,56 @@ fun SettingsScreen(
                                 Switch(checked = literary, onCheckedChange = null)
                             },
                         )
+                    }
+                }
+            }
+
+            item {
+                Column {
+                    SectionHeader(tr(R.string.set_appearance))
+                    SettingsGroup {
+                        SettingRow(
+                            title = tr(R.string.set_backdrop),
+                            description = if (hasBackdrop) {
+                                tr(R.string.set_backdrop_set)
+                            } else {
+                                tr(R.string.set_backdrop_none)
+                            },
+                            onClick = { backdropPicker.launch("image/*") },
+                        )
+                        if (hasBackdrop) {
+                            ListItemDivider()
+                            SettingRow(
+                                title = tr(R.string.set_backdrop_clear),
+                                onClick = { Backdrop.clearImage(ctx) },
+                            )
+                            ListItemDivider()
+                            /*
+                             * 玻璃开关。关掉后卡片退回不透明，但背景图仍在 ——
+                             * 这两件事是独立的，配色层靠 toGlass() 分开处理。
+                             */
+                            SettingRow(
+                                title = tr(R.string.set_glass),
+                                description = tr(R.string.set_glass_desc),
+                                toggled = glassOn,
+                                onClick = { Backdrop.setGlass(ctx, !glassOn) },
+                                trailing = {
+                                    Switch(checked = glassOn, onCheckedChange = null)
+                                },
+                            )
+                            ListItemDivider()
+                            SliderRow(
+                                title = tr(R.string.set_blur),
+                                value = blurLevel,
+                                onCommit = { Backdrop.setBlur(ctx, it) },
+                            )
+                            ListItemDivider()
+                            SliderRow(
+                                title = tr(R.string.set_scrim),
+                                value = scrimLevel / Backdrop.MAX_SCRIM,
+                                onCommit = { Backdrop.setScrim(ctx, it * Backdrop.MAX_SCRIM) },
+                            )
+                        }
                     }
                 }
             }
@@ -565,4 +635,38 @@ private fun LoginDialog(
             TextButton(onClick = onDismiss, enabled = !busy) { Text(tr(R.string.label_cancel)) }
         },
     )
+}
+
+/**
+ * 带标题的滑杆。
+ *
+ * 单独抽出来是因为设置页里已经有两个：模糊与压暗。两者只差一个「值怎么映射」，
+ * 而映射写在调用点（压暗要乘 MAX_SCRIM），这里只管画。
+ */
+@Composable
+private fun SliderRow(
+    title: String,
+    value: Float,
+    onCommit: (Float) -> Unit,
+) {
+    /*
+     * 拖动中的值只存在本地，**松手才落库**。
+     *
+     * 这两个滑杆控制的是全屏背景：模糊半径一变，整块 1200×2608 的位图就要
+     * 重算一遍。如果每帧都写进 Backdrop（进而让 MainActivity 重组），手感
+     * 会直接碎掉 —— 手指在动，画面跟不上。
+     */
+    var draft by remember(value) { mutableStateOf(value) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+    ) {
+        Text(title, style = MaterialTheme.typography.bodyMedium)
+        Slider(
+            value = draft,
+            onValueChange = { draft = it },
+            onValueChangeFinished = { onCommit(draft) },
+        )
+    }
 }

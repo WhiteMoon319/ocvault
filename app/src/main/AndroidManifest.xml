@@ -27,9 +27,23 @@
         会出现「语言」一项，列出 zh-CN / en 两种，用户不用改系统语言。
         API 33 以下这个属性被忽略，按系统 Locale 走。
     -->
+        <!--
+        android:enableOnBackInvokedCallback —— 预测性返回的总闸。
+
+        Android 13（API 33）起系统提供「预测性返回」：手指还没抬起，系统就
+        把返回手势的进度交给应用，让应用提前播放退场动画。
+
+        不写这一条，`PredictiveBackHandler` 一次都不会被回调，也不会报错 ——
+        手势直接走老的 onBackPressed，表现是「返回能用，但没有预览」。
+        targetSdk 34 时这个属性的默认值是 false，必须显式打开。
+
+        真机验证方式：手指从屏幕边缘往里拖但**不抬起**，当前页应该跟着手指
+        一起缩小；抬起才真正返回，反悔往回拖就复位。
+    -->
     <application
         android:name=".OcApp"
         android:allowBackup="true"
+        android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"

@@ -15,6 +15,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -297,6 +298,81 @@ private object NoIndication : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode = NoIndicationNode()
     override fun hashCode(): Int = -1
     override fun equals(other: Any?): Boolean = other === this
+}
+
+/** 副标题 / 次要文字这类前景色的透明度档位，与 MAA-Meow 的 `MaaThemeAlphas` 对齐 —— 见上方 [Alphas] */
+
+/** 主界面自定义背景启用时，卡片 / 表面的默认不透明度（玻璃拟态）。 */
+const val GLASS_SURFACE_ALPHA = 0.82f
+
+/**
+ * 生成玻璃版配色。
+ *
+ * ── 为什么要改整套配色，而不是在卡片上贴透明度 ───────────────
+ *
+ * 这个 App 的每一屏都是 `Scaffold(containerColor = colorScheme.background)`，
+ * 卡片是 `colorScheme.surface`，对话框是 `surfaceContainerHigh`……
+ * 如果在卡片里各自涂一层半透明，那 ① 每一处都得想起涂，漏一处就是一块砖；
+ * ② `background` 仍然不透明，背景图被整片盖住，功能等于没做。
+ *
+ * 换配色是一处改动、全局生效：`background` 置透明让图露出来，surface 族
+ * 统一降到 0.82 让卡片像蒙了一层玻璃，而 `on*` 前景色**保持不透明** ——
+ * 它们的职责就是文字可读性，跟着变透明只会让人看不清。
+ *
+ * 做法对齐 Aliothmoon/MAA-Meow 的 `ColorScheme.toGlass()`。
+ *
+ * ── 唯一一处偏离：`surfaceContainerHigh` / `surfaceContainerHighest` ──
+ *
+ * MAA-Meow 把每一档 surface 都降到 0.82，然后在自己的对话框封装里用
+ * [OpaqueTheme] 换回不透明配色。本项目没有那样的统一对话框封装 —— 二十
+ * 多处 `AlertDialog` 分散在九个文件里，逐个包一层既容易漏，也很难在复查
+ * 时看出漏了哪儿。
+ *
+ * 而 M3 的 `AlertDialog` 容器正是 `surfaceContainerHigh`。所以这里把这两档
+ * 留成不透明：对话框自带一块实底，页面与卡片照旧玻璃。全项目没有第二处
+ * 直接引用这两档（`grep surfaceContainerHigh` 只剩注释），改动面是零。
+ *
+ * 反方向的 `ModalBottomSheet` 用的是 `surfaceContainerLow`，会跟着变透明 ——
+ * 这是想要的：底部弹层压在当前页上，透出底下那层才对。
+ *
+ * 代价：如果哪天要写「通透的底部弹层」，得自己包 [OpaqueTheme] 反向控制。
+ */
+fun ColorScheme.toGlass(surfaceAlpha: Float = GLASS_SURFACE_ALPHA): ColorScheme = copy(
+    background = Color.Transparent,
+    surface = surface.copy(alpha = surfaceAlpha),
+    surfaceVariant = surfaceVariant.copy(alpha = surfaceAlpha),
+    surfaceBright = surfaceBright.copy(alpha = surfaceAlpha),
+    surfaceDim = surfaceDim.copy(alpha = surfaceAlpha),
+    surfaceContainer = surfaceContainer.copy(alpha = surfaceAlpha),
+    surfaceContainerLowest = surfaceContainerLowest.copy(alpha = surfaceAlpha),
+    surfaceContainerLow = surfaceContainerLow.copy(alpha = surfaceAlpha),
+    /* 对话框容器：见上方「唯一一处偏离」 */
+    surfaceContainerHigh = surfaceContainerHigh,
+    surfaceContainerHighest = surfaceContainerHighest,
+)
+
+/**
+ * 玻璃生效前的那套「不透明配色」。
+ *
+ * 弹窗是独立窗口、不共享主界面的背景图 —— 用半透明配色会透出它后面的
+ * 窗口底色，看上去像没画完。[OpaqueTheme] 靠它把弹窗临时换回不透明。
+ */
+val LocalOpaqueColorScheme = staticCompositionLocalOf<ColorScheme?> { null }
+
+/**
+ * 在玻璃作用域里恢复不透明配色。
+ *
+ * 不在玻璃作用域时（[LocalOpaqueColorScheme] 为空，或与当前配色是同一个）
+ * 原样透传，没有副作用，所以可以无条件包在任何弹窗外面。
+ */
+@Composable
+fun OpaqueTheme(content: @Composable () -> Unit) {
+    val opaque = LocalOpaqueColorScheme.current
+    if (opaque == null || opaque === MaterialTheme.colorScheme) {
+        content()
+    } else {
+        MaterialTheme(colorScheme = opaque, content = content)
+    }
 }
 
 @Composable

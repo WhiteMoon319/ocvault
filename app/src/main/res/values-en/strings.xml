@@ -502,4 +502,22 @@
     <string name="ed_qa_title_lit">Questions about them</string>
     <string name="ed_qa_count">%1$s in all, from the daily question</string>
     <string name="ed_qa_count_lit">%1$s in all, from the daily question</string>
+    <string name="set_appearance">Appearance</string>
+    <string name="set_appearance_lit">Appearance</string>
+    <string name="set_backdrop">Background image</string>
+    <string name="set_backdrop_lit">Background image</string>
+    <string name="set_backdrop_none">Not set · tap to pick one from the gallery</string>
+    <string name="set_backdrop_none_lit">Not set · tap to pick one from the gallery</string>
+    <string name="set_backdrop_set">Set · tap to change it</string>
+    <string name="set_backdrop_set_lit">Set · tap to change it</string>
+    <string name="set_backdrop_clear">Remove background</string>
+    <string name="set_backdrop_clear_lit">Remove background</string>
+    <string name="set_glass">Glass cards</string>
+    <string name="set_glass_lit">Glass cards</string>
+    <string name="set_glass_desc">Cards turn translucent so the background shows through. Text stays opaque.</string>
+    <string name="set_glass_desc_lit">Cards turn translucent so the background shows through. Text stays opaque.</string>
+    <string name="set_blur">Background blur</string>
+    <string name="set_blur_lit">Background blur</string>
+    <string name="set_scrim">Dim</string>
+    <string name="set_scrim_lit">Dim</string>
 </resources>

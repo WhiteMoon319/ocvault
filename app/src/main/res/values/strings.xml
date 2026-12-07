@@ -502,4 +502,22 @@
     <string name="ed_qa_title_lit">与彼问对</string>
     <string name="ed_qa_count">共 %1$s 条，来自每日一问</string>
     <string name="ed_qa_count_lit">都 %1$s 条，出于日课</string>
+    <string name="set_appearance">外观</string>
+    <string name="set_appearance_lit">观感</string>
+    <string name="set_backdrop">背景图</string>
+    <string name="set_backdrop_lit">背景</string>
+    <string name="set_backdrop_none">未设置 · 点一下从相册选一张</string>
+    <string name="set_backdrop_none_lit">未设 · 点此自相册取一图</string>
+    <string name="set_backdrop_set">已设置 · 点一下换一张</string>
+    <string name="set_backdrop_set_lit">已设 · 点此换一图</string>
+    <string name="set_backdrop_clear">移除背景图</string>
+    <string name="set_backdrop_clear_lit">去背景</string>
+    <string name="set_glass">玻璃卡片</string>
+    <string name="set_glass_lit">琉璃卡片</string>
+    <string name="set_glass_desc">卡片半透明，透出背景图；前景文字保持不透明。</string>
+    <string name="set_glass_desc_lit">卡片半透，使背景透出；字色不变，犹可读也。</string>
+    <string name="set_blur">背景模糊</string>
+    <string name="set_blur_lit">背景模糊</string>
+    <string name="set_scrim">压暗</string>
+    <string name="set_scrim_lit">压暗</string>
 </resources>
