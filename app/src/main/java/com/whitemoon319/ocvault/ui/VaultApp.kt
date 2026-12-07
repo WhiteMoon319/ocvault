@@ -54,6 +54,7 @@ import com.whitemoon319.ocvault.ui.quiz.QuizScreen
 import com.whitemoon319.ocvault.ui.relation.RelationEditScreen
 import com.whitemoon319.ocvault.ui.relation.RelationScreen
 import com.whitemoon319.ocvault.ui.settings.SettingsScreen
+import com.whitemoon319.ocvault.ui.settings.WallpaperSettingsScreen
 import com.whitemoon319.ocvault.ui.world.WorldEditScreen
 import com.whitemoon319.ocvault.ui.world.WorldScreen
 
@@ -295,7 +296,19 @@ fun VaultApp(
                  * 也不用吃底栏高度。低频动作占一个常驻 Tab 是浪费。
                  */
                 composable("settings") {
-                    SettingsScreen(vm = vm, onBack = { nav.popBackStack() })
+                    SettingsScreen(
+                        vm = vm,
+                        onBack = { nav.popBackStack() },
+                        onOpenWallpaper = { nav.navigate("settings/backdrop") },
+                    )
+                }
+                /*
+                 * 背景二级页。同 MAA-Meow 的 WallpaperSettingsView：
+                 * 六个外观项（含三个滑杆）单独一页，设置首页只留入口。
+                 * 不在 TABS 里 → showBar 为 false → 自动不显示底栏。
+                 */
+                composable("settings/backdrop") {
+                    WallpaperSettingsScreen(onBack = { nav.popBackStack() })
                 }
 
                 composable("profile") {

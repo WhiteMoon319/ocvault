@@ -344,27 +344,6 @@ fun ColorScheme.toGlass(surfaceAlpha: Float = GLASS_SURFACE_ALPHA): ColorScheme 
 )
 
 /**
- * 只把窗口底色变透明，surface 族**保持不透明**。
- *
- * ── 为什么需要这个，而不只有 [toGlass] ──────────────────────
- *
- * 「有背景图」和「玻璃卡片」是两件事：
- *
- *   | 背景图 | 玻璃 | 期望 |
- *   |---|---|---|
- *   | 无 | – | 普通不透明配色 |
- *   | 有 | 开 | 底色透明 + 卡片 0.82（[toGlass]）|
- *   | 有 | 关 | 底色透明 + 卡片不透明（本函数）|
- *
- * 第三行就是这里。早先版本把两者绑在一起 —— 关掉玻璃就退回原配色，而原配色的
- * `background` 是不透明的，于是 `Scaffold(containerColor = background)` 把那层图
- * 整片盖住：用户看到的是「关掉玻璃，背景图也没了」。
- *
- * 关玻璃的正确含义是「卡片别半透明」，不是「别要背景图」。
- */
-fun ColorScheme.withTransparentBackground(): ColorScheme = copy(background = Color.Transparent)
-
-/**
  * 玻璃生效前的那套「不透明配色」。
  *
  * 弹窗是独立窗口、不共享主界面的背景图 —— 用半透明配色会透出它后面的

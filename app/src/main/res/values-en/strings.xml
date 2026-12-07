@@ -512,10 +512,6 @@
     <string name="set_backdrop_set_lit">Set · tap to change it</string>
     <string name="set_backdrop_clear">Remove background</string>
     <string name="set_backdrop_clear_lit">Remove background</string>
-    <string name="set_glass">Glass cards</string>
-    <string name="set_glass_lit">Glass cards</string>
-    <string name="set_glass_desc">Cards turn translucent so the backdrop shows through. Turning it off keeps the backdrop.</string>
-    <string name="set_glass_desc_lit">Cards turn translucent so the backdrop shows through. Turning it off keeps the backdrop.</string>
     <string name="set_blur">Background blur</string>
     <string name="set_blur_lit">Background blur</string>
     <string name="set_scrim">Dim</string>
@@ -534,4 +530,12 @@
     <string name="set_backdrop_monet_lit">Palette from image</string>
     <string name="set_backdrop_monet_desc">Rebuild the whole palette from the hues of the backdrop</string>
     <string name="set_backdrop_monet_desc_lit">Rebuild the whole palette from the hues of the backdrop</string>
+    <string name="set_backdrop_enable">Custom backdrop</string>
+    <string name="set_backdrop_enable_lit">Custom backdrop</string>
+    <string name="set_backdrop_enable_desc">Fill the screen with your own image; cards turn translucent so it shows through</string>
+    <string name="set_backdrop_enable_desc_lit">Fill the screen with your own image; cards turn translucent so it shows through</string>
+    <string name="set_backdrop_pick">Choose an image</string>
+    <string name="set_backdrop_pick_lit">Choose an image</string>
+    <string name="set_backdrop_replace">Replace</string>
+    <string name="set_backdrop_replace_lit">Replace</string>
 </resources>

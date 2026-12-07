@@ -32,6 +32,12 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.Slider
+import kotlin.math.roundToInt
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -294,4 +300,52 @@ fun Tag(
             .background(containerColor)
             .padding(horizontal = 6.dp, vertical = 2.dp),
     )
+}
+
+/**
+ * 带标题的滑杆。
+ *
+ * 设置页与背景二级页共用。只有一个职责：把 0..1 画成一根带百分比的滑杆。
+ *
+ * 拖动中的值只存在本地、**松手才落库**（`onCommit`）：这几个滑杆控制的是全屏背景，
+ * 每帧写一次偏好会让 MainActivity 整棵子树重组，手感直接碎掉。
+ */
+@Composable
+fun SliderRow(
+    title: String,
+    value: Float,
+    onCommit: (Float) -> Unit,
+) {
+    /*
+     * 拖动中的值只存在本地，**松手才落库**。
+     *
+     * 这两个滑杆控制的是全屏背景：模糊半径一变，整块 1200×2608 的位图就要
+     * 重算一遍。如果每帧都写进 Backdrop（进而让 MainActivity 重组），手感
+     * 会直接碎掉 —— 手指在动，画面跟不上。
+     */
+    var draft by remember(value) { mutableStateOf(value) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            /* 百分比：只有滑杆时用户只能看到「一半」，不知道具体多少 */
+            Text(
+                text = "${(draft.coerceIn(0f, 1f) * 100).roundToInt()}%",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+            )
+        }
+        Slider(
+            value = draft,
+            onValueChange = { draft = it },
+            onValueChangeFinished = { onCommit(draft) },
+        )
+    }
 }

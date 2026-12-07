@@ -85,14 +85,8 @@ private fun BoxScope.BackgroundImageLayer(
  *
  * 挂在根层（`MainActivity` 的 `setContent`），让主界面与所有子页面共用同一背景与配色。
  *
- * ── 与 MAA-Meow 的唯一差异 ──────────────────────────────────
- *
- * 多一个 [surfaceAlpha] 参数。MAA-Meow 是「有图即玻璃」，没有开关；本项目设置页里
- * 有「玻璃卡片」这一项（用户会关掉它看实心卡片），所以把 surface 的不透明度
- * 提成参数：`GLASS_SURFACE_ALPHA`（0.82）= 开，`1f` = 关。
- *
- * 注意「关」不等于「退回原配色」—— 有图时底色必须仍然透明，否则
- * `Scaffold(containerColor = background)` 会把图整片盖住。这是上一个 bug 的根因。
+ * 与 MAA-Meow 完全一致：**有图即玻璃**，没有单独开关。玻璃是「有背景图」的
+ * 直接结果 —— 底色透明让图露出来，surface 0.82 让卡片像蒙了一层。
  *
  * @param parallax 主界面分页位置（-1~1），由 VaultApp 上报；减弱动效时不启用视差
  */
@@ -104,7 +98,6 @@ fun AppBackgroundHost(
     blurRadius: Dp,
     monetFromWallpaper: Boolean,
     parallax: FloatState,
-    surfaceAlpha: Float = GLASS_SURFACE_ALPHA,
     content: @Composable () -> Unit,
 ) {
     val baseScheme = MaterialTheme.colorScheme
@@ -122,12 +115,8 @@ fun AppBackgroundHost(
     }
     val hasImage = image != null
     val effectiveBase = if (hasImage) monetScheme ?: baseScheme else baseScheme
-    val activeScheme = remember(hasImage, effectiveBase, surfaceAlpha) {
-        when {
-            !hasImage -> effectiveBase
-            surfaceAlpha >= 1f -> effectiveBase.withTransparentBackground()
-            else -> effectiveBase.toGlass(surfaceAlpha)
-        }
+    val activeScheme = remember(hasImage, effectiveBase) {
+        if (hasImage) effectiveBase.toGlass() else effectiveBase
     }
     /* 取值函数保持同一实例，免得每次重组都重建 modifier 链 */
     val readParallax = remember(parallax) { { parallax.floatValue } }

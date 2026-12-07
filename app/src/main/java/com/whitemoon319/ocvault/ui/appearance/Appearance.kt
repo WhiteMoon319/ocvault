@@ -51,7 +51,7 @@ import java.io.File
 object Backdrop {
     private const val PREFS = "oc_backdrop"
     private const val KEY_IMAGE = "image_path"
-    private const val KEY_GLASS = "glass"
+    private const val KEY_ENABLED = "enabled"
     private const val KEY_BLUR = "blur"
     private const val KEY_SCRIM = "scrim"
     private const val KEY_IMAGE_ALPHA = "image_alpha"
@@ -79,10 +79,14 @@ object Backdrop {
     /** 「设过图」。与 [image] 分开：解码失败时它仍为 true，设置页才不会骗人说没设过 */
     val hasImage: StateFlow<Boolean> = _hasImage.asStateFlow()
 
-    private val _glass = MutableStateFlow(true)
+    private val _enabled = MutableStateFlow(true)
 
-    /** 玻璃卡片（半透明表面）开关。**与背景图无关**：关掉它底色仍然透明 */
-    val glass: StateFlow<Boolean> = _glass.asStateFlow()
+    /**
+     * 背景总开关（同 MAA-Meow 的 `customBackgroundEnabled`）。
+     *
+     * 关掉时**保留图片文件**只是不绘制 —— 与「移除背景图」不同：后者连文件一起删。
+     */
+    val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
 
     private val _blur = MutableStateFlow(0f)
 
@@ -111,7 +115,7 @@ object Backdrop {
     fun attach(ctx: Context) {
         val p = prefs(ctx)
         _hasImage.value = p.getString(KEY_IMAGE, null)?.let { File(it).isFile } == true
-        _glass.value = p.getBoolean(KEY_GLASS, true)
+        _enabled.value = p.getBoolean(KEY_ENABLED, true)
         _blur.value = p.getFloat(KEY_BLUR, 0f).coerceIn(0f, 1f)
         _scrim.value = p.getFloat(KEY_SCRIM, 0.35f).coerceIn(0f, MAX_SCRIM)
         _imageAlpha.value = p.getFloat(KEY_IMAGE_ALPHA, 1f).coerceIn(0f, 1f)
@@ -186,7 +190,9 @@ object Backdrop {
                     } finally {
                         tmp.delete()
                     }
-                    prefs(ctx).edit().putString(KEY_IMAGE, dst.absolutePath).apply()
+                    prefs(ctx).edit().putString(KEY_IMAGE, dst.absolutePath)
+                        .putBoolean(KEY_ENABLED, true).apply()
+                    _enabled.value = true
                     _hasImage.value = true
                     _image.value = decodeScaled(dst)
                     _image.value != null
@@ -201,9 +207,9 @@ object Backdrop {
         _image.value = null
     }
 
-    fun setGlass(ctx: Context, on: Boolean) {
-        prefs(ctx).edit().putBoolean(KEY_GLASS, on).apply()
-        _glass.value = on
+    fun setEnabled(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_ENABLED, on).apply()
+        _enabled.value = on
     }
 
     fun setBlur(ctx: Context, v: Float) {

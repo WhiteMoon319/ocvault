@@ -22,7 +22,6 @@ import com.whitemoon319.ocvault.ui.appearance.Backdrop
 import com.whitemoon319.ocvault.ui.text.LocalLiterary
 import com.whitemoon319.ocvault.ui.text.StylePref
 import com.whitemoon319.ocvault.ui.theme.AppBackgroundHost
-import com.whitemoon319.ocvault.ui.theme.GLASS_SURFACE_ALPHA
 import com.whitemoon319.ocvault.ui.theme.LocalReduceMotion
 import com.whitemoon319.ocvault.ui.theme.MaxBackgroundBlur
 import com.whitemoon319.ocvault.ui.theme.OcTheme
@@ -64,7 +63,7 @@ class MainActivity : ComponentActivity() {
                 val literary by StylePref.literary.collectAsStateWithLifecycle()
                 val bitmap by Backdrop.image.collectAsStateWithLifecycle()
                 val imageAlpha by Backdrop.imageAlpha.collectAsStateWithLifecycle()
-                val glassOn by Backdrop.glass.collectAsStateWithLifecycle()
+                val enabledOn by Backdrop.enabled.collectAsStateWithLifecycle()
                 val blurAmount by Backdrop.blur.collectAsStateWithLifecycle()
                 val scrimAmount by Backdrop.scrim.collectAsStateWithLifecycle()
                 val monetOn by Backdrop.monet.collectAsStateWithLifecycle()
@@ -91,18 +90,16 @@ class MainActivity : ComponentActivity() {
                      * 背景与配色都在 AppBackgroundHost 里（照 MAA-Meow 的结构）：
                      * 有图 → 换成玻璃配色并在内容之下画背景；无图 → 原样透传。
                      *
-                     * surfaceAlpha 是本项目多出来的一个参数（MAA-Meow 没有玻璃开关）：
-                     * 0.82 = 玻璃开，1f = 关。**关不等于退回原配色** —— 有图时底色
-                     * 必须仍然透明，否则 Scaffold 会把图整片盖住。
+                     * 总开关关掉时传 null —— 文件还在，但不绘制、也不换配色。
+                     * 这就是 MAA-Meow 的 customBackgroundEnabled 语义。
                      */
                     AppBackgroundHost(
-                        image = bitmap,
+                        image = if (enabledOn) bitmap else null,
                         imageAlpha = imageAlpha,
                         scrimAlpha = scrimAmount,
                         blurRadius = MaxBackgroundBlur * blurAmount,
                         monetFromWallpaper = monetOn,
                         parallax = parallax,
-                        surfaceAlpha = if (glassOn) GLASS_SURFACE_ALPHA else 1f,
                     ) {
                         Surface(
                             /*

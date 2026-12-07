@@ -262,8 +262,6 @@ internal object LiteraryMap {
         R.string.set_backdrop_none to R.string.set_backdrop_none_lit,
         R.string.set_backdrop_set to R.string.set_backdrop_set_lit,
         R.string.set_backdrop_clear to R.string.set_backdrop_clear_lit,
-        R.string.set_glass to R.string.set_glass_lit,
-        R.string.set_glass_desc to R.string.set_glass_desc_lit,
         R.string.set_blur to R.string.set_blur_lit,
         R.string.set_scrim to R.string.set_scrim_lit,
 
@@ -274,6 +272,10 @@ internal object LiteraryMap {
         R.string.set_backdrop_alpha to R.string.set_backdrop_alpha_lit,
         R.string.set_backdrop_monet to R.string.set_backdrop_monet_lit,
         R.string.set_backdrop_monet_desc to R.string.set_backdrop_monet_desc_lit,
+        R.string.set_backdrop_enable to R.string.set_backdrop_enable_lit,
+        R.string.set_backdrop_enable_desc to R.string.set_backdrop_enable_desc_lit,
+        R.string.set_backdrop_pick to R.string.set_backdrop_pick_lit,
+        R.string.set_backdrop_replace to R.string.set_backdrop_replace_lit,
     )
     /** 没有雅言版本时返回 0，调用方退回白话 */
     fun litOf(plainId: Int): Int = map[plainId] ?: 0

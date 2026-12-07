@@ -1,8 +1,6 @@
 package com.whitemoon319.ocvault.ui.settings
 
 import android.Manifest
-import android.graphics.Bitmap
-import android.widget.Toast
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -14,10 +12,6 @@ import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.BuildConfig
 import com.whitemoon319.ocvault.data.net.OcApi
 import com.whitemoon319.ocvault.notify.Reminder
-import androidx.compose.foundation.Image
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -54,8 +48,6 @@ import androidx.compose.ui.res.stringResource
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.appearance.Backdrop
-import com.whitemoon319.ocvault.ui.appearance.WallpaperCropDialog
-import com.whitemoon319.ocvault.ui.appearance.WallpaperCropState
 import kotlinx.coroutines.launch
 import com.whitemoon319.ocvault.ui.text.StylePref
 import androidx.compose.runtime.LaunchedEffect
@@ -63,7 +55,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,6 +95,7 @@ import com.whitemoon319.ocvault.ui.theme.Spacing
 fun SettingsScreen(
     vm: VaultViewModel,
     onBack: () -> Unit,
+    onOpenWallpaper: () -> Unit,
 ) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
@@ -134,40 +126,8 @@ fun SettingsScreen(
     /* 文采开关：雅言 / 白话。和语言（locale）正交，见 ui/text/Words.kt */
     val literary by StylePref.literary.collectAsStateWithLifecycle()
 
-    /* 外观：背景图 / 玻璃 / 模糊 / 压暗。与文风一样是纯显示偏好，不进同步 */
+    /* 外观偏好都在二级页（settings/backdrop）；这里只需要知道「设过没有」 */
     val hasBackdrop by Backdrop.hasImage.collectAsStateWithLifecycle()
-    val glassOn by Backdrop.glass.collectAsStateWithLifecycle()
-    val blurLevel by Backdrop.blur.collectAsStateWithLifecycle()
-    val scrimLevel by Backdrop.scrim.collectAsStateWithLifecycle()
-    val imageAlpha by Backdrop.imageAlpha.collectAsStateWithLifecycle()
-    val monetOn by Backdrop.monet.collectAsStateWithLifecycle()
-    val backdropPreview by Backdrop.image.collectAsStateWithLifecycle()
-    val uiScope = rememberCoroutineScope()
-    /*
-     * 选图之后先过一遍裁剪页，不直接落盘。
-     *
-     * 壁纸的宽高比几乎不会是屏幕的宽高比，原样存下来只能由显示端 `Crop`
-     * 掉一半内容 —— 丢哪一半用户没得选。裁剪页让他自己定「留哪块、转多少度」。
-     *
-     * 源图先进 cacheDir：相册那条 URI 的读权限活不过这次 Intent。
-     */
-    var cropSource by remember { mutableStateOf<Bitmap?>(null) }
-    val cropState = rememberSaveable(saver = WallpaperCropState.Saver) { WallpaperCropState() }
-    val importFailed = tr(R.string.set_backdrop_failed)
-    val backdropPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri ->
-        if (uri != null) uiScope.launch {
-            val path = Backdrop.prepareSource(ctx, uri)
-            val source = path?.let { Backdrop.decodeSource(it) }
-            if (source != null) {
-                cropState.initialized = false
-                cropSource = source
-            } else {
-                Toast.makeText(ctx, importFailed, Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
     val syncNote by vm.syncNote.collectAsStateWithLifecycle()
     val conflicts by vm.openConflicts.collectAsStateWithLifecycle()
 
@@ -315,6 +275,11 @@ fun SettingsScreen(
                 Column {
                     SectionHeader(tr(R.string.set_appearance))
                     SettingsGroup {
+                        /*
+                         * 只留一个入口，六个外观项都在二级页（同 MAA-Meow 的
+                         * WallpaperSettingsView）。三个滑杆摆在首页会把「账号」「同步」
+                         * 这些高频项挤到很下面，而换壁纸是低频动作。
+                         */
                         SettingRow(
                             title = tr(R.string.set_backdrop),
                             description = if (hasBackdrop) {
@@ -322,86 +287,8 @@ fun SettingsScreen(
                             } else {
                                 tr(R.string.set_backdrop_none)
                             },
-                            onClick = { backdropPicker.launch("image/*") },
+                            onClick = onOpenWallpaper,
                         )
-                        if (hasBackdrop) {
-                            ListItemDivider()
-                            SettingRow(
-                                title = tr(R.string.set_backdrop_clear),
-                                onClick = { Backdrop.clearImage(ctx) },
-                            )
-                            ListItemDivider()
-                            /*
-                             * 预览：换了图能立刻确认换成了哪张。
-                             * 120dp 高、Crop —— 和主界面看到的是同一种裁法。
-                             */
-                            backdropPreview?.let { preview ->
-                                Image(
-                                    bitmap = preview,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                                        .height(120.dp)
-                                        .clip(MaterialTheme.shapes.medium),
-                                )
-                                ListItemDivider()
-                            }
-                            /*
-                             * 图的透明度。与「压暗」不是一回事：压暗是压一层主题底色，
-                             * 这个是让图本身变淡、透出窗口底色。
-                             */
-                            SliderRow(
-                                title = tr(R.string.set_backdrop_alpha),
-                                value = imageAlpha,
-                                onCommit = { Backdrop.setImageAlpha(ctx, it) },
-                            )
-                            ListItemDivider()
-                            /*
-                             * 玻璃开关。关掉后卡片退回不透明，但背景图仍在 ——
-                             * 这两件事是独立的。
-                             */
-                            SettingRow(
-                                title = tr(R.string.set_glass),
-                                description = tr(R.string.set_glass_desc),
-                                toggled = glassOn,
-                                onClick = { Backdrop.setGlass(ctx, !glassOn) },
-                                trailing = {
-                                    Switch(checked = glassOn, onCheckedChange = null)
-                                },
-                            )
-                            ListItemDivider()
-                            /* Modifier.blur 在 API 31 以下是 no-op，留着滑杆会让人以为坏了 */
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                SliderRow(
-                                    title = tr(R.string.set_blur),
-                                    value = blurLevel,
-                                    onCommit = { Backdrop.setBlur(ctx, it) },
-                                )
-                                ListItemDivider()
-                            }
-                            SliderRow(
-                                title = tr(R.string.set_scrim),
-                                value = scrimLevel / Backdrop.MAX_SCRIM,
-                                onCommit = { Backdrop.setScrim(ctx, it * Backdrop.MAX_SCRIM) },
-                            )
-                            ListItemDivider()
-                            /*
-                             * 莫奈取色：拿背景图当种子，重排整套配色。
-                             * 计算在 Dispatchers.Default 里做（见 AppBackgroundHost），
-                             * 所以这里打开开关不会卡一下。
-                             */
-                            SettingRow(
-                                title = tr(R.string.set_backdrop_monet),
-                                description = tr(R.string.set_backdrop_monet_desc),
-                                toggled = monetOn,
-                                onClick = { Backdrop.setMonet(ctx, !monetOn) },
-                                trailing = {
-                                    Switch(checked = monetOn, onCheckedChange = null)
-                                },
-                            )
-                        }
                     }
                 }
             }
@@ -565,223 +452,5 @@ fun SettingsScreen(
         )
     }
 
-    /*
-     * 裁剪页。用全屏 Dialog 而不是又一个导航目的地：
-     * 它要盖住底部导航栏（usePlatformDefaultWidth = false），
-     * 而且取消时不该在返回栈里留一条记录。
-     *
-     * 进程被杀后不恢复裁剪会话 —— 源图还在 cacheDir，但 cropSource 这个
-     * Bitmap 没了，硬恢复要重解码再对一次变换。重选一张更干脆。
-     */
-    val cropping = cropSource
-    if (cropping != null) {
-        WallpaperCropDialog(
-            sourceBitmap = cropping,
-            cropState = cropState,
-            onCancel = {
-                cropSource = null
-                Backdrop.clearSourceCache(ctx)
-            },
-            onConfirm = { cropped ->
-                val saved = Backdrop.saveCropped(ctx, cropped)
-                cropped.recycle()
-                cropSource = null
-                Backdrop.clearSourceCache(ctx)
-                if (!saved) Toast.makeText(ctx, importFailed, Toast.LENGTH_SHORT).show()
-            },
-        )
-    }
 }
 
-/**
- * 账号分区。
- *
- * 未登录时只显示一行入口 —— 不摆一个空的「用户名：—」占位，
- * 那会让人以为已经登了。
- *
- * 注意：`session` 是参数而不是从委托属性里直接读，`by` 委托展开成
- * getValue() 调用，K2 下不做 smart cast，直接 `if (session == null)` 之后
- * 再用 `session.username` 编不过。
- */
-@Composable
-private fun AccountSection(
-    session: Session?,
-    me: MeResponse?,
-    error: String?,
-    onLoginClick: () -> Unit,
-    onLogout: () -> Unit,
-) {
-    SettingsGroup {
-        if (session == null) {
-            SettingRow(
-                title = tr(R.string.set_login),
-                description = tr(R.string.set_login_desc),
-                onClick = onLoginClick,
-                trailing = {
-                    Icon(
-                        Icons.Outlined.ChevronRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-            )
-            if (!error.isNullOrBlank()) {
-                ListItemDivider(startInset = 0.dp)
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        error,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
-        } else {
-            InfoRow(tr(R.string.label_account), session.displayName.ifBlank { session.username })
-            ListItemDivider()
-            InfoRow(tr(R.string.set_username), session.username)
-            ListItemDivider()
-            InfoRow(tr(R.string.set_balance), me?.balance?.text ?: "—")
-            ListItemDivider()
-            InfoRow(
-                tr(R.string.set_expiry),
-                if (session.expiresAt == Long.MAX_VALUE) tr(R.string.set_local_mode)
-                else tr(R.string.set_expiry_desc, session.daysLeft().coerceAtLeast(0)),
-            )
-            ListItemDivider()
-            SettingRow(
-                title = tr(R.string.set_logout),
-                onClick = onLogout,
-            )
-        }
-    }
-}
-
-/**
- * 登录对话框。
- *
- * 密码框用 [PasswordVisualTransformation]，但**不做拦截式校验**——
- * 空值只是把按钮禁用，输错了由服务端回 `bad_credentials`，
- * 这里原样显示后端的中文 message，不自己编一套错误文案。
- */
-@Composable
-private fun LoginDialog(
-    busy: Boolean,
-    error: String?,
-    onDismiss: () -> Unit,
-    onSubmit: (String, String) -> Unit,
-) {
-    var username by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    val ready = username.isNotBlank() && password.isNotBlank() && !busy
-
-    OpaqueTheme {
-        AlertDialog(
-            /* 键盘弹起时对话框要浮上去，否则密码框会被盖住 */
-            properties = DialogProperties(decorFitsSystemWindows = false),
-            onDismissRequest = { if (!busy) onDismiss() },
-            title = { Text(tr(R.string.set_sign_in)) },
-            text = {
-                Column(
-                    modifier = Modifier.imePadding(),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
-                ) {
-                    OutlinedTextField(
-                        value = username,
-                        onValueChange = { username = it },
-                        label = { Text(tr(R.string.set_username)) },
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.small,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Text,
-                            imeAction = ImeAction.Next,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    OutlinedTextField(
-                        value = password,
-                        onValueChange = { password = it },
-                        label = { Text(tr(R.string.set_password)) },
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.small,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Done,
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    if (!error.isNullOrBlank()) {
-                        Text(
-                            error,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    Text(
-                        tr(R.string.set_login_note),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = { onSubmit(username, password) },
-                    enabled = ready,
-                ) { Text(if (busy) tr(R.string.set_logging_in) else tr(R.string.set_sign_in)) }
-            },
-            dismissButton = {
-                TextButton(onClick = onDismiss, enabled = !busy) { Text(tr(R.string.label_cancel)) }
-            },
-        )
-    }
-}
-
-/**
- * 带标题的滑杆。
- *
- * 单独抽出来是因为设置页里已经有两个：模糊与压暗。两者只差一个「值怎么映射」，
- * 而映射写在调用点（压暗要乘 MAX_SCRIM），这里只管画。
- */
-@Composable
-private fun SliderRow(
-    title: String,
-    value: Float,
-    onCommit: (Float) -> Unit,
-) {
-    /*
-     * 拖动中的值只存在本地，**松手才落库**。
-     *
-     * 这两个滑杆控制的是全屏背景：模糊半径一变，整块 1200×2608 的位图就要
-     * 重算一遍。如果每帧都写进 Backdrop（进而让 MainActivity 重组），手感
-     * 会直接碎掉 —— 手指在动，画面跟不上。
-     */
-    var draft by remember(value) { mutableStateOf(value) }
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f),
-            )
-            /* 百分比：只有滑杆时用户只能看到「一半」，不知道具体多少 */
-            Text(
-                text = "${(draft.coerceIn(0f, 1f) * 100).roundToInt()}%",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-            )
-        }
-        Slider(
-            value = draft,
-            onValueChange = { draft = it },
-            onValueChangeFinished = { onCommit(draft) },
-        )
-    }
-}
