@@ -110,6 +110,8 @@ fun RelationScreen(
 ) {
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val relations by vm.relations.collectAsStateWithLifecycle()
+    /* 节点构图存在 Settings 里（跟界面偏好一起同步），这里订阅它 */
+    val settings by vm.settings.collectAsStateWithLifecycle()
 
     var selectedId by remember { mutableStateOf<String?>(null) }
     var listExpanded by remember { mutableStateOf(false) }
@@ -305,6 +307,8 @@ fun RelationScreen(
                     selectedId = selectedId,
                     onSelect = { selectedId = if (selectedId == it) null else it },
                     resetTick = resetTick,
+                    savedPositions = settings.graphPos,
+                    onPositions = vm::saveGraphPositions,
                     onBounds = { graphBounds = it },
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 )
@@ -559,6 +563,10 @@ private fun GraphArea(
     selectedId: String?,
     onSelect: (String) -> Unit,
     resetTick: Int,
+    /** 已保存的构图（归一化 0..1），key = 角色 id */
+    savedPositions: Map<String, List<Float>>,
+    /** 松手时把当前构图交上去，归一化后存 */
+    onPositions: (Map<String, List<Float>>) -> Unit,
     onBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -617,7 +625,18 @@ private fun GraphArea(
         m
     }
 
-    LaunchedEffect(resetTick) { userPos.clear() }
+    /*
+     * 「重排」按钮：清掉内存里的拖拽位置**和**存下来的构图。
+     *
+     * resetTick 初值是 0，首次组合也会跑这个 effect —— 所以必须判 > 0。
+     * 少了这个判断，就成了「一进页面把用户存好的构图清空」，比不保存还糟。
+     */
+    LaunchedEffect(resetTick) {
+        if (resetTick > 0) {
+            userPos.clear()
+            onPositions(emptyMap())
+        }
+    }
 
     BoxWithConstraints(
         modifier.onGloballyPositioned { onBounds(it.boundsInWindow()) },
@@ -631,16 +650,57 @@ private fun GraphArea(
 
         val idKey = ocs.joinToString { it.id }
         val edgeKey = relations.joinToString { "${it.fromId}>${it.toId}" }
-
-        val base = remember(idKey, edgeKey, w, h) {
+        /*
+         * 已经摆好的节点：归一化比例 → 当前画布的像素位置。
+         *
+         * 有了它，布局就从「整图重排」变成「**只给还没位置的节点找位置**」：
+         * 摆好的钉死不动，新节点靠斥力从它们身边挤出去。
+         * 「新增角色 / 关系时图不动」的全部实现就在这里。
+         */
+        val savedKey = savedPositions.entries.joinToString { "${it.key}:${it.value}" }
+        val pinned: Map<String, Offset> = remember(savedKey, w, h) {
             if (w <= 0f || h <= 0f) emptyMap()
+            else savedPositions.mapNotNull { (id, v) ->
+                if (v.size < 2) null else id to Offset(v[0] * w, v[1] * h)
+            }.toMap()
+        }
+        val base = remember(idKey, edgeKey, w, h, pinned) {
+            if (w <= 0f || h <= 0f) emptyMap()
+            /*
+             * 快速路径：每个节点都已经有位置，就不必再跑那 160 轮迭代。
+             *
+             * 这不是小优化 —— 松手存盘、切页面回来、改个筛选，都会走到这里；
+             * 而「所有点都被钉住」时算法跑完的结果**就是** pinned 本身。
+             * 20 个点是 160 × 190 次距离计算，白白占主线程。
+             */
+            else if (ocs.all { pinned.containsKey(it.id) }) pinned
             else forceLayout(
                 ids = ocs.map { it.id },
                 edges = relations.map { it.fromId to it.toId },
                 width = w,
                 height = h,
                 minGap = minGap,
+                pinned = pinned,
             )
+        }
+
+        /*
+         * 把当前构图存下来（归一化 0..1）。
+         *
+         * 存的是**全部节点**，不只是被拖的那一个：算法算出来的位置同样值得固化。
+         * 否则「摆好 A，再新建 B」时 B 的斥力会把 A 推走，用户只能说「我摆好了它又乱了」。
+         */
+        fun commitPositions() {
+            if (w <= 0f || h <= 0f) return
+            val enc = HashMap<String, List<Float>>(ocs.size)
+            ocs.forEach { oc ->
+                val p = userPos[oc.id] ?: base[oc.id] ?: return@forEach
+                enc[oc.id] = listOf(
+                    (p.x / w).coerceIn(0f, 1f),
+                    (p.y / h).coerceIn(0f, 1f),
+                )
+            }
+            onPositions(enc)
         }
 
         val transformState = rememberTransformableState { zoom, panChange, _ ->
@@ -778,7 +838,16 @@ private fun GraphArea(
                         .width(NODE_W)
                         .graphicsLayer(alpha = alpha)
                         .pointerInput(oc.id) {
-                            detectDragGestures { change, delta ->
+                            detectDragGestures(
+                                /*
+                                 * 松手才存。
+                                 *
+                                 * 拖动过程中每帧写一次数据库既慢又没必要；而且「拖到一半被
+                                 * 存下来」在进程被杀之后就是半张图 —— 用户下次进来会看到一个
+                                 * 他自己都没摆过的构图。
+                                 */
+                                onDragEnd = { commitPositions() },
+                            ) { change, delta ->
                                 change.consume()
                                 /*
                                  * delta 是**屏幕像素**，而 userPos 存的是**世界坐标**。
@@ -956,23 +1025,34 @@ private fun forceLayout(
     width: Float,
     height: Float,
     minGap: Float,
+    /**
+     * 已经摆好的节点。给了位置的**一步都不动**，只当障碍物。
+     *
+     * 这是「用户摆好的构图不该被算法改掉」的实现。以前每次增删节点都整图重算，
+     * 摆了两小时的关系图在新建一个角色后散架 —— 算法永远比人手更"合理"，
+     * 但用户要的是他摆的那张。
+     */
+    pinned: Map<String, Offset> = emptyMap(),
     iterations: Int = 160,
 ): Map<String, Offset> {
     if (ids.isEmpty() || width <= 0f || height <= 0f) return emptyMap()
-
     val cx = width / 2f
     val cy = height / 2f
     val rnd = Random(0x5EED)
     val pad = minGap / 2f
-
     val pos = HashMap<String, Offset>(ids.size)
     ids.forEachIndexed { i, id ->
-        val angle = (2.0 * Math.PI * i / ids.size).toFloat()
-        val r = minOf(width, height) * 0.33f
-        pos[id] = Offset(
-            (cx + r * cos(angle) + rnd.nextFloat() * 10f - 5f).coerceIn(pad, width - pad),
-            (cy + r * sin(angle) + rnd.nextFloat() * 10f - 5f).coerceIn(pad, height - pad),
-        )
+        /* 有固定位置就用它（也要夹进画布，否则窄屏上恢复出来的图会跑到屏幕外） */
+        pos[id] = pinned[id]?.let { p ->
+            Offset(p.x.coerceIn(pad, width - pad), p.y.coerceIn(pad, height - pad))
+        } ?: run {
+            val angle = (2.0 * Math.PI * i / ids.size).toFloat()
+            val r = minOf(width, height) * 0.33f
+            Offset(
+                (cx + r * cos(angle) + rnd.nextFloat() * 10f - 5f).coerceIn(pad, width - pad),
+                (cy + r * sin(angle) + rnd.nextFloat() * 10f - 5f).coerceIn(pad, height - pad),
+            )
+        }
     }
 
     val k = minOf(width, height) * 0.42f
@@ -1018,6 +1098,14 @@ private fun forceLayout(
 
         // 向心 + 落位
         ids.forEach { id ->
+            /*
+             * 固定节点跳过落位。
+             *
+             * 它仍然参与上面的斥力和引力（对别的点来说是障碍物），但自己不移动。
+             * 少了这一句，钉住的点会在第一次迭代就被推走半格 ——「不动」就成了
+             * 「几乎不动」，用户一眼能看出图在偷偷抖。
+             */
+            if (pinned.containsKey(id)) return@forEach
             val p = pos.getValue(id)
             val d = disp.getValue(id)
             val toCenter = Offset(cx - p.x, cy - p.y) * 0.012f
@@ -1040,17 +1128,33 @@ private fun forceLayout(
                 val d = pa - pb
                 val dist = sqrt(d.x * d.x + d.y * d.y)
                 if (dist > 0.01f && dist < minGap) {
-                    val push = (minGap - dist) / 2f
+                    val fixedA = pinned.containsKey(a)
+                    val fixedB = pinned.containsKey(b)
+                    /*
+                     * 两边都被固定：不推。
+                     *
+                     * 这是用户自己把两个节点摆重叠了 —— 可能是故意的（表示同一个人的
+                     * 两面），也可能只是懒得挪。算法没有资格替他改。
+                     */
+                    if (fixedA && fixedB) continue
+                    val push = minGap - dist
                     val ux = d.x / dist
                     val uy = d.y / dist
-                    pos[a] = Offset(
-                        (pa.x + ux * push).coerceIn(pad, width - pad),
-                        (pa.y + uy * push).coerceIn(pad, height - pad),
-                    )
-                    pos[b] = Offset(
-                        (pb.x - ux * push).coerceIn(pad, width - pad),
-                        (pb.y - uy * push).coerceIn(pad, height - pad),
-                    )
+                    /* 一方钉死时，整段位移全给另一方，否则各让一半 */
+                    if (!fixedA) {
+                        val give = if (fixedB) push else push / 2f
+                        pos[a] = Offset(
+                            (pa.x + ux * give).coerceIn(pad, width - pad),
+                            (pa.y + uy * give).coerceIn(pad, height - pad),
+                        )
+                    }
+                    if (!fixedB) {
+                        val give = if (fixedA) push else push / 2f
+                        pos[b] = Offset(
+                            (pb.x - ux * give).coerceIn(pad, width - pad),
+                            (pb.y - uy * give).coerceIn(pad, height - pad),
+                        )
+                    }
                 }
             }
         }

@@ -308,4 +308,17 @@ data class Settings(
     val ownerUid: String = "local",
     /** 上次打开的企划。重启后直接回到这里，不用每次重新点 */
     val currentProjectId: String = "",
+    /**
+     * 关系图里每个节点被拖动后的位置。
+     *
+     * key = 角色 id，value = `[rx, ry]`，**归一化到 0..1**（相对画布宽高的比例）。
+     *
+     * 为什么不存像素：像素同时被屏幕尺寸和 density 影响。手机上调好的图，平板
+     * 上打开就全挤在左上角；换台机更是飞舞。存比例则「左上角的那个就在左上角」，
+     * 这正是拖动它的人想要的语义 —— 他要的是构图，不是坐标。
+     *
+     * 为什么放 Settings 而不是单独一张表：它在语义上就是「这个人的界面偏好」，
+     * 而且 kind=setting 本来就会同步到云端 —— 换设备后构图还在。
+     */
+    val graphPos: Map<String, List<Float>> = emptyMap(),
 )

@@ -972,6 +972,26 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         _settings.value = next
     }
 
+    /**
+     * 存关系图的节点位置。
+     *
+     * 传**归一化**的 `[rx, ry]`（0..1），不是像素 —— 理由见 `Settings.graphPos`。
+     * 传空 map = 清掉所有固定位置，下次进图重新用算法布局（「重排」按钮走这条）。
+     *
+     * 没有做防抖：拖动只在**松手时**存一次（`onDragEnd`），一次手势一次写入，
+     * 频率和换一个字段值同级。如果哪天改成拖动过程中实时存，就必须加防抖 ——
+     * 否则一次拖动会打上百次数据库。
+     */
+    fun saveGraphPositions(pos: Map<String, List<Float>>) {
+        /* 内容没变就不写：用户只是点了一下节点（没拖），不该产生一次数据库写入 + 一次同步 */
+        if (pos == _settings.value.graphPos) return
+        val next = _settings.value.copy(graphPos = pos)
+        scope.launch {
+            repo.saveSettings(next)
+            _settings.value = next
+        }
+    }
+
     /* -------------------------- 冲突 -------------------------- */
 
     /* ═══════════════════ M3：同步 ═══════════════════ */
