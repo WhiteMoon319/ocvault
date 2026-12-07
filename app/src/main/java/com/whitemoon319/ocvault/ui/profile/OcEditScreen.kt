@@ -120,6 +120,22 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
      */
     val structureState by vm.structure.collectAsStateWithLifecycle()
     val lintState by vm.lint.collectAsStateWithLifecycle()
+
+    /*
+     * 与这个角色有关的每日一问。
+     *
+     * 每日一问原来答完就只躺在「回看」里 —— 按时间铺开，与角色无关。
+     * 可写这个人的时候，真正有用的是「关于他我问过什么、当时怎么答的」。
+     *
+     * 这里只**读**，不往档案 payload 里写：回答是 AnswerLog 的独立记录，
+     * 已经有自己的同步、墓碑与版本语义；再复制一份进档案，就成了两份真相 ——
+     * 改一处另一处不动，同步时还会被当成「这个人被改了」而互相顶掉。
+     * 派生视图的好处是它永远等于库里的事实。
+     */
+    val allAnswers by vm.answers.collectAsStateWithLifecycle()
+    val qaLogs = remember(allAnswers, ocId) {
+        allAnswers.filter { it.ocId == ocId }.sortedByDescending { it.createdAt }
+    }
     val myStructure = structureState?.takeIf { it.ocId == ocId }
     val myLint = lintState?.takeIf { it.ocId == ocId }
 
@@ -539,6 +555,52 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                     label = { Text(tr(R.string.ed_field_add)) },
                     leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null) },
                 )
+            }
+
+            /*
+             * 问答存档：与这个人有关的每日一问，新的在上面。
+             *
+             * 只读。要改回答就回「叩寂求音」里去改 —— 那里才是它唯一的家。
+             */
+            if (qaLogs.isNotEmpty()) {
+                item {
+                    Spacer(Modifier.height(20.dp))
+                    Text(
+                        tr(R.string.ed_qa_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        tr(R.string.ed_qa_count, qaLogs.size),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                items(qaLogs, key = { "qa-" + it.id }) { log ->
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp, bottom = 4.dp),
+                    ) {
+                        Text(
+                            log.questionText,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(log.answer, style = MaterialTheme.typography.bodyMedium)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            log.date,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline,
+                        )
+                    }
+                }
+            }
+
+            item {
                 Spacer(Modifier.height(24.dp))
                 Text(
                     tr(R.string.ed_autosave_hint),

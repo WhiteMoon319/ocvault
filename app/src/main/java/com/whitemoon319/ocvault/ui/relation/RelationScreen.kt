@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -28,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
@@ -39,6 +41,7 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -55,6 +58,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -193,49 +197,152 @@ fun RelationScreen(
     }
 
     if (showCreate) {
+        /*
+         * 建关系：一个列表 + 两个槽。
+         *
+         * 原版是「其一」一段、「其二」一段，两段各铺一遍**全部**角色 ——
+         * 人一多就是两堵按钮墙，而且 AlertDialog 的 text 区不能滚，直接顶出屏幕；
+         * 选中状态靠名字后面加一个「←」，隔两屏根本看不见。
+         *
+         * 现在：只有一个可滚动的列表，点第一个人落进槽①、第二个落进槽②，
+         * 槽里的人再点一下就撤掉。①② 直接标在行尾，不需要来回对照。
+         */
+        var query by remember { mutableStateOf("") }
         val pickedA = newFrom
         val pickedB = newTo
+        val matched = remember(ocs, query) {
+            val q = query.trim()
+            if (q.isEmpty()) ocs else ocs.filter { it.name.contains(q, true) }
+        }
+        val nameOf: (String) -> String = { id ->
+            ocById[id]?.name?.ifBlank { "" }.orEmpty()
+        }
+        /*
+         * 点到某个人时该落到哪个槽：
+         *   槽①空           → 落①
+         *   槽①满、槽②空    → 落②（点到①本人就是撤掉①）
+         *   两槽都满         → 点①撤①、点②撤②，点别人换掉②
+         */
+        val tap: (String) -> Unit = { id ->
+            when {
+                pickedA == null -> newFrom = id
+                pickedB == null -> if (id == pickedA) newFrom = null else newTo = id
+                id == pickedA -> newFrom = null
+                id == pickedB -> newTo = null
+                else -> newTo = id
+            }
+        }
+
         AlertDialog(
-            onDismissRequest = { showCreate = false },
+            onDismissRequest = {
+                showCreate = false
+                newFrom = null
+                newTo = null
+            },
             title = { Text(tr(R.string.rel_who)) },
             text = {
                 Column {
-                    Text(tr(R.string.rel_first), style = MaterialTheme.typography.labelSmall)
-                    Spacer(Modifier.height(4.dp))
-                    Column {
-                        ocs.forEach { oc ->
-                            TextButton(onClick = { newFrom = oc.id }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        PickSlot(
+                            index = 1,
+                            name = pickedA?.let { nameOf(it) }?.takeIf { it.isNotBlank() },
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Icon(
+                            Icons.Outlined.ArrowForward,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.outline,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        PickSlot(
+                            index = 2,
+                            name = pickedB?.let { nameOf(it) }?.takeIf { it.isNotBlank() },
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text(tr(R.string.rel_search_hint)) },
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.medium,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    LazyColumn(Modifier.heightIn(max = 280.dp)) {
+                        items(matched, key = { it.id }) { oc ->
+                            val slot = when (oc.id) {
+                                pickedA -> 1
+                                pickedB -> 2
+                                else -> 0
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(MaterialTheme.shapes.small)
+                                    .background(
+                                        if (slot != 0) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                                        else androidx.compose.ui.graphics.Color.Transparent
+                                    )
+                                    .clickable { tap(oc.id) }
+                                    .padding(horizontal = 6.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                OcAvatar(oc = oc, size = 28.dp, modifier = Modifier.clip(CircleShape))
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        oc.name.ifBlank { tr(R.string.ed_untitled) },
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (oc.subtitle.isNotBlank()) {
+                                        Text(
+                                            oc.subtitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                if (slot != 0) {
+                                    Text(
+                                        if (slot == 1) "①" else "②",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
+                        if (matched.isEmpty()) {
+                            item {
                                 Text(
-                                    oc.name.ifBlank { tr(R.string.ed_untitled) } + if (pickedA == oc.id) "  ←" else "",
-                                    color = if (pickedA == oc.id) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurface,
+                                    tr(R.string.rel_search_empty),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(vertical = 12.dp),
                                 )
                             }
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text(tr(R.string.rel_second), style = MaterialTheme.typography.labelSmall)
-                    Spacer(Modifier.height(4.dp))
-                    Column {
-                        ocs.filter { it.id != pickedA }.forEach { oc ->
-                            TextButton(onClick = { newTo = oc.id }) {
-                                Text(
-                                    oc.name.ifBlank { tr(R.string.ed_untitled) } + if (pickedB == oc.id) "  ←" else "",
-                                    color = if (pickedB == oc.id) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }
-                    }
+                    Text(
+                        tr(R.string.rel_pick_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             },
             confirmButton = {
                 TextButton(
                     enabled = pickedA != null && pickedB != null,
                     onClick = {
-                        showCreate = false
                         val a = pickedA ?: return@TextButton
                         val b = pickedB ?: return@TextButton
+                        showCreate = false
                         vm.createRelation(a, b) { id -> onCreate(a, b, id) }
                         newFrom = null
                         newTo = null
@@ -249,6 +356,42 @@ fun RelationScreen(
                     newTo = null
                 }) { Text(tr(R.string.rel_cancel)) }
             },
+        )
+    }
+}
+
+/**
+ * 「其一 / 其二」槽：没人时显示灰字提示，有人时显示名字。
+ *
+ * 它是**显示**而不是输入 —— 取消走「在列表里再点这个人一次」，
+ * 因为把「点掉」做成一个 ✕ 会让本来只有两个按钮的对话框多出一排小图标。
+ */
+@Composable
+private fun PickSlot(index: Int, name: String?) {
+    val filled = name != null
+    Row(
+        modifier = Modifier
+            .clip(MaterialTheme.shapes.small)
+            .background(
+                if (filled) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                else MaterialTheme.colorScheme.surfaceContainerLow
+            )
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            if (index == 1) "①" else "②",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Spacer(Modifier.width(4.dp))
+        Text(
+            name ?: tr(if (index == 1) R.string.rel_first else R.string.rel_second),
+            style = MaterialTheme.typography.labelMedium,
+            color = if (filled) MaterialTheme.colorScheme.onSurface
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

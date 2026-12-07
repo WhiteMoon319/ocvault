@@ -492,4 +492,14 @@
     <string name="world_parent_pick_lit">Move under which entry?</string>
     <string name="world_parent_top">Move to top level</string>
     <string name="world_parent_top_lit">Move to top level</string>
+    <string name="rel_pick_hint">Tap one for the first side, then another for the second. Tap a chosen one to clear it.</string>
+    <string name="rel_pick_hint_lit">Tap one for the first side, then another for the second. Tap a chosen one to clear it.</string>
+    <string name="rel_search_hint">Search names</string>
+    <string name="rel_search_hint_lit">Search names</string>
+    <string name="rel_search_empty">No matching character</string>
+    <string name="rel_search_empty_lit">No matching character</string>
+    <string name="ed_qa_title">Questions about them</string>
+    <string name="ed_qa_title_lit">Questions about them</string>
+    <string name="ed_qa_count">%1$s in all, from the daily question</string>
+    <string name="ed_qa_count_lit">%1$s in all, from the daily question</string>
 </resources>

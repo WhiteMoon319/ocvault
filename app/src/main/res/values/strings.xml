@@ -492,4 +492,14 @@
     <string name="world_parent_pick_lit">徙于何条之下</string>
     <string name="world_parent_top">移到顶层</string>
     <string name="world_parent_top_lit">徙于顶层</string>
+    <string name="rel_pick_hint">点一个人作其一，再点一个作其二；已选的点一下可以取消。</string>
+    <string name="rel_pick_hint_lit">点其一为端，再点其一为另端；已择者复点可罢。</string>
+    <string name="rel_search_hint">搜名字</string>
+    <string name="rel_search_hint_lit">寻名</string>
+    <string name="rel_search_empty">没有匹配的角色</string>
+    <string name="rel_search_empty_lit">无相符者</string>
+    <string name="ed_qa_title">与他的问答</string>
+    <string name="ed_qa_title_lit">与彼问对</string>
+    <string name="ed_qa_count">共 %1$s 条，来自每日一问</string>
+    <string name="ed_qa_count_lit">都 %1$s 条，出于日课</string>
 </resources>
