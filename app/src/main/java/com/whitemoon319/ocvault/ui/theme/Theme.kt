@@ -320,23 +320,15 @@ const val GLASS_SURFACE_ALPHA = 0.82f
  * 统一降到 0.82 让卡片像蒙了一层玻璃，而 `on*` 前景色**保持不透明** ——
  * 它们的职责就是文字可读性，跟着变透明只会让人看不清。
  *
- * 做法对齐 Aliothmoon/MAA-Meow 的 `ColorScheme.toGlass()`。
+ * 做法照抄 Aliothmoon/MAA-Meow 的 `ColorScheme.toGlass()`：九档 surface 全部
+ * 降到 0.82，一档都不留。
  *
- * ── 唯一一处偏离：`surfaceContainerHigh` / `surfaceContainerHighest` ──
+ * ── 那对话框怎么办（它们会变成半透明）──────────────────────────
  *
- * MAA-Meow 把每一档 surface 都降到 0.82，然后在自己的对话框封装里用
- * [OpaqueTheme] 换回不透明配色。本项目没有那样的统一对话框封装 —— 二十
- * 多处 `AlertDialog` 分散在九个文件里，逐个包一层既容易漏，也很难在复查
- * 时看出漏了哪儿。
- *
- * 而 M3 的 `AlertDialog` 容器正是 `surfaceContainerHigh`。所以这里把这两档
- * 留成不透明：对话框自带一块实底，页面与卡片照旧玻璃。全项目没有第二处
- * 直接引用这两档（`grep surfaceContainerHigh` 只剩注释），改动面是零。
- *
- * 反方向的 `ModalBottomSheet` 用的是 `surfaceContainerLow`，会跟着变透明 ——
- * 这是想要的：底部弹层压在当前页上，透出底下那层才对。
- *
- * 代价：如果哪天要写「通透的底部弹层」，得自己包 [OpaqueTheme] 反向控制。
+ * 靠 [OpaqueTheme]。MAA 的做法是：弹窗在独立窗口里，看不见主界面那张图，
+ * 所以用半透明配色会透出窗口底色 —— 于是每个弹窗都包一层 [OpaqueTheme]
+ * 换回不透明配色。本项目也照这个来：所有 `AlertDialog` 调用都包了
+ * [OpaqueTheme]（见 `ui/components/DesignSystem.kt` 顶部的说明）。
  */
 fun ColorScheme.toGlass(surfaceAlpha: Float = GLASS_SURFACE_ALPHA): ColorScheme = copy(
     background = Color.Transparent,
@@ -347,9 +339,8 @@ fun ColorScheme.toGlass(surfaceAlpha: Float = GLASS_SURFACE_ALPHA): ColorScheme 
     surfaceContainer = surfaceContainer.copy(alpha = surfaceAlpha),
     surfaceContainerLowest = surfaceContainerLowest.copy(alpha = surfaceAlpha),
     surfaceContainerLow = surfaceContainerLow.copy(alpha = surfaceAlpha),
-    /* 对话框容器：见上方「唯一一处偏离」 */
-    surfaceContainerHigh = surfaceContainerHigh,
-    surfaceContainerHighest = surfaceContainerHighest,
+    surfaceContainerHigh = surfaceContainerHigh.copy(alpha = surfaceAlpha),
+    surfaceContainerHighest = surfaceContainerHighest.copy(alpha = surfaceAlpha),
 )
 
 /**
@@ -380,6 +371,9 @@ fun ColorScheme.withTransparentBackground(): ColorScheme = copy(background = Col
  * 窗口底色，看上去像没画完。[OpaqueTheme] 靠它把弹窗临时换回不透明。
  */
 val LocalOpaqueColorScheme = staticCompositionLocalOf<ColorScheme?> { null }
+
+/** 系统「移除动画」开关。为真时不启用背景视差（同 MAA-Meow 的 `LocalReduceMotion`） */
+val LocalReduceMotion = staticCompositionLocalOf { false }
 
 /**
  * 以指定配色应用 MaterialTheme，**沿用当前的排版与形状**，并把内容色同步成

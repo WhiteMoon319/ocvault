@@ -528,4 +528,10 @@
     <string name="set_crop_save_lit">即用此图</string>
     <string name="set_backdrop_failed">读不出这张图，换一张试试</string>
     <string name="set_backdrop_failed_lit">此图难读，请更他图</string>
+    <string name="set_backdrop_alpha">背景图透明度</string>
+    <string name="set_backdrop_alpha_lit">壁纸之透</string>
+    <string name="set_backdrop_monet">随图取色</string>
+    <string name="set_backdrop_monet_lit">循图取色</string>
+    <string name="set_backdrop_monet_desc">用背景图的色相重排整套配色，界面会跟着这张图变色</string>
+    <string name="set_backdrop_monet_desc_lit">取壁纸之色以易全局，界面皆随此图</string>
 </resources>

@@ -1,5 +1,18 @@
 package com.whitemoon319.ocvault.ui.components
 
+/*
+ * ── 关于弹窗为什么都包一层 OpaqueTheme ────────────────
+ *
+ * 有背景图时整套 surface 会降到 0.82（见 ui/theme/Theme.kt 的 toGlass）。
+ * 弹窗是独立窗口，看不见主界面那张图 —— 半透明配色会透出窗口底色，看上去
+ * 像没画完。
+ *
+ * 所以本项目所有 AlertDialog 调用都包了 `OpaqueTheme`（MAA-Meow 同款做法）：
+ * 它在玻璃作用域里换回不透明配色，不在玻璃作用域时是无副作用的透传 —— 因此
+ * 可以无条件包上，不需要判断「现在有没有背景图」。
+ *
+ * 加新弹窗时照做：`OpaqueTheme { AlertDialog(...) }`。
+ */
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement

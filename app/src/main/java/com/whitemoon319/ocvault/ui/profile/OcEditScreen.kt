@@ -70,6 +70,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.data.AvatarStore
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.normalizedAccent
@@ -697,29 +698,31 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
     }
 
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(tr(R.string.ed_delete_title, oc.name.ifBlank { tr(R.string.ed_untitled) })) },
-            text = { Text(tr(R.string.ed_delete_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    /*
-                     * 先立旗，再删。
-                     *
-                     * 旗子必须在 onBack() 之前立好 —— onBack 会立刻触发
-                     * onDispose，而 onDispose 是同步读这个 flag 的。
-                     * 顺序反了，那道保险就照常触发，等于白立。
-                     */
-                    deletedNow.value = true
-                    // 删完才返回：列表不会「先显示再消失」闪一下
-                    vm.deleteOc(oc.id) { onBack() }
-                }) { Text(tr(R.string.ed_delete), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text(tr(R.string.ed_nevermind)) }
-            },
-        )
+        OpaqueTheme {
+            AlertDialog(
+                onDismissRequest = { confirmDelete = false },
+                title = { Text(tr(R.string.ed_delete_title, oc.name.ifBlank { tr(R.string.ed_untitled) })) },
+                text = { Text(tr(R.string.ed_delete_body)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmDelete = false
+                        /*
+                         * 先立旗，再删。
+                         *
+                         * 旗子必须在 onBack() 之前立好 —— onBack 会立刻触发
+                         * onDispose，而 onDispose 是同步读这个 flag 的。
+                         * 顺序反了，那道保险就照常触发，等于白立。
+                         */
+                        deletedNow.value = true
+                        // 删完才返回：列表不会「先显示再消失」闪一下
+                        vm.deleteOc(oc.id) { onBack() }
+                    }) { Text(tr(R.string.ed_delete), color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDelete = false }) { Text(tr(R.string.ed_nevermind)) }
+                },
+            )
+        }
     }
 }
 
@@ -840,30 +843,32 @@ private fun FieldRow(
     if (confirmRemove) {
         val label = field.name.ifBlank { tr(R.string.ed_field_scope) }
         val preview = field.value.replace("\n", " ").trim()
-        AlertDialog(
-            onDismissRequest = { confirmRemove = false },
-            title = { Text(tr(R.string.ed_field_delete_title, label)) },
-            text = {
-                Text(
-                    if (preview.isBlank()) {
-                        tr(R.string.ed_field_delete_empty)
-                    } else {
-                        tr(R.string.ed_field_delete_preview, preview.take(60)) +
-                            if (preview.length > 60) "…" else ""
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmRemove = false
-                    onRemove()
-                }) { Text(tr(R.string.ed_field_delete_ok), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmRemove = false }) { Text(tr(R.string.ed_nevermind)) }
-            },
-        )
+        OpaqueTheme {
+            AlertDialog(
+                onDismissRequest = { confirmRemove = false },
+                title = { Text(tr(R.string.ed_field_delete_title, label)) },
+                text = {
+                    Text(
+                        if (preview.isBlank()) {
+                            tr(R.string.ed_field_delete_empty)
+                        } else {
+                            tr(R.string.ed_field_delete_preview, preview.take(60)) +
+                                if (preview.length > 60) "…" else ""
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmRemove = false
+                        onRemove()
+                    }) { Text(tr(R.string.ed_field_delete_ok), color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmRemove = false }) { Text(tr(R.string.ed_nevermind)) }
+                },
+            )
+        }
     }
 }
 
@@ -930,172 +935,174 @@ private fun StructureDialog(
 
     val showResult = done && fields.isNotEmpty()
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                when {
-                    busy -> tr(R.string.ed_structure_busy_title)
-                    showResult -> tr(R.string.ed_structure_pick)
-                    else -> tr(R.string.ed_structure_title)
-                }
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .imePadding(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                when {
-                    busy -> {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp,
-                            )
-                            Spacer(Modifier.width(10.dp))
+    OpaqueTheme {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = {
+                Text(
+                    when {
+                        busy -> tr(R.string.ed_structure_busy_title)
+                        showResult -> tr(R.string.ed_structure_pick)
+                        else -> tr(R.string.ed_structure_title)
+                    }
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .imePadding(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    when {
+                        busy -> {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    tr(R.string.ed_bg_sent),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
                             Text(
-                                tr(R.string.ed_bg_sent),
-                                style = MaterialTheme.typography.bodySmall,
+                                tr(R.string.ed_bg_can_close) +
+                                    tr(R.string.ed_bg_will_notify),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Text(
-                            tr(R.string.ed_bg_can_close) +
-                                tr(R.string.ed_bg_will_notify),
-                            style = MaterialTheme.typography.labelSmall,
+
+                        done && error != null -> Text(
+                            error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+
+                        done && fields.isEmpty() -> Text(
+                            tr(R.string.ed_structure_none) +
+                                tr(R.string.ed_structure_none_why) +
+                                tr(R.string.ed_structure_none_hint),
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
 
-                    done && error != null -> Text(
-                        error,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-
-                    done && fields.isEmpty() -> Text(
-                        tr(R.string.ed_structure_none) +
-                            tr(R.string.ed_structure_none_why) +
-                            tr(R.string.ed_structure_none_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    showResult -> {
-                        fields.forEach { f ->
-                            val dupValue: String? = existing[f.name]
-                            val dup = dupValue != null
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(
-                                    checked = f.name in picked,
-                                    onCheckedChange = { on ->
-                                        picked = if (on) picked + f.name else picked - f.name
-                                    },
-                                )
-                                Column(Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            f.name,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(
-                                            "${(f.confidence * 100).toInt()}%",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.outline,
-                                        )
-                                        if (dup) {
+                        showResult -> {
+                            fields.forEach { f ->
+                                val dupValue: String? = existing[f.name]
+                                val dup = dupValue != null
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(
+                                        checked = f.name in picked,
+                                        onCheckedChange = { on ->
+                                            picked = if (on) picked + f.name else picked - f.name
+                                        },
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                f.name,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
                                             Spacer(Modifier.width(6.dp))
                                             Text(
-                                                if (dupValue.isNullOrBlank()) tr(R.string.ed_dup_fill) else tr(R.string.ed_dup_overwrite),
+                                                "${(f.confidence * 100).toInt()}%",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = if (dupValue.isNullOrBlank()) {
-                                                    MaterialTheme.colorScheme.tertiary
-                                                } else {
-                                                    MaterialTheme.colorScheme.error
-                                                },
+                                                color = MaterialTheme.colorScheme.outline,
                                             )
+                                            if (dup) {
+                                                Spacer(Modifier.width(6.dp))
+                                                Text(
+                                                    if (dupValue.isNullOrBlank()) tr(R.string.ed_dup_fill) else tr(R.string.ed_dup_overwrite),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (dupValue.isNullOrBlank()) {
+                                                        MaterialTheme.colorScheme.tertiary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.error
+                                                    },
+                                                )
+                                            }
                                         }
-                                    }
-                                    Text(
-                                        f.value,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 3,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    /*
-                                     * 会覆盖的时候把原值也摆出来。
-                                     *
-                                     * 不摆的话，「覆盖」两个字没有分量 —— 作者不知道
-                                     * 自己将要丢掉的是什么，也就不会去看。原值在这里
-                                     * 只截两行，够他认出「这是我写过的那段」。
-                                     */
-                                    if (dup && !dupValue.isNullOrBlank()) {
                                         Text(
-                                            tr(R.string.ed_dup_now, dupValue.replace("\n", " ").take(60)) +
-                                                if (dupValue.length > 60) "…" else "",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.outline,
-                                            maxLines = 2,
+                                            f.value,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 3,
                                             overflow = TextOverflow.Ellipsis,
                                         )
+                                        /*
+                                         * 会覆盖的时候把原值也摆出来。
+                                         *
+                                         * 不摆的话，「覆盖」两个字没有分量 —— 作者不知道
+                                         * 自己将要丢掉的是什么，也就不会去看。原值在这里
+                                         * 只截两行，够他认出「这是我写过的那段」。
+                                         */
+                                        if (dup && !dupValue.isNullOrBlank()) {
+                                            Text(
+                                                tr(R.string.ed_dup_now, dupValue.replace("\n", " ").take(60)) +
+                                                    if (dupValue.length > 60) "…" else "",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.outline,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    else -> {
-                        OutlinedTextField(
-                            value = raw,
-                            onValueChange = onRawChange,
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text(tr(R.string.ed_raw_hint)) },
-                            minLines = 6,
-                            maxLines = 12,
-                            shape = MaterialTheme.shapes.small,
-                        )
-                        Text(
-                            tr(R.string.ed_raw_note, raw.length),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            tr(R.string.ed_raw_note2) +
-                                tr(R.string.ed_raw_note3),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.outline,
-                        )
+                        else -> {
+                            OutlinedTextField(
+                                value = raw,
+                                onValueChange = onRawChange,
+                                modifier = Modifier.fillMaxWidth(),
+                                placeholder = { Text(tr(R.string.ed_raw_hint)) },
+                                minLines = 6,
+                                maxLines = 12,
+                                shape = MaterialTheme.shapes.small,
+                            )
+                            Text(
+                                tr(R.string.ed_raw_note, raw.length),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                tr(R.string.ed_raw_note2) +
+                                    tr(R.string.ed_raw_note3),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.outline,
+                            )
+                        }
                     }
                 }
-            }
-        },
-        confirmButton = {
-            when {
-                busy -> TextButton(onClick = onDismiss) { Text(tr(R.string.ed_got_it)) }
-                showResult -> TextButton(
-                    enabled = picked.isNotEmpty(),
-                    onClick = {
-                        onApply(fields.filter { it.name in picked })
-                        onDismiss()
-                    },
-                ) { Text(tr(R.string.ed_apply_n, picked.size)) }
-                else -> TextButton(onClick = onDismiss) { Text(tr(R.string.ed_close)) }
-            }
-        },
-        dismissButton = {
-            if (!busy && !showResult) {
-                TextButton(
-                    enabled = raw.isNotBlank(),
-                    onClick = { onStart(raw) },
-                ) { Text(tr(R.string.ed_start_structure)) }
-            }
-        },
-    )
+            },
+            confirmButton = {
+                when {
+                    busy -> TextButton(onClick = onDismiss) { Text(tr(R.string.ed_got_it)) }
+                    showResult -> TextButton(
+                        enabled = picked.isNotEmpty(),
+                        onClick = {
+                            onApply(fields.filter { it.name in picked })
+                            onDismiss()
+                        },
+                    ) { Text(tr(R.string.ed_apply_n, picked.size)) }
+                    else -> TextButton(onClick = onDismiss) { Text(tr(R.string.ed_close)) }
+                }
+            },
+            dismissButton = {
+                if (!busy && !showResult) {
+                    TextButton(
+                        enabled = raw.isNotBlank(),
+                        onClick = { onStart(raw) },
+                    ) { Text(tr(R.string.ed_start_structure)) }
+                }
+            },
+        )
+    }
 }
 
 /**
@@ -1116,95 +1123,97 @@ private fun LintDialog(
     val error = stage?.error
     val truncated = stage?.truncated == true
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(tr(R.string.ed_lint_title)) },
-        properties = DialogProperties(decorFitsSystemWindows = false),
-        text = {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .imePadding(),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                when {
-                    stage?.busy == true -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp,
+    OpaqueTheme {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(tr(R.string.ed_lint_title)) },
+            properties = DialogProperties(decorFitsSystemWindows = false),
+            text = {
+                Column(
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .imePadding(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    when {
+                        stage?.busy == true -> Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                tr(R.string.ed_lint_running),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+
+                        error != null -> Text(
+                            error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
                         )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            tr(R.string.ed_lint_running),
+
+                        issues == null || issues.isEmpty() -> Text(
+                            tr(R.string.ed_lint_clean),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    }
 
-                    error != null -> Text(
-                        error,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-
-                    issues == null || issues.isEmpty() -> Text(
-                        tr(R.string.ed_lint_clean),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    else -> {
-                        issues.forEach { issue ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Box(
-                                    Modifier
-                                        .padding(top = 6.dp)
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(levelColor(issue.level)),
-                                )
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        issue.message,
-                                        style = MaterialTheme.typography.bodyMedium,
+                        else -> {
+                            issues.forEach { issue ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Box(
+                                        Modifier
+                                            .padding(top = 6.dp)
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(levelColor(issue.level)),
                                     )
-                                    Spacer(Modifier.height(4.dp))
-                                    if (issue.evidence.isNotBlank()) {
+                                    Column(Modifier.weight(1f)) {
                                         Text(
-                                            tr(R.string.ed_lint_evidence, issue.evidence),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            issue.message,
+                                            style = MaterialTheme.typography.bodyMedium,
                                         )
-                                    } else {
-                                        /*
-                                         * 没给依据的提示，可信度低一档。
-                                         * 必须说出来 —— 否则作者会把模型随口一句
-                                         * 当成结论去改设定。
-                                         */
-                                        Text(
-                                            tr(R.string.ed_lint_no_evidence),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.outline,
-                                        )
+                                        Spacer(Modifier.height(4.dp))
+                                        if (issue.evidence.isNotBlank()) {
+                                            Text(
+                                                tr(R.string.ed_lint_evidence, issue.evidence),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        } else {
+                                            /*
+                                             * 没给依据的提示，可信度低一档。
+                                             * 必须说出来 —— 否则作者会把模型随口一句
+                                             * 当成结论去改设定。
+                                             */
+                                            Text(
+                                                tr(R.string.ed_lint_no_evidence),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.outline,
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
-                        if (truncated) {
-                            Text(
-                                tr(R.string.ed_lint_partial),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.tertiary,
-                            )
+                            if (truncated) {
+                                Text(
+                                    tr(R.string.ed_lint_partial),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.tertiary,
+                                )
+                            }
                         }
                     }
                 }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(tr(R.string.ed_close)) }
-        },
-    )
+            },
+            confirmButton = {
+                TextButton(onClick = onDismiss) { Text(tr(R.string.ed_close)) }
+            },
+        )
+    }
 }
 
 /** error 红 / warn 黄 / 其他灰。未知 level 一律当 info，不假设服务端永远白名单 */

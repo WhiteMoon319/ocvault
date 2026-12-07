@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.text.tr
 import androidx.compose.runtime.LaunchedEffect
@@ -82,51 +83,53 @@ fun VersionHistoryDialog(
         loading = false
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(tr(R.string.ver_title)) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                if (versions.isEmpty()) {
-                    Text(
-                        tr(R.string.ver_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    versions.forEachIndexed { i, v ->
-                        VersionRow(
-                            v = v,
-                            selected = selected == v.seq,
-                            onClick = { selected = if (selected == v.seq) null else v.seq },
+    OpaqueTheme {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(tr(R.string.ver_title)) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    if (versions.isEmpty()) {
+                        Text(
+                            tr(R.string.ver_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        if (selected == v.seq) {
-                            VersionDetail(
-                                loading = loading,
-                                diff = diff,
-                                onRestore = {
-                                    onRestore(v.seq)
-                                    selected = null
-                                },
+                    } else {
+                        versions.forEachIndexed { i, v ->
+                            VersionRow(
+                                v = v,
+                                selected = selected == v.seq,
+                                onClick = { selected = if (selected == v.seq) null else v.seq },
                             )
-                        }
-                        if (i != versions.lastIndex && selected != v.seq) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(vertical = 2.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                            )
+                            if (selected == v.seq) {
+                                VersionDetail(
+                                    loading = loading,
+                                    diff = diff,
+                                    onRestore = {
+                                        onRestore(v.seq)
+                                        selected = null
+                                    },
+                                )
+                            }
+                            if (i != versions.lastIndex && selected != v.seq) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(vertical = 2.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+                                )
+                            }
                         }
                     }
                 }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(tr(R.string.label_close)) }
-        },
-    )
+            },
+            confirmButton = {
+                TextButton(onClick = onDismiss) { Text(tr(R.string.label_close)) }
+            },
+        )
+    }
 }
 
 @Composable

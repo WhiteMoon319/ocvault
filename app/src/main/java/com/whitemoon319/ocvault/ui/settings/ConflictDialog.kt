@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.text.tr
 import androidx.compose.runtime.remember
@@ -51,32 +52,34 @@ fun ConflictDialog(
     onKeepBoth: (ConflictEntity) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(tr(R.string.conf_title, conflicts.size)) },
-        text = {
-            if (conflicts.isEmpty()) {
-                Text(
-                    tr(R.string.conf_done),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(18.dp),
-                ) {
-                    conflicts.forEachIndexed { i, c ->
-                        ConflictBlock(c, onKeepLocal, onKeepServer, onKeepBoth)
-                        if (i != conflicts.lastIndex) HorizontalDivider()
+    OpaqueTheme {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(tr(R.string.conf_title, conflicts.size)) },
+            text = {
+                if (conflicts.isEmpty()) {
+                    Text(
+                        tr(R.string.conf_done),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                    ) {
+                        conflicts.forEachIndexed { i, c ->
+                            ConflictBlock(c, onKeepLocal, onKeepServer, onKeepBoth)
+                            if (i != conflicts.lastIndex) HorizontalDivider()
+                        }
                     }
                 }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(tr(R.string.label_close)) }
-        },
-    )
+            },
+            confirmButton = {
+                TextButton(onClick = onDismiss) { Text(tr(R.string.label_close)) }
+            },
+        )
+    }
 }
 
 @Composable

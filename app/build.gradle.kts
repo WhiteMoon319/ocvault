@@ -191,6 +191,11 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // token 存 EncryptedSharedPreferences：普通 SP 是明文，root 或备份就能读
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    // 莫奈取色（把背景图的色相推成整套配色）用的是 Material Color Utilities ——
+    // 与 Android 系统动态取色同一套算法，但它只随 View 版的 material 库发布，
+    // material3 里没有。这里只用 com.google.android.material.color.utilities 下几个
+    // 纯计算类（QuantizerCelebi / Score / SchemeTonalSpot），不碰任何 View 组件。
+    implementation("com.google.android.material:material:1.12.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

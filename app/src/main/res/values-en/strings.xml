@@ -528,4 +528,10 @@
     <string name="set_crop_save_lit">Use this</string>
     <string name="set_backdrop_failed">Could not read this image</string>
     <string name="set_backdrop_failed_lit">Could not read this image</string>
+    <string name="set_backdrop_alpha">Image opacity</string>
+    <string name="set_backdrop_alpha_lit">Image opacity</string>
+    <string name="set_backdrop_monet">Palette from image</string>
+    <string name="set_backdrop_monet_lit">Palette from image</string>
+    <string name="set_backdrop_monet_desc">Rebuild the whole palette from the hues of the backdrop</string>
+    <string name="set_backdrop_monet_desc_lit">Rebuild the whole palette from the hues of the backdrop</string>
 </resources>

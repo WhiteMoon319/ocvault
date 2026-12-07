@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import kotlinx.coroutines.delay
@@ -240,20 +241,22 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     }
 
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(tr(R.string.red_delete_title)) },
-            text = { Text(tr(R.string.red_delete_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    deletedNow.value = true
-                    vm.deleteRelation(rel.id) { onBack() }
-                }) { Text(tr(R.string.ed_delete), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text(tr(R.string.ed_nevermind)) }
-            },
-        )
+        OpaqueTheme {
+            AlertDialog(
+                onDismissRequest = { confirmDelete = false },
+                title = { Text(tr(R.string.red_delete_title)) },
+                text = { Text(tr(R.string.red_delete_body)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmDelete = false
+                        deletedNow.value = true
+                        vm.deleteRelation(rel.id) { onBack() }
+                    }) { Text(tr(R.string.ed_delete), color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDelete = false }) { Text(tr(R.string.ed_nevermind)) }
+                },
+            )
+        }
     }
 }

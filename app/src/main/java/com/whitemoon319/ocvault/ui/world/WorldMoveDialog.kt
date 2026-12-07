@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.ui.text.tr
@@ -52,31 +53,33 @@ fun WorldMoveDialog(
     onPick: (String?) -> Unit,
 ) {
     val candidates = remember(entry.id, all) { parentCandidates(all, entry.id) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(tr(R.string.world_parent_pick)) },
-        text = {
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                MoveTargetRow(
-                    depth = 0,
-                    label = tr(R.string.world_parent_top),
-                    hint = null,
-                    current = entry.parentId == null,
-                ) { onPick(null) }
-                candidates.forEach { row ->
+    OpaqueTheme {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text(tr(R.string.world_parent_pick)) },
+            text = {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                     MoveTargetRow(
-                        depth = row.depth + 1,
-                        label = row.entry.title.ifBlank { tr(R.string.ed_untitled) },
-                        hint = row.entry.category.takeIf { it.isNotBlank() },
-                        current = entry.parentId == row.entry.id,
-                    ) { onPick(row.entry.id) }
+                        depth = 0,
+                        label = tr(R.string.world_parent_top),
+                        hint = null,
+                        current = entry.parentId == null,
+                    ) { onPick(null) }
+                    candidates.forEach { row ->
+                        MoveTargetRow(
+                            depth = row.depth + 1,
+                            label = row.entry.title.ifBlank { tr(R.string.ed_untitled) },
+                            hint = row.entry.category.takeIf { it.isNotBlank() },
+                            current = entry.parentId == row.entry.id,
+                        ) { onPick(row.entry.id) }
+                    }
                 }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(tr(R.string.label_cancel)) }
-        },
-    )
+            },
+            confirmButton = {
+                TextButton(onClick = onDismiss) { Text(tr(R.string.label_cancel)) }
+            },
+        )
+    }
 }
 
 /** 候选：条目 + 它在树里的深度（只用于缩进） */

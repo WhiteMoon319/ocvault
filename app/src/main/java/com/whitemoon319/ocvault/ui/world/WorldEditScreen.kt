@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import kotlinx.coroutines.delay
@@ -278,26 +279,28 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     }
 
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(tr(R.string.world_delete_title, entry.title.ifBlank { tr(R.string.ed_untitled) })) },
-            text = { Text(tr(R.string.world_delete_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmDelete = false
-                    deletedNow.value = true
-                    /*
-                     * 级联：它下面的子条目也一起打墓碑，否则会留下指向
-                     * 已删节点的孤儿。删完才 onBack —— 列表不会闪，
-                     * 也不会和 onDispose 保存抢同一个 id。
-                     */
-                    vm.deleteWorldCascade(entry.id) { onBack() }
-                }) { Text(tr(R.string.ed_delete), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) { Text(tr(R.string.ed_nevermind)) }
-            },
-        )
+        OpaqueTheme {
+            AlertDialog(
+                onDismissRequest = { confirmDelete = false },
+                title = { Text(tr(R.string.world_delete_title, entry.title.ifBlank { tr(R.string.ed_untitled) })) },
+                text = { Text(tr(R.string.world_delete_body)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmDelete = false
+                        deletedNow.value = true
+                        /*
+                         * 级联：它下面的子条目也一起打墓碑，否则会留下指向
+                         * 已删节点的孤儿。删完才 onBack —— 列表不会闪，
+                         * 也不会和 onDispose 保存抢同一个 id。
+                         */
+                        vm.deleteWorldCascade(entry.id) { onBack() }
+                    }) { Text(tr(R.string.ed_delete), color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmDelete = false }) { Text(tr(R.string.ed_nevermind)) }
+                },
+            )
+        }
     }
 
     if (picking) {

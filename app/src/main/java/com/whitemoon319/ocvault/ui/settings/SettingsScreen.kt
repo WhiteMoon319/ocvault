@@ -10,9 +10,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.BuildConfig
 import com.whitemoon319.ocvault.data.net.OcApi
 import com.whitemoon319.ocvault.notify.Reminder
+import androidx.compose.foundation.Image
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -134,6 +139,9 @@ fun SettingsScreen(
     val glassOn by Backdrop.glass.collectAsStateWithLifecycle()
     val blurLevel by Backdrop.blur.collectAsStateWithLifecycle()
     val scrimLevel by Backdrop.scrim.collectAsStateWithLifecycle()
+    val imageAlpha by Backdrop.imageAlpha.collectAsStateWithLifecycle()
+    val monetOn by Backdrop.monet.collectAsStateWithLifecycle()
+    val backdropPreview by Backdrop.image.collectAsStateWithLifecycle()
     val uiScope = rememberCoroutineScope()
     /*
      * 选图之后先过一遍裁剪页，不直接落盘。
@@ -324,8 +332,35 @@ fun SettingsScreen(
                             )
                             ListItemDivider()
                             /*
+                             * 预览：换了图能立刻确认换成了哪张。
+                             * 120dp 高、Crop —— 和主界面看到的是同一种裁法。
+                             */
+                            backdropPreview?.let { preview ->
+                                Image(
+                                    bitmap = preview,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                                        .height(120.dp)
+                                        .clip(MaterialTheme.shapes.medium),
+                                )
+                                ListItemDivider()
+                            }
+                            /*
+                             * 图的透明度。与「压暗」不是一回事：压暗是压一层主题底色，
+                             * 这个是让图本身变淡、透出窗口底色。
+                             */
+                            SliderRow(
+                                title = tr(R.string.set_backdrop_alpha),
+                                value = imageAlpha,
+                                onCommit = { Backdrop.setImageAlpha(ctx, it) },
+                            )
+                            ListItemDivider()
+                            /*
                              * 玻璃开关。关掉后卡片退回不透明，但背景图仍在 ——
-                             * 这两件事是独立的，配色层靠 toGlass() 分开处理。
+                             * 这两件事是独立的。
                              */
                             SettingRow(
                                 title = tr(R.string.set_glass),
@@ -337,16 +372,34 @@ fun SettingsScreen(
                                 },
                             )
                             ListItemDivider()
-                            SliderRow(
-                                title = tr(R.string.set_blur),
-                                value = blurLevel,
-                                onCommit = { Backdrop.setBlur(ctx, it) },
-                            )
-                            ListItemDivider()
+                            /* Modifier.blur 在 API 31 以下是 no-op，留着滑杆会让人以为坏了 */
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                SliderRow(
+                                    title = tr(R.string.set_blur),
+                                    value = blurLevel,
+                                    onCommit = { Backdrop.setBlur(ctx, it) },
+                                )
+                                ListItemDivider()
+                            }
                             SliderRow(
                                 title = tr(R.string.set_scrim),
                                 value = scrimLevel / Backdrop.MAX_SCRIM,
                                 onCommit = { Backdrop.setScrim(ctx, it * Backdrop.MAX_SCRIM) },
+                            )
+                            ListItemDivider()
+                            /*
+                             * 莫奈取色：拿背景图当种子，重排整套配色。
+                             * 计算在 Dispatchers.Default 里做（见 AppBackgroundHost），
+                             * 所以这里打开开关不会卡一下。
+                             */
+                            SettingRow(
+                                title = tr(R.string.set_backdrop_monet),
+                                description = tr(R.string.set_backdrop_monet_desc),
+                                toggled = monetOn,
+                                onClick = { Backdrop.setMonet(ctx, !monetOn) },
+                                trailing = {
+                                    Switch(checked = monetOn, onCheckedChange = null)
+                                },
                             )
                         }
                     }
@@ -624,65 +677,67 @@ private fun LoginDialog(
     var password by remember { mutableStateOf("") }
     val ready = username.isNotBlank() && password.isNotBlank() && !busy
 
-    AlertDialog(
-        /* 键盘弹起时对话框要浮上去，否则密码框会被盖住 */
-        properties = DialogProperties(decorFitsSystemWindows = false),
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(tr(R.string.set_sign_in)) },
-        text = {
-            Column(
-                modifier = Modifier.imePadding(),
-                verticalArrangement = Arrangement.spacedBy(Spacing.md),
-            ) {
-                OutlinedTextField(
-                    value = username,
-                    onValueChange = { username = it },
-                    label = { Text(tr(R.string.set_username)) },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.small,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Text,
-                        imeAction = ImeAction.Next,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text(tr(R.string.set_password)) },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.small,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password,
-                        imeAction = ImeAction.Done,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (!error.isNullOrBlank()) {
+    OpaqueTheme {
+        AlertDialog(
+            /* 键盘弹起时对话框要浮上去，否则密码框会被盖住 */
+            properties = DialogProperties(decorFitsSystemWindows = false),
+            onDismissRequest = { if (!busy) onDismiss() },
+            title = { Text(tr(R.string.set_sign_in)) },
+            text = {
+                Column(
+                    modifier = Modifier.imePadding(),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                ) {
+                    OutlinedTextField(
+                        value = username,
+                        onValueChange = { username = it },
+                        label = { Text(tr(R.string.set_username)) },
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.small,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Text,
+                            imeAction = ImeAction.Next,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text(tr(R.string.set_password)) },
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.small,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (!error.isNullOrBlank()) {
+                        Text(
+                            error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     Text(
-                        error,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
+                        tr(R.string.set_login_note),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Text(
-                    tr(R.string.set_login_note),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onSubmit(username, password) },
-                enabled = ready,
-            ) { Text(if (busy) tr(R.string.set_logging_in) else tr(R.string.set_sign_in)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) { Text(tr(R.string.label_cancel)) }
-        },
-    )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { onSubmit(username, password) },
+                    enabled = ready,
+                ) { Text(if (busy) tr(R.string.set_logging_in) else tr(R.string.set_sign_in)) }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss, enabled = !busy) { Text(tr(R.string.label_cancel)) }
+            },
+        )
+    }
 }
 
 /**
@@ -710,7 +765,19 @@ private fun SliderRow(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
-        Text(title, style = MaterialTheme.typography.bodyMedium)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            /* 百分比：只有滑杆时用户只能看到「一半」，不知道具体多少 */
+            Text(
+                text = "${(draft.coerceIn(0f, 1f) * 100).roundToInt()}%",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+            )
+        }
         Slider(
             value = draft,
             onValueChange = { draft = it },

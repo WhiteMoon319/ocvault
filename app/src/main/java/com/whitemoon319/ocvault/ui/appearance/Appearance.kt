@@ -54,12 +54,11 @@ object Backdrop {
     private const val KEY_GLASS = "glass"
     private const val KEY_BLUR = "blur"
     private const val KEY_SCRIM = "scrim"
+    private const val KEY_IMAGE_ALPHA = "image_alpha"
+    private const val KEY_MONET = "monet"
     private const val DIR = "backdrop"
     private const val FILE = "background.jpg"
     private const val SOURCE_TMP = "backdrop_source"
-
-    /** 模糊滑块 100% 对应的最大半径，与 MAA-Meow 的 `MaxBackgroundBlur` 一致 */
-    const val MAX_BLUR_DP = 24f
 
     /** 压暗上限。再高整张图就看不见了 */
     const val MAX_SCRIM = 0.75f
@@ -95,6 +94,16 @@ object Backdrop {
     /** 0f..1f，压在图上的一层主题底色不透明度，保证文字对比度 */
     val scrim: StateFlow<Float> = _scrim.asStateFlow()
 
+    private val _imageAlpha = MutableStateFlow(1f)
+
+    /** 背景图自身的透明度 0f..1f。压暗是压主题底色，这个才是压图本身 */
+    val imageAlpha: StateFlow<Float> = _imageAlpha.asStateFlow()
+
+    private val _monet = MutableStateFlow(false)
+
+    /** 用背景图做莫奈取色（把整个配色推成图的色相）。默认关：本项目有一套自己的暖色 */
+    val monet: StateFlow<Boolean> = _monet.asStateFlow()
+
     private fun prefs(ctx: Context) =
         ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -105,6 +114,8 @@ object Backdrop {
         _glass.value = p.getBoolean(KEY_GLASS, true)
         _blur.value = p.getFloat(KEY_BLUR, 0f).coerceIn(0f, 1f)
         _scrim.value = p.getFloat(KEY_SCRIM, 0.35f).coerceIn(0f, MAX_SCRIM)
+        _imageAlpha.value = p.getFloat(KEY_IMAGE_ALPHA, 1f).coerceIn(0f, 1f)
+        _monet.value = p.getBoolean(KEY_MONET, false)
     }
 
     /**
@@ -205,6 +216,17 @@ object Backdrop {
         val clamped = v.coerceIn(0f, MAX_SCRIM)
         prefs(ctx).edit().putFloat(KEY_SCRIM, clamped).apply()
         _scrim.value = clamped
+    }
+
+    fun setImageAlpha(ctx: Context, v: Float) {
+        val clamped = v.coerceIn(0f, 1f)
+        prefs(ctx).edit().putFloat(KEY_IMAGE_ALPHA, clamped).apply()
+        _imageAlpha.value = clamped
+    }
+
+    fun setMonet(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_MONET, on).apply()
+        _monet.value = on
     }
 
     /** 启动时把图读回内存。IO 线程，别卡首帧 */

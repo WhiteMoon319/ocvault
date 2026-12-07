@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.ui.VaultViewModel
@@ -238,134 +239,136 @@ fun RelationScreen(
             }
         }
 
-        AlertDialog(
-            onDismissRequest = {
-                showCreate = false
-                newFrom = null
-                newTo = null
-            },
-            title = { Text(tr(R.string.rel_who)) },
-            text = {
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SlotBox(
-                            index = 1,
-                            oc = ocA,
-                            active = activeSlot == 1,
-                            modifier = Modifier.weight(1f),
-                            onTap = { activeSlot = 1 },
-                        )
-                        Icon(
-                            Icons.Outlined.ArrowForward,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.padding(horizontal = 6.dp).size(16.dp),
-                        )
-                        SlotBox(
-                            index = 2,
-                            oc = ocB,
-                            active = activeSlot == 2,
-                            modifier = Modifier.weight(1f),
-                            onTap = { activeSlot = 2 },
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        tr(R.string.rel_pick_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text(tr(R.string.rel_search_hint)) },
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.medium,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    LazyColumn(Modifier.heightIn(max = 260.dp)) {
-                        items(matched, key = { it.id }) { oc ->
-                            val slot = when (oc.id) {
-                                pickedA -> 1
-                                pickedB -> 2
-                                else -> 0
-                            }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(MaterialTheme.shapes.small)
-                                    .background(
-                                        if (slot != 0) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                                        else Color.Transparent
-                                    )
-                                    .clickable { assign(oc.id) }
-                                    .padding(horizontal = 6.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                OcAvatar(oc = oc, size = 28.dp, modifier = Modifier.clip(CircleShape))
-                                Spacer(Modifier.width(10.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        oc.name.ifBlank { tr(R.string.ed_untitled) },
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    if (oc.subtitle.isNotBlank()) {
-                                        Text(
-                                            oc.subtitle,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                }
-                                if (slot != 0) {
-                                    Text(
-                                        if (slot == 1) "①" else "②",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                            }
-                        }
-                        if (matched.isEmpty()) {
-                            item {
-                                Text(
-                                    tr(R.string.rel_search_empty),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(vertical = 12.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = pickedA != null && pickedB != null,
-                    onClick = {
-                        val a = pickedA ?: return@TextButton
-                        val b = pickedB ?: return@TextButton
-                        showCreate = false
-                        vm.createRelation(a, b) { id -> onCreate(a, b, id) }
-                        newFrom = null
-                        newTo = null
-                    },
-                ) { Text(tr(R.string.rel_create)) }
-            },
-            dismissButton = {
-                TextButton(onClick = {
+        OpaqueTheme {
+            AlertDialog(
+                onDismissRequest = {
                     showCreate = false
                     newFrom = null
                     newTo = null
-                }) { Text(tr(R.string.rel_cancel)) }
-            },
-        )
+                },
+                title = { Text(tr(R.string.rel_who)) },
+                text = {
+                    Column {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SlotBox(
+                                index = 1,
+                                oc = ocA,
+                                active = activeSlot == 1,
+                                modifier = Modifier.weight(1f),
+                                onTap = { activeSlot = 1 },
+                            )
+                            Icon(
+                                Icons.Outlined.ArrowForward,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.padding(horizontal = 6.dp).size(16.dp),
+                            )
+                            SlotBox(
+                                index = 2,
+                                oc = ocB,
+                                active = activeSlot == 2,
+                                modifier = Modifier.weight(1f),
+                                onTap = { activeSlot = 2 },
+                            )
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            tr(R.string.rel_pick_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text(tr(R.string.rel_search_hint)) },
+                            singleLine = true,
+                            shape = MaterialTheme.shapes.medium,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        LazyColumn(Modifier.heightIn(max = 260.dp)) {
+                            items(matched, key = { it.id }) { oc ->
+                                val slot = when (oc.id) {
+                                    pickedA -> 1
+                                    pickedB -> 2
+                                    else -> 0
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(MaterialTheme.shapes.small)
+                                        .background(
+                                            if (slot != 0) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                                            else Color.Transparent
+                                        )
+                                        .clickable { assign(oc.id) }
+                                        .padding(horizontal = 6.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    OcAvatar(oc = oc, size = 28.dp, modifier = Modifier.clip(CircleShape))
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            oc.name.ifBlank { tr(R.string.ed_untitled) },
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        if (oc.subtitle.isNotBlank()) {
+                                            Text(
+                                                oc.subtitle,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    if (slot != 0) {
+                                        Text(
+                                            if (slot == 1) "①" else "②",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
+                            }
+                            if (matched.isEmpty()) {
+                                item {
+                                    Text(
+                                        tr(R.string.rel_search_empty),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(vertical = 12.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = pickedA != null && pickedB != null,
+                        onClick = {
+                            val a = pickedA ?: return@TextButton
+                            val b = pickedB ?: return@TextButton
+                            showCreate = false
+                            vm.createRelation(a, b) { id -> onCreate(a, b, id) }
+                            newFrom = null
+                            newTo = null
+                        },
+                    ) { Text(tr(R.string.rel_create)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        showCreate = false
+                        newFrom = null
+                        newTo = null
+                    }) { Text(tr(R.string.rel_cancel)) }
+                },
+            )
+        }
     }
 }
 

@@ -39,6 +39,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.text.tr
 import androidx.compose.runtime.getValue
@@ -178,52 +179,56 @@ fun ProjectScreen(
     }
 
     if (showCreate) {
-        AlertDialog(
-            /* 键盘弹起时对话框要浮上去，否则单行输入框会被盖住 */
-            properties = DialogProperties(decorFitsSystemWindows = false),
-            onDismissRequest = { showCreate = false },
-            title = { Text(tr(R.string.proj_new)) },
-            text = {
-                OutlinedTextField(
-                    value = newName,
-                    onValueChange = { newName = it },
-                    placeholder = { Text(tr(R.string.proj_name_hint)) },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.medium,
-                    modifier = Modifier.imePadding(),
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showCreate = false
-                    vm.createProject(newName) { onOpenProject() }
-                }) { Text(tr(R.string.proj_create)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showCreate = false }) { Text(tr(R.string.label_cancel)) }
-            },
-        )
+        OpaqueTheme {
+            AlertDialog(
+                /* 键盘弹起时对话框要浮上去，否则单行输入框会被盖住 */
+                properties = DialogProperties(decorFitsSystemWindows = false),
+                onDismissRequest = { showCreate = false },
+                title = { Text(tr(R.string.proj_new)) },
+                text = {
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        placeholder = { Text(tr(R.string.proj_name_hint)) },
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.medium,
+                        modifier = Modifier.imePadding(),
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showCreate = false
+                        vm.createProject(newName) { onOpenProject() }
+                    }) { Text(tr(R.string.proj_create)) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showCreate = false }) { Text(tr(R.string.label_cancel)) }
+                },
+            )
+        }
     }
 
     pendingDelete?.let { p ->
         val ocs = ocCount[p.id] ?: 0
         val worlds = worldCount[p.id] ?: 0
-        AlertDialog(
-            onDismissRequest = { pendingDelete = null },
-            title = { Text(tr(R.string.proj_delete_title, displayName(p))) },
-            text = {
-                Text(tr(R.string.proj_delete_body, ocs, worlds))
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingDelete = null
-                    vm.deleteProject(p.id)
-                }) { Text(tr(R.string.label_delete), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingDelete = null }) { Text(tr(R.string.proj_nevermind)) }
-            },
-        )
+        OpaqueTheme {
+            AlertDialog(
+                onDismissRequest = { pendingDelete = null },
+                title = { Text(tr(R.string.proj_delete_title, displayName(p))) },
+                text = {
+                    Text(tr(R.string.proj_delete_body, ocs, worlds))
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        pendingDelete = null
+                        vm.deleteProject(p.id)
+                    }) { Text(tr(R.string.label_delete), color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDelete = null }) { Text(tr(R.string.proj_nevermind)) }
+                },
+            )
+        }
     }
 }
 
