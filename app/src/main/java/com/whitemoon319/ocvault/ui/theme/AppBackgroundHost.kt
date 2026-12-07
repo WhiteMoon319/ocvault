@@ -27,8 +27,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** 模糊滑块 100% 对应的最大模糊半径 */
-const val MaxBackgroundBlur: Dp = 24.dp
+/** 模糊滑块 100% 对应的最大模糊半径。Dp 是值类，`const` 只接受基本类型和 String */
+val MaxBackgroundBlur: Dp = 24.dp
 
 /** 视差单侧最大横移，占屏宽比例 */
 private const val PARALLAX_SHIFT = 0.04f

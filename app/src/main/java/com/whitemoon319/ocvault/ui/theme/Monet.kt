@@ -8,7 +8,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.core.graphics.scale
+import com.google.android.material.color.utilities.DynamicColor
 import com.google.android.material.color.utilities.DynamicScheme
+import com.google.android.material.color.utilities.MaterialDynamicColors
 import com.google.android.material.color.utilities.Hct
 import com.google.android.material.color.utilities.QuantizerCelebi
 import com.google.android.material.color.utilities.SchemeTonalSpot
@@ -66,46 +68,53 @@ private fun extractSeedColor(image: ImageBitmap): Int? {
     }.getOrNull()
 }
 
-/** 把 MCU 动态方案映射为 Compose 配色。 */
+/**
+ * 把 MCU 动态方案映射为 Compose 配色。
+ *
+ * [DynamicScheme] 上只有 palette（primaryPalette 之类），没有 primary / onPrimary
+ * 这些语义色 —— 语义层在 [MaterialDynamicColors] 上，每个颜色是一个
+ * [DynamicColor]，必须拿 scheme 去求值（getArgb）。
+ */
 @SuppressLint("RestrictedApi")
 private fun DynamicScheme.toComposeColorScheme(): ColorScheme {
-    fun color(value: Int) = Color(value)
+    val mdc = MaterialDynamicColors()
+    fun c(color: DynamicColor) = Color(color.getArgb(this))
     return (if (isDark) darkColorScheme() else lightColorScheme()).copy(
-        primary = color(primary),
-        onPrimary = color(onPrimary),
-        primaryContainer = color(primaryContainer),
-        onPrimaryContainer = color(onPrimaryContainer),
-        secondary = color(secondary),
-        onSecondary = color(onSecondary),
-        secondaryContainer = color(secondaryContainer),
-        onSecondaryContainer = color(onSecondaryContainer),
-        tertiary = color(tertiary),
-        onTertiary = color(onTertiary),
-        tertiaryContainer = color(tertiaryContainer),
-        onTertiaryContainer = color(onTertiaryContainer),
-        error = color(error),
-        onError = color(onError),
-        errorContainer = color(errorContainer),
-        onErrorContainer = color(onErrorContainer),
-        background = color(background),
-        onBackground = color(onBackground),
-        surface = color(surface),
-        onSurface = color(onSurface),
-        surfaceVariant = color(surfaceVariant),
-        onSurfaceVariant = color(onSurfaceVariant),
-        surfaceTint = color(primary),
-        inverseSurface = color(inverseSurface),
-        inverseOnSurface = color(inverseOnSurface),
-        inversePrimary = color(inversePrimary),
-        outline = color(outline),
-        outlineVariant = color(outlineVariant),
-        scrim = color(scrim),
-        surfaceBright = color(surfaceBright),
-        surfaceDim = color(surfaceDim),
-        surfaceContainer = color(surfaceContainer),
-        surfaceContainerHigh = color(surfaceContainerHigh),
-        surfaceContainerHighest = color(surfaceContainerHighest),
-        surfaceContainerLow = color(surfaceContainerLow),
-        surfaceContainerLowest = color(surfaceContainerLowest),
+        primary = c(mdc.primary()),
+        onPrimary = c(mdc.onPrimary()),
+        primaryContainer = c(mdc.primaryContainer()),
+        onPrimaryContainer = c(mdc.onPrimaryContainer()),
+        secondary = c(mdc.secondary()),
+        onSecondary = c(mdc.onSecondary()),
+        secondaryContainer = c(mdc.secondaryContainer()),
+        onSecondaryContainer = c(mdc.onSecondaryContainer()),
+        tertiary = c(mdc.tertiary()),
+        onTertiary = c(mdc.onTertiary()),
+        tertiaryContainer = c(mdc.tertiaryContainer()),
+        onTertiaryContainer = c(mdc.onTertiaryContainer()),
+        error = c(mdc.error()),
+        onError = c(mdc.onError()),
+        errorContainer = c(mdc.errorContainer()),
+        onErrorContainer = c(mdc.onErrorContainer()),
+        background = c(mdc.background()),
+        onBackground = c(mdc.onBackground()),
+        surface = c(mdc.surface()),
+        onSurface = c(mdc.onSurface()),
+        surfaceVariant = c(mdc.surfaceVariant()),
+        onSurfaceVariant = c(mdc.onSurfaceVariant()),
+        surfaceTint = c(mdc.primary()),
+        inverseSurface = c(mdc.inverseSurface()),
+        inverseOnSurface = c(mdc.inverseOnSurface()),
+        inversePrimary = c(mdc.inversePrimary()),
+        outline = c(mdc.outline()),
+        outlineVariant = c(mdc.outlineVariant()),
+        scrim = c(mdc.scrim()),
+        surfaceBright = c(mdc.surfaceBright()),
+        surfaceDim = c(mdc.surfaceDim()),
+        surfaceContainer = c(mdc.surfaceContainer()),
+        surfaceContainerHigh = c(mdc.surfaceContainerHigh()),
+        surfaceContainerHighest = c(mdc.surfaceContainerHighest()),
+        surfaceContainerLow = c(mdc.surfaceContainerLow()),
+        surfaceContainerLowest = c(mdc.surfaceContainerLowest()),
     )
 }

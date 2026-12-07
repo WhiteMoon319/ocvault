@@ -454,3 +454,141 @@ fun SettingsScreen(
 
 }
 
+
+/** 账号区：未登录显示入口，已登录显示身份/余额/到期与登出。 */
+@Composable
+private fun AccountSection(
+    session: Session?,
+    me: MeResponse?,
+    error: String?,
+    onLoginClick: () -> Unit,
+    onLogout: () -> Unit,
+) {
+    SettingsGroup {
+        if (session == null) {
+            SettingRow(
+                title = tr(R.string.set_login),
+                description = tr(R.string.set_login_desc),
+                onClick = onLoginClick,
+                trailing = {
+                    Icon(
+                        Icons.Outlined.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+            )
+            if (!error.isNullOrBlank()) {
+                ListItemDivider(startInset = 0.dp)
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        } else {
+            InfoRow(tr(R.string.label_account), session.displayName.ifBlank { session.username })
+            ListItemDivider()
+            InfoRow(tr(R.string.set_username), session.username)
+            ListItemDivider()
+            InfoRow(tr(R.string.set_balance), me?.balance?.text ?: "—")
+            ListItemDivider()
+            InfoRow(
+                tr(R.string.set_expiry),
+                if (session.expiresAt == Long.MAX_VALUE) tr(R.string.set_local_mode)
+                else tr(R.string.set_expiry_desc, session.daysLeft().coerceAtLeast(0)),
+            )
+            ListItemDivider()
+            SettingRow(
+                title = tr(R.string.set_logout),
+                onClick = onLogout,
+            )
+        }
+    }
+}
+
+/**
+ * 登录对话框。
+ *
+ * 密码框用 [PasswordVisualTransformation]，但**不做拦截式校验** ——
+ * 空值只是把按钮禁用，输错了由服务端回 bad_credentials，这里原样显示
+ * 后端的 message，不自编一套错误文案。
+ */
+@Composable
+private fun LoginDialog(
+    busy: Boolean,
+    error: String?,
+    onDismiss: () -> Unit,
+    onSubmit: (String, String) -> Unit,
+) {
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    val ready = username.isNotBlank() && password.isNotBlank() && !busy
+
+    OpaqueTheme {
+        AlertDialog(
+            /* 键盘弹起时对话框要浮上去，否则密码框会被盖住 */
+            properties = DialogProperties(decorFitsSystemWindows = false),
+            onDismissRequest = { if (!busy) onDismiss() },
+            title = { Text(tr(R.string.set_sign_in)) },
+            text = {
+                Column(
+                    modifier = Modifier.imePadding(),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                ) {
+                    OutlinedTextField(
+                        value = username,
+                        onValueChange = { username = it },
+                        label = { Text(tr(R.string.set_username)) },
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.small,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Text,
+                            imeAction = ImeAction.Next,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text(tr(R.string.set_password)) },
+                        singleLine = true,
+                        shape = MaterialTheme.shapes.small,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (!error.isNullOrBlank()) {
+                        Text(
+                            error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    Text(
+                        tr(R.string.set_login_note),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { onSubmit(username, password) },
+                    enabled = ready,
+                ) { Text(if (busy) tr(R.string.set_logging_in) else tr(R.string.set_sign_in)) }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss, enabled = !busy) { Text(tr(R.string.label_cancel)) }
+            },
+        )
+    }
+}
