@@ -28,16 +28,60 @@ plugins {
  *
  * 打包成 zip 分发时请附带 .git，或者手工传 -PversionCode=N。
  */
-fun gitCommitCount(repoDir: java.io.File): Int = try {
-    val proc = ProcessBuilder("git", "rev-list", "--count", "HEAD")
-        .directory(repoDir)
-        .redirectErrorStream(true)
-        .start()
-    val text = proc.inputStream.bufferedReader().use { it.readText() }.trim()
-    proc.waitFor()
-    text.toIntOrNull() ?: 1
-} catch (e: Exception) {
-    1
+val gitVersionCode: Int by lazy {
+    runCatching {
+        providers.exec {
+            commandLine("git", "rev-list", "--count", "HEAD")
+            isIgnoreExitValue = true
+        }.standardOutput.asText.get().trim().toInt()
+    }.getOrDefault(1)
+}
+
+/**
+ * versionName：从 git **tag** 推导；没有 tag 就用提交短哈希。
+ *
+ * 逻辑照搬 Aliothmoon/MAA-Meow 的 `gitVersionName`（app/build.gradle.kts）：
+ *
+ *     git describe --tags --always
+ *
+ * `--always` 是关键：HEAD 上有 tag 就输出 tag 名，没有就输出**短哈希**。于是这一行
+ * 同时覆盖了两种处境，不需要先判断「有没有 tag」。
+ *
+ * 然后按 tag 的形状分三种情况（正则匹配 `v1.2.3` / `v1.2.3-alpha.1` /
+ * `v1.2.3-12-gabc1234`）：
+ *
+ * | HEAD 的位置 | versionName |
+ * |---|---|
+ * | 正好在 v0.3.0 上 | `0.3.0` |
+ * | 正好在 v0.3.0-alpha.1 上 | `0.3.0-alpha.1` |
+ * | v0.3.0 之后又提交了 12 次 | `0.3.1-alpha.12` |
+ * | 从来没打过 tag（纯哈希） | `a449de7` |
+ * | 连 .git 都没有（zip 分发） | `0.0.0-dev` |
+ *
+ * 第三行是 MAA 的选择：tag 之后的新提交自动把 patch 位 +1 并标 alpha，于是「这
+ * 个包比上一版新多少」一眼能看出来，而不是一直显示旧 tag 号骗人。
+ */
+val gitVersionName: String by lazy {
+    val desc = runCatching {
+        providers.exec {
+            commandLine("git", "describe", "--tags", "--always")
+            isIgnoreExitValue = true
+        }.standardOutput.asText.get().trim()
+    }.getOrDefault("")
+
+    val match = Regex(
+        """^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.]+))?(?:-(\d+)-g[0-9a-f]+)?$"""
+    ).matchEntire(desc)
+    if (match != null) {
+        val (major, minor, patch, pre, distance) = match.destructured
+        when {
+            distance.isEmpty() && pre.isEmpty() -> "$major.$minor.$patch"
+            distance.isEmpty() -> "$major.$minor.$patch-$pre"
+            else -> "$major.$minor.${patch.toInt() + 1}-alpha.$distance"
+        }
+    } else {
+        desc.removePrefix("v").ifEmpty { "0.0.0-dev" }
+    }
 }
 
 /*
@@ -82,9 +126,9 @@ android {
          * 不复位、不跟提交数对齐。
          */
         versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull()
-            ?: gitCommitCount(rootDir)
-        // 同样的道理：CI 用 -PversionName 覆盖（dev 包带构建号、tag 包用 tag 名）
-        versionName = (project.findProperty("versionName") as String?) ?: "0.2.0-alpha.1"
+            ?: gitVersionCode
+        /* CI 用 -PversionName 覆盖（tag 包按 tag 名出包）；本地一律从 git 推导 */
+        versionName = (project.findProperty("versionName") as String?) ?: gitVersionName
         vectorDrawables { useSupportLibrary = true }
     }
 

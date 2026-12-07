@@ -112,13 +112,22 @@ IO → 基于它写回**：
 ### 版本号是算出来的
 
 ```kotlin
-versionCode = gitCommitCount(rootDir)   // git rev-list --count HEAD
-versionName = "0.2.0-alpha.1"
+versionCode = gitVersionCode   // git rev-list --count HEAD
+versionName = gitVersionName   // git describe --tags --always，再按 tag 形状分类
 ```
 
-`versionCode` 只认提交数——它是给系统判断「谁更新」的，单调递增、不会撒谎；
-`versionName` 是给人看的。两者不必有关系。打包成 zip 分发（没有 `.git`）时用
-`-PversionCode=N` 手工覆盖。
+`versionCode` 只认提交数——它是给系统判断「谁更新」的，单调递增、不会撒谎。
+`versionName` 从 **tag** 来（照 MAA-Meow 的做法）：
+
+| HEAD 的位置 | `versionName` |
+|---|---|
+| 正好在 `v0.3.0-alpha.1` 上 | `0.3.0-alpha.1` |
+| `v0.3.0` 之后又提交了 12 次 | `0.3.1-alpha.12` |
+| 从没打过 tag（日常开发） | 7 位提交哈希，如 `e266c40` |
+| 没有 `.git`（zip 分发） | `0.0.0-dev` |
+
+第三行很重要：dev 上随手编的包，设置页显示的就是当次提交哈希，报 bug 时能对得上号，
+不会出现「大家都是 0.2.0」。打包成 zip 分发时用 `-PversionCode=N -PversionName=X` 覆盖。
 
 设置页显示的版本号走 `BuildConfig`，不写死：凡是和构建参数重复的字面量，早晚会分叉。
 
@@ -198,10 +207,10 @@ main ──────────────────────●──
 `KEY_PASSWORD`）。secrets 缺失时 **dev 构建回退 debug 证书，release 构建直接失败** ——
 宁可不出包，也不用错证书发一个未来装不上的版本。
 
-版本号在 CI 里是注入的，不在仓库里改：
+版本号不用手改，构建时从 git 读；CI 只在需要时用 `-P` 覆盖（tag 包就是用 tag 名出包的）：
 
 ```bash
-./gradlew :app:assembleRelease -PversionName=0.2.0 -PversionCode=120
+./gradlew :app:assembleRelease -PversionName=0.3.0-alpha.1
 ```
 
 ---

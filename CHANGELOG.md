@@ -13,6 +13,24 @@
 
 ---
 
+## 0.3.0-alpha.1 — 2026-12-07
+
+首个**真正打 tag 发出去**的版本。`versionName` 现在从 git tag 推导：tag 上就是 tag 名，
+日常提交则是提交哈希（`describe --tags --always` + 正则，照 MAA-Meow）。
+
+本版内容 = 下面 0.2.0 段列出的全部（双语文案、背景图与玻璃、裁剪与旋转、预测性返回、
+外观二级页），加上这一轮的工程侧改动：
+
+- **CI**：`build-dev.yml`（dev 每次 push 出包）/ `build-release.yml`（tag 发版：正式签名、
+  校验 versionCode、git-cliff 生成更新说明）。
+- **i18n 校验进构建**：`verifyI18n` 挂在 preBuild 上 —— key 集合、占位符、雅言映射任何
+  一项不一致都会让构建失败。
+- **第一批单元测试**：`WallpaperCropMathTest`（旋转后的最小缩放、平移夹取、外接矩形覆盖）。
+
+> 0.2.0-alpha.1 这个版本号从未打过 tag，它的内容并入了本版；那一节保留作开发记录。
+
+---
+
 ## 0.2.0-alpha.1 — 2026-12-07
 
 `versionCode` **53**（`f0d646e` 改 versionName 时的提交数），当前 HEAD 为 **60**。
