@@ -514,10 +514,18 @@
     <string name="set_backdrop_clear_lit">Remove background</string>
     <string name="set_glass">Glass cards</string>
     <string name="set_glass_lit">Glass cards</string>
-    <string name="set_glass_desc">Cards turn translucent so the background shows through. Text stays opaque.</string>
-    <string name="set_glass_desc_lit">Cards turn translucent so the background shows through. Text stays opaque.</string>
+    <string name="set_glass_desc">Cards turn translucent so the backdrop shows through. Turning it off keeps the backdrop.</string>
+    <string name="set_glass_desc_lit">Cards turn translucent so the backdrop shows through. Turning it off keeps the backdrop.</string>
     <string name="set_blur">Background blur</string>
     <string name="set_blur_lit">Background blur</string>
     <string name="set_scrim">Dim</string>
     <string name="set_scrim_lit">Dim</string>
+    <string name="set_crop_reset">Reset</string>
+    <string name="set_crop_reset_lit">Reset</string>
+    <string name="set_crop_rotate">Rotate</string>
+    <string name="set_crop_rotate_lit">Rotate</string>
+    <string name="set_crop_save">Use this</string>
+    <string name="set_crop_save_lit">Use this</string>
+    <string name="set_backdrop_failed">Could not read this image</string>
+    <string name="set_backdrop_failed_lit">Could not read this image</string>
 </resources>

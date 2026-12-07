@@ -106,15 +106,28 @@ class MainActivity : ComponentActivity() {
                  * 做法对齐 Aliothmoon/MAA-Meow 的 ColorScheme.toGlass()。
                  */
                 val base = MaterialTheme.colorScheme
-                val glassOn = glassPref && bitmap != null
-                val scheme = remember(base, glassOn) { if (glassOn) base.toGlass() else base }
+                val hasBackdrop = bitmap != null
+                /*
+                 * 三种组合，必须分开算 —— 这是「关掉玻璃背景就没了」的根因。
+                 *
+                 * 早先写的是 `if (glass) base.toGlass() else base`：关玻璃退回 base，
+                 * 而 base 的 background 不透明，Scaffold 用 background 铺满整屏，
+                 * 背景图被整片盖住。
+                 */
+                val scheme = remember(base, glassPref, hasBackdrop) {
+                    when {
+                        !hasBackdrop -> base
+                        glassPref -> base.toGlass()
+                        else -> base.withTransparentBackground()
+                    }
+                }
 
                 /*
                  * 弹窗是独立窗口，看不见主界面那张图 —— 用半透明配色会透出它
                  * 身后的窗口底色。这里把「玻璃前」的配色留给 OpaqueTheme，
-                 * 让弹窗自己决定要不要换回来。
+                 * 让弹窗自己决定要不要换回来。只要设了背景图就给，与玻璃开关无关。
                  */
-                val opaque = if (glassOn) base else null
+                val opaque = if (hasBackdrop) base else null
 
                 /*
                  * 视差信号。

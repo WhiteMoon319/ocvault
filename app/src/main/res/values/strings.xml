@@ -514,10 +514,18 @@
     <string name="set_backdrop_clear_lit">去背景</string>
     <string name="set_glass">玻璃卡片</string>
     <string name="set_glass_lit">琉璃卡片</string>
-    <string name="set_glass_desc">卡片半透明，透出背景图；前景文字保持不透明。</string>
-    <string name="set_glass_desc_lit">卡片半透，使背景透出；字色不变，犹可读也。</string>
+    <string name="set_glass_desc">卡片半透明，透出背景图；关掉只影响卡片，背景图仍在。</string>
+    <string name="set_glass_desc_lit">卡片半透，使背景透出；闭之惟易其卡，背景犹在。</string>
     <string name="set_blur">背景模糊</string>
     <string name="set_blur_lit">背景模糊</string>
     <string name="set_scrim">压暗</string>
     <string name="set_scrim_lit">压暗</string>
+    <string name="set_crop_reset">还原</string>
+    <string name="set_crop_reset_lit">复其原状</string>
+    <string name="set_crop_rotate">转九十度</string>
+    <string name="set_crop_rotate_lit">转九十度</string>
+    <string name="set_crop_save">就用这张</string>
+    <string name="set_crop_save_lit">即用此图</string>
+    <string name="set_backdrop_failed">读不出这张图，换一张试试</string>
+    <string name="set_backdrop_failed_lit">此图难读，请更他图</string>
 </resources>

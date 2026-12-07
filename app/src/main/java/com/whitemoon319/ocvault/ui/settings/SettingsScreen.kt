@@ -1,6 +1,8 @@
 package com.whitemoon319.ocvault.ui.settings
 
 import android.Manifest
+import android.graphics.Bitmap
+import android.widget.Toast
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -47,6 +49,8 @@ import androidx.compose.ui.res.stringResource
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.appearance.Backdrop
+import com.whitemoon319.ocvault.ui.appearance.WallpaperCropDialog
+import com.whitemoon319.ocvault.ui.appearance.WallpaperCropState
 import kotlinx.coroutines.launch
 import com.whitemoon319.ocvault.ui.text.StylePref
 import androidx.compose.runtime.LaunchedEffect
@@ -54,6 +58,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -130,14 +135,30 @@ fun SettingsScreen(
     val blurLevel by Backdrop.blur.collectAsStateWithLifecycle()
     val scrimLevel by Backdrop.scrim.collectAsStateWithLifecycle()
     val uiScope = rememberCoroutineScope()
+    /*
+     * 选图之后先过一遍裁剪页，不直接落盘。
+     *
+     * 壁纸的宽高比几乎不会是屏幕的宽高比，原样存下来只能由显示端 `Crop`
+     * 掉一半内容 —— 丢哪一半用户没得选。裁剪页让他自己定「留哪块、转多少度」。
+     *
+     * 源图先进 cacheDir：相册那条 URI 的读权限活不过这次 Intent。
+     */
+    var cropSource by remember { mutableStateOf<Bitmap?>(null) }
+    val cropState = rememberSaveable(saver = WallpaperCropState.Saver) { WallpaperCropState() }
+    val importFailed = tr(R.string.set_backdrop_failed)
     val backdropPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri ->
-        /*
-         * 选完立刻拷进沙箱（在 Backdrop 里做）。相册那条 URI 的读权限
-         * 活不过这次 Intent，直接存 URI 下次启动就是一张空图。
-         */
-        if (uri != null) uiScope.launch { Backdrop.setImage(ctx, uri) }
+        if (uri != null) uiScope.launch {
+            val path = Backdrop.prepareSource(ctx, uri)
+            val source = path?.let { Backdrop.decodeSource(it) }
+            if (source != null) {
+                cropState.initialized = false
+                cropSource = source
+            } else {
+                Toast.makeText(ctx, importFailed, Toast.LENGTH_SHORT).show()
+            }
+        }
     }
     val syncNote by vm.syncNote.collectAsStateWithLifecycle()
     val conflicts by vm.openConflicts.collectAsStateWithLifecycle()
@@ -487,6 +508,33 @@ fun SettingsScreen(
             },
             onSubmit = { u, p ->
                 vm.login(u, p) { ok -> if (ok) showLogin = false }
+            },
+        )
+    }
+
+    /*
+     * 裁剪页。用全屏 Dialog 而不是又一个导航目的地：
+     * 它要盖住底部导航栏（usePlatformDefaultWidth = false），
+     * 而且取消时不该在返回栈里留一条记录。
+     *
+     * 进程被杀后不恢复裁剪会话 —— 源图还在 cacheDir，但 cropSource 这个
+     * Bitmap 没了，硬恢复要重解码再对一次变换。重选一张更干脆。
+     */
+    val cropping = cropSource
+    if (cropping != null) {
+        WallpaperCropDialog(
+            sourceBitmap = cropping,
+            cropState = cropState,
+            onCancel = {
+                cropSource = null
+                Backdrop.clearSourceCache(ctx)
+            },
+            onConfirm = { cropped ->
+                val saved = Backdrop.saveCropped(ctx, cropped)
+                cropped.recycle()
+                cropSource = null
+                Backdrop.clearSourceCache(ctx)
+                if (!saved) Toast.makeText(ctx, importFailed, Toast.LENGTH_SHORT).show()
             },
         )
     }

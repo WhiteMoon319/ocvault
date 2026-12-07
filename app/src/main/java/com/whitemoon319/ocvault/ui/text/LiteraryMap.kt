@@ -266,8 +266,12 @@ internal object LiteraryMap {
         R.string.set_glass_desc to R.string.set_glass_desc_lit,
         R.string.set_blur to R.string.set_blur_lit,
         R.string.set_scrim to R.string.set_scrim_lit,
-    )
 
+        R.string.set_crop_reset to R.string.set_crop_reset_lit,
+        R.string.set_crop_rotate to R.string.set_crop_rotate_lit,
+        R.string.set_crop_save to R.string.set_crop_save_lit,
+        R.string.set_backdrop_failed to R.string.set_backdrop_failed_lit,
+    )
     /** 没有雅言版本时返回 0，调用方退回白话 */
     fun litOf(plainId: Int): Int = map[plainId] ?: 0
 }
