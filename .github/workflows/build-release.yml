@@ -2,6 +2,9 @@ name: release
 
 # main 只在「确定要发版」时才动：合并 dev → 打 tag（v0.2.0 这种）→ 这里出正式包并建 Release。
 # 平时不 push main、不打 tag，这条流水线就不会跑。
+#
+# 也能对历史 tag 手动补发（workflow_dispatch 填 tag），但会先判断那个 tag 的构建脚本
+# 是否支持外部证书 —— 不支持（早期版本写死 debug 签名）就只发 Release 说明，不附 APK。
 
 on:
   push:
@@ -9,23 +12,23 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '要重发的 tag（如 v0.2.0）'
+        description: '要重发/补发的 tag（如 v0.2.0-alpha.1）'
         required: true
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
   release:
     runs-on: ubuntu-latest
     permissions:
-      contents: write   # 创建 Release 需要
+      contents: write
 
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0   # versionCode = 提交数；同时要读 git log 生成 changelog
+          fetch-depth: 0   # versionCode = 提交数；git-cliff 也要全历史
           ref: ${{ github.event.inputs.tag || github.ref }}
 
       - uses: actions/setup-java@v4
@@ -51,10 +54,25 @@ jobs:
           REF="${{ github.event.inputs.tag || github.ref_name }}"
           VERSION="${REF#v}"
           echo "VERSION=$VERSION" >> $GITHUB_ENV
+          echo "TAG=$REF" >> $GITHUB_ENV
           echo "VERSION_CODE=$(git rev-list --count HEAD)" >> $GITHUB_ENV
           echo "发布版本 $VERSION / code $(git rev-list --count HEAD)"
 
+      - name: 判断该版本能否出正式包
+        id: gate
+        run: |
+          # keystore.properties 支持是 069938d 才加的。更早的 tag 写死 debug 签名，
+          # 那种包装不到已用正式证书的用户机上，发出去只会制造混乱。
+          if grep -q "keystorePropsFile" app/build.gradle.kts; then
+            echo "buildable=true" >> $GITHUB_OUTPUT
+            echo "该版本支持外部证书，构建正式包"
+          else
+            echo "buildable=false" >> $GITHUB_OUTPUT
+            echo "::notice::该 tag 的构建脚本还不支持外部证书（历史版本），只发 Release 说明"
+          fi
+
       - name: 导入签名证书
+        if: steps.gate.outputs.buildable == 'true'
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
             echo "::error::缺少 KEYSTORE_BASE64，正式包必须用正式证书签名"
@@ -72,16 +90,28 @@ jobs:
           KEY_PASS: ${{ secrets.KEY_PASSWORD }}
 
       - name: 校验与测试
+        if: steps.gate.outputs.buildable == 'true'
         run: |
-          ./gradlew :app:verifyI18n --stacktrace
-          ./gradlew :app:testDebugUnitTest --stacktrace
+          # 老版本还没有 verifyI18n 任务 / 测试源码，用能力探测代替硬编码版本判断
+          if ./gradlew :app:tasks --all --console=plain 2>/dev/null | grep -q "verifyI18n"; then
+            ./gradlew :app:verifyI18n --stacktrace
+          else
+            echo "该版本没有 verifyI18n 任务，跳过"
+          fi
+          if [ -d app/src/test ]; then
+            ./gradlew :app:testDebugUnitTest --stacktrace
+          else
+            echo "该版本没有单元测试，跳过"
+          fi
 
       - name: 编译正式包
+        if: steps.gate.outputs.buildable == 'true'
         run: |
           # versionName 用 tag 覆盖（build.gradle.kts 支持 -PversionName）
           ./gradlew :app:assembleRelease -PversionName="$VERSION" --stacktrace
 
       - name: 校验签名与版本
+        if: steps.gate.outputs.buildable == 'true'
         run: |
           APK=app/build/outputs/apk/release/app-release.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" \
@@ -89,6 +119,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK" | head -1
 
       - name: 整理产物
+        if: steps.gate.outputs.buildable == 'true'
         run: |
           mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk "out/chisu-$VERSION.apk"
@@ -104,23 +135,39 @@ jobs:
         run: |
           # 分组规则见 cliff.toml；[remote.github] 会调 API 把 commit 解析成 @username
           git-cliff --current --strip header -o notes.md
-          echo "" >> notes.md
+          if [ "${{ steps.gate.outputs.buildable }}" != "true" ]; then
+            {
+              echo ""
+              echo "> ⚠️ 历史版本：该版本的构建脚本还不支持外部签名证书（当时写死 debug 证书），"
+              echo "> 所以这里只留说明、不附 APK。要装正式版请用 0.2.0-alpha.1 及以后的包。"
+            } >> notes.md
+          fi
           echo "--- notes.md ---"; cat notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: 创建 GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          name: "尺素寸心 v${{ env.VERSION }}"
-          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
-          body_path: notes.md
-          files: |
-            out/chisu-${{ env.VERSION }}.apk
-            out/mapping-${{ env.VERSION }}.zip
-          fail_on_unmatched_files: true
-          draft: false
-          prerelease: ${{ contains(env.VERSION, 'alpha') || contains(env.VERSION, 'beta') || contains(env.VERSION, 'rc') }}
+        run: |
+          # 重发同一 tag 时先删旧的（保留 tag 本身），保证产物与说明是最新的
+          gh release delete "$TAG" --yes 2>/dev/null || true
+
+          FILES=""
+          if [ "${{ steps.gate.outputs.buildable }}" = "true" ]; then
+            FILES="out/chisu-$VERSION.apk out/mapping-$VERSION.zip"
+          fi
+
+          PRERELEASE=""
+          case "$VERSION" in
+            *alpha*|*beta*|*rc*) PRERELEASE="--prerelease" ;;
+          esac
+
+          # shellcheck disable=SC2086
+          gh release create "$TAG" $FILES \
+            --title "尺素寸心 v$VERSION" \
+            --notes-file notes.md \
+            $PRERELEASE
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - uses: actions/upload-artifact@v4
         if: always()
