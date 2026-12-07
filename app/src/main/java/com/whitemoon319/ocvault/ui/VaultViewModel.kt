@@ -957,6 +957,21 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         _settings.value = next
     }
 
+    /**
+     * 改提醒时刻（时 + 分）。
+     *
+     * 只写设置，不碰闹钟 —— 重排闹钟在 UI 层（`SettingsScreen` 拿到 Context 之后
+     * 调 `Reminder.applySettings`）。VM 里没有 Context，也不该有。
+     */
+    fun setReminderTime(hour: Int, minute: Int) = scope.launch {
+        val next = _settings.value.copy(
+            reminderHour = hour.coerceIn(0, 23),
+            reminderMinute = minute.coerceIn(0, 59),
+        )
+        repo.saveSettings(next)
+        _settings.value = next
+    }
+
     /* -------------------------- 冲突 -------------------------- */
 
     /* ═══════════════════ M3：同步 ═══════════════════ */

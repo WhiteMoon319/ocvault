@@ -133,6 +133,8 @@
     <string name="hint_lint_started_lit">Reviewing in the background — you can do something else</string>
     <string name="hint_lint_failed">Review failed: %1$s</string>
     <string name="hint_lint_failed_lit">Review failed: %1$s</string>
+    <string name="set_reminder_time">Reminder time</string>
+    <string name="set_reminder_time_lit">Reminder time</string>
     <string name="label_sync">Sync</string>
     <string name="label_sync_lit">Sync</string>
     <string name="label_account">Account</string>

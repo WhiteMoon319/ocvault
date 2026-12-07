@@ -133,6 +133,8 @@
     <string name="hint_lint_started_lit">方在屏后挑刺，可先治他事</string>
     <string name="hint_lint_failed">挑刺失败：%1$s</string>
     <string name="hint_lint_failed_lit">挑刺未成：%1$s</string>
+    <string name="set_reminder_time">提醒时刻</string>
+    <string name="set_reminder_time_lit">提醒之时</string>
     <string name="label_sync">同步</string>
     <string name="label_sync_lit">相合</string>
     <string name="label_account">账号</string>

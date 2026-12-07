@@ -65,6 +65,7 @@ internal object LiteraryMap {
         R.string.hint_lint_running to R.string.hint_lint_running_lit,
         R.string.hint_lint_started to R.string.hint_lint_started_lit,
         R.string.hint_lint_failed to R.string.hint_lint_failed_lit,
+        R.string.set_reminder_time to R.string.set_reminder_time_lit,
         R.string.conf_done to R.string.conf_done_lit,
         R.string.conf_keep_both to R.string.conf_keep_both_lit,
         R.string.conf_keep_local to R.string.conf_keep_local_lit,

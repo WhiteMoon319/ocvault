@@ -296,6 +296,13 @@ data class Settings(
     val aiEnabled: Boolean = false,
     val dailyReminder: Boolean = true,
     val reminderHour: Int = 21,
+    /**
+     * 提醒的分钟。
+     *
+     * 只能选整点是这个功能原本最不合理的部分：21:00 往往还在收拾孩子、
+     * 21:30 才是自己的时间。加一个分钟字段就能解决，不需要第二套闹钟。
+     */
+    val reminderMinute: Int = 0,
     val lastActiveDate: String = "",
     val streak: Int = 0,
     val ownerUid: String = "local",
