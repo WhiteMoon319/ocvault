@@ -115,9 +115,26 @@ fun VaultApp(
      * 不占底部空间。
      */
     val appCtx = LocalContext.current
+    /*
+     * VM 发的是 UiHint（资源 id + 参数；过渡期还有 raw 串）—— 在这里翻成字符串。
+     *
+     * 为什么不在 VM 里拼好再发：只有 Composable 里拿得到 `tr()`，而 `tr()` 才会
+     * 跟着「雅言 / 白话」开关走。VM 拼好的串切了文风也不会变，那正是这一轮要修
+     * 的东西。
+     *
+     * 收下 → 弹一次 → 清空。留着不清会在每次重组时重复弹同一条。
+     */
+    var pendingHint by remember { mutableStateOf<UiHint?>(null) }
     LaunchedEffect(vm) {
-        vm.hint.collect { msg ->
-            Toast.makeText(appCtx, msg, Toast.LENGTH_SHORT).show()
+        vm.hint.collect { pendingHint = it }
+    }
+    val hintText = pendingHint?.let { h ->
+        h.raw ?: tr(h.res, *h.args.toTypedArray())
+    }
+    LaunchedEffect(hintText) {
+        if (hintText != null) {
+            Toast.makeText(appCtx, hintText, Toast.LENGTH_SHORT).show()
+            pendingHint = null
         }
     }
 

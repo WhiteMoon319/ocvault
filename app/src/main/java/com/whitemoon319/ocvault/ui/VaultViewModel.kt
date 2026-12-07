@@ -2,6 +2,7 @@ package com.whitemoon319.ocvault.ui
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
+import androidx.annotation.StringRes
 import androidx.lifecycle.viewModelScope
 import com.whitemoon319.ocvault.OcApp
 import com.whitemoon319.ocvault.data.QuizBank
@@ -268,7 +269,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 _aiQuestions.value = emptyList()
                 _aiNote.value = e.message ?: "AI 请求失败"
-                emitHint("出题失败：${e.message ?: "未知原因"}")
+                emitHint(R.string.hint_quiz_failed, e.message.orEmpty())
             }
 
             _aiBusy.value = false
@@ -405,11 +406,29 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      * 活跃订阅者时 tryEmit 直接返回 false，提示会被静默丢掉 —— 而「任务
      * 在后台跑完的那一刻」正是最可能没有订阅者的时候（用户切到了别的页面）。
      */
-    private val _hint = MutableSharedFlow<String>(extraBufferCapacity = 4)
-    val hint: SharedFlow<String> = _hint
+    private val _hint = MutableSharedFlow<UiHint>(extraBufferCapacity = 4)
+    val hint: SharedFlow<UiHint> = _hint
 
+    /**
+     * 发一条给用户的提示。
+     *
+     * 传**资源 id + 参数**，不传拼好的字符串：VM 里没有 Context，也不该为一句
+     * Toast 去拿一个；更要紧的是它不知道用户此刻开的是白话还是雅言（那是 UI 层
+     * 的 StylePref），拼好的串会绕过 `tr()`，切了文风也不变。
+     */
+    private fun emitHint(@StringRes res: Int, vararg args: Any) {
+        _hint.tryEmit(UiHint(res = res, args = args.toList()))
+    }
+
+    /**
+     * 过渡期用：还在拼字符串的调用点走这条。
+     *
+     * 留着重载而不是一次性全改，是为了让迁移能分多次提交、每次都编译得过 ——
+     * 一次改十几个调用点又改签名，出问题时很难定位是哪一处。剩下的调用点
+     * 会在后续提交里搬过去。
+     */
     private fun emitHint(msg: String) {
-        _hint.tryEmit(msg)
+        _hint.tryEmit(UiHint(raw = msg))
     }
 
     fun setStructureRaw(ocId: String, raw: String) {
@@ -437,11 +456,11 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun startStructure(ocId: String, raw: String) {
         if (_structure.value?.busy == true) {
-            emitHint("上一次拆解还在跑，稍等")
+            emitHint(R.string.hint_structure_running)
             return
         }
         _structure.value = StructureState(ocId = ocId, raw = raw, busy = true)
-        emitHint("正在后台拆解，可以先做别的")
+        emitHint(R.string.hint_structure_started)
         scope.launch {
             val r = structureText(raw)
             val cur = _structure.value
@@ -464,7 +483,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
                         else "拆好了：${list.size} 个字段"
                     )
                 },
-                onFailure = { emitHint("拆解失败：${it.message ?: "未知原因"}") },
+                onFailure = { emitHint(R.string.hint_structure_failed, it.message.orEmpty()) },
             )
         }
     }
@@ -477,11 +496,11 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun startLint(oc: Oc, others: List<Oc>) {
         if (_lint.value?.busy == true) {
-            emitHint("上一次挑刺还在跑，稍等")
+            emitHint(R.string.hint_lint_running)
             return
         }
         _lint.value = LintState(ocId = oc.id, busy = true)
-        emitHint("正在后台挑刺，可以先做别的")
+        emitHint(R.string.hint_lint_started)
         scope.launch {
             val r = lintOc(oc, others)
             val cur = _lint.value
@@ -501,7 +520,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
                         else "挑刺完成：${it.issues.size} 条"
                     )
                 },
-                onFailure = { emitHint("挑刺失败：${it.message ?: "未知原因"}") },
+                onFailure = { emitHint(R.string.hint_lint_failed, it.message.orEmpty()) },
             )
         }
     }
@@ -1055,3 +1074,16 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         _versionList.value = repo.versionHistory(itemId)
     }
 }
+
+/**
+ * 一条待显示的提示。
+ *
+ * VM 只负责说「哪条文案、什么参数」；翻译与显示留在 UI —— 那里才有 Context，
+ * 也有文风开关（`tr()`）。`raw` 是过渡字段：少数还在 VM 里拼字符串的调用点
+ * 先用它，搬完就删。
+ */
+data class UiHint(
+    @StringRes val res: Int = 0,
+    val args: List<Any> = emptyList(),
+    val raw: String? = null,
+)
