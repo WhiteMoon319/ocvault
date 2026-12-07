@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,9 +23,16 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
@@ -40,7 +48,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.text.tr
+import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -75,6 +85,11 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit, onSearch: () -> 
     var sort by remember { mutableStateOf(OcSort.Recent) }
     var sortMenu by remember { mutableStateOf(false) }
     var roleMenu by remember { mutableStateOf(false) }
+    /* 多选：进入后每行前面出现勾选框，顶栏换成「已选 N 项」 */
+    var selecting by remember { mutableStateOf(false) }
+    val selected = remember { mutableStateListOf<String>() }
+    var bulkMoveMenu by remember { mutableStateOf(false) }
+    var confirmBulkDelete by remember { mutableStateOf(false) }
 
     /*
      * 角色卡上要标「他属于哪个企划」。
@@ -136,39 +151,144 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit, onSearch: () -> 
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(tr(R.string.prof_title), style = MaterialTheme.typography.headlineMedium)
-                },
-                actions = {
-                    /* 全局搜索的入口。列表里那个搜索框只筛当前企划，子集，两件事 */
-                    IconButton(onClick = onSearch) {
-                        Icon(
-                            Icons.Outlined.Search,
-                            contentDescription = tr(R.string.search_title),
+            if (selecting) {
+                /*
+                 * 选择模式下的顶栏：整条换成「已选 N 项 + 全选 + 退出」。
+                 *
+                 * 不保留原顶栏再加一条工具栏 —— 顶部两条栏会把列表压掉一小截，
+                 * 而在选择模式下「这是谁的列表」已经不重要了。
+                 */
+                TopAppBar(
+                    navigationIcon = {
+                        IconButton(onClick = {
+                            selecting = false
+                            selected.clear()
+                        }) {
+                            Icon(Icons.Outlined.Close, contentDescription = tr(R.string.bulk_exit))
+                        }
+                    },
+                    title = {
+                        Text(
+                            tr(R.string.bulk_selected_n, selected.size),
+                            style = MaterialTheme.typography.titleMedium,
                         )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
-            )
+                    },
+                    actions = {
+                        TextButton(onClick = {
+                            if (shown.isNotEmpty() && selected.size == shown.size) {
+                                selected.clear()
+                            } else {
+                                selected.clear()
+                                selected.addAll(shown.map { it.id })
+                            }
+                        }) {
+                            Text(tr(R.string.bulk_select_all))
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                )
+            } else {
+                TopAppBar(
+                    title = {
+                        Text(tr(R.string.prof_title), style = MaterialTheme.typography.headlineMedium)
+                    },
+                    actions = {
+                        /* 全局搜索的入口。列表里那个搜索框只筛当前企划，子集，两件事 */
+                        IconButton(onClick = onSearch) {
+                            Icon(
+                                Icons.Outlined.Search,
+                                contentDescription = tr(R.string.search_title),
+                            )
+                        }
+                        IconButton(onClick = {
+                            selecting = true
+                            selected.clear()
+                        }) {
+                            Icon(
+                                Icons.Outlined.CheckCircle,
+                                contentDescription = tr(R.string.bulk_select),
+                            )
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = MaterialTheme.colorScheme.background,
+                    ),
+                )
+            }
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = {
-                    if (creating) return@ExtendedFloatingActionButton
-                    creating = true
-                    vm.createOc { id ->
-                        creating = false
-                        onOpen(id)
+            /* 选择模式下不显示「新建」—— 那只手在挑东西，不想新建 */
+            if (!selecting) {
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        if (creating) return@ExtendedFloatingActionButton
+                        creating = true
+                        vm.createOc { id ->
+                            creating = false
+                            onOpen(id)
+                        }
+                    },
+                    icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                    text = { Text(tr(R.string.prof_new)) },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
+        },
+        /*
+         * 选择模式下的操作条。
+         *
+         * 放在 bottomBar 而不是 FAB 的位置：这里是两个并列动作（移动 / 删除），
+         * 没有主次之分，塞进一个 FAB 会变成「点开再选」的两步操作。
+         */
+        bottomBar = {
+            if (selecting) {
+                Surface(color = MaterialTheme.colorScheme.surface) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box {
+                            Button(
+                                onClick = { bulkMoveMenu = true },
+                                enabled = selected.isNotEmpty(),
+                            ) { Text(tr(R.string.bulk_move)) }
+                            DropdownMenu(
+                                expanded = bulkMoveMenu,
+                                onDismissRequest = { bulkMoveMenu = false },
+                            ) {
+                                projects.forEach { p ->
+                                    DropdownMenuItem(
+                                        text = { Text(p.name.ifBlank { tr(R.string.proj_unnamed) }) },
+                                        onClick = {
+                                            vm.moveOcsTo(selected.toList(), p.id)
+                                            bulkMoveMenu = false
+                                            selecting = false
+                                            selected.clear()
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        TextButton(
+                            onClick = { confirmBulkDelete = true },
+                            enabled = selected.isNotEmpty(),
+                        ) {
+                            Text(
+                                tr(R.string.bulk_delete),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
                     }
-                },
-                icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = { Text(tr(R.string.prof_new)) },
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            )
+                }
+            }
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
@@ -275,7 +395,15 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit, onSearch: () -> 
                         OcRow(
                             oc = oc,
                             projectName = projectName[oc.projectId],
-                            onClick = { onOpen(oc.id) },
+                            selecting = selecting,
+                            checked = oc.id in selected,
+                            onClick = {
+                                if (selecting) {
+                                    if (oc.id in selected) selected.remove(oc.id) else selected.add(oc.id)
+                                } else {
+                                    onOpen(oc.id)
+                                }
+                            },
                         )
                         if (index != shown.lastIndex) {
                             // 缩进到头像右缘，让分隔线从名字左边开始
@@ -286,10 +414,47 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit, onSearch: () -> 
             }
         }
     }
+    /*
+     * 批量删除确认。
+     *
+     * 不做「长按即删」：批量删除的代价是成片消失，必须有一次明确的确认。
+     * 文案里写清「可以去回收站恢复」，让人敢按下去 —— 也让人知道自己随时能反悔。
+     */
+    if (confirmBulkDelete) {
+        OpaqueTheme {
+            AlertDialog(
+                onDismissRequest = { confirmBulkDelete = false },
+                title = { Text(tr(R.string.bulk_delete)) },
+                text = { Text(tr(R.string.bulk_delete_confirm, selected.size)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val ids = selected.toList()
+                        confirmBulkDelete = false
+                        selecting = false
+                        selected.clear()
+                        vm.deleteOcs(ids)
+                    }) {
+                        Text(tr(R.string.label_delete), color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmBulkDelete = false }) {
+                        Text(tr(R.string.label_cancel))
+                    }
+                },
+            )
+        }
+    }
 }
 
 @Composable
-private fun OcRow(oc: Oc, projectName: String?, onClick: () -> Unit) {
+private fun OcRow(
+    oc: Oc,
+    projectName: String?,
+    selecting: Boolean,
+    checked: Boolean,
+    onClick: () -> Unit,
+) {
     val accent = Color(oc.colorArgb.normalizedAccent().toInt())
 
     Row(
@@ -299,6 +464,10 @@ private fun OcRow(oc: Oc, projectName: String?, onClick: () -> Unit) {
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (selecting) {
+            Checkbox(checked = checked, onCheckedChange = { onClick() })
+            Spacer(Modifier.width(4.dp))
+        }
         OcAvatar(oc = oc, size = 44.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

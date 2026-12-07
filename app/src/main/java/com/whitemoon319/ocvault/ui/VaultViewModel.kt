@@ -777,6 +777,42 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun restoreFromTrash(id: String) = scope.launch { repo.restoreItem(id) }
 
+    /* --------------------------- 批量 --------------------------- */
+
+    /**
+     * 批量移动企划。
+     *
+     * 逐条读、逐条走 [VaultRepo.saveOc]，不拼批量 SQL —— 每条都要改历史版本、
+     * 更新时间戳、置 dirty，这些逻辑全在 saveOc 里；绕过它写批量 UPDATE 等于把
+     * 同步相关的四个字段各实现一遍，而且历史版本会静默丢掉。
+     *
+     * 已经在该企划里的跳过：否则 updatedAt 白白变新，记录被顶到列表最上面，
+     * 用户会以为内容变了。
+     */
+    fun moveOcsTo(ids: Collection<String>, projectId: String) = scope.launch {
+        if (projectId.isBlank()) return@launch
+        ids.forEach { id ->
+            val oc = repo.getOc(id) ?: return@forEach
+            if (oc.projectId == projectId) return@forEach
+            repo.saveOc(oc.copy(projectId = projectId, updatedAt = nowMs()))
+        }
+    }
+
+    /**
+     * 批量删除。
+     *
+     * 逐条走 [repo.delete]（打墓碑），并且先把 id 全部塞进 `deletedIds` ——
+     * 那个黑名单是防「已删记录被迟到的保存写回来」的第二道闸。批量删如果绕过
+     * 它，返回栈里还留着的那几页编辑页一旦触发 onDispose，就会把其中几条救回来。
+     */
+    fun deleteOcs(ids: Collection<String>, onDone: () -> Unit = {}) {
+        ids.forEach { deletedIds += it }
+        scope.launch {
+            ids.forEach { repo.delete(it) }
+            onDone()
+        }
+    }
+
     /* -------------------------- 世界 -------------------------- */
 
     fun saveWorld(entry: WorldEntry) = saveGuarded(entry.id) { repo.saveWorld(entry) }
