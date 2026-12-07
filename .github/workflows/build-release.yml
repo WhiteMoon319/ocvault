@@ -141,7 +141,7 @@ jobs:
               || echo "::warning::main 上也没有 cliff.toml，将退回 git log"
           fi
 
-          if [ -f cliff.toml ] && git-cliff --config cliff.toml --current --strip header -o notes.md; then
+          if [ -f cliff.toml ] && git-cliff --config cliff.toml "$TAG" --strip header -o notes.md; then
             echo "git-cliff 生成成功"
           else
             echo "::warning::git-cliff 失败，退回 git log"
