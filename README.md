@@ -175,16 +175,39 @@ Room 里的数据会跟着没。
 debug 下 Compose 无内联、无裁剪、每个 Composable 都是独立对象，同一份代码的滚动性能
 能差两三倍。不装 release 就永远分不清「卡」是代码问题还是构建类型问题。
 
-### CI
 
-`.github/workflows/android.yml`：push 时跑 `assembleRelease` + 单元测试 + i18n key
-一致性检查（中英 key 集必须相等）。
+### 分支与发版
+
+```
+dev  ────●────●────●────●─┐        push 即构建（build-dev.yml）
+                           │
+main ──────────────────────●───●   合并后才动；打 tag 即发版（build-release.yml）
+                           v0.2.0
+```
+
+- **日常开发在 `dev`**（仓库默认分支）。push 一次就触发 `.github/workflows/build-dev.yml`：
+  i18n 校验 → 单元测试 → `assembleRelease` → 上传 APK 与 build 报告。dev 包的
+  `versionName` 带构建号（`0.2.0-dev.42`），不会和 tag 出来的正式包混淆。
+- **`main` 只收合并**。dev 验证通过后合并进来，打 `v0.2.0` 这样的 tag，
+  `.github/workflows/build-release.yml` 会用正式证书签名、校验签名与 versionCode、
+  按 `CHANGELOG.md` 生成更新说明、创建 GitHub Release，并附上 APK 与 R8 的 `mapping.txt`。
+- tag 里带 `alpha` / `beta` / `rc` 的自动标为 prerelease。
+
+证书通过仓库 secrets 注入（`KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` /
+`KEY_PASSWORD`）。secrets 缺失时 **dev 构建回退 debug 证书，release 构建直接失败** ——
+宁可不出包，也不用错证书发一个未来装不上的版本。
+
+版本号在 CI 里是注入的，不在仓库里改：
+
+```bash
+./gradlew :app:assembleRelease -PversionName=0.2.0 -PversionCode=120
+```
 
 ---
 
 ## 已知限制
 
-- **没有导出 / 导入**。卸载即丢库；换签名必须卸载重装，数据一并清空。这是目前最该补的一块
+- **没有导出 / 导入**。卸载即丢库；换签名必须卸载重装，数据一并清空。这是最该补的一块
 - `allowBackup="true"`，而 token 在 `EncryptedSharedPreferences`：备份恢复到新设备后
   Keystore 主密钥对不上，登录态会失效
 - `androidx.security:security-crypto` 仍是 `1.1.0-alpha06`（1.1.0 稳定版一直没发）
@@ -197,6 +220,20 @@ debug 下 Compose 无内联、无裁剪、每个 Composable 都是独立对象�
 
 ---
 
+## 致谢
+
+- **[MAA-Meow](https://github.com/aliothmoon/MAA-Meow)** —— 界面的排版骨架（分区标题 /
+  分组卡片 / 缩进分隔线）、暖纸配色方向、背景图层与玻璃卡片的实现思路，以及「AI 调用
+  后台化」的交互范式，都参考了它。这个项目的视觉与手感有相当一部分是从那里学来的。
+- **[Material Color Utilities](https://github.com/material-foundation/material-color-utilities)**
+  —— `ui/theme/Monet.kt` 的随图取色直接用的这套算法（`SchemeTonalSpot` +
+  `MaterialDynamicColors`）。
+- Compose / Room / OkHttp / kotlinx.serialization —— 各自解决了一块基础问题。
+
+---
+
 ## 许可
 
-本仓库暂未声明开源许可证。在补上 `LICENSE` 之前，默认保留所有权利；引用代码请先开 issue 说明用途。
+[MIT](LICENSE) © 2026 WhiteMoon319
+
+用、改、商用都行，保留版权声明即可。如果这东西帮你写完了某个角色，回来说一声。

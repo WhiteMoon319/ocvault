@@ -1,0 +1,135 @@
+name: release
+
+# main 只在「确定要发版」时才动：合并 dev → 打 tag（v0.2.0 这种）→ 这里出正式包并建 Release。
+# 平时不 push main、不打 tag，这条流水线就不会跑。
+
+on:
+  push:
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要重发的 tag（如 v0.2.0）'
+        required: true
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # 创建 Release 需要
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # versionCode = 提交数；同时要读 git log 生成 changelog
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: 安装 SDK 组件
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-34" "build-tools;36.0.0" > /dev/null
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+
+      - name: 从 tag 推导版本号
+        run: |
+          REF="${{ github.event.inputs.tag || github.ref_name }}"
+          VERSION="${REF#v}"
+          echo "VERSION=$VERSION" >> $GITHUB_ENV
+          echo "VERSION_CODE=$(git rev-list --count HEAD)" >> $GITHUB_ENV
+          echo "发布版本 $VERSION / code $(git rev-list --count HEAD)"
+
+      - name: 导入签名证书
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::缺少 KEYSTORE_BASE64，正式包必须用正式证书签名"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > ocvault-release.jks
+          printf 'storeFile=ocvault-release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$KS_PASS" "$KS_ALIAS" "$KEY_PASS" > keystore.properties
+          keytool -list -keystore ocvault-release.jks -storepass "$KS_PASS" -alias "$KS_ALIAS" \
+            | grep -E "别名|Alias|有效期|Valid" || true
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+
+      - name: 校验与测试
+        run: |
+          ./gradlew :app:verifyI18n --stacktrace
+          ./gradlew :app:testDebugUnitTest --stacktrace
+
+      - name: 编译正式包
+        run: |
+          # versionName 用 tag 覆盖（build.gradle.kts 支持 -PversionName）
+          ./gradlew :app:assembleRelease -PversionName="$VERSION" --stacktrace
+
+      - name: 校验签名与版本
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" \
+            | grep -E "Signer #1 certificate DN|SHA-256 digest"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK" | head -1
+
+      - name: 整理产物
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk "out/chisu-$VERSION.apk"
+          cp app/build/outputs/mapping/release/mapping.txt "out/mapping-$VERSION.txt"
+          ls -lh out/
+
+      - name: 生成更新说明
+        run: |
+          # 优先用手写的 CHANGELOG.md 里对应版本那段；没有就退回 git log
+          if [ -f CHANGELOG.md ] && grep -q "## $VERSION" CHANGELOG.md; then
+            awk -v v="## $VERSION" '
+              index($0, v) == 1 { keep = 1; next }
+              keep && /^## / { exit }
+              keep { print }
+            ' CHANGELOG.md > notes.md
+          fi
+          if [ ! -s notes.md ]; then
+            PREV=$(git tag --sort=-creatordate | grep -v "^v$VERSION$" | head -1)
+            {
+              echo "## 更新内容"
+              echo
+              if [ -n "$PREV" ]; then
+                git log "$PREV..HEAD" --pretty=format:"- %s" --reverse
+              else
+                git log --pretty=format:"- %s" --reverse | head -60
+              fi
+            } > notes.md
+          fi
+          echo "--- notes.md ---"; cat notes.md
+
+      - name: 创建 GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "尺素寸心 v${{ env.VERSION }}"
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          body_path: notes.md
+          files: |
+            out/chisu-${{ env.VERSION }}.apk
+            out/mapping-${{ env.VERSION }}.txt
+          fail_on_unmatched_files: true
+          draft: false
+          prerelease: ${{ contains(env.VERSION, 'alpha') || contains(env.VERSION, 'beta') || contains(env.VERSION, 'rc') }}
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: release-${{ env.VERSION }}
+          path: out/
+          if-no-files-found: ignore

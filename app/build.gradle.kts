@@ -83,7 +83,8 @@ android {
          */
         versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull()
             ?: gitCommitCount(rootDir)
-        versionName = "0.2.0-alpha.1"
+        // 同样的道理：CI 用 -PversionName 覆盖（dev 包带构建号、tag 包用 tag 名）
+        versionName = (project.findProperty("versionName") as String?) ?: "0.2.0-alpha.1"
         vectorDrawables { useSupportLibrary = true }
     }
 
