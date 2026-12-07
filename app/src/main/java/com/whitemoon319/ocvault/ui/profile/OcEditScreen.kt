@@ -98,6 +98,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.text.tr
+import com.whitemoon319.ocvault.ui.timeline.StampField
 
 /*
  * 角色识色：跟 Project.COLORS 同一套。
@@ -113,6 +114,8 @@ private val PRESET_COLORS = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
+    /* 生日要用当前企划的纪元表来显示（「公元618年」而不是「618」） */
+    val timeline by vm.timeline.collectAsStateWithLifecycle()
     var draft by remember(ocId) { mutableStateOf<Oc?>(null) }
     var loaded by remember(ocId) { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -497,6 +500,18 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
                     colors = fieldColors,
+                )
+            }
+            item {
+                /*
+                 * 生日。填了它，时间轴上任何一年的年龄都是算出来的 ——
+                 * 不用在每条事件里手写「此时 24 岁」，也不会写错。
+                 */
+                StampField(
+                    label = tr(R.string.ed_birth),
+                    stamp = oc.birth,
+                    eras = timeline.eras,
+                    onPick = { draft = oc.copy(birth = it) },
                 )
             }
 

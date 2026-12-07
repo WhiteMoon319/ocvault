@@ -704,4 +704,15 @@
     <string name="tl_d_y_lit">%1$s%2$d年</string>
     <string name="tl_d_ym_lit">%1$s%2$d年%3$d月</string>
     <string name="tl_d_ymd_lit">%1$s%2$d年%3$d月%4$d日</string>
+    <!-- 时间点入口 -->
+    <string name="ed_birth">生日</string>
+    <string name="wd_founded">建立</string>
+    <string name="wd_ended">灭亡</string>
+    <string name="stamp_unset">未设置</string>
+    <string name="stamp_clear">清除</string>
+    <string name="ed_birth_lit">生辰</string>
+    <string name="wd_founded_lit">立国</string>
+    <string name="wd_ended_lit">亡国</string>
+    <string name="stamp_unset_lit">未详</string>
+    <string name="stamp_clear_lit">尽去</string>
 </resources>

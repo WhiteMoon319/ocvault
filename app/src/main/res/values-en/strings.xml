@@ -704,4 +704,15 @@
     <string name="tl_d_y_lit">%1$s %2$d</string>
     <string name="tl_d_ym_lit">%1$s %2$d-%3$d</string>
     <string name="tl_d_ymd_lit">%1$s %2$d-%3$d-%4$d</string>
+    <!-- Time points -->
+    <string name="ed_birth">Birthday</string>
+    <string name="wd_founded">Founded</string>
+    <string name="wd_ended">Ended</string>
+    <string name="stamp_unset">Not set</string>
+    <string name="stamp_clear">Clear</string>
+    <string name="ed_birth_lit">Birthday</string>
+    <string name="wd_founded_lit">Founded</string>
+    <string name="wd_ended_lit">Ended</string>
+    <string name="stamp_unset_lit">Not set</string>
+    <string name="stamp_clear_lit">Clear</string>
 </resources>
