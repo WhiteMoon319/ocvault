@@ -51,6 +51,14 @@
     <string name="trash_restore_lit">复之</string>
     <string name="trash_kind_other">其他</string>
     <string name="trash_kind_other_lit">余者</string>
+    <string name="search_title">搜索</string>
+    <string name="search_title_lit">检之</string>
+    <string name="search_hint">搜角色、设定、关系</string>
+    <string name="search_hint_lit">检人物、世设、交谊</string>
+    <string name="search_idle_hint">输入关键词，搜遍所有企划</string>
+    <string name="search_idle_hint_lit">入词以检，遍及诸企划</string>
+    <string name="search_empty_hint">没找到。换个词试试，或者它可能在别的企划里</string>
+    <string name="search_empty_hint_lit">无所得。易词再检，或在他企划之中</string>
     <string name="label_sync">同步</string>
     <string name="label_sync_lit">相合</string>
     <string name="label_account">账号</string>

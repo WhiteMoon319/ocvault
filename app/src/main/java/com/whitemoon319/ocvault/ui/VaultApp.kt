@@ -54,6 +54,7 @@ import com.whitemoon319.ocvault.ui.quiz.QuizScreen
 import com.whitemoon319.ocvault.ui.relation.RelationEditScreen
 import com.whitemoon319.ocvault.ui.relation.RelationScreen
 import com.whitemoon319.ocvault.ui.settings.SettingsScreen
+import com.whitemoon319.ocvault.ui.search.SearchScreen
 import com.whitemoon319.ocvault.ui.settings.TrashScreen
 import com.whitemoon319.ocvault.ui.settings.WallpaperSettingsScreen
 import com.whitemoon319.ocvault.ui.world.WorldEditScreen
@@ -321,6 +322,28 @@ fun VaultApp(
                     ProfileScreen(
                         vm = vm,
                         onOpen = { nav.navigate("oc/$it") },
+                        onSearch = { nav.navigate("search") },
+                    )
+                }
+                /*
+                 * 全局搜索。跨企划搜角色 / 设定 / 关系，点结果跳到对应编辑页。
+                 *
+                 * 分发的三条路由都已在表里；kind 是服务端的 wire 值，
+                 * 和编辑页的前缀一一对应。
+                 */
+                composable("search") {
+                    SearchScreen(
+                        vm = vm,
+                        onBack = { nav.popBackStack() },
+                        onOpen = { kind, id ->
+                            val route = when (kind) {
+                                "oc" -> "oc/$id"
+                                "world" -> "world/$id"
+                                "relation" -> "relation/$id"
+                                else -> null
+                            }
+                            if (route != null) nav.navigate(route)
+                        },
                     )
                 }
                 composable("oc/{id}") { back ->

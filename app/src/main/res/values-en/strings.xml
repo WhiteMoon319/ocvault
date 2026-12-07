@@ -51,6 +51,14 @@
     <string name="trash_restore_lit">Restore</string>
     <string name="trash_kind_other">Other</string>
     <string name="trash_kind_other_lit">Other</string>
+    <string name="search_title">Search</string>
+    <string name="search_title_lit">Search</string>
+    <string name="search_hint">Search characters, lore, relations</string>
+    <string name="search_hint_lit">Search characters, lore, relations</string>
+    <string name="search_idle_hint">Type a keyword to search every project</string>
+    <string name="search_idle_hint_lit">Type a keyword to search every project</string>
+    <string name="search_empty_hint">Nothing found. Try another word — it may live in another project</string>
+    <string name="search_empty_hint_lit">Nothing found. Try another word — it may live in another project</string>
     <string name="label_sync">Sync</string>
     <string name="label_sync_lit">Sync</string>
     <string name="label_account">Account</string>

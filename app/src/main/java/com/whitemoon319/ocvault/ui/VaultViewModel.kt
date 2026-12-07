@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.whitemoon319.ocvault.OcApp
 import com.whitemoon319.ocvault.data.QuizBank
 import com.whitemoon319.ocvault.data.auth.Session
+import com.whitemoon319.ocvault.data.repo.SearchHit
 import com.whitemoon319.ocvault.data.repo.TrashItem
 import com.whitemoon319.ocvault.data.net.ApiException
 import com.whitemoon319.ocvault.data.net.FieldSuggestion
@@ -29,6 +30,7 @@ import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.data.model.nowMs
 import com.whitemoon319.ocvault.data.model.todayKey
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -519,6 +521,37 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      */
     val trash: StateFlow<List<TrashItem>> = repo.observeTrash()
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /* --------------------------- 搜索 --------------------------- */
+
+    private val _searchHits = MutableStateFlow<List<SearchHit>>(emptyList())
+    val searchHits: StateFlow<List<SearchHit>> = _searchHits.asStateFlow()
+
+    private val _searching = MutableStateFlow(false)
+    val searching: StateFlow<Boolean> = _searching.asStateFlow()
+
+    /**
+     * 当前搜索任务。新一次输入先取消上一次 ——
+     *
+     * 搜索要读全表、解几十份 JSON，慢于用户打字。不取消的话，先发的慢查询
+     * 会后到，把刚打出来的结果盖掉：屏幕上显示的是三个字之前的结果。
+     */
+    private var searchJob: Job? = null
+
+    fun search(keyword: String) {
+        searchJob?.cancel()
+        val q = keyword.trim()
+        if (q.isEmpty()) {
+            _searchHits.value = emptyList()
+            _searching.value = false
+            return
+        }
+        searchJob = scope.launch {
+            _searching.value = true
+            _searchHits.value = repo.searchAll(q)
+            _searching.value = false
+        }
+    }
 
     val projects: StateFlow<List<Project>> = repo.observeProjects()
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())

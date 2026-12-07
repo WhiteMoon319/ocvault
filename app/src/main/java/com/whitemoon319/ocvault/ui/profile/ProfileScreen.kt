@@ -27,6 +27,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -60,7 +61,7 @@ import com.whitemoon319.ocvault.ui.components.Tag
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
+fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit, onSearch: () -> Unit) {
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val projects by vm.projects.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
@@ -116,6 +117,15 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
             TopAppBar(
                 title = {
                     Text(tr(R.string.prof_title), style = MaterialTheme.typography.headlineMedium)
+                },
+                actions = {
+                    /* 全局搜索的入口。列表里那个搜索框只筛当前企划，子集，两件事 */
+                    IconButton(onClick = onSearch) {
+                        Icon(
+                            Icons.Outlined.Search,
+                            contentDescription = tr(R.string.search_title),
+                        )
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
