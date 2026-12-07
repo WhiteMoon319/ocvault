@@ -3,6 +3,7 @@ package com.whitemoon319.ocvault.ui.relation
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -198,38 +199,42 @@ fun RelationScreen(
 
     if (showCreate) {
         /*
-         * 建关系：一个列表 + 两个槽。
+         * 建关系：两个框，点了框再挑人。
          *
-         * 原版是「其一」一段、「其二」一段，两段各铺一遍**全部**角色 ——
-         * 人一多就是两堵按钮墙，而且 AlertDialog 的 text 区不能滚，直接顶出屏幕；
-         * 选中状态靠名字后面加一个「←」，隔两屏根本看不见。
+         * 原版是「其一」「其二」两段，各自把全部角色铺一遍 —— 人一多就是两堵
+         * 按钮墙，AlertDialog 的 text 区还不可滚动，第十个人就顶出屏幕。
          *
-         * 现在：只有一个可滚动的列表，点第一个人落进槽①、第二个落进槽②，
-         * 槽里的人再点一下就撤掉。①② 直接标在行尾，不需要来回对照。
+         * 也不用「一个列表连着点两下」：那样列表里没有可见的「下一次点击会填
+         * 哪一端」，想换人每次都得重新推断一遍。框把这个状态摆成看得见的东西 ——
+         * 粗边 + 高亮的那一端，就是接下来点角色会落进去的地方。
          */
         var query by remember { mutableStateOf("") }
+        /* 当前在填哪一端。进来时①没选就先填①，①选过就填② */
+        var activeSlot by remember { mutableStateOf(if (newFrom == null) 1 else 2) }
         val pickedA = newFrom
         val pickedB = newTo
+        val ocA = pickedA?.let { ocById[it] }
+        val ocB = pickedB?.let { ocById[it] }
         val matched = remember(ocs, query) {
             val q = query.trim()
             if (q.isEmpty()) ocs else ocs.filter { it.name.contains(q, true) }
         }
-        val nameOf: (String) -> String = { id ->
-            ocById[id]?.name?.ifBlank { "" }.orEmpty()
-        }
         /*
-         * 点到某个人时该落到哪个槽：
-         *   槽①空           → 落①
-         *   槽①满、槽②空    → 落②（点到①本人就是撤掉①）
-         *   两槽都满         → 点①撤①、点②撤②，点别人换掉②
+         * 把点到的人放进当前框。
+         *
+         * 同一个人不能同时占两端：如果另一端正是他，先把那一端松开，而不是
+         * 拒绝这次点击 —— 点了没反应比「松开了另一端」更难理解。
+         * 填好一端后，若另一端还空着，自动跳过去，省一次点击。
          */
-        val tap: (String) -> Unit = { id ->
-            when {
-                pickedA == null -> newFrom = id
-                pickedB == null -> if (id == pickedA) newFrom = null else newTo = id
-                id == pickedA -> newFrom = null
-                id == pickedB -> newTo = null
-                else -> newTo = id
+        val assign: (String) -> Unit = { id ->
+            if (activeSlot == 1) {
+                newFrom = id
+                if (newTo == id) newTo = null
+                if (newTo == null) activeSlot = 2
+            } else {
+                newTo = id
+                if (newFrom == id) newFrom = null
+                if (newFrom == null) activeSlot = 1
             }
         }
 
@@ -243,24 +248,34 @@ fun RelationScreen(
             text = {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        PickSlot(
+                        SlotBox(
                             index = 1,
-                            name = pickedA?.let { nameOf(it) }?.takeIf { it.isNotBlank() },
+                            oc = ocA,
+                            active = activeSlot == 1,
+                            modifier = Modifier.weight(1f),
+                            onTap = { activeSlot = 1 },
                         )
-                        Spacer(Modifier.width(6.dp))
                         Icon(
                             Icons.Outlined.ArrowForward,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.padding(horizontal = 6.dp).size(16.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
-                        PickSlot(
+                        SlotBox(
                             index = 2,
-                            name = pickedB?.let { nameOf(it) }?.takeIf { it.isNotBlank() },
+                            oc = ocB,
+                            active = activeSlot == 2,
+                            modifier = Modifier.weight(1f),
+                            onTap = { activeSlot = 2 },
                         )
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        tr(R.string.rel_pick_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
@@ -269,8 +284,8 @@ fun RelationScreen(
                         singleLine = true,
                         shape = MaterialTheme.shapes.medium,
                     )
-                    Spacer(Modifier.height(8.dp))
-                    LazyColumn(Modifier.heightIn(max = 280.dp)) {
+                    Spacer(Modifier.height(6.dp))
+                    LazyColumn(Modifier.heightIn(max = 260.dp)) {
                         items(matched, key = { it.id }) { oc ->
                             val slot = when (oc.id) {
                                 pickedA -> 1
@@ -283,9 +298,9 @@ fun RelationScreen(
                                     .clip(MaterialTheme.shapes.small)
                                     .background(
                                         if (slot != 0) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                                        else androidx.compose.ui.graphics.Color.Transparent
+                                        else Color.Transparent
                                     )
-                                    .clickable { tap(oc.id) }
+                                    .clickable { assign(oc.id) }
                                     .padding(horizontal = 6.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -328,12 +343,6 @@ fun RelationScreen(
                             }
                         }
                     }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        tr(R.string.rel_pick_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             },
             confirmButton = {
@@ -361,34 +370,53 @@ fun RelationScreen(
 }
 
 /**
- * 「其一 / 其二」槽：没人时显示灰字提示，有人时显示名字。
+ * 关系的一端：空着是个框，点了就成「当前在填的那一端」（粗边 + 主色）。
  *
- * 它是**显示**而不是输入 —— 取消走「在列表里再点这个人一次」，
- * 因为把「点掉」做成一个 ✕ 会让本来只有两个按钮的对话框多出一排小图标。
+ * 里面有人时带头像和名字，没人时只剩「① 其一 / ② 其二」的灰字 ——
+ * 这两种状态必须一眼能分开，否则「还没选」会和「选了个没名字的人」混在一起。
  */
 @Composable
-private fun PickSlot(index: Int, name: String?) {
-    val filled = name != null
+private fun SlotBox(
+    index: Int,
+    oc: Oc?,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    onTap: () -> Unit,
+) {
+    val shape = MaterialTheme.shapes.small
     Row(
-        modifier = Modifier
-            .clip(MaterialTheme.shapes.small)
+        modifier = modifier
+            .clip(shape)
             .background(
-                if (filled) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                if (oc != null) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                 else MaterialTheme.colorScheme.surfaceContainerLow
             )
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .border(
+                width = if (active) 2.dp else 1.dp,
+                color = if (active) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.outlineVariant,
+                shape = shape,
+            )
+            .clickable { onTap() }
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (oc != null) {
+            OcAvatar(oc = oc, size = 22.dp, modifier = Modifier.clip(CircleShape))
+            Spacer(Modifier.width(6.dp))
+        } else {
+            Text(
+                if (index == 1) "①" else "②",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.width(4.dp))
+        }
         Text(
-            if (index == 1) "①" else "②",
+            oc?.name?.ifBlank { tr(R.string.ed_untitled) }
+                ?: tr(if (index == 1) R.string.rel_first else R.string.rel_second),
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
-        )
-        Spacer(Modifier.width(4.dp))
-        Text(
-            name ?: tr(if (index == 1) R.string.rel_first else R.string.rel_second),
-            style = MaterialTheme.typography.labelMedium,
-            color = if (filled) MaterialTheme.colorScheme.onSurface
+            color = if (oc != null) MaterialTheme.colorScheme.onSurface
             else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

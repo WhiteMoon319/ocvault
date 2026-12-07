@@ -492,8 +492,8 @@
     <string name="world_parent_pick_lit">Move under which entry?</string>
     <string name="world_parent_top">Move to top level</string>
     <string name="world_parent_top_lit">Move to top level</string>
-    <string name="rel_pick_hint">Tap one for the first side, then another for the second. Tap a chosen one to clear it.</string>
-    <string name="rel_pick_hint_lit">Tap one for the first side, then another for the second. Tap a chosen one to clear it.</string>
+    <string name="rel_pick_hint">Tap a box above, then pick a character below. Do the same for the other side; either box can be changed anytime.</string>
+    <string name="rel_pick_hint_lit">Tap a box above, then pick a character below. Do the same for the other side; either box can be changed anytime.</string>
     <string name="rel_search_hint">Search names</string>
     <string name="rel_search_hint_lit">Search names</string>
     <string name="rel_search_empty">No matching character</string>
