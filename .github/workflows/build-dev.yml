@@ -32,6 +32,11 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: 确保 gradlew 可执行
+        # 老 tag（如 v0.1.0-alpha.1）里的 gradlew 没有 +x 位；历史提交不能改，
+        # 只能在这里补 —— 否则 ./gradlew 直接 Permission denied (126)
+        run: chmod +x gradlew
+
       - name: 安装 SDK 组件
         run: |
           # 这里不用 android-actions/setup-android：runner 自带 sdkmanager，
