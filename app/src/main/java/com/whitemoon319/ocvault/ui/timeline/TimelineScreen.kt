@@ -161,6 +161,16 @@ fun TimelineScreen(vm: VaultViewModel) {
 
 /* ------------------------------ 一个事件 ------------------------------ */
 
+/**
+ * 国祚文案。
+ *
+ * 抽成一个 @Composable 小函数是因为 `tr()` 只能在 composable 作用域里调用，
+ * 而它在 `buildString` 的 lambda 内部会被拒绝（calculation block）。
+ * 提前算成字符串再拼，比在 lambda 里赌编译器宽容可靠。
+ */
+@Composable
+private fun spanPart(years: Long): String = tr(R.string.tl_span, years)
+
 @Composable
 private fun EventCard(
     event: TimelineEvent,
@@ -200,8 +210,14 @@ private fun EventCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                /* 每个被改动的条目一行：「李世民 → 皇帝 · 24 岁」 */
-                event.overrides.forEach { (targetId, fields) ->
+                /*
+                 * 每个被改动的条目一行：「李世民 → 皇帝 · 24 岁」。
+                 *
+                 * `_free` 是编辑页存自由补充用的保留 key，它不对应任何条目 ——
+                 * 原来这里 `baseName == null` 就 `return@forEach` 了，于是
+                 * **用户填的自由补充在卡片上永远看不到**。单独渲染它。
+                 */
+                event.overrides.filterKeys { it != "_free" }.forEach { (targetId, fields) ->
                     val oc = ocById[targetId]
                     val world = worldById[targetId]
                     val baseName = oc?.name ?: world?.title
@@ -217,6 +233,24 @@ private fun EventCard(
                      * inside calculation blocks」）。提前算成字符串，一次都不会错。
                      */
                     val agePart = if (age != null) " · " + tr(R.string.tl_age, age) else ""
+                    /*
+                     * 世界条目的国祚。同样必须在 buildString 外面算 —— `tr()`（也就是
+                     * spanPart）是 @Composable，进了 calculation block 就编译不过。
+                     *
+                     * 两端都填了才算；只填建立就不猜「至今几年」。
+                     */
+                    val spanText = if (world != null) {
+                        val founded = world.founded
+                        val ended = world.ended
+                        if (founded != null && ended != null) {
+                            val span = TimelineMath.yearsBetween(eras, founded, ended)
+                            if (span != null && span > 0) spanPart(span) else ""
+                        } else {
+                            ""
+                        }
+                    } else {
+                        ""
+                    }
                     Text(
                         buildString {
                             append(shownName)
@@ -226,6 +260,7 @@ private fun EventCard(
                                 .filter { it.key != "name" && it.key != "title" }
                                 .joinToString(" · ") { it.value }
                             if (summary.isNotBlank()) append(" · ").append(summary)
+                            if (spanText.isNotBlank()) append(" · ").append(spanText)
                             append(agePart)
                         },
                         style = MaterialTheme.typography.bodySmall,
@@ -239,6 +274,17 @@ private fun EventCard(
                         event.note,
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                /* 自由补充：`曾用名 · 李二郎` */
+                event.overrides["_free"]?.forEach { (key, value) ->
+                    if (key.isBlank()) return@forEach
+                    Text(
+                        "$key · $value",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }

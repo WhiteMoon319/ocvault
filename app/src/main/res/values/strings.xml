@@ -715,4 +715,9 @@
     <string name="wd_ended_lit">亡国</string>
     <string name="stamp_unset_lit">未详</string>
     <string name="stamp_clear_lit">尽去</string>
+    <!-- timeline 的 kind 显示 -->
+    <string name="label_timeline">时间轴</string>
+    <string name="conf_kind_timeline">时间轴</string>
+    <string name="label_timeline_lit">岁时</string>
+    <string name="conf_kind_timeline_lit">岁时</string>
 </resources>

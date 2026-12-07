@@ -100,6 +100,8 @@ internal object LiteraryMap {
     R.string.wd_ended to R.string.wd_ended_lit,
     R.string.stamp_unset to R.string.stamp_unset_lit,
     R.string.stamp_clear to R.string.stamp_clear_lit,
+    R.string.label_timeline to R.string.label_timeline_lit,
+    R.string.conf_kind_timeline to R.string.conf_kind_timeline_lit,
     R.string.tl_no_changes to R.string.tl_no_changes_lit,
     R.string.tl_save to R.string.tl_save_lit,
     R.string.tl_cancel to R.string.tl_cancel_lit,

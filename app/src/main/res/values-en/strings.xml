@@ -715,4 +715,9 @@
     <string name="wd_ended_lit">Ended</string>
     <string name="stamp_unset_lit">Not set</string>
     <string name="stamp_clear_lit">Clear</string>
+    <!-- timeline kind labels -->
+    <string name="label_timeline">Timeline</string>
+    <string name="conf_kind_timeline">Timeline</string>
+    <string name="label_timeline_lit">Timeline</string>
+    <string name="conf_kind_timeline_lit">Timeline</string>
 </resources>
