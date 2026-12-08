@@ -132,7 +132,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                             showHistory = true
                         }
                     }) {
-                        Icon(Icons.Outlined.History, contentDescription = tr(R.string.rel_history))
+                        Icon(Icons.Outlined.History, contentDescription = tr(R.string.label_history))
                     }
                     IconButton(onClick = { confirmDelete = true }) {
                         Icon(Icons.Outlined.DeleteOutline, contentDescription = tr(R.string.ed_delete),

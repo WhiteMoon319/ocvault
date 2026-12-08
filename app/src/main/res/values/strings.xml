@@ -360,8 +360,6 @@
     <string name="ed_lint_fail_lit">寻瑕不成</string>
     <string name="ed_lint_done">结果 %1$s 条</string>
     <string name="ed_lint_done_lit">得 %1$s 条</string>
-    <string name="ed_history">历史</string>
-    <string name="ed_history_lit">旧稿</string>
     <string name="ed_identity">身份</string>
     <string name="ed_identity_lit">位分</string>
     <string name="ed_color">主题色</string>
@@ -723,8 +721,8 @@
     <!-- 关系：自定义类型 / 历史 -->
     <string name="rel_type_add">自定义类型</string>
     <string name="rel_type_name">类型名</string>
-    <string name="rel_history">历史版本</string>
+    <string name="label_history">历史版本</string>
     <string name="rel_type_add_lit">自增一体</string>
     <string name="rel_type_name_lit">名目</string>
-    <string name="rel_history_lit">旧稿</string>
+    <string name="label_history_lit">旧稿</string>
 </resources>
