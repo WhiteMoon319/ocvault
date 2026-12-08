@@ -47,6 +47,10 @@ import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.text.tr
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.whitemoon319.ocvault.ui.profile.VersionHistoryDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -54,7 +58,26 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     var draft by remember(id) { mutableStateOf<Relation?>(null) }
     var loaded by remember(id) { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    /* 历史面板（备份）。和角色编辑页共用同一个 VersionHistoryDialog */
+    var showHistory by remember { mutableStateOf(false) }
+    var currentPayload by remember(id) { mutableStateOf("") }
+    /* 「自定义类型」的输入 */
+    var showAddType by remember { mutableStateOf(false) }
+    var newTypeName by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val versionList by vm.versionList.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
     val ocs by vm.ocs.collectAsStateWithLifecycle()
+    val relations by vm.relations.collectAsStateWithLifecycle()
+    /*
+     * 类型候选 = 内置 + 自定义收藏 + 数据里用过的（见 relationTypeOptions）。
+     *
+     * 编辑页也要看 relations：某个类型可能已经被别的关系用过，但还没进自定义
+     * 收藏 —— 不列出来的话，用户取消勾选就再也选不回来。
+     */
+    val typeOptions = remember(settings.relTypes, relations) {
+        relationTypeOptions(settings.relTypes, relations.flatMap { it.typeList })
+    }
 
     LaunchedEffect(id) {
         draft = vm.loadRelation(id)
@@ -104,6 +127,23 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 },
                 title = { Text("$fromName ↔ $toName", style = MaterialTheme.typography.titleLarge) },
                 actions = {
+                    /*
+                     * 历史 = 备份。关系的每次保存都会记一版（Repo.write 对
+                     * 所有 kind 一视同仁），所以这里只是把已有的东西露出来，
+                     * 不是新造一份备份。
+                     */
+                    IconButton(onClick = {
+                        scope.launch {
+                            vm.loadVersions(id)
+                            currentPayload = vm.currentPayload(id).orEmpty()
+                            showHistory = true
+                        }
+                    }) {
+                        Icon(
+                            Icons.Outlined.History,
+                            contentDescription = tr(R.string.rel_history),
+                        )
+                    }
                     IconButton(onClick = { confirmDelete = true }) {
                         Icon(Icons.Outlined.DeleteOutline, contentDescription = tr(R.string.ed_delete),
                             tint = MaterialTheme.colorScheme.error)
@@ -140,7 +180,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                  */
                 val pickedTypes = rel.typeList
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Relation.TYPES.chunked(4).forEach { rowTypes ->
+                    typeOptions.chunked(4).forEach { rowTypes ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             rowTypes.forEach { type ->
                                 FilterChip(
@@ -162,6 +202,10 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                                 )
                             }
                         }
+                    }
+                    /* 自己起的类型。放在网格内部，视觉上属于「类型」这一块 */
+                    TextButton(onClick = { showAddType = true }) {
+                        Text(tr(R.string.rel_type_add), style = MaterialTheme.typography.labelMedium)
                     }
                 }
                 if (pickedTypes.isEmpty()) {
@@ -238,6 +282,55 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 )
             }
         }
+    }
+
+    /* 自定义类型输入 */
+    if (showAddType) {
+        AlertDialog(
+            onDismissRequest = { showAddType = false },
+            title = { Text(tr(R.string.rel_type_add)) },
+            text = {
+                OutlinedTextField(
+                    value = newTypeName,
+                    onValueChange = { newTypeName = it.take(12) },
+                    label = { Text(tr(R.string.rel_type_name)) },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val n = newTypeName.trim()
+                    if (n.isNotBlank()) {
+                        vm.addRelType(n)
+                        /* 起完立刻勾上：用户起这个名字就是为了用 */
+                        draft = rel.withTypes(rel.typeList + n)
+                    }
+                    newTypeName = ""
+                    showAddType = false
+                }) { Text(tr(R.string.tl_save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { newTypeName = ""; showAddType = false }) {
+                    Text(tr(R.string.tl_cancel))
+                }
+            },
+        )
+    }
+
+    if (showHistory) {
+        VersionHistoryDialog(
+            versions = versionList,
+            currentPayload = currentPayload,
+            loadPayload = { seq -> vm.payloadAt(id, seq) },
+            onRestore = { seq ->
+                vm.restoreVersion(id, seq)
+                scope.launch {
+                    vm.reloadRelation(id)?.let { draft = it }
+                    currentPayload = vm.currentPayload(id).orEmpty()
+                }
+            },
+            onDismiss = { showHistory = false },
+        )
     }
 
     if (confirmDelete) {

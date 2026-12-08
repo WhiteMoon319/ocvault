@@ -289,7 +289,11 @@ fun RelationScreen(
                         onClick = { typeFilter = emptySet() },
                         label = { Text(tr(R.string.filter_all)) },
                     )
-                    Relation.TYPES.forEach { t ->
+                    /* 候选同样要带上自定义与「数据里用过的」，否则筛不到旧数据里的类型 */
+                    relationTypeOptions(
+                        settings.relTypes,
+                        relations.flatMap { it.typeList },
+                    ).forEach { t ->
                         FilterChip(
                             selected = t in typeFilter,
                             onClick = {

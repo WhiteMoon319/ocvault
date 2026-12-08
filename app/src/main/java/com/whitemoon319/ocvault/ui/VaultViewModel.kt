@@ -1077,6 +1077,31 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /* ═══════════════════ 关系类型 ═══════════════════ */
+
+    /**
+     * 记一个用户自己起的关系类型。
+     *
+     * 只加不删，这是有意的：删掉一个类型之后，已经用了它的关系怎么办？
+     * 要么变成「孤儿类型」（显示正常、但不在候选里，用户再也选不到），
+     * 要么被强行改写成别的值（等于悄悄改用户的数据）。两条都不好，
+     * 所以这一版只给「加」。真要删，得先有一个「把这个类型改成什么」的迁移界面。
+     *
+     * 与内置类型重名、或已经加过 → 直接忽略，不报错。用户不该因为
+     * 「这个名字已经有了」而看到一个失败提示。
+     */
+    fun addRelType(name: String) {
+        val n = name.trim().take(12)
+        if (n.isBlank()) return
+        val cur = _settings.value
+        if (Relation.TYPES.contains(n) || cur.relTypes.contains(n)) return
+        val next = cur.copy(relTypes = cur.relTypes + n)
+        scope.launch {
+            repo.saveSettings(next)
+            _settings.value = next
+        }
+    }
+
     /* -------------------------- 冲突 -------------------------- */
 
     /* ═══════════════════ M3：同步 ═══════════════════ */
@@ -1182,6 +1207,9 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      * 旧内容，作者会以为没生效然后保存一次，反而把刚滚回去的内容又覆盖掉。
      */
     suspend fun reloadOc(id: String): Oc? = repo.getOc(id)
+
+    /** 回滚后重读关系。理由同 [reloadOc]：draft 是本地状态，不重读就看不到回滚 */
+    suspend fun reloadRelation(id: String): Relation? = repo.getRelation(id)
 
     /**
      * 回滚。
