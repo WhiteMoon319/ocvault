@@ -56,6 +56,10 @@ import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.timeline.StampField
 import com.whitemoon319.ocvault.data.model.TimelineMath
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.whitemoon319.ocvault.ui.profile.VersionHistoryDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,6 +69,11 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     var draft by remember(id) { mutableStateOf<WorldEntry?>(null) }
     var loaded by remember(id) { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    /* 历史版本（备份）。世界条目的每次保存本来就在记版本，这里只是露出入口 */
+    var showHistory by remember { mutableStateOf(false) }
+    var currentPayload by remember(id) { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val versionList by vm.versionList.collectAsStateWithLifecycle()
     /* 「移到…」选择器开没开 */
     var picking by remember { mutableStateOf(false) }
     val ocs by vm.ocs.collectAsStateWithLifecycle()
@@ -116,6 +125,15 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 },
                 title = { Text(entry.title.ifBlank { tr(R.string.world_entry_new) }, style = MaterialTheme.typography.titleLarge) },
                 actions = {
+                    IconButton(onClick = {
+                        scope.launch {
+                            vm.loadVersions(id)
+                            currentPayload = vm.currentPayload(id).orEmpty()
+                            showHistory = true
+                        }
+                    }) {
+                        Icon(Icons.Outlined.History, contentDescription = tr(R.string.rel_history))
+                    }
                     IconButton(onClick = { confirmDelete = true }) {
                         Icon(Icons.Outlined.DeleteOutline, contentDescription = tr(R.string.ed_delete),
                             tint = MaterialTheme.colorScheme.error)
@@ -312,6 +330,22 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 )
             }
         }
+    }
+
+    if (showHistory) {
+        VersionHistoryDialog(
+            versions = versionList,
+            currentPayload = currentPayload,
+            loadPayload = { seq -> vm.payloadAt(id, seq) },
+            onRestore = { seq ->
+                vm.restoreVersion(id, seq)
+                scope.launch {
+                    vm.reloadWorld(id)?.let { draft = it }
+                    currentPayload = vm.currentPayload(id).orEmpty()
+                }
+            },
+            onDismiss = { showHistory = false },
+        )
     }
 
     if (confirmDelete) {

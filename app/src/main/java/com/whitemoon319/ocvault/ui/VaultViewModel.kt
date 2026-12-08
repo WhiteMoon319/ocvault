@@ -1211,6 +1211,9 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     /** 回滚后重读关系。理由同 [reloadOc]：draft 是本地状态，不重读就看不到回滚 */
     suspend fun reloadRelation(id: String): Relation? = repo.getRelation(id)
 
+    /** 世界条目回滚后重读。理由同上 */
+    suspend fun reloadWorld(id: String): WorldEntry? = repo.getWorld(id)
+
     /**
      * 回滚。
      *
