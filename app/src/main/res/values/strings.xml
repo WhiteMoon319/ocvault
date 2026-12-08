@@ -720,4 +720,11 @@
     <string name="conf_kind_timeline">时间轴</string>
     <string name="label_timeline_lit">朝华夕秀</string>
     <string name="conf_kind_timeline_lit">朝华夕秀</string>
+    <!-- 关系：自定义类型 / 历史 -->
+    <string name="rel_type_add">自定义类型</string>
+    <string name="rel_type_name">类型名</string>
+    <string name="rel_history">历史版本</string>
+    <string name="rel_type_add_lit">自增一体</string>
+    <string name="rel_type_name_lit">名目</string>
+    <string name="rel_history_lit">旧稿</string>
 </resources>

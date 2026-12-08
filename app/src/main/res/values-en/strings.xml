@@ -720,4 +720,11 @@
     <string name="conf_kind_timeline">Timeline</string>
     <string name="label_timeline_lit">Timeline</string>
     <string name="conf_kind_timeline_lit">Timeline</string>
+    <!-- Relations -->
+    <string name="rel_type_add">Custom type</string>
+    <string name="rel_type_name">Type name</string>
+    <string name="rel_history">History</string>
+    <string name="rel_type_add_lit">Custom type</string>
+    <string name="rel_type_name_lit">Type name</string>
+    <string name="rel_history_lit">History</string>
 </resources>
