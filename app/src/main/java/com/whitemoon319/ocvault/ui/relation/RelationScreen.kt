@@ -87,6 +87,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Relation
+import com.whitemoon319.ocvault.data.model.Stamp
+import com.whitemoon319.ocvault.data.model.TimelineMath
+import com.whitemoon319.ocvault.ui.timeline.StampDialog
+import com.whitemoon319.ocvault.ui.timeline.stampText
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.OcAvatar
 import kotlin.math.cos
@@ -112,6 +116,8 @@ fun RelationScreen(
     val relations by vm.relations.collectAsStateWithLifecycle()
     /* 世界条目自带 linkedOcIds，按世界筛关系网不需要新数据 */
     val worlds by vm.worlds.collectAsStateWithLifecycle()
+    /* 时刻筛选要读纪元和事件，才知道某条关系那一刻在不在 */
+    val timeline by vm.timeline.collectAsStateWithLifecycle()
     /* 节点构图存在 Settings 里（跟界面偏好一起同步），这里订阅它 */
     val settings by vm.settings.collectAsStateWithLifecycle()
 
@@ -180,14 +186,27 @@ fun RelationScreen(
      * 单选而不是多选：世界是分层的容器，同时看两个世界等于两张图叠在一起，
      * 比单选更难读懂。要看全部就点「全部世界」。
      */
+    /*
+     * 按时刻筛：只看这一刻存在的关系。
+     *
+     * 关系有了 since/until 之后，「618 年他认识谁」才是个能回答的问题。
+     * 不选时刻 = 不按时间过滤，看整张网的完整样子 —— 这是默认值。
+     */
+    var atStamp by remember { mutableStateOf<Stamp?>(null) }
+    var showStampPicker by remember { mutableStateOf(false) }
+    val shownByTime = remember(relations, atStamp, timeline) {
+        val st = atStamp ?: return@remember relations
+        relations.filter { TimelineMath.relationActiveAt(timeline.eras, it, st) }
+    }
+
     var worldFilter by remember { mutableStateOf<String?>(null) }
     /* 只列真的关联了角色的世界 —— 选了必然是空图的世界不该占一个 chip */
     val worldOptions = remember(worlds) { worlds.filter { it.linkedOcIds.isNotEmpty() } }
-    val shownByWorld = remember(relations, worldFilter, worldOptions) {
-        val w = worldFilter ?: return@remember relations
+    val shownByWorld = remember(shownByTime, worldFilter, worldOptions) {
+        val w = worldFilter ?: return@remember shownByTime
         val ids = worldOptions.firstOrNull { it.id == w }?.linkedOcIds?.toSet().orEmpty()
-        if (ids.isEmpty()) relations
-        else relations.filter { it.fromId in ids && it.toId in ids }
+        if (ids.isEmpty()) shownByTime
+        else shownByTime.filter { it.fromId in ids && it.toId in ids }
     }
 
     val shown = remember(shownByWorld, selectedId) {
@@ -363,6 +382,35 @@ fun RelationScreen(
                         )
                     }
                 }
+                /*
+                 * 时刻条。单独一行而不是塞进类型条：它和类型、世界都不是一个维度，
+                 * 混在一起会让人以为「选了时刻就不能筛类型」。
+                 */
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilterChip(
+                        selected = atStamp == null,
+                        onClick = { atStamp = null },
+                        label = { Text(tr(R.string.rel_at_all)) },
+                    )
+                    AssistChip(
+                        onClick = { showStampPicker = true },
+                        label = {
+                            val st = atStamp
+                            val text = if (st == null) {
+                                tr(R.string.rel_at_pick)
+                            } else {
+                                stampText(timeline.eras, st)
+                            }
+                            Text(text)
+                        },
+                    )
+                }
                 Spacer(Modifier.height(6.dp))
 
                 GraphArea(
@@ -389,6 +437,18 @@ fun RelationScreen(
                 )
             }
         }
+    }
+
+    if (showStampPicker) {
+        StampDialog(
+            initial = atStamp,
+            eras = timeline.eras,
+            onDismiss = { showStampPicker = false },
+            onConfirm = { st ->
+                showStampPicker = false
+                atStamp = st
+            },
+        )
     }
 
     if (showCreate) {

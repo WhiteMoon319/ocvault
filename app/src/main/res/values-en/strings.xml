@@ -735,4 +735,15 @@
     <string name="tl_at_base_lit">Baseline</string>
     <string name="tl_add_moment_lit">Add point</string>
     <string name="tl_at_hint_lit">This moment only — the rest carries over.</string>
+    <!-- Relations: validity span -->
+    <string name="red_since">From</string>
+    <string name="red_since_lit">From</string>
+    <string name="red_until">Until</string>
+    <string name="red_until_lit">Until</string>
+    <string name="red_span_hint">Both can be empty — the tie has always existed.</string>
+    <string name="red_span_hint_lit">Both may be empty: the tie has always been.</string>
+    <string name="rel_at_all">All times</string>
+    <string name="rel_at_all_lit">All times</string>
+    <string name="rel_at_pick">Pick a time</string>
+    <string name="rel_at_pick_lit">Pick a time</string>
 </resources>

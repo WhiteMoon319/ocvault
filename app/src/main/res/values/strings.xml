@@ -735,4 +735,15 @@
     <string name="tl_add_moment_lit">增一时</string>
     <string name="tl_at_hint">正在查看这一刻的状态：改动只写入这个时间点，其余沿用之前。</string>
     <string name="tl_at_hint_lit">观此刻之相：所易者唯此一时，余皆承前。</string>
+    <!-- 关系：生效区间 -->
+    <string name="red_since">始于此</string>
+    <string name="red_since_lit">始于此</string>
+    <string name="red_until">终于此</string>
+    <string name="red_until_lit">终于此</string>
+    <string name="red_span_hint">两端都可以留空 = 一直存在。有了它，「618 年他认识谁」才答得出来。</string>
+    <string name="red_span_hint_lit">两端皆可空，谓其常在。有此，方答「六一八岁相识者谁」。</string>
+    <string name="rel_at_all">全部时刻</string>
+    <string name="rel_at_all_lit">总时</string>
+    <string name="rel_at_pick">选时刻</string>
+    <string name="rel_at_pick_lit">择时</string>
 </resources>
