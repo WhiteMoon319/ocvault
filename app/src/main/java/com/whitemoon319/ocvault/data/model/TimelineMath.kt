@@ -234,6 +234,42 @@ object TimelineMath {
     }
 
     /**
+     * 把一份草稿压成「这一刻的覆盖层」。
+     *
+     * [prev] 是**排除本刻事件之后**、该时刻的累加覆盖 —— 也就是「这一刻之前他长什么样」。
+     * 只写和它不同的字段：用户改了一个字，结果要是一个字，不是整份快照。
+     * 否则下一个时刻继承下来的东西会越滚越大，改一次就再也回不去了。
+     *
+     * 字段名变了转成「删 + 增」：覆盖层的值是一个字符串，塞不下「名字也变了」。
+     *
+     * 返回空 map 是合法的，表示「这一刻和上一刻没有区别」。
+     */
+    fun overlayDiff(base: Oc, prev: Map<String, String>, draft: Oc): Map<String, String> {
+        val cur = applyOverrides(base, prev)
+        val out = LinkedHashMap<String, String>()
+        if (draft.name != cur.name) out[KEY_NAME] = draft.name
+        if (draft.subtitle != cur.subtitle) out[KEY_SUBTITLE] = draft.subtitle
+        if (draft.role != cur.role) out[KEY_ROLE] = draft.role
+
+        val before = cur.fields.associateBy { it.id }
+        val after = draft.fields.associateBy { it.id }
+        /* 删掉的：先记下来，同名的「删 + 增」会覆盖它 */
+        cur.fields.forEach { f -> if (f.id !in after) out[KEY_FIELD_DEL + f.id] = "" }
+        draft.fields.forEach { f ->
+            val old = before[f.id]
+            when {
+                old == null -> out[KEY_FIELD_ADD + f.name] = f.value
+                old.name != f.name -> {
+                    out[KEY_FIELD_DEL + f.id] = ""
+                    out[KEY_FIELD_ADD + f.name] = f.value
+                }
+                old.value != f.value -> out[KEY_FIELD_EDIT + f.id] = f.value
+            }
+        }
+        return out
+    }
+
+    /**
      * 这段关系在某一时刻存在吗。
      *
      * 两端都可以不填（= 不限）。判断用半开区间 `[since, until)`：

@@ -728,4 +728,11 @@
     <!-- 关系图：按世界筛 -->
     <string name="rel_world_all">全部世界</string>
     <string name="rel_world_all_lit">诸界</string>
+    <!-- 角色页：时间点模式 -->
+    <string name="tl_at_base">基线</string>
+    <string name="tl_at_base_lit">本相</string>
+    <string name="tl_add_moment">新增时间点</string>
+    <string name="tl_add_moment_lit">增一时</string>
+    <string name="tl_at_hint">正在查看这一刻的状态：改动只写入这个时间点，其余沿用之前。</string>
+    <string name="tl_at_hint_lit">观此刻之相：所易者唯此一时，余皆承前。</string>
 </resources>

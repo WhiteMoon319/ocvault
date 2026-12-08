@@ -728,4 +728,11 @@
     <!-- Relations: filter by world -->
     <string name="rel_world_all">All worlds</string>
     <string name="rel_world_all_lit">All worlds</string>
+    <!-- Profile: point-in-time mode -->
+    <string name="tl_at_base">Baseline</string>
+    <string name="tl_add_moment">Add point</string>
+    <string name="tl_at_hint">Editing this moment only — everything unchanged carries over.</string>
+    <string name="tl_at_base_lit">Baseline</string>
+    <string name="tl_add_moment_lit">Add point</string>
+    <string name="tl_at_hint_lit">This moment only — the rest carries over.</string>
 </resources>

@@ -73,7 +73,7 @@ internal fun StampField(
 
 /** 时间点编辑对话框：纪元 + 年 + 月 + 日。月日留空 = 不知道 */
 @Composable
-private fun StampDialog(
+internal fun StampDialog(
     initial: Stamp?,
     eras: List<Era>,
     onDismiss: () -> Unit,

@@ -90,6 +90,8 @@ import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.normalizedAccent
 import com.whitemoon319.ocvault.data.model.OcField
 import com.whitemoon319.ocvault.data.model.newId
+import com.whitemoon319.ocvault.data.model.Stamp
+import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.OcAvatar
 import com.whitemoon319.ocvault.data.net.FieldSuggestion
@@ -99,6 +101,8 @@ import kotlinx.coroutines.launch
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.timeline.StampField
+import com.whitemoon319.ocvault.ui.timeline.StampDialog
+import com.whitemoon319.ocvault.ui.timeline.stampText
 
 /*
  * 角色识色：跟 Project.COLORS 同一套。
@@ -126,6 +130,17 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
     // 版本历史（M3）：每保存一次记一版，可回滚
     var showHistory by remember { mutableStateOf(false) }
     var currentPayload by remember { mutableStateOf("") }
+
+    /*
+     * 时间点模式。
+     *
+     * `atStamp == null` = 基线，也就是这一版之前的行为：改的就是库里的那份。
+     * 选到某个时刻之后，页面显示的是「那一刻的他」，改动只写进那一刻的覆盖层，
+     * 基线一个字都不动 —— 这是同一个人在不同时间的样子，不该互相覆盖。
+     */
+    var base by remember(ocId) { mutableStateOf<Oc?>(null) }
+    var atStamp by remember(ocId) { mutableStateOf<Stamp?>(null) }
+    var showMomentPicker by remember { mutableStateOf(false) }
     val versionList by vm.versionList.collectAsStateWithLifecycle()
     val allOcs by vm.ocs.collectAsStateWithLifecycle()
 
@@ -251,8 +266,24 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
     }
 
     LaunchedEffect(ocId) {
-        draft = vm.loadOc(ocId)
+        val b = vm.loadOc(ocId)
+        base = b
+        draft = b
         loaded = true
+    }
+    /*
+     * 换时间点 = 换一张「那一刻的他」。
+     *
+     * 依赖里没有 timeline：该读的覆盖早就存进去了，不需要因为时间轴变了就
+     * 重算正在编辑的草稿 —— 那会把用户刚敲的字冲掉。
+     */
+    LaunchedEffect(atStamp) {
+        val b = base ?: return@LaunchedEffect
+        val st = atStamp ?: return@LaunchedEffect
+        draft = TimelineMath.applyOverrides(
+            b,
+            TimelineMath.overridesAt(timeline.eras, timeline.events, st, ocId),
+        )
     }
 
     /*
@@ -264,11 +295,39 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
      * 依赖 draft 整体：任何一个字段变化都会重置计时器，所以连续打字时
      * 不会每一帧都写一次数据库。
      */
+    /*
+     * 保存草稿。
+     *
+     * 基线模式：和以前一样，直接写这条记录。
+     * 时间点模式：算出「这一刻的草稿」相对「这一刻之前」的差异，写成覆盖层，
+     * 只写进这一刻的事件。
+     *
+     * 差异必须扣掉**之前时刻已有的覆盖**（`others` 排除了本刻事件）——
+     * 否则用户改一个字，写进去的是整份快照，下一个时刻继承下去就再也退不回来了。
+     */
+    fun persistDraft(d: Oc) {
+        val b = base
+        val st = atStamp
+        if (b == null || st == null) {
+            vm.saveOc(d)
+            return
+        }
+        val tl = vm.timeline.value
+        val k = TimelineMath.orderKey(tl.eras, st) ?: run {
+            vm.saveOc(d)
+            return
+        }
+        val others = tl.events.filterNot { TimelineMath.orderKey(tl.eras, it.stamp) == k }
+        val prev = TimelineMath.overridesAt(tl.eras, others, st, ocId)
+        vm.setOverlayAt(ocId, st, TimelineMath.overlayDiff(b, prev, d))
+    }
+    val latestPersist by rememberUpdatedState<(Oc) -> Unit> { { d -> persistDraft(d) } }
+
     LaunchedEffect(draft) {
         val d = draft
         if (!loaded || d == null) return@LaunchedEffect
         delay(500)
-        vm.saveOc(d)
+        persistDraft(d)
     }
 
     /*
@@ -369,7 +428,7 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
     }
     DisposableEffect(ocId) {
         onDispose {
-            if (!deletedNow.value) latestDraft?.let { vm.saveOc(it) }
+            if (!deletedNow.value) latestDraft?.let { latestPersist(it) }
         }
     }
 
@@ -453,6 +512,66 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { Spacer(Modifier.height(4.dp)) }
+
+            /*
+             * 时间点选择器。
+             *
+             * 放在头像上面：先确定「看哪个时刻」，再谈那一刻长什么样。
+             * 基线永远排第一 —— 它是默认形态，也是所有覆盖的参照物。
+             */
+            item {
+                val moments = TimelineMath.momentsOf(timeline.eras, timeline.events, ocId)
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FilterChip(
+                            selected = atStamp == null,
+                            onClick = { atStamp = null },
+                            label = { Text(tr(R.string.tl_at_base)) },
+                        )
+                        moments.forEach { ev ->
+                            FilterChip(
+                                selected = atStamp == ev.stamp,
+                                onClick = {
+                                    atStamp = if (atStamp == ev.stamp) null else ev.stamp
+                                },
+                                label = {
+                                    val shown = if (ev.title.isBlank()) {
+                                        stampText(timeline.eras, ev.stamp)
+                                    } else {
+                                        ev.title
+                                    }
+                                    Text(shown)
+                                },
+                            )
+                        }
+                        AssistChip(
+                            onClick = { showMomentPicker = true },
+                            label = { Text(tr(R.string.tl_add_moment)) },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Outlined.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            },
+                        )
+                    }
+                    if (atStamp != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            tr(R.string.tl_at_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
 
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -953,6 +1072,20 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
      * 不重新加载的话界面上还是旧内容，作者会以为回滚没生效然后又保存一次
      * —— 那次保存会把刚回滚的内容又覆盖回去。
      */
+    if (showMomentPicker) {
+        StampDialog(
+            initial = null,
+            eras = timeline.eras,
+            onDismiss = { showMomentPicker = false },
+            onConfirm = { st ->
+                showMomentPicker = false
+                /* 先建空壳，选择器里才有这一格；内容随后填 */
+                vm.ensureMoment(st)
+                atStamp = st
+            },
+        )
+    }
+
     if (showHistory && draft != null) {
         VersionHistoryDialog(
             versions = versionList,
