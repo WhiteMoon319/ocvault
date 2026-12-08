@@ -373,6 +373,8 @@ fun RelationScreen(
                     resetTick = resetTick,
                     savedPositions = settings.graphPos,
                     onPositions = vm::saveGraphPositions,
+                    onResetPositions = vm::clearGraphPositions,
+                    sessionKey = settings.currentProjectId,
                     onBounds = { graphBounds = it },
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 )
@@ -629,8 +631,12 @@ private fun GraphArea(
     resetTick: Int,
     /** 已保存的构图（归一化 0..1），key = 角色 id */
     savedPositions: Map<String, List<Float>>,
-    /** 松手时把当前构图交上去，归一化后存 */
+    /** 松手时把当前构图交上去，归一化后存（VM 侧按 id 合并） */
     onPositions: (Map<String, List<Float>>) -> Unit,
+    /** 「重排」：只清当前企划的构图 */
+    onResetPositions: () -> Unit,
+    /** 换企划等于换一张图，用它触发内存坐标清空 */
+    sessionKey: String,
     onBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -639,6 +645,14 @@ private fun GraphArea(
     var pan by remember { mutableStateOf(Offset.Zero) }
     // 用户拖过的位置；没有记录就用算法算的
     val userPos = remember { mutableStateMapOf<String, Offset>() }
+    /*
+     * 换企划 = 换一张图。
+     *
+     * `userPos` 里存的是**像素**，是上一张图的画布上量出来的；换了企划还留着，
+     * 遇上不同尺寸或不同节点集合就会让画面上多出几个"飘在别处"的点。
+     * 清掉之后，新图要么走 `savedPositions`（摆过的），要么走算法布局。
+     */
+    LaunchedEffect(sessionKey) { userPos.clear() }
 
     // Canvas 的 draw lambda 不是 @Composable，主题色必须在这里先取出来
     val primary = MaterialTheme.colorScheme.primary
@@ -698,7 +712,9 @@ private fun GraphArea(
     LaunchedEffect(resetTick) {
         if (resetTick > 0) {
             userPos.clear()
-            onPositions(emptyMap())
+            /* 不能交空 map 了 —— 合并语义下空 map 等于「什么都没变」。
+               交给 VM 只删当前企划的 key，别的企划的构图留着。 */
+            onResetPositions()
         }
     }
 
