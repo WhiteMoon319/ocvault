@@ -728,4 +728,49 @@
     <!-- 关系图：按世界筛 -->
     <string name="rel_world_all">全部世界</string>
     <string name="rel_world_all_lit">诸界</string>
+    <!-- 角色页：时间点模式 -->
+    <string name="tl_at_base">基线</string>
+    <string name="tl_at_base_lit">本相</string>
+    <string name="tl_add_moment">新增时间点</string>
+    <string name="tl_add_moment_lit">增一时</string>
+    <string name="tl_at_hint">正在查看这一刻的状态：改动只写入这个时间点，其余沿用之前。</string>
+    <string name="tl_at_hint_lit">观此刻之相：所易者唯此一时，余皆承前。</string>
+    <!-- 关系：生效区间 -->
+    <string name="red_since">始于此</string>
+    <string name="red_since_lit">始于此</string>
+    <string name="red_until">终于此</string>
+    <string name="red_until_lit">终于此</string>
+    <string name="red_span_hint">两端都可以留空 = 一直存在。有了它，「618 年他认识谁」才答得出来。</string>
+    <string name="red_span_hint_lit">两端皆可空，谓其常在。有此，方答「六一八岁相识者谁」。</string>
+    <string name="rel_at_all">全部时刻</string>
+    <string name="rel_at_all_lit">总时</string>
+    <string name="rel_at_pick">选时刻</string>
+    <string name="rel_at_pick_lit">择时</string>
+    <!-- 时间轴页：轴与变化摘要 -->
+    <string name="tl_gap">隔 %1$d 年</string>
+    <string name="tl_gap_lit">越 %1$d 载</string>
+    <string name="tl_ch_name">名字</string>
+    <string name="tl_ch_name_lit">名</string>
+    <string name="tl_ch_subtitle">定位</string>
+    <string name="tl_ch_subtitle_lit">谓</string>
+    <string name="tl_ch_role">角色定位</string>
+    <string name="tl_ch_role_lit">身</string>
+    <string name="tl_ch_title">名称</string>
+    <string name="tl_ch_title_lit">称</string>
+    <string name="tl_ch_content">内容</string>
+    <string name="tl_ch_content_lit">文</string>
+    <string name="tl_ch_category">类型</string>
+    <string name="tl_ch_category_lit">类</string>
+    <string name="tl_ch_field">字段</string>
+    <string name="tl_ch_field_lit">目</string>
+    <string name="tl_ch_removed">删去一字段</string>
+    <string name="tl_ch_removed_lit">削一目</string>
+    <string name="tl_ch_set">%1$s 的%2$s：%3$s</string>
+    <string name="tl_ch_set_lit">%1$s 之%2$s：%3$s</string>
+    <string name="tl_ch_from_to">%1$s 的%2$s：%3$s → %4$s</string>
+    <string name="tl_ch_from_to_lit">%1$s 之%2$s：%3$s 易为 %4$s</string>
+    <string name="tl_ch_more">还有 %1$d 处变化</string>
+    <string name="tl_ch_more_lit">尚有余变 %1$d 处</string>
+    <string name="tl_edit_hint">这一刻各条目的具体内容，请到角色页 / 世界条目页按时间点编辑。这里只记「发生了什么」。</string>
+    <string name="tl_edit_hint_lit">此刻诸目之实，请往角色或世界条目之页，择时而书。此唯记「所发生者」。</string>
 </resources>

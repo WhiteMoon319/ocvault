@@ -47,6 +47,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
@@ -82,6 +92,17 @@ fun TimelineScreen(vm: VaultViewModel) {
     val worlds by vm.worlds.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<TimelineEvent?>(null) }
     var showEras by remember { mutableStateOf(false) }
+    /*
+     * 双指缩放。
+     *
+     * 宏观和微观是同一份内容的两端视图：缩到 0.55 看得到整个纪元的骨架，
+     * 放到 1 以上读得清每一行。所以不做「两种模式切换」，做连续缩放。
+     *
+     * 只认**两指**（下面 pointerInput 里判 pressed.size >= 2）：单指仍然交给
+     * LazyColumn 滚动。用现成的 transformable 会把单指拖拽一并吃掉，
+     * 那样列表就滚不动了。
+     */
+    var scale by remember { mutableFloatStateOf(1f) }
 
     val ocById = remember(ocs) { ocs.associateBy { it.id } }
     val worldById = remember(worlds) { worlds.associateBy { it.id } }
@@ -115,22 +136,54 @@ fun TimelineScreen(vm: VaultViewModel) {
                 )
             }
         } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(pad)
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            while (true) {
+                                val e = awaitPointerEvent()
+                                if (e.changes.all { !it.pressed }) break
+                                val pressed = e.changes.filter { it.pressed }
+                                if (pressed.size < 2) continue
+                                val a = pressed[0]
+                                val b = pressed[1]
+                                val before = (a.previousPosition - b.previousPosition).getDistance()
+                                val now = (a.position - b.position).getDistance()
+                                if (before > 1f && now > 1f) {
+                                    scale = (scale * (now / before)).coerceIn(0.55f, 2.2f)
+                                }
+                                /* 两指时把手势吃掉，别让它同时滚列表 */
+                                e.changes.forEach { it.consume() }
+                            }
+                        }
+                    }
+                    .graphicsLayer(
+                        scaleX = scale,
+                        scaleY = scale,
+                        transformOrigin = TransformOrigin(0f, 0f),
+                    ),
+            ) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(pad),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
                     start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(events, key = { it.id }) { ev ->
+                itemsIndexed(events, key = { _, ev -> ev.id }) { i, ev ->
                     EventCard(
                         event = ev,
+                        prev = if (i == 0) null else events[i - 1],
+                        events = events,
                         eras = timeline.eras,
                         ocById = ocById,
                         worldById = worldById,
                         onEdit = { editing = ev },
                     )
                 }
+            }
             }
         }
     }
@@ -174,133 +227,128 @@ private fun spanPart(years: Long): String = tr(R.string.tl_span, years)
 @Composable
 private fun EventCard(
     event: TimelineEvent,
+    prev: TimelineEvent?,
+    events: List<TimelineEvent>,
     eras: List<Era>,
     ocById: Map<String, Oc>,
     worldById: Map<String, WorldEntry>,
     onEdit: () -> Unit,
 ) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape = MaterialTheme.shapes.medium,
-        modifier = Modifier.fillMaxWidth().clickable { onEdit() },
+    /*
+     * 这一刻相对「它之前」的变化。
+     *
+     * 这是整个页面的重点：用户不该在这里填任何东西，而应该一眼看出
+     * 「谁变了、变成什么」。原始数据在角色页 / 世界页按时间点录入。
+     */
+    val changes = remember(event, events, eras) {
+        TimelineMath.deltaAt(eras, events, event)
+            /* `_free` 是没有归属的自由补充（老数据），它不对应任何条目，不参与摘要 */
+            .filter { it.targetId != "_free" }
+    }
+    val gap = remember(event, prev, eras) {
+        if (prev == null) null else TimelineMath.yearsBetween(eras, prev.stamp, event.stamp)
+    }
+    val ink = MaterialTheme.colorScheme.primary
+    val line = MaterialTheme.colorScheme.outlineVariant
+    val dim = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .clickable { onEdit() },
     ) {
-        Row(Modifier.fillMaxWidth()) {
-            /* 左侧竖线 + 圆点：让「这是一条时间线」不用读文字就能看出来 */
-            Box(Modifier.width(20.dp).heightIn(min = 72.dp), contentAlignment = Alignment.TopCenter) {
-                Box(
-                    Modifier
-                        .padding(top = 18.dp)
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primary)
-                )
-            }
-            Column(Modifier.weight(1f).padding(top = 12.dp, bottom = 12.dp, end = 12.dp)) {
+        /*
+         * 轴上的一段：竖线 + 节点。
+         *
+         * 每张卡各画自己那一段，相邻卡片的线段首尾相接 —— 比在页面级画一条
+         * 定高的长线省事，也不会因为列表项高度不同而断掉。
+         */
+        Canvas(Modifier.width(26.dp).fillMaxHeight()) {
+            val cx = size.width / 2f
+            drawLine(
+                color = line,
+                start = Offset(cx, 0f),
+                end = Offset(cx, size.height),
+                strokeWidth = 2f * density,
+            )
+            drawCircle(color = ink, radius = 5f * density, center = Offset(cx, 14f * density))
+        }
+        Column(
+            Modifier
+                .weight(1f)
+                .padding(start = 4.dp, top = 2.dp, bottom = 10.dp),
+        ) {
+            if (gap != null && gap > 0) {
                 Text(
-                    stampText(eras, event.stamp),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
+                    tr(R.string.tl_gap, gap),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = dim,
                 )
-                if (event.title.isNotBlank()) {
-                    Text(
-                        event.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                /*
-                 * 每个被改动的条目一行：「李世民 → 皇帝 · 24 岁」。
-                 *
-                 * `_free` 是编辑页存自由补充用的保留 key，它不对应任何条目 ——
-                 * 原来这里 `baseName == null` 就 `return@forEach` 了，于是
-                 * **用户填的自由补充在卡片上永远看不到**。单独渲染它。
-                 */
-                event.overrides.filterKeys { it != "_free" }.forEach { (targetId, fields) ->
-                    val oc = ocById[targetId]
-                    val world = worldById[targetId]
-                    val baseName = oc?.name ?: world?.title
-                    if (baseName == null) return@forEach
-                    val shownName = fields["name"] ?: fields["title"] ?: baseName
-                    val age = if (oc?.birth != null) TimelineMath.ageYears(eras, oc.birth, event.stamp) else null
-                    /*
-                     * 年龄文案在 buildString **外面**先算好。
-                     *
-                     * tr() 是 @Composable，而 buildString 的 lambda 虽然 inline、
-                     * 编译器多数情况下能接受，但在 lambda 里调 Composable 是这类代码
-                     * 最容易踩的雷（换了调用点就报「Composable calls are not allowed
-                     * inside calculation blocks」）。提前算成字符串，一次都不会错。
-                     */
-                    val agePart = if (age != null) " · " + tr(R.string.tl_age, age) else ""
-                    /*
-                     * 世界条目的国祚。同样必须在 buildString 外面算 —— `tr()`（也就是
-                     * spanPart）是 @Composable，进了 calculation block 就编译不过。
-                     *
-                     * 两端都填了才算；只填建立就不猜「至今几年」。
-                     */
-                    val spanText = if (world != null) {
-                        val founded = world.founded
-                        val ended = world.ended
-                        if (founded != null && ended != null) {
-                            val span = TimelineMath.yearsBetween(eras, founded, ended)
-                            if (span != null && span > 0) spanPart(span) else ""
-                        } else {
-                            ""
-                        }
-                    } else {
-                        ""
-                    }
-                    Text(
-                        buildString {
-                            append(shownName)
-                            /* 改过名字时把原名放括号里 —— 不然过几天自己都不认识这是谁 */
-                            if (shownName != baseName) append("（").append(baseName).append("）")
-                            val summary = fields.entries
-                                .filter { it.key != "name" && it.key != "title" }
-                                .joinToString(" · ") { it.value }
-                            if (summary.isNotBlank()) append(" · ").append(summary)
-                            if (spanText.isNotBlank()) append(" · ").append(spanText)
-                            append(agePart)
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (event.note.isNotBlank()) {
-                    Text(
-                        event.note,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                /* 自由补充：`曾用名 · 李二郎` */
-                event.overrides["_free"]?.forEach { (key, value) ->
-                    if (key.isBlank()) return@forEach
-                    Text(
-                        "$key · $value",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Spacer(Modifier.height(2.dp))
             }
-            IconButton(onClick = onEdit, modifier = Modifier.padding(top = 4.dp, end = 4.dp)) {
-                Icon(
-                    Icons.Outlined.Edit,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            Text(
+                stampText(eras, event.stamp),
+                style = MaterialTheme.typography.labelMedium,
+                color = ink,
+            )
+            if (event.title.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    event.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            changes.take(8).forEach { ch ->
+                val who = ocById[ch.targetId]?.name?.ifBlank { null }
+                    ?: worldById[ch.targetId]?.title?.ifBlank { null }
+                    ?: tr(R.string.ed_untitled)
+                val label = when {
+                    ch.key == "name" -> tr(R.string.tl_ch_name)
+                    ch.key == "subtitle" -> tr(R.string.tl_ch_subtitle)
+                    ch.key == "role" -> tr(R.string.tl_ch_role)
+                    ch.key == "title" -> tr(R.string.tl_ch_title)
+                    ch.key == "content" -> tr(R.string.tl_ch_content)
+                    ch.key == "category" -> tr(R.string.tl_ch_category)
+                    ch.key.startsWith("f:") ->
+                        ocById[ch.targetId]?.fields
+                            ?.firstOrNull { "f:" + it.id == ch.key }?.name
+                            ?: tr(R.string.tl_ch_field)
+                    ch.key.startsWith("+") -> ch.key.removePrefix("+")
+                    ch.key.startsWith("-") -> tr(R.string.tl_ch_removed)
+                    else -> ch.key
+                }
+                val from = ch.from.take(24)
+                val to = ch.to.take(24)
+                Text(
+                    if (from.isBlank()) {
+                        tr(R.string.tl_ch_set, who, label, to)
+                    } else {
+                        tr(R.string.tl_ch_from_to, who, label, from, to)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = dim,
+                )
+            }
+            if (changes.size > 8) {
+                Text(
+                    tr(R.string.tl_ch_more, changes.size - 8),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = dim,
+                )
+            }
+            if (event.note.isNotBlank()) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    event.note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = dim,
                 )
             }
         }
     }
 }
-
-/* ------------------------------ 纪元 ------------------------------ */
 
 @Composable
 private fun EraDialog(

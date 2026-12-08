@@ -728,4 +728,49 @@
     <!-- Relations: filter by world -->
     <string name="rel_world_all">All worlds</string>
     <string name="rel_world_all_lit">All worlds</string>
+    <!-- Profile: point-in-time mode -->
+    <string name="tl_at_base">Baseline</string>
+    <string name="tl_add_moment">Add point</string>
+    <string name="tl_at_hint">Editing this moment only — everything unchanged carries over.</string>
+    <string name="tl_at_base_lit">Baseline</string>
+    <string name="tl_add_moment_lit">Add point</string>
+    <string name="tl_at_hint_lit">This moment only — the rest carries over.</string>
+    <!-- Relations: validity span -->
+    <string name="red_since">From</string>
+    <string name="red_since_lit">From</string>
+    <string name="red_until">Until</string>
+    <string name="red_until_lit">Until</string>
+    <string name="red_span_hint">Both can be empty — the tie has always existed.</string>
+    <string name="red_span_hint_lit">Both may be empty: the tie has always been.</string>
+    <string name="rel_at_all">All times</string>
+    <string name="rel_at_all_lit">All times</string>
+    <string name="rel_at_pick">Pick a time</string>
+    <string name="rel_at_pick_lit">Pick a time</string>
+    <!-- Timeline: axis and change summary -->
+    <string name="tl_gap">%1$d years later</string>
+    <string name="tl_gap_lit">%1$d years on</string>
+    <string name="tl_ch_name">name</string>
+    <string name="tl_ch_name_lit">name</string>
+    <string name="tl_ch_subtitle">subtitle</string>
+    <string name="tl_ch_subtitle_lit">subtitle</string>
+    <string name="tl_ch_role">role</string>
+    <string name="tl_ch_role_lit">role</string>
+    <string name="tl_ch_title">title</string>
+    <string name="tl_ch_title_lit">title</string>
+    <string name="tl_ch_content">content</string>
+    <string name="tl_ch_content_lit">content</string>
+    <string name="tl_ch_category">category</string>
+    <string name="tl_ch_category_lit">category</string>
+    <string name="tl_ch_field">field</string>
+    <string name="tl_ch_field_lit">field</string>
+    <string name="tl_ch_removed">a field removed</string>
+    <string name="tl_ch_removed_lit">a field removed</string>
+    <string name="tl_ch_set">%1$s · %2$s: %3$s</string>
+    <string name="tl_ch_set_lit">%1$s · %2$s: %3$s</string>
+    <string name="tl_ch_from_to">%1$s · %2$s: %3$s → %4$s</string>
+    <string name="tl_ch_from_to_lit">%1$s · %2$s: %3$s → %4$s</string>
+    <string name="tl_ch_more">%1$d more changes</string>
+    <string name="tl_ch_more_lit">%1$d more</string>
+    <string name="tl_edit_hint">Edit the actual fields in the character or world entry page, at the point in time. This dialog records what happened.</string>
+    <string name="tl_edit_hint_lit">Edit fields in the entry pages, at a chosen moment.</string>
 </resources>

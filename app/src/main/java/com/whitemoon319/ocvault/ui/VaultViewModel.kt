@@ -31,6 +31,8 @@ import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.Settings
 import com.whitemoon319.ocvault.data.model.Timeline
 import com.whitemoon319.ocvault.data.model.TimelineEvent
+import com.whitemoon319.ocvault.data.model.TimelineMath
+import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.data.model.nowMs
@@ -1070,6 +1072,49 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         val i = list.indexOfFirst { it.id == event.id }
         if (i >= 0) list[i] = event.copy(updatedAt = nowMs()) else list.add(event)
         commitTimeline(cur.copy(events = list))
+    }
+
+    /**
+     * 把某个条目在某一时刻的覆盖层写进去。
+     *
+     * 时间点模式下角色页的每一次自动保存都走这里。
+     *
+     * ── 为什么先比一次 ──────────────────────────────────────────
+     * 「切到某个时间点」这个动作本身会让草稿重建一次，触发一次自动保存；
+     * 如果无脑写，来回切两下时间点就产生一串无意义的版本记录。内容一样就原样返回。
+     *
+     * 空 overlay + 该时刻没有事件 = 什么都不做：不建一个空事件污染时间轴。
+     */
+    fun setOverlayAt(targetId: String, stamp: Stamp, overlay: Map<String, String>) {
+        val cur = _timeline.value
+        val k = TimelineMath.orderKey(cur.eras, stamp) ?: return
+        val i = cur.events.indexOfFirst { TimelineMath.orderKey(cur.eras, it.stamp) == k }
+        val existing = if (i >= 0) cur.events[i].overrides[targetId].orEmpty() else emptyMap()
+        if (existing == overlay) return
+        val list = cur.events.toMutableList()
+        if (i >= 0) {
+            val ev = list[i]
+            val m = ev.overrides.toMutableMap()
+            if (overlay.isEmpty()) m.remove(targetId) else m[targetId] = overlay
+            list[i] = ev.copy(overrides = m, updatedAt = nowMs())
+        } else {
+            if (overlay.isEmpty()) return
+            list.add(TimelineEvent(stamp = stamp, overrides = mapOf(targetId to overlay)))
+        }
+        commitTimeline(cur.copy(events = list))
+    }
+
+    /**
+     * 确保某一时刻存在一个条目（哪怕它还什么都没写）。
+     *
+     * 「新增时间点」按钮走这条：用户先声明「我要写 620 年的他」，再往里填。
+     * 不建这个空壳的话，选择器里不会出现这一格，用户点了按钮看不到任何反应。
+     */
+    fun ensureMoment(stamp: Stamp) {
+        val cur = _timeline.value
+        val k = TimelineMath.orderKey(cur.eras, stamp) ?: return
+        if (cur.events.any { TimelineMath.orderKey(cur.eras, it.stamp) == k }) return
+        commitTimeline(cur.copy(events = cur.events + TimelineEvent(stamp = stamp)))
     }
 
     fun deleteTimelineEvent(id: String) {

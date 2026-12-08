@@ -177,141 +177,18 @@ internal fun TimelineEditDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                /* ── 覆盖：先选目标 ── */
-                Text(tr(R.string.tl_overrides), style = MaterialTheme.typography.titleSmall)
-
-                var pickOpen by remember { mutableStateOf(false) }
-                Box {
-                    TextButton(onClick = { pickOpen = true }) {
-                        val picked = ocs.firstOrNull { it.id == targetId }?.name
-                            ?: worlds.firstOrNull { it.id == targetId }?.title
-                            ?: tr(R.string.tl_pick_target)
-                        Text(picked, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Icon(
-                            Icons.Outlined.ArrowDropDown,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    DropdownMenu(expanded = pickOpen, onDismissRequest = { pickOpen = false }) {
-                        ocs.forEach { oc ->
-                            DropdownMenuItem(
-                                text = { Text(oc.name.ifBlank { oc.subtitle.ifBlank { "…" } }) },
-                                onClick = { targetId = oc.id; pickOpen = false },
-                            )
-                        }
-                        worlds.forEach { w ->
-                            DropdownMenuItem(
-                                text = { Text("${w.category} · ${w.title.ifBlank { "…" }}") },
-                                onClick = { targetId = w.id; pickOpen = false },
-                            )
-                        }
-                    }
-                }
-
-                if (targetId.isNotBlank()) {
-                    val oc = ocs.firstOrNull { it.id == targetId }
-                    val world = worlds.firstOrNull { it.id == targetId }
-                    /*
-                     * 「无标题」这个兜底文案在 remember **外面**取。
-                     *
-                     * tr() 是 @Composable，而 remember 的 calculation 不是 composable
-                     * 上下文 —— 在它内部调用会直接编译失败（Calculation block 里不允许
-                     * Composable 调用）。这是这套代码里最常见的坑之一。
-                     */
-                    val untitled = tr(R.string.ed_untitled)
-                    val candidates = remember(targetId, oc, world, untitled) {
-                        buildList {
-                            if (oc != null) {
-                                add("name" to oc.name.ifBlank { untitled })
-                                add("subtitle" to (oc.subtitle.ifBlank { "—" }))
-                                add("role" to oc.role)
-                                oc.fields.forEach { f -> if (f.name.isNotBlank()) add(f.name to f.value) }
-                            }
-                            if (world != null) {
-                                add("title" to world.title)
-                                add("category" to world.category)
-                                add("content" to world.content.take(30))
-                            }
-                        }
-                    }
-                    val current = overrides[targetId].orEmpty()
-                    /* 已经覆盖过的字段排在前面，一眼看出「这一刻变了什么」 */
-                    val sorted = candidates.sortedBy { if (current.containsKey(it.first)) 0 else 1 }
-                    sorted.forEach { (field, baseline) ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            AssistChip(
-                                onClick = { editingField = field },
-                                label = {
-                                    Text(
-                                        if (current.containsKey(field)) "$field = ${current[field]}"
-                                        else field,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                            )
-                            if (current.containsKey(field)) {
-                                IconButton(
-                                    onClick = {
-                                        val m = overrides[targetId]?.toMutableMap() ?: return@IconButton
-                                        m.remove(field)
-                                        overrides = overrides + (targetId to m)
-                                    },
-                                    modifier = Modifier.size(32.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.Close,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.width(2.dp))
-                            Text(
-                                tr(R.string.tl_override_baseline, baseline),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-
-                /* ── 自由补充 ── */
-                Text(tr(R.string.tl_free), style = MaterialTheme.typography.titleSmall)
-                freeRows.forEachIndexed { index, pair ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = pair.first,
-                            onValueChange = { v ->
-                                freeRows = freeRows.toMutableList().also { it[index] = v to pair.second }
-                            },
-                            label = { Text(tr(R.string.tl_free_key)) },
-                            singleLine = true,
-                            modifier = Modifier.width(120.dp),
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        OutlinedTextField(
-                            value = pair.second,
-                            onValueChange = { v ->
-                                freeRows = freeRows.toMutableList().also { it[index] = pair.first to v }
-                            },
-                            label = { Text(tr(R.string.tl_free_value)) },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(onClick = {
-                            freeRows = freeRows.toMutableList().also { it.removeAt(index) }
-                        }) {
-                            Icon(Icons.Outlined.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                        }
-                    }
-                }
-                TextButton(onClick = { freeRows = freeRows + ("" to "") }) {
-                    Text(tr(R.string.tl_add_row))
-                }
+                /*
+                 * 字段覆盖面板已经搬走了。
+                 *
+                 * 某个时刻他叫什么、性格如何、经历过什么 —— 那是角色（或世界条目）
+                 * 在那一刻的状态，应该在角色页选好时间点再改。放在这里等于逼用户
+                 * 「先进到某个时间点，再去填一个人」，两处入口迟早会打架。
+                 */
+                Text(
+                    tr(R.string.tl_edit_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         },
         confirmButton = {

@@ -50,14 +50,20 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.data.model.WorldEntry
+import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import kotlinx.coroutines.delay
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.timeline.StampField
+import com.whitemoon319.ocvault.ui.timeline.StampDialog
+import com.whitemoon319.ocvault.ui.timeline.stampText
 import com.whitemoon319.ocvault.data.model.TimelineMath
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import kotlinx.coroutines.launch
 import com.whitemoon319.ocvault.ui.profile.VersionHistoryDialog
 
@@ -72,6 +78,14 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     /* 历史版本（备份）。世界条目的每次保存本来就在记版本，这里只是露出入口 */
     var showHistory by remember { mutableStateOf(false) }
     var currentPayload by remember(id) { mutableStateOf("") }
+
+    /*
+     * 时间点模式，和角色页同一套。
+     * `atStamp == null` = 基线；否则显示「那一刻的它」，改动只写覆盖层。
+     */
+    var base by remember(id) { mutableStateOf<WorldEntry?>(null) }
+    var atStamp by remember(id) { mutableStateOf<Stamp?>(null) }
+    var showMomentPicker by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val versionList by vm.versionList.collectAsStateWithLifecycle()
     /* 「移到…」选择器开没开 */
@@ -81,15 +95,47 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     val worlds by vm.worlds.collectAsStateWithLifecycle()
 
     LaunchedEffect(id) {
-        draft = vm.loadWorld(id)
+        val b = vm.loadWorld(id)
+        base = b
+        draft = b
         loaded = true
     }
+    LaunchedEffect(atStamp) {
+        val b = base ?: return@LaunchedEffect
+        val st = atStamp ?: return@LaunchedEffect
+        draft = TimelineMath.applyOverrides(
+            b,
+            TimelineMath.overridesAt(timeline.eras, timeline.events, st, id),
+        )
+    }
+
+    /*
+     * 保存草稿：基线写库，时间点写覆盖层。差异算的是「这一刻之前」，
+     * 所以排除本刻事件 —— 否则自己跟自己比，永远是空。
+     */
+    fun persistDraft(d: WorldEntry) {
+        val b = base
+        val st = atStamp
+        if (b == null || st == null) {
+            vm.saveWorld(d)
+            return
+        }
+        val tl = vm.timeline.value
+        val k = TimelineMath.orderKey(tl.eras, st) ?: run {
+            vm.saveWorld(d)
+            return
+        }
+        val others = tl.events.filterNot { TimelineMath.orderKey(tl.eras, it.stamp) == k }
+        val prev = TimelineMath.overridesAt(tl.eras, others, st, id)
+        vm.setOverlayAt(id, st, TimelineMath.overlayDiff(b, prev, d))
+    }
+    val latestPersist by rememberUpdatedState<(WorldEntry) -> Unit> { d -> persistDraft(d) }
 
     LaunchedEffect(draft) {
         val d = draft
         if (!loaded || d == null) return@LaunchedEffect
         delay(500)
-        vm.saveWorld(d)
+        persistDraft(d)
     }
 
     /*
@@ -100,7 +146,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     val deletedNow = remember { mutableStateOf(false) }
 
     DisposableEffect(id) {
-        onDispose { if (!deletedNow.value) draft?.let { vm.saveWorld(it) } }
+        onDispose { if (!deletedNow.value) draft?.let { latestPersist(it) } }
     }
 
     val entry = draft
@@ -152,6 +198,55 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            /*
+             * 时间点选择器。和角色页一致：基线 + 这个条目出现过的每个时刻 + 新增。
+             */
+            item {
+                val moments = TimelineMath.momentsOf(timeline.eras, timeline.events, id)
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FilterChip(
+                            selected = atStamp == null,
+                            onClick = { atStamp = null },
+                            label = { Text(tr(R.string.tl_at_base)) },
+                        )
+                        moments.forEach { ev ->
+                            FilterChip(
+                                selected = atStamp == ev.stamp,
+                                onClick = {
+                                    atStamp = if (atStamp == ev.stamp) null else ev.stamp
+                                },
+                                label = {
+                                    val shown = if (ev.title.isBlank()) {
+                                        stampText(timeline.eras, ev.stamp)
+                                    } else {
+                                        ev.title
+                                    }
+                                    Text(shown)
+                                },
+                            )
+                        }
+                        AssistChip(
+                            onClick = { showMomentPicker = true },
+                            label = { Text(tr(R.string.tl_add_moment)) },
+                        )
+                    }
+                    if (atStamp != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            tr(R.string.tl_at_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+            }
             item {
                 OutlinedTextField(
                     value = entry.title,
@@ -332,6 +427,19 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
         }
     }
 
+    if (showMomentPicker) {
+        StampDialog(
+            initial = null,
+            eras = timeline.eras,
+            onDismiss = { showMomentPicker = false },
+            onConfirm = { st ->
+                showMomentPicker = false
+                vm.ensureMoment(st)
+                atStamp = st
+            },
+        )
+    }
+
     if (showHistory) {
         VersionHistoryDialog(
             versions = versionList,
@@ -340,7 +448,10 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             onRestore = { seq ->
                 vm.restoreVersion(id, seq)
                 scope.launch {
-                    vm.reloadWorld(id)?.let { draft = it }
+                    vm.reloadWorld(id)?.let {
+                        base = it
+                        draft = it
+                    }
                     currentPayload = vm.currentPayload(id).orEmpty()
                 }
             },

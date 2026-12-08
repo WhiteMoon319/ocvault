@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.data.model.Relation
+import com.whitemoon319.ocvault.data.model.Stamp
+import com.whitemoon319.ocvault.ui.timeline.StampField
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -67,6 +69,8 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val versionList by vm.versionList.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
+    /* 生效区间要用当前企划的纪元表换算 */
+    val timeline by vm.timeline.collectAsStateWithLifecycle()
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val relations by vm.relations.collectAsStateWithLifecycle()
     /*
@@ -261,6 +265,35 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 )
             }
 
+            /*
+             * 生效区间。
+             *
+             * 这是「朋友会变」的实现方式：不是删掉旧关系，而是它在那之前还不存在。
+             * 两端都可空 —— 大多数关系确实从头到尾都在，逼用户填只会让他们瞎填。
+             */
+            item {
+                StampField(
+                    label = tr(R.string.red_since),
+                    stamp = rel.since,
+                    eras = timeline.eras,
+                    onPick = { draft = rel.copy(since = it) },
+                )
+            }
+            item {
+                StampField(
+                    label = tr(R.string.red_until),
+                    stamp = rel.until,
+                    eras = timeline.eras,
+                    onPick = { draft = rel.copy(until = it) },
+                )
+            }
+            item {
+                Text(
+                    tr(R.string.red_span_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             item {
                 OutlinedTextField(
                     value = rel.note,
