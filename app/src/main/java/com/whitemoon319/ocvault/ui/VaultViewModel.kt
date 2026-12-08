@@ -657,10 +657,12 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      * 不该再问一遍同样的问题。
      */
     val todayQuestion: StateFlow<Question?> =
-        combine(customQuestions, answers) { customs, logs ->
+        combine(customQuestions, answers, _settings) { customs, logs, st ->
             val today = todayKey()
             val answered = logs.filter { it.date == today }.map { it.questionText }.toSet()
-            QuizBank.pickForToday(customs, answered, today)
+            /* 跳过记录只在当天有效：换了日期，那份列表就不该再影响选题 */
+            val skipped = if (st.skippedDate == today) st.skippedQuestions.toSet() else emptySet()
+            QuizBank.pickForToday(customs, answered, today, skipped)
         }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
     val todayAnswers: StateFlow<List<AnswerLog>> =
@@ -960,6 +962,54 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteQuestion(id: String) {
         deletedIds += id
         scope.launch { repo.deleteQuestion(id) }
+    }
+
+    /**
+     * 跳过这一题 / 换一题。
+     *
+     * 两件事其实是同一件：把当前题记进「今天不想答」，选题会自动落到下一道。
+     * 不删题、不标记答过 —— 答过是用户给过的回答，跳过只是这一次的事。
+     */
+    fun skipQuestion(q: Question) {
+        val today = todayKey()
+        val st = _settings.value
+        val kept = if (st.skippedDate == today) st.skippedQuestions else emptyList()
+        val next = st.copy(
+            skippedDate = today,
+            skippedQuestions = (kept + q.text).distinct(),
+        )
+        scope.launch {
+            repo.saveSettings(next)
+            _settings.value = next
+        }
+    }
+
+    /** 把今天跳过的题全部放回来 */
+    fun clearSkippedQuestions() {
+        val st = _settings.value
+        if (st.skippedQuestions.isEmpty()) return
+        val next = st.copy(skippedDate = "", skippedQuestions = emptyList())
+        scope.launch {
+            repo.saveSettings(next)
+            _settings.value = next
+        }
+    }
+
+    /**
+     * 改一条已有回答。
+     *
+     * 走 `saveAnswer` 的 upsert 路径（id 不变），所以版本链、同步、冲突处理
+     * 全都是现成的 —— 不需要为此新造一条「编辑」通路。
+     */
+    fun updateAnswer(log: AnswerLog, text: String) {
+        val body = text.trim()
+        if (body.isEmpty() || body == log.answer) return
+        scope.launch { repo.saveAnswer(log.copy(answer = body)) }
+    }
+
+    fun deleteAnswer(id: String) {
+        deletedIds += id
+        scope.launch { repo.deleteAnswer(id) }
     }
 
     /* -------------------------- 设置 -------------------------- */

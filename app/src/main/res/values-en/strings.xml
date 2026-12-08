@@ -773,4 +773,21 @@
     <string name="tl_ch_more_lit">%1$d more</string>
     <string name="tl_edit_hint">Edit the actual fields in the character or world entry page, at the point in time. This dialog records what happened.</string>
     <string name="tl_edit_hint_lit">Edit fields in the entry pages, at a chosen moment.</string>
+    <!-- Quiz: skip and edit answers -->
+    <string name="quiz_skip">Another one</string>
+    <string name="quiz_skip_lit">Another one</string>
+    <string name="quiz_skipped_n">%1$d skipped today</string>
+    <string name="quiz_skipped_n_lit">%1$d set aside</string>
+    <string name="quiz_restore_skipped">Restore all</string>
+    <string name="quiz_restore_skipped_lit">Restore all</string>
+    <string name="ans_edit_title">Edit answer</string>
+    <string name="ans_edit_title_lit">Edit answer</string>
+    <string name="ans_save">Save</string>
+    <string name="ans_save_lit">Save</string>
+    <string name="ans_delete">Delete</string>
+    <string name="ans_delete_lit">Delete</string>
+    <string name="ans_delete_yes">Confirm delete</string>
+    <string name="ans_delete_yes_lit">Confirm</string>
+    <string name="ans_delete_confirm">Tap again to delete. This cannot be undone.</string>
+    <string name="ans_delete_confirm_lit">Tap again; it cannot be undone.</string>
 </resources>

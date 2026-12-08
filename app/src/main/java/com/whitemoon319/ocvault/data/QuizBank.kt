@@ -40,11 +40,18 @@ object QuizBank {
         custom: List<Question>,
         answeredTexts: Set<String>,
         date: String = LocalDate.now().toString(),
+        skippedTexts: Set<String> = emptySet(),
     ): Question? {
         val pool = all + custom
         if (pool.isEmpty()) return null
-        val fresh = pool.filter { it.text !in answeredTexts }
-        return todayQuestion(fresh.ifEmpty { pool }, date)
+        val unAnswered = pool.filter { it.text !in answeredTexts }
+        /*
+         * 跳过只是「今天先不答这道」，不是「永久黑名单」：
+         * 全部题都被跳过时退回「没答过的」，再退回整个题库 ——
+         * 宁可重复一道，也不能给用户一个空白的问答页。
+         */
+        val fresh = unAnswered.filter { it.text !in skippedTexts }
+        return todayQuestion(fresh.ifEmpty { unAnswered.ifEmpty { pool } }, date)
     }
 
     /**
