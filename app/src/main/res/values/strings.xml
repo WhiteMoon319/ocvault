@@ -646,7 +646,7 @@
     <string name="set_backdrop_replace_lit">易一图</string>
     <!-- 时间轴 -->
     <string name="tab_timeline">时间轴</string>
-    <string name="tab_timeline_lit">岁时</string>
+    <string name="tab_timeline_lit">朝华夕秀</string>
     <string name="tl_empty">还没有时间点。加一条，写下某个年份发生了什么 —— 角色的年龄、国家的国祚会自己算出来。</string>
     <string name="tl_empty_lit">尚无岁时。试增一事，记某年所发生；其人之年岁、其国之祚，皆自算而得。</string>
     <string name="tl_add">加一个时间点</string>
@@ -718,6 +718,6 @@
     <!-- timeline 的 kind 显示 -->
     <string name="label_timeline">时间轴</string>
     <string name="conf_kind_timeline">时间轴</string>
-    <string name="label_timeline_lit">岁时</string>
-    <string name="conf_kind_timeline_lit">岁时</string>
+    <string name="label_timeline_lit">朝华夕秀</string>
+    <string name="conf_kind_timeline_lit">朝华夕秀</string>
 </resources>
