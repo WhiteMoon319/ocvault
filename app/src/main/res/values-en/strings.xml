@@ -793,4 +793,7 @@
     <!-- Stamp dialog: pick an existing moment -->
     <string name="tl_pick_existing">Already on the timeline — tap to use</string>
     <string name="tl_pick_existing_lit">Already on the timeline</string>
+    <!-- Relations: empty after filtering -->
+    <string name="rel_filter_empty">No ties under this filter. Try another world, moment or type.</string>
+    <string name="rel_filter_empty_lit">No ties under this filter.</string>
 </resources>

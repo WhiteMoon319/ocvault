@@ -237,9 +237,14 @@ fun RelationScreen(
      *
      * 不这么做的话，筛「宿敌」时屏幕上会剩下十几个没有任何连线的孤点 ——
      * 看上去像数据丢了，而不是像筛选。
+     *
+     * ⚠ 原来只在**类型**筛选时裁节点，于是按世界 / 按时刻筛完就是
+     * 「线全没了，人还站一排」，看着像筛选没生效。三个维度任何一个在筛，
+     * 都只留端点 —— 线没了，人也不该留。
      */
-    val graphOcs = remember(ocs, shownByType, typeFilter) {
-        if (typeFilter.isEmpty()) {
+    val anyFilter = typeFilter.isNotEmpty() || worldFilter != null || atStamp != null
+    val graphOcs = remember(ocs, shownByType, anyFilter) {
+        if (!anyFilter) {
             ocs
         } else {
             val keep = HashSet<String>()
@@ -414,6 +419,25 @@ fun RelationScreen(
                 }
                 Spacer(Modifier.height(6.dp))
 
+                /*
+                 * 筛选后一个端点都不剩时，别留一块空白 —— 那看起来像卡了。
+                 * 说清楚「这是筛出来的」，比让人去猜强。
+                 */
+                if (anyFilter && graphOcs.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(32.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            tr(R.string.rel_filter_empty),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
                 GraphArea(
                     ocs = graphOcs,
                     relations = shownByType,
@@ -427,7 +451,7 @@ fun RelationScreen(
                     onBounds = { graphBounds = it },
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 )
-
+                }
                 RelationPanel(
                     relations = shown,
                     ocById = ocById,
