@@ -725,4 +725,7 @@
     <string name="rel_type_add_lit">自增一体</string>
     <string name="rel_type_name_lit">名目</string>
     <string name="label_history_lit">旧稿</string>
+    <!-- 关系图：按世界筛 -->
+    <string name="rel_world_all">全部世界</string>
+    <string name="rel_world_all_lit">诸界</string>
 </resources>

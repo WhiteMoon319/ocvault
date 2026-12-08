@@ -725,4 +725,7 @@
     <string name="rel_type_add_lit">Custom type</string>
     <string name="rel_type_name_lit">Type name</string>
     <string name="label_history_lit">History</string>
+    <!-- Relations: filter by world -->
+    <string name="rel_world_all">All worlds</string>
+    <string name="rel_world_all_lit">All worlds</string>
 </resources>
