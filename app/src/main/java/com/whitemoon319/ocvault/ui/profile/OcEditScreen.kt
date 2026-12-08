@@ -321,7 +321,7 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
         val prev = TimelineMath.overridesAt(tl.eras, others, st, ocId)
         vm.setOverlayAt(ocId, st, TimelineMath.overlayDiff(b, prev, d))
     }
-    val latestPersist by rememberUpdatedState<(Oc) -> Unit> { { d -> persistDraft(d) } }
+    val latestPersist by rememberUpdatedState<(Oc) -> Unit> { d -> persistDraft(d) }
 
     LaunchedEffect(draft) {
         val d = draft
