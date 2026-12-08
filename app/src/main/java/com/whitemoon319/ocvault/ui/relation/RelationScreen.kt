@@ -110,6 +110,8 @@ fun RelationScreen(
 ) {
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val relations by vm.relations.collectAsStateWithLifecycle()
+    /* 世界条目自带 linkedOcIds，按世界筛关系网不需要新数据 */
+    val worlds by vm.worlds.collectAsStateWithLifecycle()
     /* 节点构图存在 Settings 里（跟界面偏好一起同步），这里订阅它 */
     val settings by vm.settings.collectAsStateWithLifecycle()
 
@@ -168,10 +170,30 @@ fun RelationScreen(
     }
 
     val selectedOc = ocs.firstOrNull { it.id == selectedId }
-    val shown = remember(relations, selectedId) {
+
+    /*
+     * 按世界筛。
+     *
+     * 世界条目自带 `linkedOcIds`（世界编辑页里勾的那些角色），所以「看某个世界的
+     * 关系网」不需要任何新数据 —— 只取「两端都在这个世界里的人」之间的关系。
+     *
+     * 单选而不是多选：世界是分层的容器，同时看两个世界等于两张图叠在一起，
+     * 比单选更难读懂。要看全部就点「全部世界」。
+     */
+    var worldFilter by remember { mutableStateOf<String?>(null) }
+    /* 只列真的关联了角色的世界 —— 选了必然是空图的世界不该占一个 chip */
+    val worldOptions = remember(worlds) { worlds.filter { it.linkedOcIds.isNotEmpty() } }
+    val shownByWorld = remember(relations, worldFilter, worldOptions) {
+        val w = worldFilter ?: return@remember relations
+        val ids = worldOptions.firstOrNull { it.id == w }?.linkedOcIds?.toSet().orEmpty()
+        if (ids.isEmpty()) relations
+        else relations.filter { it.fromId in ids && it.toId in ids }
+    }
+
+    val shown = remember(shownByWorld, selectedId) {
         val sel = selectedId
-        if (sel == null) relations
-        else relations.filter { it.fromId == sel || it.toId == sel }
+        if (sel == null) shownByWorld
+        else shownByWorld.filter { it.fromId == sel || it.toId == sel }
     }
 
     /*
@@ -182,11 +204,11 @@ fun RelationScreen(
      */
     var typeFilter by remember { mutableStateOf(setOf<String>()) }
 
-    val shownByType = remember(relations, typeFilter) {
+    val shownByType = remember(shownByWorld, typeFilter) {
         if (typeFilter.isEmpty()) {
-            relations
+            shownByWorld
         } else {
-            relations.filter { r -> r.typeList.any { it in typeFilter } }
+            shownByWorld.filter { r -> r.typeList.any { it in typeFilter } }
         }
     }
 
@@ -270,6 +292,44 @@ fun RelationScreen(
                     }
                 }
             } else {
+                /*
+                 * 世界过滤条。
+                 *
+                 * 和类型条分开成两行，因为它们是**与**关系、维度不同：
+                 * 「唐这个国家里的人」+「宿敌」= 唐朝内部的敌对关系。
+                 * 塞进同一行会让人以为是单选（选了这个就不能选那个）。
+                 */
+                if (worldOptions.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FilterChip(
+                            selected = worldFilter == null,
+                            onClick = { worldFilter = null },
+                            label = { Text(tr(R.string.rel_world_all)) },
+                        )
+                        worldOptions.forEach { w ->
+                            FilterChip(
+                                selected = worldFilter == w.id,
+                                onClick = {
+                                    worldFilter = if (worldFilter == w.id) null else w.id
+                                },
+                                label = {
+                                    Text(
+                                        w.title.ifBlank { tr(R.string.ed_untitled) },
+                                        maxLines = 1,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+
                 /*
                  * 类型过滤条。
                  *

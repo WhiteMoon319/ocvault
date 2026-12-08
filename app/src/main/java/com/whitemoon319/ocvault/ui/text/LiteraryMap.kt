@@ -105,6 +105,7 @@ internal object LiteraryMap {
     R.string.rel_type_add to R.string.rel_type_add_lit,
     R.string.rel_type_name to R.string.rel_type_name_lit,
     R.string.label_history to R.string.label_history_lit,
+    R.string.rel_world_all to R.string.rel_world_all_lit,
     R.string.tl_no_changes to R.string.tl_no_changes_lit,
     R.string.tl_save to R.string.tl_save_lit,
     R.string.tl_cancel to R.string.tl_cancel_lit,
