@@ -790,4 +790,7 @@
     <string name="ans_delete_yes_lit">确认删之</string>
     <string name="ans_delete_confirm">再点一次确认删除，无法撤销。</string>
     <string name="ans_delete_confirm_lit">再点则删，不可追。</string>
+    <!-- 时间点对话框：直接挑已有时刻 -->
+    <string name="tl_pick_existing">时间轴上已有：点一下直接用</string>
+    <string name="tl_pick_existing_lit">轴上旧时：点则用之</string>
 </resources>

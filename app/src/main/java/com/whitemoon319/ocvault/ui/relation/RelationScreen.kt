@@ -444,6 +444,7 @@ fun RelationScreen(
         StampDialog(
             initial = atStamp,
             eras = timeline.eras,
+            suggestions = TimelineMath.sorted(timeline.eras, timeline.events),
             onDismiss = { showStampPicker = false },
             onConfirm = { st ->
                 showStampPicker = false

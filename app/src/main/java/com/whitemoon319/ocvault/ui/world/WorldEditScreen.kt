@@ -431,6 +431,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
         StampDialog(
             initial = null,
             eras = timeline.eras,
+            suggestions = TimelineMath.sorted(timeline.eras, timeline.events),
             onDismiss = { showMomentPicker = false },
             onConfirm = { st ->
                 showMomentPicker = false

@@ -790,4 +790,7 @@
     <string name="ans_delete_yes_lit">Confirm</string>
     <string name="ans_delete_confirm">Tap again to delete. This cannot be undone.</string>
     <string name="ans_delete_confirm_lit">Tap again; it cannot be undone.</string>
+    <!-- Stamp dialog: pick an existing moment -->
+    <string name="tl_pick_existing">Already on the timeline — tap to use</string>
+    <string name="tl_pick_existing_lit">Already on the timeline</string>
 </resources>

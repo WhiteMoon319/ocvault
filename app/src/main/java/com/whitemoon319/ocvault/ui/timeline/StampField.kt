@@ -24,6 +24,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AssistChip
+import com.whitemoon319.ocvault.data.model.TimelineEvent
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.whitemoon319.ocvault.R
@@ -78,6 +82,14 @@ internal fun StampDialog(
     eras: List<Era>,
     onDismiss: () -> Unit,
     onConfirm: (Stamp) -> Unit,
+    /**
+     * 时间轴上已经存在的时刻。点了直接采用，不用再手填一遍。
+     *
+     * 为什么不是另开一个「选已有」的对话框：用户点「新增时间点」的那一刻，
+     * 脑子里想的要么是「我知道是哪一年」、要么是「就那个玄武门之变的时刻」。
+     * 分成两个入口等于逼他先判断自己属于哪一类。
+     */
+    suggestions: List<TimelineEvent> = emptyList(),
 ) {
     var eraId by remember {
         mutableStateOf(initial?.eraId?.ifBlank { null } ?: eras.firstOrNull()?.id.orEmpty())
@@ -98,6 +110,40 @@ internal fun StampDialog(
         title = { Text(stampText(eras, stamp)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                /*
+                 * 已有的时刻。同一时刻有多条事件时只留一个 —— 挑的是「哪一刻」，
+                 * 不是「哪件事」。
+                 */
+                val marks = remember(suggestions, eras) {
+                    suggestions.distinctBy { TimelineMath.orderKey(eras, it.stamp) }
+                }
+                if (marks.isNotEmpty()) {
+                    Text(
+                        tr(R.string.tl_pick_existing),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        marks.forEach { ev ->
+                            val whenText = stampText(eras, ev.stamp)
+                            AssistChip(
+                                onClick = { onConfirm(ev.stamp) },
+                                label = {
+                                    Text(
+                                        if (ev.title.isBlank()) whenText
+                                        else "$whenText ${ev.title}",
+                                        maxLines = 1,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
                 var expanded by remember { mutableStateOf(false) }
                 val eraName = TimelineMath.eraOf(eras, eraId)?.name ?: tr(R.string.tl_eras)
                 Box {
