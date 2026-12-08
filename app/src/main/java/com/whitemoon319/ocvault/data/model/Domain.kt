@@ -375,6 +375,18 @@ data class Settings(
      * 和「当前有没有人在用」无关。
      */
     val relTypes: List<String> = emptyList(),
+    /**
+     * 今天被「换一题」排掉的题目文本。
+     *
+     * 存文本而不是 Question.id：内置题的 id 是 `q(...)` 里生成的，换台设备
+     * 同步过来对不上；而题面本身在题库里是唯一的，恰好也可以直接和
+     * [AnswerLog.questionText] 对齐。
+     *
+     * [skippedDate] 配着用：过了那一天，这份列表就自然失效，不需要清理任务。
+     */
+    val skippedQuestions: List<String> = emptyList(),
+    /** 上面那份跳过记录属于哪一天（yyyy-MM-dd） */
+    val skippedDate: String = "",
 )
 
 /* ═══════════════════════════ 时间轴 ═══════════════════════════ */

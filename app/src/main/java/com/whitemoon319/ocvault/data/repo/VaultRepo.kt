@@ -285,6 +285,9 @@ class VaultRepo(
      */
     suspend fun deleteQuestion(id: String) = items.tombstone(uid, id, nowMs())
 
+    /** 删一条回答。和题库一样走墓碑，否则下次同步会把它从服务端又拉回来 */
+    suspend fun deleteAnswer(id: String) = items.tombstone(uid, id, nowMs())
+
     /** 冲突处置：留本地版本（覆盖服务端）或留服务端版本（丢弃本地改动） */
     suspend fun resolveConflict(conflict: ConflictEntity, keepLocal: Boolean) {
         if (keepLocal) {

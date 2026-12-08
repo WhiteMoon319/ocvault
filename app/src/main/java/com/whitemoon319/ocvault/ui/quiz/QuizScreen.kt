@@ -43,6 +43,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -83,6 +86,16 @@ fun QuizScreen(vm: VaultViewModel) {
     val aiBusy by vm.aiBusy.collectAsStateWithLifecycle()
     val aiNote by vm.aiNote.collectAsStateWithLifecycle()
     var aiPicked by remember { mutableStateOf<QuizQuestion?>(null) }
+    /* 正在改的那条回答（点任意一条记录打开） */
+    var editingAnswer by remember { mutableStateOf<AnswerLog?>(null) }
+    /*
+     * 今天被「换一题」排掉几道。
+     *
+     * 只在 skippedDate 就是今天时才算数 —— 昨天跳过的题今天该回来。
+     */
+    val skippedCount = remember(settings.skippedDate, settings.skippedQuestions) {
+        if (settings.skippedDate == todayKey()) settings.skippedQuestions.size else 0
+    }
 
     val q = question
     /*
@@ -320,6 +333,36 @@ fun QuizScreen(vm: VaultViewModel) {
                             label = { Text(if (showAddQuestion) tr(R.string.quiz_collapse) else tr(R.string.quiz_own)) },
                             leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null) },
                         )
+                        /*
+                         * 换一题。
+                         *
+                         * 只在「系统出的那道」上出现：AI 挑的题是用户自己选的，
+                         * 觉得不合适换一道 AI 的就行，不必再记一笔跳过。
+                         */
+                        if (q != null && aiPicked == null) {
+                            AssistChip(
+                                onClick = { vm.skipQuestion(q) },
+                                label = { Text(tr(R.string.quiz_skip)) },
+                                leadingIcon = {
+                                    Icon(Icons.Outlined.Refresh, contentDescription = null)
+                                },
+                            )
+                        }
+                    }
+                    if (skippedCount > 0) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                tr(R.string.quiz_skipped_n, skippedCount),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            TextButton(onClick = { vm.clearSkippedQuestions() }) {
+                                Text(
+                                    tr(R.string.quiz_restore_skipped),
+                                    style = MaterialTheme.typography.labelSmall,
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -360,7 +403,7 @@ fun QuizScreen(vm: VaultViewModel) {
                     )
                 }
                 itemsIndexed(todayAnswered, key = { _, log -> "today-${log.id}" }) { i, log ->
-                    AnswerRow(log, highlighted = true)
+                    AnswerRow(log, highlighted = true, onClick = { editingAnswer = log })
                     if (i != todayAnswered.lastIndex) {
                         ListItemDivider(startInset = 16.dp)
                     }
@@ -396,7 +439,7 @@ fun QuizScreen(vm: VaultViewModel) {
                         )
                     }
                     itemsIndexed(logs, key = { _, log -> "hist-${log.id}" }) { i, log ->
-                        AnswerRow(log, highlighted = false)
+                        AnswerRow(log, highlighted = false, onClick = { editingAnswer = log })
                         if (i != logs.lastIndex) {
                             ListItemDivider(startInset = 16.dp)
                         }
@@ -414,6 +457,20 @@ fun QuizScreen(vm: VaultViewModel) {
                 }
             }
         }
+    }
+    /*
+     * 回答的编辑 / 删除。
+     *
+     * 挂在点击上，不塞一行图标：回看区一天十几条，每条右侧两个按钮会把正文
+     * 挤成一条缝。点开再改，是这一页唯一不打扰阅读的做法。
+     */
+    editingAnswer?.let { log ->
+        AnswerEditDialog(
+            log = log,
+            onDismiss = { editingAnswer = null },
+            onSave = { vm.updateAnswer(log, it); editingAnswer = null },
+            onDelete = { vm.deleteAnswer(log.id); editingAnswer = null },
+        )
     }
 }
 
@@ -467,7 +524,7 @@ private fun AiQuestionRow(
 }
 
 @Composable
-private fun AnswerRow(log: AnswerLog, highlighted: Boolean) {
+private fun AnswerRow(log: AnswerLog, highlighted: Boolean, onClick: () -> Unit) {
     /*
      * 高亮用整行底色，不用卡片。
      *
@@ -486,6 +543,7 @@ private fun AnswerRow(log: AnswerLog, highlighted: Boolean) {
                     Modifier
                 }
             )
+            .clickable { onClick() }
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Text(
@@ -504,4 +562,63 @@ private fun AnswerRow(log: AnswerLog, highlighted: Boolean) {
             )
         }
     }
+}
+
+/**
+ * 改 / 删一条回答。
+ *
+ * 删除做成「点两次」而不是再弹一层确认框：小屏上二次确认会把键盘顶掉一半，
+ * 而这是用户自己的记录，误删一条的代价远小于每次删都要多点一层。
+ */
+@Composable
+private fun AnswerEditDialog(
+    log: AnswerLog,
+    onDismiss: () -> Unit,
+    onSave: (String) -> Unit,
+    onDelete: () -> Unit,
+) {
+    var text by remember(log.id) { mutableStateOf(log.answer) }
+    var confirming by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr(R.string.ans_edit_title)) },
+        text = {
+            Column {
+                Text(
+                    log.questionText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 4,
+                    maxLines = 12,
+                )
+                if (confirming) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        tr(R.string.ans_delete_confirm),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(text) }, enabled = text.isNotBlank()) {
+                Text(tr(R.string.ans_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = { if (confirming) onDelete() else confirming = true }) {
+                Text(
+                    if (confirming) tr(R.string.ans_delete_yes) else tr(R.string.ans_delete),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        },
+    )
 }
