@@ -233,6 +233,43 @@ object TimelineMath {
         return out
     }
 
+    /* 世界条目的覆盖键。和角色的分开命名 —— 同一个 targetId 只会是一种东西，
+       但字段名撞了就分不清「title 是国号还是角色名」。 */
+    const val KEY_TITLE = "title"
+    const val KEY_CONTENT = "content"
+    const val KEY_CATEGORY = "category"
+
+    /**
+     * 世界条目的「那一刻」。
+     *
+     * 只覆盖 title / content / category 三项文本。
+     * [WorldEntry.founded] / [WorldEntry.ended] 不参与覆盖 —— 它们描述的是这个
+     * 条目本身的存续区间，不是「某一刻它长什么样」。给国号做时间切片的正确做法是
+     * 在 content 里写「618 年改国号为唐」，或者另建一个条目。
+     */
+    fun applyOverrides(base: WorldEntry, ov: Map<String, String>): WorldEntry {
+        if (ov.isEmpty()) return base
+        return base.copy(
+            title = ov[KEY_TITLE] ?: base.title,
+            content = ov[KEY_CONTENT] ?: base.content,
+            category = ov[KEY_CATEGORY] ?: base.category,
+        )
+    }
+
+    /** 世界条目的差异，规则同角色的那份 */
+    fun overlayDiff(
+        base: WorldEntry,
+        prev: Map<String, String>,
+        draft: WorldEntry,
+    ): Map<String, String> {
+        val cur = applyOverrides(base, prev)
+        val out = LinkedHashMap<String, String>()
+        if (draft.title != cur.title) out[KEY_TITLE] = draft.title
+        if (draft.content != cur.content) out[KEY_CONTENT] = draft.content
+        if (draft.category != cur.category) out[KEY_CATEGORY] = draft.category
+        return out
+    }
+
     /**
      * 把一份草稿压成「这一刻的覆盖层」。
      *
