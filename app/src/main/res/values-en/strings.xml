@@ -360,8 +360,6 @@
     <string name="ed_lint_fail_lit">Review failed</string>
     <string name="ed_lint_done">%1$s found</string>
     <string name="ed_lint_done_lit">%1$s found</string>
-    <string name="ed_history">History</string>
-    <string name="ed_history_lit">History</string>
     <string name="ed_identity">Identity</string>
     <string name="ed_identity_lit">Identity</string>
     <string name="ed_color">Accent color</string>
@@ -723,8 +721,8 @@
     <!-- Relations -->
     <string name="rel_type_add">Custom type</string>
     <string name="rel_type_name">Type name</string>
-    <string name="rel_history">History</string>
+    <string name="label_history">History</string>
     <string name="rel_type_add_lit">Custom type</string>
     <string name="rel_type_name_lit">Type name</string>
-    <string name="rel_history_lit">History</string>
+    <string name="label_history_lit">History</string>
 </resources>

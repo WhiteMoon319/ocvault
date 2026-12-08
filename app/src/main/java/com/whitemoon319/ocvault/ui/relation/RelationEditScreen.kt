@@ -141,7 +141,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                     }) {
                         Icon(
                             Icons.Outlined.History,
-                            contentDescription = tr(R.string.rel_history),
+                            contentDescription = tr(R.string.label_history),
                         )
                     }
                     IconButton(onClick = { confirmDelete = true }) {

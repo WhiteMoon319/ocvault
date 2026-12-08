@@ -418,6 +418,20 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                             },
                         )
                     }
+                    /*
+                    /*
+                     * 历史（备份）。和关系、世界条目同一个位置、同一个图标。
+                     *
+                     * 只置一个标志：真正的 loadVersions 在下面那个
+                     * `LaunchedEffect(showHistory)` 里做（它本来就有）。
+                     * 这里再 launch 一次就是重复读库。
+                     */
+                    IconButton(onClick = { showHistory = true }) {
+                        Icon(
+                            Icons.Outlined.History,
+                            contentDescription = tr(R.string.label_history),
+                        )
+                    }
                     IconButton(onClick = { confirmDelete = true }) {
                         Icon(
                             Icons.Outlined.DeleteOutline,
@@ -660,17 +674,6 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                                 )
                             },
                         )
-                    AssistChip(
-                        onClick = { showHistory = true },
-                        label = { Text(tr(R.string.ed_history)) },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Outlined.History,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                    )
                 }
             }
 
