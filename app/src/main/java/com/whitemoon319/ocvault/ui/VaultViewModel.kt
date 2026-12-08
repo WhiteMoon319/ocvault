@@ -993,16 +993,46 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      * 存关系图的节点位置。
      *
      * 传**归一化**的 `[rx, ry]`（0..1），不是像素 —— 理由见 `Settings.graphPos`。
-     * 传空 map = 清掉所有固定位置，下次进图重新用算法布局（「重排」按钮走这条）。
+     * 写入是**按 id 合并**，不是整体替换；清空走 `clearGraphPositions()`。
      *
      * 没有做防抖：拖动只在**松手时**存一次（`onDragEnd`），一次手势一次写入，
      * 频率和换一个字段值同级。如果哪天改成拖动过程中实时存，就必须加防抖 ——
      * 否则一次拖动会打上百次数据库。
      */
     fun saveGraphPositions(pos: Map<String, List<Float>>) {
+        /*
+         * 合并，不替换。
+         *
+         * 交上来的 map 只含**当次画面里的节点**（可能是筛过类型 / 世界之后
+         * 的子集），而 `graphPos` 全局只有一张表。原来整体替换的后果是：
+         *   · 在企划 B 里拖一下 → 企划 A 的构图被一并抹掉，切回去就回默认图
+         *   · 筛着「宿敌」拖一下 → 同企划其他节点的位置也没了
+         * 节点 id 是 UUID、全局唯一，按 id 合并永远不会串企划。
+         *
+         * 合并的代价是条目会随删角色慢慢留下孤儿；几十个 String 而已，
+         * 不值得为它多一次写入。真嫌脏可以在删角色时顺手清，那是另一个改动。
+         */
+        val merged = _settings.value.graphPos + pos
         /* 内容没变就不写：用户只是点了一下节点（没拖），不该产生一次数据库写入 + 一次同步 */
-        if (pos == _settings.value.graphPos) return
-        val next = _settings.value.copy(graphPos = pos)
+        if (merged == _settings.value.graphPos) return
+        val next = _settings.value.copy(graphPos = merged)
+        scope.launch {
+            repo.saveSettings(next)
+            _settings.value = next
+        }
+    }
+
+    /**
+     * 清掉**当前企划**的构图（「重排」按钮走这条）。
+     *
+     * 不能清整张表，否则重排企划 A 会把企划 B 摆好的图一起毁掉 ——
+     * 这正是上一个版本的老毛病换了地方犯。
+     */
+    fun clearGraphPositions() {
+        val mine = ocs.value.map { it.id }.toSet()
+        val left = _settings.value.graphPos.filterKeys { it !in mine }
+        if (left == _settings.value.graphPos) return
+        val next = _settings.value.copy(graphPos = left)
         scope.launch {
             repo.saveSettings(next)
             _settings.value = next
