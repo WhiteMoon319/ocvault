@@ -141,7 +141,19 @@ jobs:
               || echo "::warning::main 上也没有 cliff.toml，将退回 git log"
           fi
 
-          if [ -f cliff.toml ] && git-cliff --config cliff.toml HEAD --strip header -o notes.md; then
+          # ── 参数是 `--current`，不是位置参数 `HEAD` ──────────────────
+          #
+          # 这里踩过一次：写成 `git-cliff ... HEAD ...`，git-cliff 会把 `HEAD`
+          # 当成 **range** 去解析，然后报
+          #   SetCommitRangeError("HEAD", "unable to parse OID - contains invalid characters")
+          #
+          # 而这条命令被 `if ... ; then` 包着，失败只会走 fallback（`git log`），
+          # 于是 release 页面上出现的是**全部提交逐条列出**，看起来像「cliff.toml
+          # 没生效」，其实配置一直是对的，是调用方式错了。
+          #
+          # `--current` = 「当前 checkout 的那一个 tag 相对上一个 tag 的区间」，
+          # 正好是发布说明要的东西。checkout 的 ref 就是 tag（见上面的 `ref:`）。
+          if [ -f cliff.toml ] && git-cliff --config cliff.toml --current --strip header -o notes.md; then
             echo "git-cliff 生成成功"
           else
             echo "::warning::git-cliff 失败，退回 git log"
