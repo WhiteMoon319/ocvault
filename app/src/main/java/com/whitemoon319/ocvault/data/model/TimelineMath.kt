@@ -85,13 +85,24 @@ object TimelineMath {
     }
 
     /**
-     * 某一时刻，某个条目的状态覆盖。
+     * 某一时刻，某个条目的**状态覆盖**（累加值）。
      *
-     * 取「时间点 ≤ 目标时刻」里**最近**的那一条，而不是要求精确相等 ——
-     * 因为用户不会给每一年都写一条。「618 年是皇子」「630 年是皇帝」这两条写好，
-     * 去看 640 年，答案自然是皇帝（最近的状态延续下来）。
+     * ── 为什么是「累加」而不是「取最近一条」 ────────────────────
+     * 原来的实现只取 ≤ 目标时刻的最后一条事件，于是：
      *
-     * 目标时刻早于所有事件 → 空 map，表示「还是默认形态」。
+     * ```
+     * 618 年：{ role: 皇子 }
+     * 630 年：{ name: 李二郎 }        ← 只写了改名
+     * 查 640 年 → { name: 李二郎 }     ← role 掉回基线「主角」，错
+     * ```
+     *
+     * 用户写第二条时想的是「在 618 那条的基础上，只改名字」。所以正确语义是
+     * 把 ≤ 目标时刻的所有覆盖**按时间顺序叠上去**，后写的同名字段覆盖先写的。
+     *
+     * 这也正是「增量存储 + 各时间点分开存」能成立的原因：每条事件只记自己带了
+     * 什么变化，读的时候才合成完整形态。
+     *
+     * 目标时刻早于所有事件 → 空 map，表示「还是基线形态」。
      */
     fun overridesAt(
         eras: List<Era>,
@@ -100,12 +111,12 @@ object TimelineMath {
         targetId: String,
     ): Map<String, String> {
         val atKey = orderKey(eras, at) ?: return emptyMap()
-        val nearest = events
-            .mapNotNull { e -> orderKey(eras, e.stamp)?.let { k -> k to e } }
-            .filter { it.first <= atKey }
-            .maxByOrNull { it.first }
-            ?: return emptyMap()
-        return nearest.second.overrides[targetId].orEmpty()
+        val acc = LinkedHashMap<String, String>()
+        sorted(eras, events).forEach { e ->
+            val k = orderKey(eras, e.stamp) ?: return@forEach
+            if (k <= atKey) e.overrides[targetId]?.let { acc.putAll(it) }
+        }
+        return acc
     }
 
     /** 事件按时间升序。无法排序的（纪元被删了）排最后，不静默丢弃 */
@@ -119,4 +130,123 @@ object TimelineMath {
      */
     fun momentsOf(eras: List<Era>, events: List<TimelineEvent>, targetId: String): List<TimelineEvent> =
         sorted(eras, events.filter { it.overrides.containsKey(targetId) })
+    /* ══════════════ 覆盖键的约定 ══════════════
+     *
+     * 前三个是内置字段，直接写字段名；其余以符号开头，用符号区分「改一个已有
+     * 字段」和「增删一个字段」—— 只写名字的话，`性格` 到底是改第三条字段
+     * 还是新加一条，没法区分。
+     */
+    const val KEY_NAME = "name"
+    const val KEY_SUBTITLE = "subtitle"
+    const val KEY_ROLE = "role"
+    /** 自由补充（不对应任何条目），时间轴卡片单独渲染 */
+    const val KEY_FREE = "_free"
+    /** `f:<OcField.id>` → 把这个字段的值改成覆盖值 */
+    const val KEY_FIELD_EDIT = "f:"
+    /** `+<字段名>` → 新增一个字段 */
+    const val KEY_FIELD_ADD = "+"
+    /** `-<OcField.id>` → 删除这个字段 */
+    const val KEY_FIELD_DEL = "-"
+
+    /**
+     * 基线 + 覆盖 → 那一刻的「虚拟角色」。
+     *
+     * 返回的是一个 `Oc` 副本，`id` 不变 —— 它仍然是同一个人，只是某个时刻的形态。
+     * 不要把它写回库：覆盖是独立的，永远只存在事件里。
+     *
+     * 顺序必须是 删 → 改 → 增：
+     *   · 先删：如果同一层覆盖里既删又改同一个字段，以删为准；
+     *   · 后增：新增字段的 id 由名字决定（`ov-<字段名>`），所以反复应用得到
+     *     同一个 id，Compose 不会因为每帧换 key 而丢掉输入框焦点。
+     */
+    fun applyOverrides(base: Oc, ov: Map<String, String>): Oc {
+        if (ov.isEmpty()) return base
+        var fields = base.fields
+
+        val gone = ov.keys
+            .filter { it.startsWith(KEY_FIELD_DEL) }
+            .map { it.removePrefix(KEY_FIELD_DEL) }
+            .toSet()
+        if (gone.isNotEmpty()) fields = fields.filterNot { it.id in gone }
+
+        val edit = ov.filterKeys { it.startsWith(KEY_FIELD_EDIT) }
+        if (edit.isNotEmpty()) {
+            fields = fields.map { f ->
+                val v = edit[KEY_FIELD_EDIT + f.id] ?: return@map f
+                f.copy(value = v)
+            }
+        }
+
+        ov.forEach { (k, v) ->
+            if (!k.startsWith(KEY_FIELD_ADD)) return@forEach
+            val nm = k.removePrefix(KEY_FIELD_ADD)
+            if (nm.isBlank()) return@forEach
+            val fid = "ov-$nm"
+            fields = fields.filterNot { it.id == fid } + OcField(id = fid, name = nm, value = v)
+        }
+
+        return base.copy(
+            name = ov[KEY_NAME] ?: base.name,
+            subtitle = ov[KEY_SUBTITLE] ?: base.subtitle,
+            role = ov[KEY_ROLE] ?: base.role,
+            fields = fields,
+        )
+    }
+
+    /** 一处字段变化。`from` 为空字符串 = 之前没被覆盖过（基线值或本来就没有） */
+    data class FieldChange(
+        val targetId: String,
+        val key: String,
+        val from: String,
+        val to: String,
+    )
+
+    /**
+     * 某条事件相对「它之前的所有时刻」的净变更 —— 时间轴页的摘要就靠它。
+     *
+     * 只认**严格早于**该事件的事件：同一时刻的多条事件之间谁也不比谁早，
+     * 互相当作基线会算出一堆假变化。
+     *
+     * 值没变的不返回：用户复制一条事件改个标题，不该让整条轴多出十几行「没变」。
+     */
+    fun deltaAt(
+        eras: List<Era>,
+        events: List<TimelineEvent>,
+        event: TimelineEvent,
+    ): List<FieldChange> {
+        val key = orderKey(eras, event.stamp) ?: return emptyList()
+        val before = HashMap<String, MutableMap<String, String>>()
+        sorted(eras, events).forEach { e ->
+            val k = orderKey(eras, e.stamp) ?: return@forEach
+            if (k >= key) return@forEach
+            e.overrides.forEach { (t, ov) ->
+                before.getOrPut(t) { HashMap() }.putAll(ov)
+            }
+        }
+        val out = ArrayList<FieldChange>()
+        event.overrides.forEach { (t, ov) ->
+            ov.forEach { (k, v) ->
+                val from = before[t]?.get(k).orEmpty()
+                if (from != v) out.add(FieldChange(t, k, from, v))
+            }
+        }
+        return out
+    }
+
+    /**
+     * 这段关系在某一时刻存在吗。
+     *
+     * 两端都可以不填（= 不限）。判断用半开区间 `[since, until)`：
+     * 「到 630 年为止」意味着 630 那年起就没了，这符合中文「至贞观四年」的语义。
+     *
+     * 时间点算不出来（纪元被删）时返回 `true` —— 宁可多画一条线，
+     * 也不要在用户眼里把关系凭空弄丢。
+     */
+    fun relationActiveAt(eras: List<Era>, rel: Relation, at: Stamp): Boolean {
+        val k = orderKey(eras, at) ?: return true
+        rel.since?.let { s -> orderKey(eras, s)?.let { if (k < it) return false } }
+        rel.until?.let { u -> orderKey(eras, u)?.let { if (k >= it) return false } }
+        return true
+    }
+
 }

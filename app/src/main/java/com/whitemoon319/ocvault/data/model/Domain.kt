@@ -210,6 +210,18 @@ data class Relation(
     val toView: String = "",
     val intensity: Int = 3,
     val note: String = "",
+    /**
+     * 这段关系从什么时候开始有效。
+     *
+     * `null` = 一直有效（没填）。用 [Stamp] 而不是「年」这个数字，是因为关系可能
+     * 从「公元 618 年 6 月」开始 —— 而纪元是企划自己定的，数字单独拿出来没法排序。
+     *
+     * 时间轴选到某个时刻时，只有 [since, until) 这个区间里的关系才会被画出来。
+     * 这是「朋友会变」的全部实现：不是删了旧关系，是它在那之前还不存在。
+     */
+    val since: Stamp? = null,
+    /** 到什么时候为止。`null` = 还在。**不含**这一刻本身（630 年 6 月结束时，那天起就没了） */
+    val until: Stamp? = null,
     val updatedAt: Long = nowMs(),
 ) {
     /**
