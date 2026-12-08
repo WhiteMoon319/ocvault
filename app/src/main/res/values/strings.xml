@@ -746,4 +746,31 @@
     <string name="rel_at_all_lit">总时</string>
     <string name="rel_at_pick">选时刻</string>
     <string name="rel_at_pick_lit">择时</string>
+    <!-- 时间轴页：轴与变化摘要 -->
+    <string name="tl_gap">隔 %1$d 年</string>
+    <string name="tl_gap_lit">越 %1$d 载</string>
+    <string name="tl_ch_name">名字</string>
+    <string name="tl_ch_name_lit">名</string>
+    <string name="tl_ch_subtitle">定位</string>
+    <string name="tl_ch_subtitle_lit">谓</string>
+    <string name="tl_ch_role">角色定位</string>
+    <string name="tl_ch_role_lit">身</string>
+    <string name="tl_ch_title">名称</string>
+    <string name="tl_ch_title_lit">称</string>
+    <string name="tl_ch_content">内容</string>
+    <string name="tl_ch_content_lit">文</string>
+    <string name="tl_ch_category">类型</string>
+    <string name="tl_ch_category_lit">类</string>
+    <string name="tl_ch_field">字段</string>
+    <string name="tl_ch_field_lit">目</string>
+    <string name="tl_ch_removed">删去一字段</string>
+    <string name="tl_ch_removed_lit">削一目</string>
+    <string name="tl_ch_set">%1$s 的%2$s：%3$s</string>
+    <string name="tl_ch_set_lit">%1$s 之%2$s：%3$s</string>
+    <string name="tl_ch_from_to">%1$s 的%2$s：%3$s → %4$s</string>
+    <string name="tl_ch_from_to_lit">%1$s 之%2$s：%3$s 易为 %4$s</string>
+    <string name="tl_ch_more">还有 %1$d 处变化</string>
+    <string name="tl_ch_more_lit">尚有余变 %1$d 处</string>
+    <string name="tl_edit_hint">这一刻各条目的具体内容，请到角色页 / 世界条目页按时间点编辑。这里只记「发生了什么」。</string>
+    <string name="tl_edit_hint_lit">此刻诸目之实，请往角色或世界条目之页，择时而书。此唯记「所发生者」。</string>
 </resources>
