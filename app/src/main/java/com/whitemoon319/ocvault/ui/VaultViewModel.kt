@@ -1327,6 +1327,36 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         commitTimeline(cur.copy(events = cur.events.filterNot { it.id == id }))
     }
 
+    /**
+     * 删掉某个条目在某一时刻的覆盖 ——「这个时刻算了吧」。
+     *
+     * ── 为什么不直接 `deleteTimelineEvent` ──────────────────────
+     *
+     * 一条事件是「这一刻所有条目的变化」，`overrides` 里可能同时挂着三个角色
+     * 和两个世界条目。在角色页点删除，本意只是「这个人这一刻的样子不写了」，
+     * 删整条事件会把别人的那一刻一起抹掉，而且他们的数据不会出现在这个页面上，
+     * 用户没有机会发现自己误伤。
+     *
+     * 所以只摘掉 `targetId` 那一份。摘完如果这条事件什么都不剩（没有覆盖、
+     * 没有标题、没有备注），再整条去掉 —— 留一个空事件在时间轴上，除了多一格
+     * 没有任何意义。
+     */
+    fun clearMoment(targetId: String, stamp: Stamp) {
+        val cur = _timeline.value
+        val k = TimelineMath.orderKey(cur.eras, stamp) ?: return
+        val i = cur.events.indexOfFirst { TimelineMath.orderKey(cur.eras, it.stamp) == k }
+        if (i < 0) return
+        val ev = cur.events[i]
+        val rest = ev.overrides - targetId
+        val list = cur.events.toMutableList()
+        if (rest.isEmpty() && ev.title.isBlank() && ev.note.isBlank()) {
+            list.removeAt(i)
+        } else {
+            list[i] = ev.copy(overrides = rest, updatedAt = nowMs())
+        }
+        commitTimeline(cur.copy(events = list))
+    }
+
     fun upsertTimelineEra(era: Era) {
         val cur = _timeline.value
         val list = cur.eras.toMutableList()

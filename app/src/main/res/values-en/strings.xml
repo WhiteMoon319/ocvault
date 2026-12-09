@@ -713,6 +713,8 @@
     <string name="wd_ended_lit">Ended</string>
     <string name="stamp_unset_lit">Not set</string>
     <string name="stamp_clear_lit">Clear</string>
+    <string name="stamp_base_only">Base only</string>
+    <string name="stamp_base_only_lit">Base only</string>
     <!-- timeline kind labels -->
     <string name="label_timeline">Timeline</string>
     <string name="conf_kind_timeline">Timeline</string>
@@ -735,6 +737,14 @@
     <string name="tl_at_base_lit">Baseline</string>
     <string name="tl_add_moment_lit">Add point</string>
     <string name="tl_at_hint_lit">This moment only — the rest carries over.</string>
+    <string name="tl_clear_moment">Delete this point</string>
+    <string name="tl_clear_moment_lit">Delete this point</string>
+    <string name="tl_clear_moment_title">Delete “%1$s”?</string>
+    <string name="tl_clear_moment_title_lit">Delete “%1$s”?</string>
+    <string name="tl_clear_moment_body">Only what it looks like at this moment is removed. The baseline and other moments stay; the event itself remains if it still holds other content.</string>
+    <string name="tl_clear_moment_body_lit">Only what it looks like at this moment is removed. The baseline and other moments stay; the event itself remains if it still holds other content.</string>
+    <string name="tl_clear_moment_ok">Delete</string>
+    <string name="tl_clear_moment_ok_lit">Delete</string>
     <!-- Relations: validity span -->
     <string name="red_since">From</string>
     <string name="red_since_lit">From</string>

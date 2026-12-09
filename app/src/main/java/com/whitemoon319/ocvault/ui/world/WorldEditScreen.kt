@@ -86,6 +86,8 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     var base by remember(id) { mutableStateOf<WorldEntry?>(null) }
     var atStamp by remember(id) { mutableStateOf<Stamp?>(null) }
     var showMomentPicker by remember { mutableStateOf(false) }
+    /* 删掉当前这个时刻（只摘掉这个条目那一份覆盖）要确认一次 */
+    var confirmClearMoment by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val versionList by vm.versionList.collectAsStateWithLifecycle()
     /* 「移到…」选择器开没开 */
@@ -239,11 +241,30 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                     }
                     if (atStamp != null) {
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            tr(R.string.tl_at_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                tr(R.string.tl_at_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            /*
+                             * 删除入口必须显眼。
+                             *
+                             * 「新增时间点」是个按钮，一眼看得见；而建错了想删的时候
+                             * 原来无处可点 —— 只能让它一直挂在时间轴上。加和删要一样
+                             * 容易找。
+                             */
+                            TextButton(onClick = { confirmClearMoment = true }) {
+                                Text(
+                                    tr(R.string.tl_clear_moment),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -363,12 +384,14 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                         label = tr(R.string.wd_founded),
                         stamp = entry.founded,
                         eras = timeline.eras,
+                        enabled = atStamp == null,
                         onPick = { draft = entry.copy(founded = it) },
                     )
                     StampField(
                         label = tr(R.string.wd_ended),
                         stamp = entry.ended,
                         eras = timeline.eras,
+                        enabled = atStamp == null,
                         onPick = { draft = entry.copy(ended = it) },
                     )
                     if (span != null && span > 0) {
@@ -439,6 +462,47 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 atStamp = st
             },
         )
+    }
+
+    /*
+     * 删掉当前时刻。
+     *
+     * 只摘掉**这个条目**那一份覆盖，不删整条事件 —— 同一个时刻可能还挂着别的
+     * 世界条目和角色，那些不在这一屏上，误删了也看不见。
+     */
+    val momentToClear = atStamp
+    if (confirmClearMoment && momentToClear != null) {
+        OpaqueTheme {
+            AlertDialog(
+                onDismissRequest = { confirmClearMoment = false },
+                title = {
+                    Text(
+                        tr(
+                            R.string.tl_clear_moment_title,
+                            stampText(timeline.eras, momentToClear),
+                        ),
+                    )
+                },
+                text = { Text(tr(R.string.tl_clear_moment_body)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmClearMoment = false
+                        vm.clearMoment(id, momentToClear)
+                        atStamp = null
+                    }) {
+                        Text(
+                            tr(R.string.tl_clear_moment_ok),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmClearMoment = false }) {
+                        Text(tr(R.string.ed_nevermind))
+                    }
+                },
+            )
+        }
     }
 
     if (showHistory) {

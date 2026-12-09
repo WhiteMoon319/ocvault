@@ -720,6 +720,9 @@
     <string name="wd_ended_lit">亡国</string>
     <string name="stamp_unset_lit">未详</string>
     <string name="stamp_clear_lit">尽去</string>
+    <!-- 时间点模式下这些时间字段置灰时的说明 -->
+    <string name="stamp_base_only">只在基线可改</string>
+    <string name="stamp_base_only_lit">唯基线可易</string>
     <!-- timeline 的 kind 显示 -->
     <string name="label_timeline">时间轴</string>
     <string name="conf_kind_timeline">时间轴</string>
@@ -742,6 +745,15 @@
     <string name="tl_add_moment_lit">增一时</string>
     <string name="tl_at_hint">正在查看这一刻的状态：改动只写入这个时间点，其余沿用之前。</string>
     <string name="tl_at_hint_lit">观此刻之相：所易者唯此一时，余皆承前。</string>
+    <!-- 删掉这个时间点（只摘这个条目那一份覆盖，不删整条事件） -->
+    <string name="tl_clear_moment">删除此时刻</string>
+    <string name="tl_clear_moment_lit">尽去此际</string>
+    <string name="tl_clear_moment_title">删除「%1$s」？</string>
+    <string name="tl_clear_moment_title_lit">尽去「%1$s」乎？</string>
+    <string name="tl_clear_moment_body">只删掉它在这一刻的样子。基线和别的时刻不受影响；这一刻如果还记着别的内容，事件本身会留下。</string>
+    <string name="tl_clear_moment_body_lit">惟去其此刻之状。基线与他刻不动；此际若尚有他文，其事仍存。</string>
+    <string name="tl_clear_moment_ok">删除</string>
+    <string name="tl_clear_moment_ok_lit">尽去</string>
     <!-- 关系：生效区间 -->
     <string name="red_since">始于此</string>
     <string name="red_since_lit">始于此</string>

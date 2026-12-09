@@ -53,6 +53,17 @@ internal fun StampField(
     label: String,
     stamp: Stamp?,
     eras: List<Era>,
+    /**
+     * 时间点模式下传 `false`。
+     *
+     * 生日 / 建立 / 灭亡这三个时间**不参与覆盖层**：它们描述的是「这个人何时生」、
+     * 「这个条目何时存在」，不是「某一刻它长什么样」—— 见 [TimelineMath.applyOverrides]。
+     *
+     * 但界面原来照样可点：在这里清掉，草稿立刻变空，看着是删掉了；500ms 后
+     * `overlayDiff` 把这一项丢掉，切走再回来 `applyOverrides` 又从基线读回来 ——
+     * 表现就是「时间删不掉」。与其让人改完白改，不如点不动，并说清为什么。
+     */
+    enabled: Boolean = true,
     onPick: (Stamp?) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -74,6 +85,7 @@ internal fun StampField(
          */
         TextButton(
             onClick = { open = true },
+            enabled = enabled,
             modifier = Modifier.weight(1f, fill = false),
         ) {
             Text(
@@ -82,7 +94,7 @@ internal fun StampField(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (stamp != null) {
+        if (enabled && stamp != null) {
             IconButton(onClick = { onPick(null) }, modifier = Modifier.size(36.dp)) {
                 Icon(
                     Icons.Outlined.Close,
@@ -90,6 +102,20 @@ internal fun StampField(
                     modifier = Modifier.size(18.dp),
                 )
             }
+        }
+        /*
+         * 点不动还要说清为什么。
+         *
+         * 不写这行字，用户只会觉得按钮坏了 ——「不可用」和「坏了」在界面上
+         * 长得一模一样，区别全在这句话。
+         */
+        if (!enabled) {
+            Text(
+                tr(R.string.stamp_base_only),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
         }
     }
     if (open) {
@@ -117,6 +143,14 @@ internal fun StampDialog(
      * 分成两个入口等于逼他先判断自己属于哪一类。
      */
     suggestions: List<TimelineEvent> = emptyList(),
+    /**
+     * 传了就多一个「清除」按钮；`null` 表示「这个时间本来就没有」，没什么可清。
+     *
+     * 为什么要在对话框里再给一次：行尾那个 × 只有 18dp，而且和「关闭」长得
+     * 太像 —— 用户点开对话框是为了「改时间」，而「我把时间填错了，删掉它」
+     * 是同一个念头。清除放在这里是明确的那一步，不用回去找那个小叉。
+     */
+    onClear: (() -> Unit)? = null,
 ) {
     var eraId by remember {
         mutableStateOf(initial?.eraId?.ifBlank { null } ?: eras.firstOrNull()?.id.orEmpty())

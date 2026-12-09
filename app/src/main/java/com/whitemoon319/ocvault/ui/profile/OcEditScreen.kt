@@ -146,6 +146,8 @@ fun OcEditScreen(
     var base by remember(ocId) { mutableStateOf<Oc?>(null) }
     var atStamp by remember(ocId) { mutableStateOf<Stamp?>(null) }
     var showMomentPicker by remember { mutableStateOf(false) }
+    /* 删掉当前这个时刻（只摘掉这个角色那一份覆盖）要确认一次 */
+    var confirmClearMoment by remember { mutableStateOf(false) }
     /*
      * 挑刺要用到的两样东西：
      *   · worlds —— 「此刻国号为唐」这类硬规则来自世界条目
@@ -590,11 +592,30 @@ fun OcEditScreen(
                     }
                     if (atStamp != null) {
                         Spacer(Modifier.height(4.dp))
-                        Text(
-                            tr(R.string.tl_at_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                tr(R.string.tl_at_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            /*
+                             * 删除入口必须显眼。
+                             *
+                             * 「新增时间点」是个带加号的按钮，一眼看得见；而建错了
+                             * 想删的时候原来无处可点 —— 只能让它一直挂在时间轴上。
+                             * 加和删要一样容易找。
+                             */
+                            TextButton(onClick = { confirmClearMoment = true }) {
+                                Text(
+                                    tr(R.string.tl_clear_moment),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -664,11 +685,15 @@ fun OcEditScreen(
                 /*
                  * 生日。填了它，时间轴上任何一年的年龄都是算出来的 ——
                  * 不用在每条事件里手写「此时 24 岁」，也不会写错。
+                 *
+                 * 时间点模式下置灰：生日是「他何时生」，不是「某一刻他长什么样」，
+                 * 所以它不在覆盖层里。能点却存不下去，比点不动更糟。
                  */
                 StampField(
                     label = tr(R.string.ed_birth),
                     stamp = oc.birth,
                     eras = timeline.eras,
+                    enabled = atStamp == null,
                     onPick = { draft = oc.copy(birth = it) },
                 )
             }
@@ -1181,6 +1206,48 @@ fun OcEditScreen(
                 atStamp = st
             },
         )
+    }
+
+    /*
+     * 删掉当前时刻。
+     *
+     * 只摘掉**这个角色**那一份覆盖，不删整条事件 —— 同一个时刻可能还挂着别的
+     * 角色和世界条目的变化，那些不在这一屏上，误删了也看不见。措辞要把这个
+     * 区别说出来，否则用户以为是「从时间轴上抹掉这一刻」。
+     */
+    val momentToClear = atStamp
+    if (confirmClearMoment && momentToClear != null) {
+        OpaqueTheme {
+            AlertDialog(
+                onDismissRequest = { confirmClearMoment = false },
+                title = {
+                    Text(
+                        tr(
+                            R.string.tl_clear_moment_title,
+                            stampText(timeline.eras, momentToClear),
+                        ),
+                    )
+                },
+                text = { Text(tr(R.string.tl_clear_moment_body)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmClearMoment = false
+                        vm.clearMoment(ocId, momentToClear)
+                        atStamp = null
+                    }) {
+                        Text(
+                            tr(R.string.tl_clear_moment_ok),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { confirmClearMoment = false }) {
+                        Text(tr(R.string.ed_nevermind))
+                    }
+                },
+            )
+        }
     }
 
     if (showHistory && draft != null) {
