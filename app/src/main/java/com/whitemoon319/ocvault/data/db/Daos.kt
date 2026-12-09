@@ -107,6 +107,10 @@ interface ConflictDao {
     @Query("SELECT COUNT(*) FROM oc_conflict WHERE resolved = 0")
     fun observeOpenCount(): Flow<Int>
 
+    /** 一次性取未处理的冲突。同步开始时用来清理「内容其实一样」的历史假冲突 */
+    @Query("SELECT * FROM oc_conflict WHERE resolved = 0")
+    suspend fun listOpen(): List<ConflictEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(conflict: ConflictEntity)
 

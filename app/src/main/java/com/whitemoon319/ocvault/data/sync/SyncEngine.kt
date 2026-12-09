@@ -91,6 +91,15 @@ class SyncEngine(
         var conflictCount = 0
 
         try {
+            /*
+             * 先清掉「内容其实一样」的历史冲突。
+             *
+             * 那是修复之前的产物：服务端只看 rev、客户端不复查内容，
+             * 于是一次「响应丢在回程」的重试就留下一条假冲突。放着不管的话，
+             * 用户升级后还得手动逐条点「保留哪份」—— 等于没修好。
+             */
+            repo.purgeIdenticalConflicts()
+
             /* ─────────── ① 推：本地 dirty → 服务端 ─────────── */
             val dirty = repo.dirtyItems()
             dirty.chunked(MAX_OPS_PER_PUSH).forEach { batch ->

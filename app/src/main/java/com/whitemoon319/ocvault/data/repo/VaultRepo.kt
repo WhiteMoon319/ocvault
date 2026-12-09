@@ -590,6 +590,27 @@ class VaultRepo(
         return true
     }
 
+    /**
+     * 清掉「两边内容其实一样」的历史冲突。
+     *
+     * 修复之前，服务端只看 rev 判冲突，客户端也不复查内容 —— 一批假冲突已经
+     * 记在用户库里了。用户升级后如果还得手动逐条点「保留哪份」，等于没修好。
+     *
+     * 同步开始时跑一次，幂等。
+     */
+    suspend fun purgeIdenticalConflicts(): Int {
+        var n = 0
+        conflicts.listOpen().forEach { c ->
+            val a = PayloadDelta.flat(c.localPayload)
+            val b = PayloadDelta.flat(c.serverPayload)
+            if (a.isNotEmpty() && a == b) {
+                conflicts.markResolved(c.id)
+                n++
+            }
+        }
+        return n
+    }
+
     /** 推送成功：回填服务端分配的 rev / serverSeq，并退出 dirty 队列 */
     suspend fun markPushed(id: String, rev: Int, serverSeq: Long) {
         val prev = items.get(uid, id) ?: return
