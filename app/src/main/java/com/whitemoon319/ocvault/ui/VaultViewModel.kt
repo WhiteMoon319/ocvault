@@ -883,6 +883,23 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 按给定顺序重排文章。
+     *
+     * 只在 order 真的变了才写 —— 拖了一格又拖回去时不该产生任何写入
+     * （每次写都会让这条记录变脏、进同步队列）。
+     *
+     * 序号取整列的下标（跨组连续编号）：排序键是「book → order」，
+     * 同组内的相对大小才是关键，跨组之间谁大谁小没人关心。
+     */
+    fun reorderArticles(ordered: List<Article>) {
+        scope.launch {
+            ordered.forEachIndexed { i, a ->
+                if (a.order != i) repo.saveArticle(a.copy(order = i))
+            }
+        }
+    }
+
     fun deleteArticle(id: String, onDone: () -> Unit = {}) {
         deletedIds += id
         scope.launch {

@@ -28,6 +28,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
@@ -87,18 +92,35 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                 (q.isBlank() || a.title.contains(q, true) || a.body.contains(q, true))
         }
     }
-    val groups = remember(shown) {
-        shown
-            .sortedWith(
-                compareBy(
-                    { it.book.isBlank() },
-                    { it.book },
-                    { it.order },
-                    { -it.updatedAt },
+    /*
+     * 组内顺序是一个本地 id 列表。
+     *
+     * 拖动时只改这个列表，松手才落库 —— 否则每交换一格就写一次库（还连带
+     * 一次同步），拖过十行就是十次写。列表在 `shown` 变化时重置，而松手后
+     * 写库正好会让 shown 变，所以两边不会打架。
+     */
+    var localIds by remember(shown) {
+        mutableStateOf(
+            shown
+                .sortedWith(
+                    compareBy(
+                        { it.book.isBlank() },
+                        { it.book },
+                        { it.order },
+                        { -it.updatedAt },
+                    )
                 )
-            )
-            .groupBy { it.book.trim() }
+                .map { it.id }
+        )
     }
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragAccum by remember { mutableStateOf(0f) }
+    val byId = remember(shown) { shown.associateBy { it.id } }
+    val latestIds = rememberUpdatedState(localIds)
+    /* 行高约 76dp（标题 + 预览 + 元信息行）。拖过一格的距离就换位 */
+    val stepPx = with(androidx.compose.ui.platform.LocalDensity.current) { 76.dp.toPx() }
+    val ordered = remember(localIds, byId) { localIds.mapNotNull { byId[it] } }
+    val groups = remember(ordered) { ordered.groupBy { it.book.trim() } }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -233,9 +255,67 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                             )
                         }
                         items(list, key = { it.id }) { a ->
-                            ArticleRow(a, onClick = { onOpen(a.id) })
-                            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                            Column(
+                                Modifier.pointerInput(a.id) {
+                                    detectDragGesturesAfterLongPress(
+                                        onDragStart = {
+                                            draggingId = a.id
+                                            dragAccum = 0f
+                                        },
+                                        onDrag = { change, amount ->
+                                            change.consume()
+                                            dragAccum += amount.y
+                                            val ids = latestIds.value
+                                            val i = ids.indexOf(a.id)
+                                            if (i >= 0) {
+                                                val j = when {
+                                                    dragAccum > stepPx && i < ids.lastIndex -> i + 1
+                                                    dragAccum < -stepPx && i > 0 -> i - 1
+                                                    else -> -1
+                                                }
+                                                if (j >= 0) {
+                                                    /*
+                                                     * 只在同一「作品」内换位。
+                                                     * 跨组换等于改这本书的归属 —— 那是另一回事，
+                                                     * 得有个明确的入口，不能靠拖过头。
+                                                     */
+                                                    if (byId[ids[i]]?.book == byId[ids[j]]?.book) {
+                                                        localIds = ids.moved(i, j)
+                                                    }
+                                                    dragAccum = 0f
+                                                }
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            draggingId = null
+                                            dragAccum = 0f
+                                            vm.reorderArticles(latestIds.value.mapNotNull { byId[it] })
+                                        },
+                                        onDragCancel = {
+                                            draggingId = null
+                                            dragAccum = 0f
+                                            vm.reorderArticles(latestIds.value.mapNotNull { byId[it] })
+                                        },
+                                    )
+                                }
+                            ) {
+                                ArticleRow(
+                                    a = a,
+                                    dragging = draggingId == a.id,
+                                    onClick = { onOpen(a.id) },
+                                )
+                                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                            }
                         }
+                    }
+                    /* 拖拽是隐藏手势，末尾给一行说明 */
+                    item(key = "drag-hint") {
+                        Text(
+                            tr(R.string.art_drag_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline,
+                            modifier = Modifier.padding(top = 16.dp),
+                        )
                     }
                 }
             }
@@ -244,12 +324,17 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
 }
 
 @Composable
-private fun ArticleRow(a: Article, onClick: () -> Unit) {
+private fun ArticleRow(a: Article, dragging: Boolean, onClick: () -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
+            /* 拖动中的那一条抬起来：换位时手指底下的东西不动，看着才不晕 */
+            .background(
+                if (dragging) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                else Color.Transparent
+            )
             .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
+            .padding(horizontal = 8.dp, vertical = 12.dp),
     ) {
         Text(
             a.title.ifBlank { tr(R.string.art_untitled) },
@@ -347,4 +432,12 @@ private fun markdownOfAll(articles: List<Article>): String {
         }
     }
     return sb.toString()
+}
+
+/** 把一个元素从 from 挪到 to，其余保持相对顺序 */
+private fun <T> List<T>.moved(from: Int, to: Int): List<T> {
+    if (from == to) return this
+    val out = toMutableList()
+    out.add(to, out.removeAt(from))
+    return out
 }

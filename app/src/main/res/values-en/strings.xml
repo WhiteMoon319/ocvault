@@ -874,4 +874,6 @@
     <string name="art_all_cats_lit">All</string>
     <string name="art_no_match">No matching article</string>
     <string name="art_no_match_lit">Nothing found</string>
+    <string name="art_drag_hint">Long-press an entry to reorder</string>
+    <string name="art_drag_hint_lit">Long-press to reorder</string>
 </resources>

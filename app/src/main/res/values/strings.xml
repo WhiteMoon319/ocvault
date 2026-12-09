@@ -874,4 +874,6 @@
     <string name="art_all_cats_lit">凡</string>
     <string name="art_no_match">没有匹配的文章</string>
     <string name="art_no_match_lit">无所得</string>
+    <string name="art_drag_hint">长按一条可拖动排序</string>
+    <string name="art_drag_hint_lit">长按一条，可移其次</string>
 </resources>
