@@ -796,4 +796,9 @@
     <!-- 关系图：筛选后无结果 -->
     <string name="rel_filter_empty">当前筛选下没有关系。换个世界、时刻或类型试试。</string>
     <string name="rel_filter_empty_lit">此筛之下无连线。宜易其一。</string>
+    <!-- 企划切换器（从底栏撤下来的入口） -->
+    <string name="proj_switch_none">未选企划</string>
+    <string name="proj_switch_none_lit">未择</string>
+    <string name="proj_manage">管理企划</string>
+    <string name="proj_manage_lit">理企划</string>
 </resources>

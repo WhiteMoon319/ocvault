@@ -137,6 +137,8 @@ internal object LiteraryMap {
     R.string.ans_delete_confirm to R.string.ans_delete_confirm_lit,
     R.string.tl_pick_existing to R.string.tl_pick_existing_lit,
     R.string.rel_filter_empty to R.string.rel_filter_empty_lit,
+    R.string.proj_switch_none to R.string.proj_switch_none_lit,
+    R.string.proj_manage to R.string.proj_manage_lit,
     R.string.tl_no_changes to R.string.tl_no_changes_lit,
     R.string.tl_save to R.string.tl_save_lit,
     R.string.tl_cancel to R.string.tl_cancel_lit,

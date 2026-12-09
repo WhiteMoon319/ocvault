@@ -796,4 +796,9 @@
     <!-- Relations: empty after filtering -->
     <string name="rel_filter_empty">No ties under this filter. Try another world, moment or type.</string>
     <string name="rel_filter_empty_lit">No ties under this filter.</string>
+    <!-- Project switcher -->
+    <string name="proj_switch_none">No project</string>
+    <string name="proj_switch_none_lit">No project</string>
+    <string name="proj_manage">Manage projects</string>
+    <string name="proj_manage_lit">Manage projects</string>
 </resources>

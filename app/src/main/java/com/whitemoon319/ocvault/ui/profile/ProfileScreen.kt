@@ -48,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.text.tr
+import com.whitemoon319.ocvault.ui.project.ProjectSwitcher
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -73,7 +74,12 @@ import com.whitemoon319.ocvault.ui.components.Tag
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit, onSearch: () -> Unit) {
+fun ProfileScreen(
+    vm: VaultViewModel,
+    onOpen: (String) -> Unit,
+    onSearch: () -> Unit,
+    onManageProjects: () -> Unit,
+) {
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val projects by vm.projects.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf("") }
@@ -192,7 +198,19 @@ fun ProfileScreen(vm: VaultViewModel, onOpen: (String) -> Unit, onSearch: () -> 
             } else {
                 TopAppBar(
                     title = {
-                        Text(tr(R.string.prof_title), style = MaterialTheme.typography.headlineMedium)
+                        Column {
+                            Text(
+                                tr(R.string.prof_title),
+                                style = MaterialTheme.typography.headlineMedium,
+                            )
+                            /*
+                             * 企划切换器就挂在标题下面。
+                             *
+                             * 它从底栏搬下来之后，这里是唯一的切换入口 —— 而档案页
+                             * 本来就是「切完企划第一个要看的东西」，放这儿顺路。
+                             */
+                            ProjectSwitcher(vm = vm, onManage = onManageProjects)
+                        }
                     },
                     actions = {
                         /* 全局搜索的入口。列表里那个搜索框只筛当前企划，子集，两件事 */
