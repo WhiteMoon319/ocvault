@@ -103,7 +103,7 @@ class SyncEngine(
 
             /* ─────────── ① 推：本地 dirty → 服务端 ─────────── */
             val dirty = repo.dirtyItems()
-            dirty.chunked(MAX_OPS_PER_PUSH).forEach { batch ->
+            batches(dirty).forEach { batch ->
                 val ops = batch.mapNotNull { toOp(it) }
                 if (ops.isEmpty()) return@forEach
 
@@ -182,6 +182,41 @@ class SyncEngine(
     }
 
     /**
+     * 按「条数」和「字节」双上限切批。
+     *
+     * ── 为什么不能只按条数 ──────────────────────────────────────
+     *
+     * 原来只有 `chunked(MAX_OPS_PER_PUSH)` = 每次 200 条，完全不看大小。
+     * 而一条角色的 payload 是可能接近 1MB 的（图集 6 张 base64，单张
+     * 约 160KB —— 见 GalleryStore）。200 条满载就是上百 MB，服务端
+     * `MAX_PUSH_BODY` 8MB 直接返回 413。
+     *
+     * 更难受的是**整批失败**：一条大记录会拖着同批 199 条小记录一起推不上去，
+     * 而且每次重试都一模一样，永远过不去。
+     *
+     * 单条超过预算时仍然让它单独成批：宁可那一条自己去撞 413（错误能落到
+     * 具体是哪条），也不要它把别人的记录一起拖住。
+     */
+    private fun batches(items: List<ItemEntity>): List<List<ItemEntity>> {
+        val out = ArrayList<List<ItemEntity>>()
+        var cur = ArrayList<ItemEntity>()
+        var bytes = 0L
+        for (e in items) {
+            val size = e.payload.length.toLong()
+            val full = cur.size >= MAX_OPS_PER_PUSH || bytes + size > MAX_PUSH_BYTES
+            if (cur.isNotEmpty() && full) {
+                out += cur
+                cur = ArrayList()
+                bytes = 0L
+            }
+            cur += e
+            bytes += size
+        }
+        if (cur.isNotEmpty()) out += cur
+        return out
+    }
+
+    /**
      * 本地行 → 推送操作。
      *
      * payload 解析失败就返回 null 跳过：推一个空对象上去会覆盖服务端那份
@@ -205,6 +240,13 @@ class SyncEngine(
     private companion object {
         /** 服务端单次上限（超了 413 too_many_ops） */
         const val MAX_OPS_PER_PUSH = 200
+        /**
+         * 单批 payload 的字节预算。
+         *
+         * 服务端 `MAX_PUSH_BODY` 是 8MB，这里取一半：JSON 结构、base64 转义、
+         * 以及 SyncOp 外层的包装都会再多占一些，留出余量比卡着上限安全。
+         */
+        const val MAX_PUSH_BYTES = 4L * 1024 * 1024
         const val PULL_PAGE = 200
 
         /**
