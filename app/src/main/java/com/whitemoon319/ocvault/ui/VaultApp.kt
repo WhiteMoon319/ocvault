@@ -73,7 +73,6 @@ private data class Tab(
 )
 
 private val TABS = listOf(
-    Tab("projects", R.string.tab_projects, Icons.Outlined.Dashboard),
     Tab("profile", R.string.tab_profile, Icons.Outlined.Person),
     Tab("world", R.string.tab_world, Icons.Outlined.Public),
     Tab("relation", R.string.tab_relation, Icons.Outlined.Hub),
@@ -345,7 +344,7 @@ fun VaultApp(
 
             NavHost(
                 navController = nav,
-                startDestination = "projects",
+                startDestination = "profile",
                 /*
                  * 只吃底栏高度。
                  *
@@ -371,6 +370,8 @@ fun VaultApp(
                         vm = vm,
                         onOpenProject = { nav.navigate("profile") },
                         onOpenSettings = { nav.navigate("settings") },
+                        /* 从下拉进来的，得能退出去 */
+                        onBack = { nav.popBackStack() },
                     )
                 }
 
@@ -406,6 +407,8 @@ fun VaultApp(
                         vm = vm,
                         onOpen = { nav.navigate("oc/$it") },
                         onSearch = { nav.navigate("search") },
+                        /* 企划管理页不在底栏了，入口在标题下面那个下拉里 */
+                        onManageProjects = { nav.navigate("projects") },
                     )
                 }
                 /*

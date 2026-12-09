@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Settings
@@ -76,6 +77,8 @@ fun ProjectScreen(
     vm: VaultViewModel,
     onOpenProject: () -> Unit,
     onOpenSettings: () -> Unit,
+    /** 从下拉进来时才有；作为起始页的那一版传 null，顶栏不出现返回箭头 */
+    onBack: (() -> Unit)? = null,
 ) {
     val projects by vm.projects.collectAsStateWithLifecycle()
     val allOcs by vm.allOcs.collectAsStateWithLifecycle()
@@ -102,6 +105,16 @@ fun ProjectScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.Outlined.ArrowBack,
+                                contentDescription = tr(R.string.ed_back),
+                            )
+                        }
+                    }
+                },
                 title = {
                     Column {
                         Text(tr(R.string.tab_projects), style = MaterialTheme.typography.headlineMedium)
