@@ -50,6 +50,19 @@ enum class Kind(val wire: String) {
 }
 
 /**
+ * 一卷。
+ *
+ * 顺序由它在 [Project.volumes] 列表里的位置决定，不额外存 order —— 拖动排序
+ * 就是重排这个列表，少一个可能和实际顺序不一致的字段。
+ */
+@Serializable
+data class Volume(
+    val name: String = "",
+    /** 卷简介。短句即可；真要写长，那是另一条记录的事 */
+    val summary: String = "",
+)
+
+/**
  * 企划 —— 最上层的容器。
  *
  * 一个企划下面可以有好几个世界（现实线、if 线、前世今生），
@@ -61,6 +74,26 @@ data class Project(
     val name: String = "",
     val summary: String = "",
     val colorArgb: Long = 0xFF3F6B58,
+    /**
+     * 卷。有序，顺序即目录里的先后。
+     *
+     * ── 为什么单独立一个实体，而不是继续用文章里的 `book` 字符串 ──
+     *
+     * 原来只有 `Article.book: String`：分组靠字符串相等，组间顺序靠字母，
+     * 改卷名要一篇篇点开信息对话框改 —— 写十篇就得改十次，中间漏一篇
+     * 就分出一个只有一条的新卷。
+     *
+     * 卷既然是作品的结构，就该有自己的身份：能改名（一次改完全部归属）、
+     * 能排序、以后还能挂简介。
+     *
+     * ── 为什么不用 id 引用 ──────────────────────────────────────
+     *
+     * `Article.book` 里存的**仍然是卷名**，不是 id。改成 id 要动 Article
+     * 的序列化格式、以及库里已有的全部历史 payload —— 那是数据迁移，
+     * 换来的是一个我们还不需要的能力（卷可以被改名到完全不相关）。
+     * 改名时一次性批量更新所有 `book == 旧名` 的文章，一致性由那次操作保证。
+     */
+    val volumes: List<Volume> = emptyList(),
     val createdAt: Long = nowMs(),
     val updatedAt: Long = nowMs(),
 ) {

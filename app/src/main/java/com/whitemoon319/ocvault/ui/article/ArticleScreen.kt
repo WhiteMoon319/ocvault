@@ -11,13 +11,18 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -52,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.Oc
+import com.whitemoon319.ocvault.data.model.Volume
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.text.tr
 
@@ -72,6 +78,9 @@ import com.whitemoon319.ocvault.ui.text.tr
 @Composable
 fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
     val articles by vm.articles.collectAsStateWithLifecycle()
+    /* 卷的顺序即目录顺序；补登记的卷由 VM 现算，这里直接用 */
+    val volumes by vm.volumes.collectAsStateWithLifecycle()
+    var showVolumes by remember { mutableStateOf(false) }
     var q by remember { mutableStateOf("") }
     var cat by remember { mutableStateOf<String?>(null) }
 
@@ -99,13 +108,17 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
      * 一次同步），拖过十行就是十次写。列表在 `shown` 变化时重置，而松手后
      * 写库正好会让 shown 变，所以两边不会打架。
      */
-    var localIds by remember(shown) {
+    var localIds by remember(shown, volumes) {
+        /*
+         * 卷的顺序来自 Project.volumes；没登记的卷（老数据里只有 book 字符串的）
+         * 会被 indexOf 判成 -1，自然排到最后。未归类（book 为空）也落在那里。
+         */
+        val volOrder = volumes.map { it.name }
         mutableStateOf(
             shown
                 .sortedWith(
                     compareBy(
-                        { it.book.isBlank() },
-                        { it.book },
+                        { volOrder.indexOf(it.book.trim()).let { i -> if (i < 0) Int.MAX_VALUE else i } },
                         { it.order },
                         { -it.updatedAt },
                     )
@@ -120,7 +133,23 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
     /* 行高约 76dp（标题 + 预览 + 元信息行）。拖过一格的距离就换位 */
     val stepPx = with(androidx.compose.ui.platform.LocalDensity.current) { 76.dp.toPx() }
     val ordered = remember(localIds, byId) { localIds.mapNotNull { byId[it] } }
-    val groups = remember(ordered) { ordered.groupBy { it.book.trim() } }
+    val groups = remember(ordered, volumes) {
+        /*
+         * 分组顺序跟卷表走，不再按卷名字母排。
+         *
+         * 卷表里没有的（老数据残留、或者用户手打了新名字）排在最后，
+         * 二级按名字排 —— 至少要保证每次打开顺序一致。
+         */
+        val volOrder = volumes.map { it.name }
+        ordered.groupBy { it.book.trim() }
+            .entries
+            .sortedWith(
+                compareBy(
+                    { volOrder.indexOf(it.key).let { i -> if (i < 0) Int.MAX_VALUE else i } },
+                    { it.key },
+                )
+            )
+    }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -135,6 +164,13 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                 },
                 actions = {
                     val ctx = androidx.compose.ui.platform.LocalContext.current
+                    /* 卷：改名、排序、新建、删除。卷名以前只能一篇篇改 */
+                    IconButton(onClick = { showVolumes = true }) {
+                        Icon(
+                            Icons.Outlined.MenuBook,
+                            contentDescription = tr(R.string.vol_title),
+                        )
+                    }
                     IconButton(onClick = {
                         val ok = saveMarkdown(
                             ctx,
@@ -321,6 +357,29 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
             }
         }
     }
+
+    if (showVolumes) {
+        /*
+         * 篇数按卷名现算。卷表里可能有还没放文章的卷（先建卷再写），
+         * 也可能有文章挂在没登记的卷上 —— counts 只负责显示，不参与删除逻辑。
+         */
+        val counts = remember(articles) { articles.groupingBy { it.book.trim() }.eachCount() }
+        VolumeDialog(
+            volumes = volumes,
+            counts = counts,
+            onRename = { from, to -> vm.renameVolume(from, to) },
+            onMove = { from, to ->
+                val list = volumes.toMutableList()
+                if (from in list.indices && to in list.indices) {
+                    list.add(to, list.removeAt(from))
+                    vm.saveVolumes(list)
+                }
+            },
+            onRemove = { name -> vm.removeVolume(name) },
+            onAdd = { name -> vm.addVolume(name) },
+            onDismiss = { showVolumes = false },
+        )
+    }
 }
 
 @Composable
@@ -361,5 +420,146 @@ private fun ArticleRow(a: Article, dragging: Boolean, onClick: () -> Unit) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.outline,
         )
+    }
+}
+
+/**
+ * 卷管理：改名、排序、删除、新建。
+ *
+ * ── 为什么改名要点「确定」而不是边打边改 ────────────────────
+ *
+ * 改名是一次批量操作：这一卷下的每一篇文章都要重写 `book` 并进同步队列。
+ * 边打边改的话，「第十二卷」打到「第十」的那一刻就已经批量改过一次 ——
+ * 中间每个前缀都是一次全量写库加一次推送。
+ *
+ * ── 为什么删除要单独确认 ────────────────────────────────────
+ *
+ * 卷里的文章不会跟着删，只是变成「未归类」。但用户点删除时想的是「这个
+ * 分组不要了」，不一定想到「那 8 篇文章会散到未归类里」。所以把篇数写在
+ * 确认框里。
+ */
+@Composable
+private fun VolumeDialog(
+    volumes: List<Volume>,
+    counts: Map<String, Int>,
+    onRename: (String, String) -> Unit,
+    onMove: (Int, Int) -> Unit,
+    onRemove: (String) -> Unit,
+    onAdd: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var newName by remember { mutableStateOf("") }
+    var pendingRemove by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr(R.string.vol_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (volumes.isEmpty()) {
+                    Text(
+                        tr(R.string.vol_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                        itemsIndexed(volumes) { i, v ->
+                            VolumeRow(
+                                name = v.name,
+                                count = counts[v.name] ?: 0,
+                                first = i == 0,
+                                last = i == volumes.lastIndex,
+                                onRename = { to -> onRename(v.name, to) },
+                                onMove = { delta -> onMove(i, i + delta) },
+                                onRemove = { pendingRemove = v.name },
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        placeholder = { Text(tr(R.string.vol_new)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = {
+                            onAdd(newName)
+                            newName = ""
+                        },
+                        enabled = newName.isNotBlank(),
+                    ) { Text(tr(R.string.vol_add)) }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(tr(R.string.label_close)) }
+        },
+    )
+
+    val removing = pendingRemove
+    if (removing != null) {
+        AlertDialog(
+            onDismissRequest = { pendingRemove = null },
+            title = { Text(tr(R.string.vol_delete)) },
+            text = { Text(tr(R.string.vol_delete_confirm, removing, counts[removing] ?: 0)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRemove = null
+                    onRemove(removing)
+                }) {
+                    Text(tr(R.string.vol_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRemove = null }) { Text(tr(R.string.cancel)) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun VolumeRow(
+    name: String,
+    count: Int,
+    first: Boolean,
+    last: Boolean,
+    onRename: (String) -> Unit,
+    onMove: (Int) -> Unit,
+    onRemove: () -> Unit,
+) {
+    var draft by remember(name) { mutableStateOf(name) }
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { draft = it },
+                singleLine = true,
+                modifier = Modifier.weight(1f),
+            )
+            /* 只有真的改了才出现「改」，否则每行常驻一个按钮，看着像操作栏 */
+            if (draft.trim() != name && draft.isNotBlank()) {
+                TextButton(onClick = { onRename(draft.trim()) }) {
+                    Text(tr(R.string.vol_rename))
+                }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                tr(R.string.vol_count, count),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.outline,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { onMove(-1) }, enabled = !first) { Text("↑") }
+            TextButton(onClick = { onMove(1) }, enabled = !last) { Text("↓") }
+            TextButton(onClick = onRemove) {
+                Text(tr(R.string.vol_delete), color = MaterialTheme.colorScheme.error)
+            }
+        }
     }
 }

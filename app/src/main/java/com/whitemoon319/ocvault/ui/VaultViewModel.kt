@@ -37,6 +37,7 @@ import com.whitemoon319.ocvault.data.model.Settings
 import com.whitemoon319.ocvault.data.model.Timeline
 import com.whitemoon319.ocvault.data.model.TimelineEvent
 import com.whitemoon319.ocvault.data.model.TimelineMath
+import com.whitemoon319.ocvault.data.model.Volume
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.newId
@@ -932,6 +933,103 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun saveProject(project: Project) = saveGuarded(project.id) { repo.saveProject(project) }
+
+    /* --------------------------- 卷 --------------------------- */
+
+    /**
+     * 当前企划的卷，顺序即目录顺序。
+     *
+     * ── 为什么要和文章对一遍 ────────────────────────────────────
+     *
+     * `volumes` 是后加的字段：老数据的文章里 `book` 有值，企划的 `volumes`
+     * 却是空的。读的时候把「文章里出现过、但没登记」的卷补到末尾 ——
+     * 老数据不用迁移，也不会出现「文章明明在、卷却不见了」。
+     *
+     * 补出来的卷只活在内存里，直到用户真的去排序或改名（那时整表落库）。
+     * 单纯浏览列表不该每进一次页面就写一次库。
+     */
+    val volumes: StateFlow<List<Volume>> = combine(articles, currentProject) { list, proj ->
+        val known = proj?.volumes.orEmpty()
+        val names = known.map { it.name }
+        val extra = list.asSequence()
+            .map { it.book.trim() }
+            .filter { it.isNotBlank() && it !in names }
+            .distinct()
+            .sorted()
+            .map { Volume(name = it) }
+            .toList()
+        known + extra
+    }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 整表落库：排序、新建、删除都走这里 */
+    fun saveVolumes(list: List<Volume>) {
+        val proj = currentProject.value ?: return
+        saveProject(proj.copy(volumes = list))
+    }
+
+    /**
+     * 改卷名 —— 一次改完所有归属于它的文章。
+     *
+     * 这是「卷是实体」真正省事的地方：原来要逐篇点开信息对话框，十篇就十次，
+     * 中间漏一篇就分出一个只有一条的新卷。
+     *
+     * 顺序有讲究：**先改文章，再改卷表**。反过来的话，中间那一刻卷表里
+     * 已经是新名字、文章的 `book` 还是旧名，上面那个合并逻辑会把旧名当成
+     * 「未登记的卷」补回来 —— 目录里会短暂多出一卷。
+     */
+    fun renameVolume(oldName: String, newName: String) {
+        val from = oldName.trim()
+        val to = newName.trim()
+        if (from == to) return
+        scope.launch {
+            articles.value.filter { it.book.trim() == from }.forEach { a ->
+                repo.saveArticle(a.copy(book = to))
+            }
+            val proj = currentProject.value ?: return@launch
+            saveProject(
+                proj.copy(
+                    volumes = proj.volumes.map {
+                        if (it.name == from) it.copy(name = to) else it
+                    }
+                )
+            )
+        }
+    }
+
+    /**
+     * 删掉一卷。
+     *
+     * 卷里的文章**不删**，只是 book 清空变成「未归类」。
+     *
+     * 为什么不做成「只从卷表移除」：`volumes` 的合并逻辑会把「文章里出现、
+     * 但没登记」的卷补回来 —— 那样删了等于没删。要真删干净，就得同时
+     * 把文章的 book 清掉。文章本身一条都不能少，那是稿子。
+     */
+    fun removeVolume(name: String) {
+        val target = name.trim()
+        if (target.isBlank()) return
+        scope.launch {
+            articles.value.filter { it.book.trim() == target }.forEach { a ->
+                repo.saveArticle(a.copy(book = ""))
+            }
+            val proj = currentProject.value ?: return@launch
+            saveProject(proj.copy(volumes = proj.volumes.filterNot { it.name == target }))
+        }
+    }
+
+    /**
+     * 新建一卷。
+     *
+     * 传当前完整列表（含 VM 补出来的那些），否则排序会丢：只存新加的那一卷，
+     * 旧卷就都退化成「未登记」，下次进页面按字母重排。
+     */
+    fun addVolume(name: String) {
+        val n = name.trim()
+        if (n.isBlank()) return
+        val cur = volumes.value
+        if (cur.any { it.name == n }) return
+        saveVolumes(cur + Volume(name = n))
+    }
 
     suspend fun loadProject(id: String): Project? =
         repo.listProjects().firstOrNull { it.id == id }

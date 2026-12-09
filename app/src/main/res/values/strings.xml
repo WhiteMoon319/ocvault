@@ -950,6 +950,23 @@
     <string name="art_ai_bulk_lit">改者甚众，不暇枚举，用之则见全文</string>
     <string name="art_ai_stale">你在等待时改过正文，采用会覆盖那些改动</string>
     <string name="art_ai_stale_lit">候时已更其文，用之则覆</string>
+    <!-- 卷：目录分组。以前只能靠文章里那个自由文本 book，改名要逐篇改 -->
+    <string name="vol_title">卷</string>
+    <string name="vol_title_lit">卷帙</string>
+    <string name="vol_empty">还没有卷。建一卷，文章才有地方归</string>
+    <string name="vol_empty_lit">尚无卷帙</string>
+    <string name="vol_new">新卷名</string>
+    <string name="vol_new_lit">新卷之名</string>
+    <string name="vol_add">新建</string>
+    <string name="vol_add_lit">新立</string>
+    <string name="vol_rename">改</string>
+    <string name="vol_rename_lit">易名</string>
+    <string name="vol_count">%1$d 篇</string>
+    <string name="vol_count_lit">%1$d 篇</string>
+    <string name="vol_delete">删卷</string>
+    <string name="vol_delete_lit">削卷</string>
+    <string name="vol_delete_confirm">删掉「%1$s」？其中 %2$d 篇会变成未归类，文章本身不会删</string>
+    <string name="vol_delete_confirm_lit">削「%1$s」乎？其中 %2$d 篇归为未类，文不亡</string>
     <string name="art_search">搜标题和正文</string>
     <string name="art_search_lit">索文</string>
     <string name="art_all_cats">全部</string>
