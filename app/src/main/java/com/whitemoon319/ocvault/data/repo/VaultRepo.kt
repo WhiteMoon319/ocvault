@@ -20,6 +20,7 @@ import com.whitemoon319.ocvault.data.model.todayKey
 import com.whitemoon319.ocvault.data.db.ItemVersionEntity
 import com.whitemoon319.ocvault.data.net.SyncRecord
 import com.whitemoon319.ocvault.data.sync.PayloadDelta
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -261,6 +262,54 @@ class VaultRepo(
         items.observeDeleted(uid)
             .map { rows -> rows.map { trashOf(it) } }
             .flowOn(Dispatchers.Default)
+
+    /*
+     * ── 整档导出 ───────────────────────────────────────────────
+     *
+     * 云同步是「同一份数据在两台设备之间对齐」，不是备份：账号没了、服务端
+     * 没了，本地库也跟着没了；换设备时如果没等同步跑完，丢的就是全部内容。
+     * 所以还得有一个「把东西整包带走」的出口。
+     */
+
+    /**
+     * 把整个档案导成一个 JSON 字符串。
+     *
+     * ── 为什么导出的是 payload 原文 ────────────────────────────────
+     *
+     * payload 就是同步时传的那份 JSON，字段和语义跟服务端完全一致。
+     * 如果重新序列化一遍领域对象，等于把「今天这份代码怎么理解这些字段」
+     * 固化进备份：以后加了字段、改了默认值、删了字段，旧备份再读就缺东西。
+     * 原文最忠实，而且导出文件本身就能被别的工具直接读。
+     */
+    suspend fun exportAll(): String = withContext(Dispatchers.IO) {
+        val rows = items.listAll(uid)
+        val arr = JsonArray(
+            rows.map { e ->
+                JsonObject(
+                    linkedMapOf(
+                        "kind" to JsonPrimitive(e.kind),
+                        "id" to JsonPrimitive(e.id),
+                        "rev" to JsonPrimitive(e.rev),
+                        "updatedAt" to JsonPrimitive(e.clientUpdatedAt),
+                        "payload" to (
+                            runCatching { json.parseToJsonElement(e.payload) }.getOrNull()
+                                ?: JsonObject(emptyMap())
+                            ),
+                    )
+                )
+            }
+        )
+        JsonObject(
+            linkedMapOf(
+                "app" to JsonPrimitive("ocvault"),
+                /* 格式版本：以后格式变了，读的人能据此判断怎么解 */
+                "format" to JsonPrimitive(1),
+                "exportedAt" to JsonPrimitive(nowMs()),
+                "count" to JsonPrimitive(rows.size),
+                "items" to arr,
+            )
+        ).toString()
+    }
 
     /**
      * 把一条墓碑压成列表能显示的样子。

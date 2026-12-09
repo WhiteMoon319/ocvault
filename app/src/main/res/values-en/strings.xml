@@ -49,6 +49,14 @@
     <string name="trash_empty_hint_lit">Deleted items stay here and can be restored</string>
     <string name="trash_restore">Restore</string>
     <string name="trash_restore_lit">Restore</string>
+    <string name="set_export">Export everything</string>
+    <string name="set_export_lit">Export everything</string>
+    <string name="set_export_hint">Saved as one JSON file you can take anywhere</string>
+    <string name="set_export_hint_lit">Saved as one JSON file you can take anywhere</string>
+    <string name="set_export_ok">Exported</string>
+    <string name="set_export_ok_lit">Exported</string>
+    <string name="set_export_fail">Export failed — try another location</string>
+    <string name="set_export_fail_lit">Export failed — try another location</string>
     <string name="trash_kind_other">Other</string>
     <string name="trash_kind_other_lit">Other</string>
     <string name="search_title">Search</string>
@@ -726,6 +734,10 @@
     <string name="label_history">History</string>
     <string name="rel_type_add_lit">Custom type</string>
     <string name="rel_type_name_lit">Type name</string>
+    <string name="rel_type_custom">Added</string>
+    <string name="rel_type_custom_lit">Added</string>
+    <string name="rel_type_in_use">Still used by %1$d relation(s) — change them first</string>
+    <string name="rel_type_in_use_lit">Still used by %1$d relation(s) — change them first</string>
     <string name="label_history_lit">History</string>
     <!-- Relations: filter by world -->
     <string name="rel_world_all">All worlds</string>

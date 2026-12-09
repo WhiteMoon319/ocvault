@@ -957,6 +957,13 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun restoreFromTrash(id: String) = scope.launch { repo.restoreItem(id) }
 
+    /**
+     * 整档导出成 JSON。写文件由调用方做（UI 走 SAF，不申请存储权限）。
+     *
+     * 失败抛出去：导出是用户主动点的，写不出来必须让他看见，不能静默返回空串。
+     */
+    suspend fun exportAll(): String = repo.exportAll()
+
     /* --------------------------- 批量 --------------------------- */
 
     /**
@@ -1410,6 +1417,41 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             repo.saveSettings(next)
             _settings.value = next
         }
+    }
+
+    /**
+     * 删一个自定义关系类型。
+     *
+     * ── 为什么不是无条件删 ──────────────────────────────────────
+     *
+     * 上面的注释说过：删掉类型之后，已经用了它的关系会变成「孤儿」——
+     * 显示得出来、候选里却没有，用户再也选不到它，也改不掉（改的时候
+     * 得先把那个词删掉）。那不是删除，是把数据弄脏。
+     *
+     * 所以先数一遍还有多少段关系在用：
+     *   · 没有 → 直接删；
+     *   · 有 → 不删，返回 false，让界面告诉用户「还有 N 段在用」。
+     *
+     * 返回 true 表示「现在这个类型不在自定义列表里了」（删成功，或本来就没有）。
+     */
+    fun removeRelType(name: String): Boolean {
+        val n = name.trim()
+        if (n.isBlank()) return true
+        val cur = _settings.value
+        if (!cur.relTypes.contains(n)) return true
+        if (allRelations.value.any { r -> r.typeList.contains(n) }) return false
+        val next = cur.copy(relTypes = cur.relTypes - n)
+        scope.launch {
+            repo.saveSettings(next)
+            _settings.value = next
+        }
+        return true
+    }
+
+    /** 还有几段关系在用这个类型 —— 给提示文案用 */
+    fun relTypeUsage(name: String): Int {
+        val n = name.trim()
+        return if (n.isBlank()) 0 else allRelations.value.count { it.typeList.contains(n) }
     }
 
     /* -------------------------- 冲突 -------------------------- */

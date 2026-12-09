@@ -133,6 +133,33 @@ fun SettingsScreen(
     /* 外观偏好都在二级页（settings/backdrop）；这里只需要知道「设过没有」 */
     val hasBackdrop by Backdrop.hasImage.collectAsStateWithLifecycle()
     val syncNote by vm.syncNote.collectAsStateWithLifecycle()
+
+    /*
+     * ── 整档导出 ──────────────────────────────────────────────────
+     *
+     * 写文件走 SAF（CreateDocument）：系统把用户选的位置以 URI 授权给我们，
+     * 不需要任何存储权限，也不限定在 Download 目录 —— 存 SD 卡、存网盘客户端
+     * 的目录都行。
+     *
+     * 结果不用对话框，就在那一行的说明文字里换一句：导出是低风险动作，
+     * 弹窗反而打断。但要**说出来**——写失败却不吭声，用户会以为备份好了。
+     */
+    val exportScope = rememberCoroutineScope()
+    var exportNote by remember { mutableStateOf<Int?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        exportScope.launch {
+            val text = runCatching { vm.exportAll() }.getOrNull()
+            val ok = text != null && runCatching {
+                ctx.contentResolver.openOutputStream(uri)?.use {
+                    it.write(text.toByteArray(Charsets.UTF_8))
+                } != null
+            }.getOrDefault(false)
+            exportNote = if (ok) R.string.set_export_ok else R.string.set_export_fail
+        }
+    }
     val conflicts by vm.openConflicts.collectAsStateWithLifecycle()
 
     /* ── 账号（M2）── */
@@ -322,6 +349,23 @@ fun SettingsScreen(
                             title = tr(R.string.trash_title),
                             description = tr(R.string.trash_empty_hint),
                             onClick = onOpenTrash,
+                        )
+                        ListItemDivider()
+                        SettingRow(
+                            title = tr(R.string.set_export),
+                            /*
+                             * 平时是说明；点过之后换成结果。
+                             *
+                             * 成功后一直留着「已导出」也没关系 —— 用户要的正是这个
+                             * 确认；失败同理，他至少知道备份没做成。
+                             */
+                            description = exportNote?.let { tr(it) }
+                                ?: tr(R.string.set_export_hint),
+                            onClick = {
+                                exportLauncher.launch(
+                                    "ocvault-${java.time.LocalDate.now()}.json"
+                                )
+                            },
                         )
                     }
                 }

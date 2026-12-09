@@ -45,6 +45,15 @@ interface ItemDao {
     @Query("SELECT * FROM oc_item WHERE ownerUid = :uid AND kind = :kind AND deleted = 0")
     suspend fun listKind(uid: String, kind: String): List<ItemEntity>
 
+    /**
+     * 整档导出用：所有未删的记录。
+     *
+     * 刻意**不**包含墓碑（deleted = 1）：导出是给「带走我的东西」用的，
+     * 已经删掉的内容不该跟着走 —— 那既泄露又让文件变大。
+     */
+    @Query("SELECT * FROM oc_item WHERE ownerUid = :uid AND deleted = 0 ORDER BY kind, id")
+    suspend fun listAll(uid: String): List<ItemEntity>
+
     /** 整条覆盖。rev 由仓库层算好再写，DAO 不猜 */
     @Upsert
     suspend fun upsert(entity: ItemEntity)

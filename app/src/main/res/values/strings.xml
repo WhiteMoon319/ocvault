@@ -56,6 +56,15 @@
     <string name="trash_empty_hint_lit">删者留此，犹可复之</string>
     <string name="trash_restore">恢复</string>
     <string name="trash_restore_lit">复之</string>
+    <!-- 整档导出 -->
+    <string name="set_export">导出全部档案</string>
+    <string name="set_export_lit">尽录档案</string>
+    <string name="set_export_hint">存成一个 JSON 文件，随时可以带走</string>
+    <string name="set_export_hint_lit">录为一卷，随行可携</string>
+    <string name="set_export_ok">已导出</string>
+    <string name="set_export_ok_lit">已录</string>
+    <string name="set_export_fail">导出失败，换个位置再试</string>
+    <string name="set_export_fail_lit">录入不成，另择一处再试</string>
     <string name="trash_kind_other">其他</string>
     <string name="trash_kind_other_lit">余者</string>
     <string name="search_title">搜索</string>
@@ -734,6 +743,10 @@
     <string name="label_history">历史版本</string>
     <string name="rel_type_add_lit">自增一体</string>
     <string name="rel_type_name_lit">名目</string>
+    <string name="rel_type_custom">已添加的</string>
+    <string name="rel_type_custom_lit">所增者</string>
+    <string name="rel_type_in_use">还有 %1$d 段关系在用，先改掉它们</string>
+    <string name="rel_type_in_use_lit">尚有 %1$d 段用之，先易之</string>
     <string name="label_history_lit">旧稿</string>
     <!-- 关系图：按世界筛 -->
     <string name="rel_world_all">全部世界</string>
