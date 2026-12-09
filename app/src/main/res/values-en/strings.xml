@@ -806,4 +806,9 @@
     <string name="prof_at_all_lit">All times</string>
     <string name="prof_at_pick">Pick a time</string>
     <string name="prof_at_pick_lit">Pick a time</string>
+    <!-- Lint: two modes -->
+    <string name="ai_lint_moment">Check this moment</string>
+    <string name="ai_lint_moment_lit">Check this moment</string>
+    <string name="ai_lint_timeline">Check the whole timeline</string>
+    <string name="ai_lint_timeline_lit">Check the timeline</string>
 </resources>

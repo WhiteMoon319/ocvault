@@ -200,6 +200,14 @@ data class LintRequest(
     val digest: Map<String, String> = emptyMap(),
     val rules: List<String> = emptyList(),
     val model: String? = null,
+    /**
+     * `moment` = 查某一刻是否自洽；`timeline` = 查整条时间线是否说得通。
+     *
+     * 服务端按这个切 prompt。默认 moment，老客户端不发也能照旧工作。
+     */
+    val mode: String = "moment",
+    /** 时间线文本（客户端用 `TimelineMath.timelineDigest` 生成）。只有 timeline 模式才填 */
+    val timeline: String = "",
 )
 
 @Serializable
