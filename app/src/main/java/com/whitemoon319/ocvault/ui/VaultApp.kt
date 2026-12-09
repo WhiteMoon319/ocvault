@@ -443,6 +443,7 @@ fun VaultApp(
                         ocId = back.arguments?.getString("id").orEmpty(),
                         onBack = { nav.popBackStack() },
                         onOpenArticle = { nav.navigate("article/$it") },
+                        onOpenRelation = { nav.navigate("relation/$it") },
                     )
                 }
 

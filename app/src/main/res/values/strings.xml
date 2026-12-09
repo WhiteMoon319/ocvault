@@ -879,6 +879,15 @@
     <string name="art_linked_n_lit">联 %1$d 人</string>
     <string name="art_related_n">%1$d 篇文章写到</string>
     <string name="art_related_n_lit">入文 %1$d 篇</string>
+    <!-- 角色页反查他的关系：数量 + 方向 -->
+    <string name="ed_relation_n">%1$d 段关系</string>
+    <string name="ed_relation_n_lit">%1$d 段因缘</string>
+    <string name="ed_relation_out">→ %1$s</string>
+    <string name="ed_relation_out_lit">→ %1$s</string>
+    <string name="ed_relation_in">← %1$s</string>
+    <string name="ed_relation_in_lit">← %1$s</string>
+    <string name="ed_relation_missing">（角色已删除）</string>
+    <string name="ed_relation_missing_lit">（人物已佚）</string>
     <string name="art_export">导出本篇</string>
     <string name="art_export_lit">录之</string>
     <string name="art_export_all">导出全部</string>

@@ -870,6 +870,14 @@
     <string name="art_linked_n_lit">%1$d linked</string>
     <string name="art_related_n">In %1$d pieces</string>
     <string name="art_related_n_lit">%1$d pieces</string>
+    <string name="ed_relation_n">%1$d relation(s)</string>
+    <string name="ed_relation_n_lit">%1$d relation(s)</string>
+    <string name="ed_relation_out">→ %1$s</string>
+    <string name="ed_relation_out_lit">→ %1$s</string>
+    <string name="ed_relation_in">← %1$s</string>
+    <string name="ed_relation_in_lit">← %1$s</string>
+    <string name="ed_relation_missing">(character deleted)</string>
+    <string name="ed_relation_missing_lit">(character deleted)</string>
     <string name="art_export">Export this piece</string>
     <string name="art_export_lit">Export</string>
     <string name="art_export_all">Export all</string>

@@ -122,6 +122,7 @@ fun OcEditScreen(
     ocId: String,
     onBack: () -> Unit,
     onOpenArticle: (String) -> Unit = {},
+    onOpenRelation: (String) -> Unit = {},
 ) {
     /* 生日要用当前企划的纪元表来显示（「公元618年」而不是「618」） */
     val timeline by vm.timeline.collectAsStateWithLifecycle()
@@ -164,6 +165,22 @@ fun OcEditScreen(
     val allArticles by vm.articles.collectAsStateWithLifecycle()
     val relatedArticles = remember(allArticles, ocId) {
         allArticles.filter { ocId in it.linkedOcIds }
+    }
+    /*
+     * 他在这张关系图上的所有连线。
+     *
+     * ── 为什么这里必须有 ────────────────────────────────────────
+     *
+     * 「他被写进哪几篇文章」「与他的问答」都在这一页了，唯独关系没有 ——
+     * 而关系是这个 App 的核心数据之一。于是想确认「他和谁有关系」时，只能
+     * 退出去、进关系图、从几十个节点里找那一个。文章都做了反查，关系不该漏。
+     *
+     * 判据是 fromId 或 toId 任一等于他：关系是有方向的（师父 → 徒弟），
+     * 但对「这个人身上挂了什么」来说，两个方向都算。
+     */
+    val allRelations by vm.allRelations.collectAsStateWithLifecycle()
+    val myRelations = remember(allRelations, ocId) {
+        allRelations.filter { it.fromId == ocId || it.toId == ocId }
     }
     val moments = remember(timeline, ocId) {
         TimelineMath.momentsOf(timeline.eras, timeline.events, ocId)
@@ -1100,6 +1117,65 @@ fun OcEditScreen(
                             )
                             Text(
                                 tr(R.string.art_meta, a.category, a.wordCount),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            "\u203a",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.outline,
+                        )
+                    }
+                }
+            }
+
+            /*
+             * 关系：他和谁连着。
+             *
+             * 放在文章后面 —— 文章那块更长，关系通常只有三五条，扫一眼就看完了。
+             */
+            if (myRelations.isNotEmpty()) {
+                item {
+                    Spacer(Modifier.height(20.dp))
+                    Text(
+                        tr(R.string.ed_relation_n, myRelations.size),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                items(myRelations, key = { "rel-" + it.id }) { r ->
+                    val outgoing = r.fromId == ocId
+                    val otherId = if (outgoing) r.toId else r.fromId
+                    val other = allOcs.firstOrNull { it.id == otherId }
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenRelation(r.id) }
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                other?.name.orEmpty()
+                                    .ifBlank { tr(R.string.ed_relation_missing) },
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            /*
+                             * 方向要标出来。
+                             *
+                             * 「师父 → 徒弟」和「徒弟 → 师父」是两条不同的线，只写
+                             * 「师徒」会让人分不清谁是谁的师父 —— 而这正是写关系时
+                             * 最容易搞反的地方。
+                             */
+                            Text(
+                                tr(
+                                    if (outgoing) R.string.ed_relation_out
+                                    else R.string.ed_relation_in,
+                                    r.type,
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
