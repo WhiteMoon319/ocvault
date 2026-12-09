@@ -63,6 +63,7 @@ import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.text.tr
+import com.whitemoon319.ocvault.ui.text.diffText
 import kotlinx.coroutines.delay
 
 /** 单篇超过这个字数就提示拆章。只提示，不截 —— 那是用户的稿子 */
@@ -468,6 +469,17 @@ private fun ArticleAiDialog(
     val original = state?.original ?: ""
     val stale = result != null && original != current
 
+    /*
+     * diff 在本地算，不问模型。
+     *
+     * 模型给的是它「觉得自己改了什么」，经常和实际情况对不上（摘片段时裁字、
+     * 漏报、这次五处下次三处）。而原文和改后全文都在手上，自己对齐是确定性的，
+     * 还能算出「其余 N 句一字未动」——那句才是用户真正想要的保证。
+     */
+    val diff = remember(original, result?.text) {
+        if (result == null) null else diffText(original, result.text)
+    }
+
     AlertDialog(
         /* 跑着的时候不让点外面关掉：关了看不到结果，回头还得重新等一次 */
         onDismissRequest = { if (!busy) onDismiss() },
@@ -497,47 +509,57 @@ private fun ArticleAiDialog(
                             )
                         }
                         HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                        if (result.notes.isEmpty()) {
-                            Text(
+                        when {
+                            diff == null || diff.isIdentical -> Text(
                                 tr(R.string.art_ai_no_notes),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                        } else {
-                            Text(
-                                tr(R.string.art_ai_notes, result.notes.size),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            /*
-                             * 改动列表只当说明看，不是可点的 diff。
-                             *
-                             * 模型摘 from/to 时经常把上下文裁掉几个字，拿它做
-                             * 精确定位会错位；真正的改动以「采用」时的全文为准。
-                             */
-                            LazyColumn(Modifier.heightIn(max = 260.dp)) {
-                                items(result.notes) { n ->
-                                    Column(Modifier.padding(vertical = 4.dp)) {
-                                        if (n.from.isNotBlank()) {
-                                            Text(
-                                                n.from,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                        if (n.to.isNotBlank()) {
-                                            Text(
-                                                n.to,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.primary,
-                                            )
-                                        }
-                                        if (n.why.isNotBlank()) {
-                                            Text(
-                                                n.why,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.outline,
-                                            )
+
+                            else -> {
+                                Text(
+                                    tr(R.string.art_ai_notes, diff.changed, diff.sameSentences),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                /*
+                                 * 单处改动超过 400 字就不列了。
+                                 *
+                                 * 那通常意味着模型整篇重写了（或者 LCS 退化成了
+                                 * 整篇一处），把 3000 字塞进对话框没法看，也不
+                                 * 比直接读全文方便。说清楚，让人采用后自己看。
+                                 */
+                                val bulk = diff.changes.any {
+                                    it.before.sumOf { s -> s.length } +
+                                        it.after.sumOf { s -> s.length } > 400
+                                }
+                                if (bulk) {
+                                    Text(
+                                        tr(R.string.art_ai_bulk),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.outline,
+                                    )
+                                } else {
+                                    LazyColumn(Modifier.heightIn(max = 260.dp)) {
+                                        items(diff.changes) { h ->
+                                            Column(Modifier.padding(vertical = 4.dp)) {
+                                                val before = h.before.joinToString("").trim()
+                                                val after = h.after.joinToString("").trim()
+                                                if (before.isNotBlank()) {
+                                                    Text(
+                                                        before,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                                if (after.isNotBlank()) {
+                                                    Text(
+                                                        after,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                 }

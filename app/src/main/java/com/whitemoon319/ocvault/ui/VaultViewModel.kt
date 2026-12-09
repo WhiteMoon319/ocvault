@@ -19,6 +19,7 @@ import com.whitemoon319.ocvault.data.net.MeResponse
 import com.whitemoon319.ocvault.data.net.OcApi
 import com.whitemoon319.ocvault.data.net.PolishRequest
 import com.whitemoon319.ocvault.data.net.PolishResponse
+import com.whitemoon319.ocvault.ui.text.diffText
 import com.whitemoon319.ocvault.data.net.friendlyMessage
 import com.whitemoon319.ocvault.data.net.QuizQuestion
 import com.whitemoon319.ocvault.data.net.QuizRelation
@@ -618,7 +619,8 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
                 onFailure = { cur.copy(busy = false, done = true, error = friendlyMessage(it)) },
             )
             r.fold(
-                onSuccess = { emitHint(R.string.hint_polish_done, it.notes.size) },
+                /* 提示里的「N 处」也走本地 diff，和面板里显示的数字必须是同一个 */
+                onSuccess = { emitHint(R.string.hint_polish_done, diffText(text, it.text).changed) },
                 onFailure = { emitHint(R.string.hint_polish_failed, friendlyMessage(it)) },
             )
         }

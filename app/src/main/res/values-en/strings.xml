@@ -930,10 +930,12 @@
     <string name="art_ai_limit_lit">Up to 4,000 characters per run; split long pieces</string>
     <string name="art_ai_chars">%1$d → %2$d characters</string>
     <string name="art_ai_chars_lit">%1$d → %2$d characters</string>
-    <string name="art_ai_notes">%1$d changes</string>
-    <string name="art_ai_notes_lit">%1$d changes</string>
-    <string name="art_ai_no_notes">No specific changes listed (the text still differs slightly)</string>
-    <string name="art_ai_no_notes_lit">No specific changes listed (the text still differs slightly)</string>
+    <string name="art_ai_notes">%1$d changes; the other %2$d sentences are untouched</string>
+    <string name="art_ai_notes_lit">%1$d changes; the other %2$d sentences are untouched</string>
+    <string name="art_ai_no_notes">Not a single character changed — the best possible result</string>
+    <string name="art_ai_no_notes_lit">Not a single character changed — the best possible result</string>
+    <string name="art_ai_bulk">Too many changes to list here; check the full text after applying</string>
+    <string name="art_ai_bulk_lit">Too many changes to list here; check the full text after applying</string>
     <string name="art_ai_stale">You edited the text while waiting; using this will overwrite those edits</string>
     <string name="art_ai_stale_lit">You edited the text while waiting; using this will overwrite those edits</string>
     <string name="art_search">Search title and body</string>

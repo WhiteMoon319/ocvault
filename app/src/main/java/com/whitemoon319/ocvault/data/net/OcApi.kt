@@ -248,29 +248,19 @@ data class PolishRequest(
 )
 
 /**
- * 一处改动。
- *
- * [from] / [to] 是模型自己摘出来的原文片段和改后片段。**它可能摘得不准**
- * （模型经常把上下文裁掉几个字），所以 UI 上只把它当「说明」用，
- * 真正的改动以 [PolishResponse.text] 全文为准。
- */
-@Serializable
-data class PolishNote(
-    val from: String = "",
-    val to: String = "",
-    val why: String = "",
-)
-
-/**
  * 校对结果。
  *
  * [text] 是**改好的全文**，不是 diff。客户端必须让用户看着它决定是否采用 ——
  * 直接覆盖正文等于让模型替作者签字。
+ *
+ * 这里**没有**「改动列表」字段，是刻意的：第一版让模型自报 `notes`，
+ * 结果它摘片段时裁字、漏报、每次数目都不一样，用户拿去原文里搜根本对不上。
+ * 改动由客户端拿 [text] 和原文自己 diff（见 `ui/text/TextDiff.kt`），
+ * 确定性、可验证，还能算出「其余 N 句一字未动」。
  */
 @Serializable
 data class PolishResponse(
     val text: String = "",
-    val notes: List<PolishNote> = emptyList(),
     val mode: String = "proof",
     /** 原文长度，用来在 UI 上显示「N 字 → M 字」 */
     val chars: Int = 0,

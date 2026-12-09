@@ -942,10 +942,12 @@
     <string name="art_ai_limit_lit">一次不过四千字，长者请分段</string>
     <string name="art_ai_chars">%1$d 字 → %2$d 字</string>
     <string name="art_ai_chars_lit">%1$d 字 → %2$d 字</string>
-    <string name="art_ai_notes">改了 %1$d 处</string>
-    <string name="art_ai_notes_lit">凡改 %1$d 处</string>
-    <string name="art_ai_no_notes">没列出具体改动（全文仍有细微差异）</string>
-    <string name="art_ai_no_notes_lit">未列其改（全文仍有微异）</string>
+    <string name="art_ai_notes">改了 %1$d 处，其余 %2$d 句一字未动</string>
+    <string name="art_ai_notes_lit">凡改 %1$d 处，余 %2$d 句未易一字</string>
+    <string name="art_ai_no_notes">一字未改，这是校对最好的结果</string>
+    <string name="art_ai_no_notes_lit">一字未易，此校雠之至善也</string>
+    <string name="art_ai_bulk">改动太多，这里不逐条列出，采用后看全文</string>
+    <string name="art_ai_bulk_lit">改者甚众，不暇枚举，用之则见全文</string>
     <string name="art_ai_stale">你在等待时改过正文，采用会覆盖那些改动</string>
     <string name="art_ai_stale_lit">候时已更其文，用之则覆</string>
     <string name="art_search">搜标题和正文</string>
