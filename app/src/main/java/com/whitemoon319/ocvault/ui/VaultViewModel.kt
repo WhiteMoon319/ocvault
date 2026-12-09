@@ -126,7 +126,17 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
                 .onFailure { e ->
                     if (e is ApiException && e.isUnauthorized) {
                         _me.value = null
-                        _authError.value = "登录已失效，请重新登录"
+                        /*
+                         * 不要在这里硬编码文案。
+                         *
+                         * `me()` 在本地根本没有 session 时会自己造一个
+                         * ApiException(401, "no_session", "还没登录")，
+                         * 那也是 401。写死「登录已失效」会把「还没登录」
+                         * 说成「你被踢了」——和上一轮 friendlyMessage
+                         * 按状态码覆盖服务端 message 是同一个错误：
+                         * 拿一个粗判据去盖掉更细的那条信息。
+                         */
+                        _authError.value = friendlyMessage(e)
                     }
                 }
         }
