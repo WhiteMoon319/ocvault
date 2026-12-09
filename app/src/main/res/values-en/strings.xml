@@ -848,4 +848,16 @@
     <string name="art_too_long_lit">Over 15000 — consider splitting</string>
     <string name="cancel">Cancel</string>
     <string name="cancel_lit">Cancel</string>
+    <string name="art_mention">Mention</string>
+    <string name="art_mention_lit">Mention</string>
+    <string name="art_mention_title">Insert a character reference</string>
+    <string name="art_mention_title_lit">Name them</string>
+    <string name="art_mention_search">Search characters</string>
+    <string name="art_mention_search_lit">Search</string>
+    <string name="art_mention_none">No matching character</string>
+    <string name="art_mention_none_lit">None</string>
+    <string name="art_linked_n">%1$d characters linked</string>
+    <string name="art_linked_n_lit">%1$d linked</string>
+    <string name="art_related_n">In %1$d pieces</string>
+    <string name="art_related_n_lit">%1$d pieces</string>
 </resources>

@@ -117,7 +117,12 @@ private val PRESET_COLORS = listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
+fun OcEditScreen(
+    vm: VaultViewModel,
+    ocId: String,
+    onBack: () -> Unit,
+    onOpenArticle: (String) -> Unit = {},
+) {
     /* 生日要用当前企划的纪元表来显示（「公元618年」而不是「618」） */
     val timeline by vm.timeline.collectAsStateWithLifecycle()
     var draft by remember(ocId) { mutableStateOf<Oc?>(null) }
@@ -147,6 +152,17 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
      *   · moments —— 这个人在时间轴上有几处改动；没有就没什么时间线可校
      */
     val worlds by vm.worlds.collectAsStateWithLifecycle()
+    /*
+     * 哪些文章写到了他。
+     *
+     * 反查才是这块的价值：在文章里 @ 一下是「顺手」，在角色页看到
+     * 「他被写进这 3 篇」才是「档案」。数据侧靠 linkedOcIds 的 id 匹配，
+     * 所以改角色名字不会让这条线断掉。
+     */
+    val allArticles by vm.articles.collectAsStateWithLifecycle()
+    val relatedArticles = remember(allArticles, ocId) {
+        allArticles.filter { ocId in it.linkedOcIds }
+    }
     val moments = remember(timeline, ocId) {
         TimelineMath.momentsOf(timeline.eras, timeline.events, ocId)
     }
@@ -1027,6 +1043,45 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                         Text(
                             log.date,
                             style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline,
+                        )
+                    }
+                }
+            }
+
+            if (relatedArticles.isNotEmpty()) {
+                item {
+                    Spacer(Modifier.height(20.dp))
+                    Text(
+                        tr(R.string.art_related_n, relatedArticles.size),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                items(relatedArticles, key = { "rel-art-" + it.id }) { a ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenArticle(a.id) }
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                a.title.ifBlank { tr(R.string.art_untitled) },
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                tr(R.string.art_meta, a.category, a.wordCount),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Text(
+                            "\u203a",
+                            style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.outline,
                         )
                     }
