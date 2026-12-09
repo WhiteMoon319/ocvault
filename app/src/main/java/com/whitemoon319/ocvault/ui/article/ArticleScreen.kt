@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -28,6 +29,14 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.FilterChip
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,8 +67,28 @@ import com.whitemoon319.ocvault.ui.text.tr
 @Composable
 fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
     val articles by vm.articles.collectAsStateWithLifecycle()
-    val groups = remember(articles) {
-        articles
+    var q by remember { mutableStateOf("") }
+    var cat by remember { mutableStateOf<String?>(null) }
+
+    /*
+     * 分类不是枚举，是用户自己起的自由文本，所以从现有数据里现抓。
+     * 只有一个分类时不出筛选条 —— 一个选项没什么可筛的。
+     */
+    val cats = remember(articles) {
+        articles.map { it.category.trim() }.filter { it.isNotBlank() }.distinct().sorted()
+    }
+    /*
+     * 搜索直接扫正文，不建索引：几十篇文章加起来几十 KB，每次按键扫一遍是毫秒级。
+     * 上索引反而要处理「正文改了索引没更新」，那是给自己找 bug。
+     */
+    val shown = remember(articles, q, cat) {
+        articles.filter { a ->
+            (cat == null || a.category.trim() == cat) &&
+                (q.isBlank() || a.title.contains(q, true) || a.body.contains(q, true))
+        }
+    }
+    val groups = remember(shown) {
+        shown
             .sortedWith(
                 compareBy(
                     { it.book.isBlank() },
@@ -88,7 +117,7 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                         val ok = saveMarkdown(
                             ctx,
                             "尺素寸心-文章合集-${System.currentTimeMillis()}.md",
-                            markdownOfAll(articles),
+                            markdownOfAll(shown),
                         )
                         android.widget.Toast.makeText(
                             ctx,
@@ -115,44 +144,98 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
             )
         },
     ) { pad ->
-        if (articles.isEmpty()) {
-            Box(
-                Modifier.fillMaxSize().padding(pad).padding(32.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.padding(pad).fillMaxSize()) {
+            if (articles.isNotEmpty()) {
+                OutlinedTextField(
+                    value = q,
+                    onValueChange = { q = it },
+                    placeholder = { Text(tr(R.string.art_search)) },
+                    singleLine = true,
+                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (q.isNotEmpty()) {
+                            IconButton(onClick = { q = "" }) {
+                                Icon(Icons.Outlined.Close, contentDescription = null)
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                )
+                if (cats.size > 1) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FilterChip(
+                            selected = cat == null,
+                            onClick = { cat = null },
+                            label = { Text(tr(R.string.art_all_cats)) },
+                        )
+                        cats.forEach { c ->
+                            FilterChip(
+                                selected = cat == c,
+                                onClick = { cat = if (cat == c) null else c },
+                                label = { Text(c) },
+                            )
+                        }
+                    }
+                }
+            }
+            when {
+                articles.isEmpty() -> Box(
+                    Modifier.fillMaxSize().padding(32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            tr(R.string.art_empty),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            tr(R.string.art_empty_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                shown.isEmpty() -> Box(
+                    Modifier.fillMaxSize().padding(32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text(
-                        tr(R.string.art_empty),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        tr(R.string.art_empty_hint),
-                        style = MaterialTheme.typography.bodySmall,
+                        tr(R.string.art_no_match),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(pad),
-                contentPadding = PaddingValues(
-                    start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(0.dp),
-            ) {
-                groups.forEach { (book, list) ->
-                    item(key = "book-$book") {
-                        Text(
-                            book.ifBlank { tr(R.string.art_uncategorized) },
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 18.dp, bottom = 4.dp),
-                        )
-                    }
-                    items(list, key = { it.id }) { a ->
-                        ArticleRow(a, onClick = { onOpen(a.id) })
-                        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+
+                else -> LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(
+                        start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(0.dp),
+                ) {
+                    groups.forEach { (book, list) ->
+                        item(key = "book-$book") {
+                            Text(
+                                book.ifBlank { tr(R.string.art_uncategorized) },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = 18.dp, bottom = 4.dp),
+                            )
+                        }
+                        items(list, key = { it.id }) { a ->
+                            ArticleRow(a, onClick = { onOpen(a.id) })
+                            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                        }
                     }
                 }
             }

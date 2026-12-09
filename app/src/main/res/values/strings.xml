@@ -868,4 +868,10 @@
     <string name="art_export_ok_lit">已录于下载</string>
     <string name="art_export_fail">导出失败（需要 Android 10 及以上）</string>
     <string name="art_export_fail_lit">未能录（须安卓十以上）</string>
+    <string name="art_search">搜标题和正文</string>
+    <string name="art_search_lit">索文</string>
+    <string name="art_all_cats">全部</string>
+    <string name="art_all_cats_lit">凡</string>
+    <string name="art_no_match">没有匹配的文章</string>
+    <string name="art_no_match_lit">无所得</string>
 </resources>
