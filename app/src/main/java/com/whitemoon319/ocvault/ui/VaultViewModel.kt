@@ -40,6 +40,7 @@ import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.data.model.Volume
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.WorldEntry
+import com.whitemoon319.ocvault.data.model.WritingLog
 import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.data.model.nowMs
 import com.whitemoon319.ocvault.data.model.todayKey
@@ -51,6 +52,8 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -1030,6 +1033,19 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         if (cur.any { it.name == n }) return
         saveVolumes(cur + Volume(name = n))
     }
+
+    /* --------------------------- 写作统计 --------------------------- */
+
+    /**
+     * 当前企划的日统计，按日期升序。
+     *
+     * 从库直接订阅，不在内存里再存一份：「今天多少字」必须跟着每次保存
+     * 实时变，缓存 + 手动失效只多一个可能出错的地方。
+     */
+    val writingLogs: StateFlow<List<WritingLog>> =
+        currentProjectId.flatMapLatest { pid ->
+            if (pid.isBlank()) flowOf(emptyList()) else repo.observeWritingLogs(pid)
+        }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     suspend fun loadProject(id: String): Project? =
         repo.listProjects().firstOrNull { it.id == id }

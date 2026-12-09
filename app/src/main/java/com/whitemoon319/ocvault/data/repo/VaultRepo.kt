@@ -14,6 +14,8 @@ import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.Settings
 import com.whitemoon319.ocvault.data.model.Timeline
 import com.whitemoon319.ocvault.data.model.WorldEntry
+import com.whitemoon319.ocvault.data.model.WritingLog
+import com.whitemoon319.ocvault.data.model.logId
 import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.data.model.nowMs
 import com.whitemoon319.ocvault.data.model.todayKey
@@ -178,14 +180,56 @@ class VaultRepo(
      * 那是用户主动的动作，也是他能理解的语义。
      */
     suspend fun saveArticle(a: Article) {
+        /*
+         * 先读一次旧值，只为了算「这次写了多少字」。
+         *
+         * 800ms 自动保存一次，所以这个多出来的读有代价 —— 但它是码字统计
+         * 唯一准确的来源。靠「每天存一次总字数快照再相减」会在「昨天没打开
+         * App」时算错，还得处理跨设备。
+         */
+        val prev = getArticle(a.id)
         val next = a.copy(updatedAt = nowMs())
-        write(
+        val written = write(
             next.id,
             Kind.Article,
             json.encodeToString(Article.serializer(), next),
             history = false,
         )
+        if (!written) return
+        /* 只记正增长；删改不扣（理由见 WritingLog 的注释） */
+        val delta = next.wordCount - (prev?.wordCount ?: 0)
+        if (delta > 0) addWritingWords(next.projectId, delta)
     }
+
+    /* ------------------------ 写作统计 ------------------------ */
+
+    /**
+     * 给「今天」加字数。
+     *
+     * 一个企划一天一条：当天每次保存都要读旧值再加，所以是同一条记录上
+     * 反复累加。没有并发问题 —— 所有写入都在同一个 viewModelScope 里，
+     * 而 saveArticle 本身是一次一个 await 的。
+     */
+    private suspend fun addWritingWords(projectId: String, delta: Int) {
+        if (projectId.isBlank() || delta <= 0) return
+        val day = todayKey()
+        val id = logId(projectId, day)
+        val cur = getWritingLog(id)
+        val next = (cur ?: WritingLog(id = id, projectId = projectId, day = day))
+            .copy(words = (cur?.words ?: 0) + delta)
+        write(id, Kind.WritingLog, json.encodeToString(WritingLog.serializer(), next))
+    }
+
+    private suspend fun getWritingLog(id: String): WritingLog? =
+        rawItem(id)?.let { decodeWritingLog(it) }
+
+    /** 某个企划的所有日统计，按日期升序 */
+    fun observeWritingLogs(projectId: String): Flow<List<WritingLog>> =
+        items.observeKind(uid, Kind.WritingLog.wire).map { rows ->
+            rows.mapNotNull { decodeWritingLog(it) }
+                .filter { it.projectId == projectId }
+                .sortedBy { it.day }
+        }
 
     suspend fun saveWorld(entry: WorldEntry) {
         val next = entry.copy(updatedAt = nowMs())
@@ -591,6 +635,20 @@ class VaultRepo(
         }
         items.listKind(uid, Kind.Relation.wire).forEach { e ->
             if (decodeRelation(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
+        }
+        /*
+         * 文章和写作统计也必须一起删。
+         *
+         * 原来这里只处理角色 / 世界 / 关系 —— 删掉一个企划之后，它名下的
+         * 文章还在库里、还在同步，只是列表按 projectId 过滤看不到。那是
+         * 一批永远够不着的孤儿记录：占空间、跟着 push 走、换设备也在，
+         * 而且回收站里也翻不到（回收站按 kind 筛选后同样按企划显示）。
+         */
+        items.listKind(uid, Kind.Article.wire).forEach { e ->
+            if (decodeArticle(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
+        }
+        items.listKind(uid, Kind.WritingLog.wire).forEach { e ->
+            if (decodeWritingLog(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
         }
         items.tombstone(uid, projectId, nowMs())
     }
@@ -1055,13 +1113,16 @@ class VaultRepo(
 
     /**
      * [history] = 要不要进版本表。默认 true；文章传 false（理由见 [saveArticle]）。
+     *
+     * 返回值 = 这次到底写进去了没有。墓碑拦截和事务内的二次检查都会让它
+     * 返回 false —— 调用方靠这个判断「要不要顺手记一笔字数」（见 [saveArticle]）。
      */
     private suspend fun write(
         id: String,
         kind: Kind,
         payload: String,
         history: Boolean = true,
-    ) {
+    ): Boolean {
         val prev = items.get(uid, id)
 
         /*
@@ -1082,7 +1143,7 @@ class VaultRepo(
          * 任何正常写入。将来真要做还原，得单独开一条恢复路径，
          * 而不是让普通的 save 把墓碑冲掉。
          */
-        if (prev?.deleted == true) return
+        if (prev?.deleted == true) return false
 
         val ts = nowMs()
 
@@ -1131,6 +1192,7 @@ class VaultRepo(
         if (history && written && prev?.payload != payload) {
             recordVersion(id, prev?.rev ?: 0, prev?.payload, payload)
         }
+        return written
     }
 
     /*
@@ -1147,6 +1209,9 @@ class VaultRepo(
 
     private fun decodeArticle(e: ItemEntity): Article? =
         runCatching { json.decodeFromString(Article.serializer(), e.payload) }.getOrNull()
+
+    private fun decodeWritingLog(e: ItemEntity): WritingLog? =
+        runCatching { json.decodeFromString(WritingLog.serializer(), e.payload) }.getOrNull()
 
     private fun decodeWorld(e: ItemEntity): WorldEntry? =
         runCatching { json.decodeFromString(WorldEntry.serializer(), e.payload) }.getOrNull()

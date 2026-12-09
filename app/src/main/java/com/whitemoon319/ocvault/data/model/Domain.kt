@@ -47,6 +47,13 @@ enum class Kind(val wire: String) {
      * 就够用了 —— 真写起长篇，再从扁平升级成两层是一次数据迁移，不亏。
      */
     Article("article"),
+
+    /**
+     * 写作统计。一个企划一天一条，见 [WritingLog]。
+     *
+     * 服务端的 `KIND_ALLOWED` 必须同步加，否则整批 push 会被 400 打回。
+     */
+    WritingLog("writingLog"),
 }
 
 /**
@@ -570,3 +577,37 @@ data class Article(
     /** 字数：只数非空白字符，中英文都按「一个字」算 —— 这是作者关心的那个数 */
     val wordCount: Int get() = body.count { !it.isWhitespace() }
 }
+
+/**
+ * 一天写了多少字。
+ *
+ * ── 为什么按天存一条，而不是在文章上记 ──────────────────────
+ *
+ * 「今天写了多少」问的是**当天全部文章的正增长之和**，跨文章。记在文章上
+ * 就没法回答这个问题，除非每次统计都扫一遍全部文章并和昨天的快照相减 ——
+ * 那还得处理「昨天没打开过 App」。
+ *
+ * ── 为什么只累计正增长 ──────────────────────────────────────
+ *
+ * 删掉一段、改写一段都会让总字数变小。如果按净变化算，作者辛苦写了两小时、
+ * 回头删了三个不满意的段落，今日字数会变成「-800」—— 那是羞辱，不是激励。
+ * 所以只记「写了多少」，不记「减了多少」。
+ */
+@Serializable
+data class WritingLog(
+    /** `"{projectId}_{yyyy-MM-dd}"`，见 [logId] */
+    val id: String = "",
+    val projectId: String = "",
+    /** yyyy-MM-dd */
+    val day: String = "",
+    val words: Int = 0,
+)
+
+/**
+ * 统计记录的 id。
+ *
+ * 用 id 而不是 (企划, 日期) 联合索引，是为了和整套同步协议保持同一形态：
+ * 所有 kind 都是「一个 id 一份 payload」。字符集也落在服务端 uuidLike 的
+ * `[A-Za-z0-9_-]{8,64}` 里。
+ */
+fun logId(projectId: String, day: String): String = "${projectId}_$day"

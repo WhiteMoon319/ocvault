@@ -58,6 +58,8 @@ import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Volume
+import com.whitemoon319.ocvault.data.model.WritingLog
+import java.time.LocalDate
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.text.tr
 
@@ -80,7 +82,10 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
     val articles by vm.articles.collectAsStateWithLifecycle()
     /* 卷的顺序即目录顺序；补登记的卷由 VM 现算，这里直接用 */
     val volumes by vm.volumes.collectAsStateWithLifecycle()
+    /* 写作统计：一天一条，见 WritingLog */
+    val logs by vm.writingLogs.collectAsStateWithLifecycle()
     var showVolumes by remember { mutableStateOf(false) }
+    var showStats by remember { mutableStateOf(false) }
     var q by remember { mutableStateOf("") }
     var cat by remember { mutableStateOf<String?>(null) }
 
@@ -203,6 +208,10 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
+            /* 今日与连续天数：写作软件里这一行是「每天都想打开」的东西 */
+            if (logs.isNotEmpty()) {
+                WritingSummary(logs = logs, onClick = { showStats = true })
+            }
             if (articles.isNotEmpty()) {
                 OutlinedTextField(
                     value = q,
@@ -379,6 +388,10 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
             onAdd = { name -> vm.addVolume(name) },
             onDismiss = { showVolumes = false },
         )
+    }
+
+    if (showStats) {
+        WritingStatsDialog(logs = logs, onDismiss = { showStats = false })
     }
 }
 
@@ -562,4 +575,116 @@ private fun VolumeRow(
             }
         }
     }
+}
+
+/* ------------------------- 写作统计 ------------------------- */
+
+/**
+ * 今日字数 + 连续天数 + 近七日。
+ *
+ * ── 为什么放在文章列表顶上 ──────────────────────────────────
+ *
+ * 写作软件里这一行是「每天都想打开」的全部理由：数字涨了，人就想再涨一点。
+ * 放进设置页等于让它再也被人看见。
+ */
+@Composable
+private fun WritingSummary(logs: List<WritingLog>, onClick: () -> Unit) {
+    val byDay = logs.associate { it.day to it.words }
+    val today = LocalDate.now()
+    val streak = streakOf(byDay, today)
+    val parts = buildList {
+        add(tr(R.string.stat_today, byDay[today.toString()] ?: 0))
+        if (streak > 0) add(tr(R.string.stat_streak, streak))
+        add(tr(R.string.stat_week, sumBetween(byDay, today.minusDays(6), today)))
+    }
+    Text(
+        parts.joinToString("  ·  "),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+    )
+}
+
+/**
+ * 连续写了多少天。
+ *
+ * 今天还没写不算断 —— 一天才刚开始。早上一打开就看到「连续 0 天」，
+ * 那是在惩罚还没坐下来的人。
+ */
+private fun streakOf(byDay: Map<String, Int>, today: LocalDate): Int {
+    var d = if ((byDay[today.toString()] ?: 0) > 0) today else today.minusDays(1)
+    var n = 0
+    while ((byDay[d.toString()] ?: 0) > 0) {
+        n++
+        d = d.minusDays(1)
+    }
+    return n
+}
+
+private fun sumBetween(byDay: Map<String, Int>, from: LocalDate, to: LocalDate): Int {
+    var d = from
+    var sum = 0
+    while (!d.isAfter(to)) {
+        sum += byDay[d.toString()] ?: 0
+        d = d.plusDays(1)
+    }
+    return sum
+}
+
+/**
+ * 最近两周的逐日明细。
+ *
+ * 没写的那天也列出来（0 字）：只列有记录的天，看不出「断更断在哪一段」——
+ * 而那正是作者想确认的事。
+ */
+@Composable
+private fun WritingStatsDialog(logs: List<WritingLog>, onDismiss: () -> Unit) {
+    val byDay = logs.associate { it.day to it.words }
+    val today = LocalDate.now()
+    val days = remember(today) { (0..13).map { today.minusDays(it.toLong()) } }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr(R.string.stat_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    tr(R.string.stat_total, logs.sumOf { it.words }),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                    itemsIndexed(days) { _, d ->
+                        val w = byDay[d.toString()] ?: 0
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                d.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.outline,
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                tr(R.string.stat_words, w),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (w > 0) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outline
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(tr(R.string.label_close)) }
+        },
+    )
 }

@@ -967,6 +967,19 @@
     <string name="vol_delete_lit">削卷</string>
     <string name="vol_delete_confirm">删掉「%1$s」？其中 %2$d 篇会变成未归类，文章本身不会删</string>
     <string name="vol_delete_confirm_lit">削「%1$s」乎？其中 %2$d 篇归为未类，文不亡</string>
+    <!-- 写作统计 -->
+    <string name="stat_today">今日 %1$d 字</string>
+    <string name="stat_today_lit">今日 %1$d 字</string>
+    <string name="stat_streak">连续 %1$d 天</string>
+    <string name="stat_streak_lit">连书 %1$d 日</string>
+    <string name="stat_week">近七日 %1$d 字</string>
+    <string name="stat_week_lit">近七日 %1$d 字</string>
+    <string name="stat_title">写作统计</string>
+    <string name="stat_title_lit">笔耕之数</string>
+    <string name="stat_total">累计 %1$d 字</string>
+    <string name="stat_total_lit">累计 %1$d 字</string>
+    <string name="stat_words">%1$d 字</string>
+    <string name="stat_words_lit">%1$d 字</string>
     <string name="art_search">搜标题和正文</string>
     <string name="art_search_lit">索文</string>
     <string name="art_all_cats">全部</string>
