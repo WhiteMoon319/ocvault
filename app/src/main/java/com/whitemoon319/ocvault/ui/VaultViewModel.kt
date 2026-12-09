@@ -320,16 +320,30 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      *    调用会从 10 秒变成半分钟，而且模型读长了会开始瞎编。截断是必要的
      *    恶，只是不能静默截 —— 所以 [LintResponse.truncated] 要往上报。
      */
-    suspend fun lintOc(oc: Oc, others: List<Oc>): Result<LintResponse> {
+    suspend fun lintOc(
+        oc: Oc,
+        others: List<Oc>,
+        at: Stamp? = null,
+        mode: String = "moment",
+        worlds: List<WorldEntry> = emptyList(),
+    ): Result<LintResponse> {
         val s = auth.current()
             ?: return Result.failure(ApiException(401, "no_session", "请先在设置里登录云端账号"))
 
+        val tl = _timeline.value
         val entry = buildMap {
             if (oc.name.isNotBlank()) put("名字", oc.name)
             if (oc.subtitle.isNotBlank()) put("定位", oc.subtitle)
+            /* 角色定位从来没进过 prompt —— 挑刺根本看不到它，这是老缺陷，顺手补上 */
+            if (oc.role.isNotBlank()) put("角色定位", oc.role)
             oc.fields.forEach { f ->
                 if (f.name.isNotBlank() && f.value.isNotBlank()) put(f.name, f.value)
             }
+            /*
+             * 时刻写进 entry，而不是给请求加一个 atLabel 字段。
+             * 模型读到的就是一句人话，服务端也不用知道纪元长什么样。
+             */
+            at?.let { put("所处时刻", "（以下都是「${TimelineMath.timelineStampLabel(tl.eras, it)}」的状态）") }
         }
         if (entry.isEmpty()) {
             return Result.failure(IllegalArgumentException("这个角色还没填内容，没什么可挑的"))
@@ -337,8 +351,22 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
         val digest = linkedMapOf<String, String>()
         var truncatedByClient = false
-        outer@ for (o in others) {
-            if (o.id == oc.id) continue
+        outer@ for (raw in others) {
+            if (raw.id == oc.id) continue
+            /*
+             * 摘要也要按同一时刻展开。
+             *
+             * 不展开的话，挑刺「618 年的他」时，摘要里别人是「现在」的样子 ——
+             * 跨角色一致性检查会在时间轴上错位，报出一堆时间差造成的假矛盾。
+             */
+            val o = if (at != null) {
+                TimelineMath.applyOverrides(
+                    raw,
+                    TimelineMath.overridesAt(tl.eras, tl.events, at, raw.id),
+                )
+            } else {
+                raw
+            }
             for (f in o.fields) {
                 if (f.value.isBlank()) continue
                 if (digest.size >= 80) {
@@ -349,8 +377,45 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
 
+        /*
+         * 规则：这个角色所在的世界条目，取该时刻的形态。
+         *
+         * 「公元 618 年国号为唐」这种硬事实最该拿去卡矛盾 —— 角色在这段里
+         * 提到「明」，就是真的错了。只在知道是哪一刻时才给，否则世界条目的
+         * 国号本身也在变，拿一个说不清是哪年的当硬规则只会制造假冲突。
+         */
+        val rules = buildList {
+            if (at != null) {
+                worlds.filter { oc.id in it.linkedOcIds }.take(3).forEach { w ->
+                    val cur = TimelineMath.applyOverrides(
+                        w,
+                        TimelineMath.overridesAt(tl.eras, tl.events, at, w.id),
+                    )
+                    val name = cur.title.ifBlank { "（未命名）" }
+                    val cat = if (cur.category.isNotBlank()) "（${cur.category}）" else ""
+                    val body = if (cur.content.isNotBlank()) "：${cur.content.take(120)}" else ""
+                    add("此刻「$name$cat$body」是该角色所在的世界，其中的名称与归属以此为准")
+                }
+            }
+        }
+
+        val timelineText = if (mode == "timeline") {
+            TimelineMath.timelineDigest(tl.eras, tl.events, oc)
+        } else {
+            ""
+        }
+
         return runCatching {
-            val resp = OcApi.lint(s.token, LintRequest(entry = entry, digest = digest))
+            val resp = OcApi.lint(
+                s.token,
+                LintRequest(
+                    entry = entry,
+                    digest = digest,
+                    rules = rules,
+                    mode = mode,
+                    timeline = timelineText,
+                ),
+            )
             // 客户端截断也要报上去，和「模型输出截断」合并成一个信号：
             // 两者都意味着「这次的结果不全」
             if (truncatedByClient) resp.copy(truncated = true) else resp
@@ -500,7 +565,13 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      * [oc] 和 [others] 在这一刻被快照进请求。传引用没意义 —— 调用方手里的
      * List 随时会被 Flow 推新的替换，而这次请求要的是「点下去那一刻的档案」。
      */
-    fun startLint(oc: Oc, others: List<Oc>) {
+    fun startLint(
+        oc: Oc,
+        others: List<Oc>,
+        at: Stamp? = null,
+        mode: String = "moment",
+        worlds: List<WorldEntry> = emptyList(),
+    ) {
         if (_lint.value?.busy == true) {
             emitHint(R.string.hint_lint_running)
             return
@@ -508,7 +579,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         _lint.value = LintState(ocId = oc.id, busy = true)
         emitHint(R.string.hint_lint_started)
         scope.launch {
-            val r = lintOc(oc, others)
+            val r = lintOc(oc, others, at = at, mode = mode, worlds = worlds)
             val cur = _lint.value
             if (cur == null || cur.ocId != oc.id || !cur.busy) return@launch
             _lint.value = r.fold(

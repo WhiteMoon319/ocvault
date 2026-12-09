@@ -141,6 +141,16 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
     var base by remember(ocId) { mutableStateOf<Oc?>(null) }
     var atStamp by remember(ocId) { mutableStateOf<Stamp?>(null) }
     var showMomentPicker by remember { mutableStateOf(false) }
+    /*
+     * 挑刺要用到的两样东西：
+     *   · worlds —— 「此刻国号为唐」这类硬规则来自世界条目
+     *   · moments —— 这个人在时间轴上有几处改动；没有就没什么时间线可校
+     */
+    val worlds by vm.worlds.collectAsStateWithLifecycle()
+    val moments = remember(timeline, ocId) {
+        TimelineMath.momentsOf(timeline.eras, timeline.events, ocId)
+    }
+    var lintMenu by remember { mutableStateOf(false) }
     val versionList by vm.versionList.collectAsStateWithLifecycle()
     val allOcs by vm.ocs.collectAsStateWithLifecycle()
 
@@ -767,31 +777,62 @@ fun OcEditScreen(vm: VaultViewModel, ocId: String, onBack: () -> Unit) {
                                 )
                             },
                         )
-                        AssistChip(
-                            onClick = {
-                                /*
-                                 * 挑刺不需要输入，点了就直接在后台跑。
-                                 *
-                                 * 以前是先开窗口再在窗口里发请求 —— 结果用户
-                                 * 一关窗口请求就被取消，服务端已经开始计费。
-                                 * 现在窗口只用于「看结果」，跑的时候根本不开。
-                                 */
-                                val st = myLint
-                                if (st != null && st.done) {
-                                    showLint = true
-                                } else if (st?.busy != true) {
-                                    vm.startLint(oc, allOcs)
-                                }
-                            },
-                            label = { Text(lintLabel) },
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Outlined.FactCheck,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
+                        /*
+                         * 挑刺分两种：
+                         *   · 这一刻 —— 这个人在某一时刻的字段是否自洽
+                         *   · 整条时间线 —— 一生里的变化说不说得通
+                         *
+                         * 一个按钮点开两个选项，而不是并排两个：并排会让「校对」
+                         * 这一件事在界面上占两个位置，而其余入口都只有一个。
+                         */
+                        Box {
+                            AssistChip(
+                                onClick = { lintMenu = true },
+                                label = { Text(lintLabel) },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Outlined.FactCheck,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                },
+                            )
+                            DropdownMenu(
+                                expanded = lintMenu,
+                                onDismissRequest = { lintMenu = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(tr(R.string.ai_lint_moment)) },
+                                    onClick = {
+                                        lintMenu = false
+                                        val st = myLint
+                                        if (st != null && st.done) {
+                                            showLint = true
+                                        } else if (st?.busy != true) {
+                                            vm.startLint(
+                                                oc, allOcs,
+                                                at = atStamp,
+                                                worlds = worlds,
+                                            )
+                                        }
+                                    },
                                 )
-                            },
-                        )
+                                DropdownMenuItem(
+                                    text = { Text(tr(R.string.ai_lint_timeline)) },
+                                    /* 时间轴上没有改动就没得校；正在跑也别再点 */
+                                    enabled = moments.isNotEmpty() && myLint?.busy != true,
+                                    onClick = {
+                                        lintMenu = false
+                                        vm.startLint(
+                                            oc, allOcs,
+                                            at = atStamp,
+                                            mode = "timeline",
+                                            worlds = worlds,
+                                        )
+                                    },
+                                )
+                            }
+                        }
                 }
             }
 

@@ -806,4 +806,9 @@
     <string name="prof_at_all_lit">通时</string>
     <string name="prof_at_pick">选时刻</string>
     <string name="prof_at_pick_lit">择时</string>
+    <!-- 挑刺：两个模式 -->
+    <string name="ai_lint_moment">检查这一刻</string>
+    <string name="ai_lint_moment_lit">校此刻</string>
+    <string name="ai_lint_timeline">检查整条时间线</string>
+    <string name="ai_lint_timeline_lit">校全程</string>
 </resources>

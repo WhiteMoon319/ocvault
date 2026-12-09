@@ -141,6 +141,8 @@ internal object LiteraryMap {
     R.string.proj_manage to R.string.proj_manage_lit,
     R.string.prof_at_all to R.string.prof_at_all_lit,
     R.string.prof_at_pick to R.string.prof_at_pick_lit,
+    R.string.ai_lint_moment to R.string.ai_lint_moment_lit,
+    R.string.ai_lint_timeline to R.string.ai_lint_timeline_lit,
     R.string.tl_no_changes to R.string.tl_no_changes_lit,
     R.string.tl_save to R.string.tl_save_lit,
     R.string.tl_cancel to R.string.tl_cancel_lit,

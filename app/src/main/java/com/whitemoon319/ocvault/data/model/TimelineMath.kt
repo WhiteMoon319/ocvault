@@ -307,6 +307,65 @@ object TimelineMath {
     }
 
     /**
+     * 把这个角色的时间线压成一段给模型看的文字。
+     *
+     * 只列**变化了的字段**，不列每刻的全貌：模型要判断的是「变化合不合理」，
+     * 给它十份完整快照只会把 token 花在重复上。
+     *
+     * 每行标上相对上一刻的年差 —— 「+12 年」这种信号模型很敏感，
+     * 一串裸的年号它反而不敏感。
+     *
+     * 用固定中文而不是 tr()：这段文字是给模型吃的，不是给人看的，
+     * 跟着文风开关变来变去只会让 prompt 不稳定。
+     */
+    fun timelineDigest(eras: List<Era>, events: List<TimelineEvent>, oc: Oc): String {
+        val moments = momentsOf(eras, events, oc.id)
+        if (moments.isEmpty()) return ""
+        val sb = StringBuilder()
+        sb.append("角色：").append(oc.name.ifBlank { "（未命名）" }).append('\n')
+        oc.birth?.let { sb.append("出生：").append(digestLabel(eras, it)).append('\n') }
+        var prev = oc.birth?.let { absoluteYear(eras, it) }
+        moments.forEach { ev ->
+            val changes = deltaAt(eras, events, ev).filter { it.targetId == oc.id }
+            if (changes.isEmpty()) return@forEach
+            val y = absoluteYear(eras, ev.stamp)
+            val gap = if (prev != null && y != null) "（+${y - prev} 年）" else ""
+            sb.append(digestLabel(eras, ev.stamp)).append(gap).append("  ")
+            sb.append(changes.joinToString("；") { "${digestField(oc, it.key)}=${it.to}" })
+            sb.append('\n')
+            if (y != null) prev = y
+        }
+        return sb.toString()
+    }
+
+    /**
+     * 时间点的中文写法。给模型和提示语用，不走 i18n —— 它是数据描述，不是界面文案。
+     */
+    fun timelineStampLabel(eras: List<Era>, st: Stamp): String = digestLabel(eras, st)
+
+    /** 时间点的中文写法，只给模型看 */
+    private fun digestLabel(eras: List<Era>, st: Stamp): String {
+        val era = eraOf(eras, st.eraId)?.name.orEmpty()
+        val m = if (st.month > 0) "${st.month}月" else ""
+        val d = if (st.day > 0) "${st.day}日" else ""
+        return "$era${st.year}年$m$d"
+    }
+
+    /** 覆盖键 → 人话。模型读得懂 `f:f2` 才有鬼 */
+    private fun digestField(oc: Oc, key: String): String = when {
+        key == KEY_NAME -> "名字"
+        key == KEY_SUBTITLE -> "定位"
+        key == KEY_ROLE -> "角色定位"
+        key.startsWith(KEY_FIELD_EDIT) -> {
+            val id = key.removePrefix(KEY_FIELD_EDIT)
+            oc.fields.firstOrNull { it.id == id }?.name ?: "字段"
+        }
+        key.startsWith(KEY_FIELD_ADD) -> key.removePrefix(KEY_FIELD_ADD)
+        key.startsWith(KEY_FIELD_DEL) -> "（删除字段）"
+        else -> key
+    }
+
+    /**
      * 这段关系在某一时刻存在吗。
      *
      * 两端都可以不填（= 不限）。判断用半开区间 `[since, until)`：
