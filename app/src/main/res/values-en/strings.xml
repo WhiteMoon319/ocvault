@@ -868,4 +868,10 @@
     <string name="art_export_ok_lit">Saved to Download</string>
     <string name="art_export_fail">Export failed (needs Android 10+)</string>
     <string name="art_export_fail_lit">Export failed</string>
+    <string name="art_search">Search title and body</string>
+    <string name="art_search_lit">Search</string>
+    <string name="art_all_cats">All</string>
+    <string name="art_all_cats_lit">All</string>
+    <string name="art_no_match">No matching article</string>
+    <string name="art_no_match_lit">Nothing found</string>
 </resources>
