@@ -273,13 +273,22 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
                         append("输出被截断，题目可能不完整")
                     }
                 }.ifBlank { null }
+            /*
+             * 取消不算失败。
+             *
+             * CancellationException 是 Exception 的子类，被下面那个 catch 接住之后
+             * 就变成「AI 请求失败」—— 用户明明只是退出了页面，回来还看到一条红字。
+             * 而且吞掉取消信号会让协程不能按预期退出。
+             */
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _aiQuestions.value = emptyList()
                 _aiNote.value = e.message ?: "AI 请求失败"
                 emitHint(R.string.hint_quiz_failed, e.message.orEmpty())
+            } finally {
+                _aiBusy.value = false
             }
-
-            _aiBusy.value = false
         }
     }
 

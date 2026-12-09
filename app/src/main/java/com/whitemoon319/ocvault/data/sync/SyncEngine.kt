@@ -158,6 +158,15 @@ class SyncEngine(
             }
 
             return SyncReport(pushed = pushed, pulled = pulled, conflicts = conflictCount)
+        /*
+         * 取消不算同步失败。
+         *
+         * CancellationException 是 Exception 的子类，会被下面那个 catch 接住，
+         * 于是「用户退出了页面 / ViewModel 被清掉」会被记成一条同步错误，
+         * 下次打开还显示「上次同步失败」。取消就是取消，不该写库、不该上报。
+         */
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             val msg = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
             repo.saveSyncError(msg)
