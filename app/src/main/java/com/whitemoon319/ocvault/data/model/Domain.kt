@@ -395,6 +395,21 @@ data class Settings(
     val skippedQuestions: List<String> = emptyList(),
     /** 上面那份跳过记录属于哪一天（yyyy-MM-dd） */
     val skippedDate: String = "",
+    /**
+     * 文章正文段首缩进两字。
+     *
+     * 这是**显示**属性，一个字都不写进正文 —— 往文本里塞全角空格的话，
+     * 搜索、字数、导出的 .md 全都会带上那两格，而且再也清理不干净。
+     * 中文正文的首行缩进本来就是排版的事，不是内容的事。
+     */
+    val articleIndent: Boolean = true,
+    /**
+     * 文章正文字号档位：0 小 / 1 中 / 2 大。
+     *
+     * 存档位而不是 17.sp 这样的具体值：以后改设计（比如中档从 17 调到 18）时，
+     * 老数据不用迁。
+     */
+    val articleFontScale: Int = 1,
 )
 
 /* ═══════════════════════════ 时间轴 ═══════════════════════════ */

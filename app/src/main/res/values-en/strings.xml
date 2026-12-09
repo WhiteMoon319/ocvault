@@ -876,4 +876,16 @@
     <string name="art_no_match_lit">Nothing found</string>
     <string name="art_drag_hint">Long-press an entry to reorder</string>
     <string name="art_drag_hint_lit">Long-press to reorder</string>
+    <string name="art_layout">Layout</string>
+    <string name="art_layout_lit">Layout</string>
+    <string name="art_indent">Indent first line</string>
+    <string name="art_indent_lit">Indent</string>
+    <string name="art_font">Text size</string>
+    <string name="art_font_lit">Size</string>
+    <string name="art_font_small">S</string>
+    <string name="art_font_small_lit">S</string>
+    <string name="art_font_mid">M</string>
+    <string name="art_font_mid_lit">M</string>
+    <string name="art_font_large">L</string>
+    <string name="art_font_large_lit">L</string>
 </resources>

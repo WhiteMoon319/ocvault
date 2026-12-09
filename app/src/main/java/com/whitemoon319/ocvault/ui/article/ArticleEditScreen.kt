@@ -45,12 +45,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextRange
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Switch
+import androidx.compose.ui.text.ParagraphStyle
+import androidx.compose.ui.text.style.TextIndent
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.horizontalScroll
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.Oc
@@ -92,6 +98,20 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     var field by remember(id) { mutableStateOf(TextFieldValue("")) }
 
     val ocs by vm.ocs.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    /*
+     * 全部文章只用来收集「这本书叫什么」—— 作品和分类都是自由文本，
+     * 已有的值就是最好的候选，不用另外维护一张字典表。
+     */
+    val allArticles by vm.allArticles.collectAsStateWithLifecycle()
+    val books = remember(allArticles) {
+        allArticles.map { it.book.trim() }.filter { it.isNotBlank() }.distinct().sorted()
+    }
+    val cats = remember(allArticles) {
+        allArticles.map { it.category.trim() }.filter { it.isNotBlank() }.distinct().sorted()
+    }
+    /* 打出一个 @ 时记住它的位置，选中角色后要把这个 @ 一起替换掉 */
+    var mentionAt by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(id) {
         val a = vm.loadArticle(id)
@@ -217,9 +237,28 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
 
             /* ── 正文 ── */
-            val bodyStyle: TextStyle = MaterialTheme.typography.bodyLarge.copy(
-                lineHeight = 26.sp,
+            /*
+             * 正文排版。
+             *
+             * 缩进用 `TextIndent(firstLine = 2.em)` —— `em` 是相对字号算的，
+             * 调大字号时缩进跟着放大，两格始终是「两个字」，不用跟着改单位。
+             *
+             * 字号三档而不是滑杆：写作时要的是「看着舒服」，不是调参。
+             */
+            val bodySize = when (settings.articleFontScale) {
+                0 -> 15.sp
+                2 -> 20.sp
+                else -> 17.sp
+            }
+            val bodyStyle: TextStyle = TextStyle(
+                fontSize = bodySize,
+                lineHeight = bodySize * 1.8f,
                 color = MaterialTheme.colorScheme.onSurface,
+                paragraphStyle = ParagraphStyle(
+                    textIndent = TextIndent(
+                        firstLine = if (settings.articleIndent) 2.em else 0.em,
+                    ),
+                ),
             )
             Column(
                 Modifier
@@ -229,9 +268,24 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             ) {
                 BasicTextField(
                     value = field,
-                    onValueChange = {
-                        field = it
-                        draft = a.copy(body = it.text)
+                    onValueChange = { nv ->
+                        val before = field.text
+                        field = nv
+                        draft = a.copy(body = nv.text)
+                        /*
+                         * 刚打出一个 @ 就直接弹角色选择器。
+                         *
+                         * 判据是「长度 +1 且光标本前那个字符是 @」—— 粘一大段
+                         * 含 @ 文字的进来不该弹，那不是要引用谁。
+                         */
+                        val caret = nv.selection.start
+                        if (nv.text.length == before.length + 1 &&
+                            caret in 1..nv.text.length &&
+                            nv.text[caret - 1] == '@'
+                        ) {
+                            mentionAt = caret
+                            showMention = true
+                        }
                     },
                     textStyle = bodyStyle,
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -292,6 +346,11 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
         ArticleInfoDialog(
             article = a,
             ocs = ocs,
+            books = books,
+            cats = cats,
+            indent = settings.articleIndent,
+            fontScale = settings.articleFontScale,
+            onLayout = { ind, fs -> vm.setArticleLayout(ind, fs) },
             onDismiss = { showInfo = false },
             onChange = { draft = it },
         )
@@ -302,14 +361,18 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             onDismiss = { showMention = false },
             onPick = { name ->
                 showMention = false
-                val ins = "@$name"
-                val sel = field.selection
                 val txt = field.text
-                val s = (if (sel.collapsed) sel.start else sel.min).coerceIn(0, txt.length)
-                val e = (if (sel.collapsed) sel.end else sel.max).coerceIn(0, txt.length)
-                val next = txt.substring(0, s) + ins + txt.substring(e)
-                field = TextFieldValue(next, TextRange(s + ins.length))
+                val sel = field.selection
+                val base = mentionAt
+                    ?: (if (sel.collapsed) sel.start else sel.min)
+                val pos = base.coerceIn(0, txt.length)
+                /* 打 @ 进来的那条路：把那个 @ 一并吃掉，否则会出现 @@李世民 */
+                val start = if (pos > 0 && txt[pos - 1] == '@') pos - 1 else pos
+                val ins = "@$name"
+                val next = txt.substring(0, start) + ins + txt.substring(pos)
+                field = TextFieldValue(next, TextRange(start + ins.length))
                 draft = a.copy(body = next)
+                mentionAt = null
             },
         )
     }
@@ -340,6 +403,11 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
 private fun ArticleInfoDialog(
     article: Article,
     ocs: List<Oc>,
+    books: List<String>,
+    cats: List<String>,
+    indent: Boolean,
+    fontScale: Int,
+    onLayout: (Boolean, Int) -> Unit,
     onDismiss: () -> Unit,
     onChange: (Article) -> Unit,
 ) {
@@ -353,6 +421,29 @@ private fun ArticleInfoDialog(
         title = { Text(tr(R.string.art_info)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                /*
+                 * 从属：能点就别让人手打。
+                 *
+                 * 作品名和分类都是自由文本，写第二篇时手打「唐」很可能打成「唐朝」，
+                 * 于是列表里多出一个只有一个成员的分组。已有的值直接摆成 chips，
+                 * 想新建还是往下那个输入框。
+                 */
+                if (books.isNotEmpty()) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        books.forEach { b ->
+                            FilterChip(
+                                selected = book.trim() == b,
+                                onClick = { book = if (book.trim() == b) "" else b },
+                                label = { Text(b) },
+                            )
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = book,
                     onValueChange = { book = it },
@@ -361,6 +452,22 @@ private fun ArticleInfoDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (cats.isNotEmpty()) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        cats.forEach { c ->
+                            FilterChip(
+                                selected = category.trim() == c,
+                                onClick = { category = if (category.trim() == c) "" else c },
+                                label = { Text(c) },
+                            )
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = category,
                     onValueChange = { category = it },
@@ -368,6 +475,44 @@ private fun ArticleInfoDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                /* ── 排版（全局，点了就生效，不等确定） ── */
+                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                Text(
+                    tr(R.string.art_layout),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        tr(R.string.art_indent),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(checked = indent, onCheckedChange = { onLayout(it, fontScale) })
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        tr(R.string.art_font),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    listOf(
+                        R.string.art_font_small,
+                        R.string.art_font_mid,
+                        R.string.art_font_large,
+                    ).forEachIndexed { i, res ->
+                        FilterChip(
+                            selected = fontScale == i,
+                            onClick = { onLayout(indent, i) },
+                            label = { Text(tr(res)) },
+                        )
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+
                 if (linked.isNotEmpty()) {
                     Text(
                         tr(R.string.art_linked_n, linked.size),

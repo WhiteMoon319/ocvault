@@ -876,4 +876,16 @@
     <string name="art_no_match_lit">无所得</string>
     <string name="art_drag_hint">长按一条可拖动排序</string>
     <string name="art_drag_hint_lit">长按一条，可移其次</string>
+    <string name="art_layout">排版</string>
+    <string name="art_layout_lit">版式</string>
+    <string name="art_indent">段首缩进</string>
+    <string name="art_indent_lit">首行缩进</string>
+    <string name="art_font">字号</string>
+    <string name="art_font_lit">字</string>
+    <string name="art_font_small">小</string>
+    <string name="art_font_small_lit">小</string>
+    <string name="art_font_mid">中</string>
+    <string name="art_font_mid_lit">中</string>
+    <string name="art_font_large">大</string>
+    <string name="art_font_large_lit">大</string>
 </resources>

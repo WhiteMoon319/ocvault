@@ -1101,6 +1101,22 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 改文章排版。
+     *
+     * 两项一起写：它们总是被同一张对话框改，分两次写会出现「缩进变了字号没变」
+     * 的中间态。内容没变就直接返回 —— 点开对话框又原样关掉不该落一次库。
+     */
+    fun setArticleLayout(indent: Boolean, fontScale: Int) {
+        val st = _settings.value
+        if (st.articleIndent == indent && st.articleFontScale == fontScale) return
+        val next = st.copy(articleIndent = indent, articleFontScale = fontScale)
+        scope.launch {
+            repo.saveSettings(next)
+            _settings.value = next
+        }
+    }
+
     /** 把今天跳过的题全部放回来 */
     fun clearSkippedQuestions() {
         val st = _settings.value
