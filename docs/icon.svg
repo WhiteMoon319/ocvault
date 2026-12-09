@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108" role="img" aria-label="尺素寸心">
+  <title>尺素寸心</title>
+  <!--
+    与 app/src/main/res/drawable/ic_launcher_foreground.xml 同源。
+    Android 那边是 adaptive icon（前景 108dp + 系统裁切），这里补上
+    1024 分之 24 的圆角背景，才能在 README 里独立显示。
+    改图标时两处一起改。
+  -->
+  <rect width="108" height="108" rx="24" fill="#F7F5F1"/>
+  <path fill="#3F6B58" d="M41,28 H69 A5,5 0 0 1 74,33 V71 A5,5 0 0 1 69,76 H41 A5,5 0 0 1 36,71 V33 A5,5 0 0 1 41,28 Z"/>
+  <path fill="#8FCFAF" d="M56,28 L74,46 L56,46 Z"/>
+  <path fill="#F7F5F1" d="M42,52 h18 v3 h-18 z"/>
+  <path fill="#F7F5F1" d="M42,59 h24 v3 h-24 z"/>
+  <path fill="#F7F5F1" d="M42,66 h20 v3 h-20 z"/>
+</svg>
