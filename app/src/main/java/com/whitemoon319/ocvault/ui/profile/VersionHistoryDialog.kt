@@ -235,4 +235,11 @@ private fun VersionDetail(
 private fun timeText(ms: Long): String =
     Instant.ofEpochMilli(ms)
         .atZone(ZoneId.systemDefault())
-        .format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))
+        /*
+         * Locale 必须写死。
+         *
+         * 不传 Locale 会跟随系统，某些区域（阿拉伯语、波斯语）的数字不是 0-9，
+         * 版本历史里会冒出「٠٩-١٢ ٢٣:٤٥」这种。这是数据时间，不是界面文案，
+         * 统一用 Locale.CHINA 输出阿拉伯数字。
+         */
+        .format(DateTimeFormatter.ofPattern("MM-dd HH:mm", java.util.Locale.CHINA))
