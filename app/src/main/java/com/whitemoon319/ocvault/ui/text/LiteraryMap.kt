@@ -165,6 +165,7 @@ internal object LiteraryMap {
     R.string.art_mention_search to R.string.art_mention_search_lit,
     R.string.art_mention_none to R.string.art_mention_none_lit,
     R.string.art_linked_n to R.string.art_linked_n_lit,
+    R.string.art_related_n to R.string.art_related_n_lit,
     R.string.cancel to R.string.cancel_lit,
     R.string.tl_no_changes to R.string.tl_no_changes_lit,
     R.string.tl_save to R.string.tl_save_lit,

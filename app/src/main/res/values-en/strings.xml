@@ -858,4 +858,6 @@
     <string name="art_mention_none_lit">None</string>
     <string name="art_linked_n">%1$d characters linked</string>
     <string name="art_linked_n_lit">%1$d linked</string>
+    <string name="art_related_n">In %1$d pieces</string>
+    <string name="art_related_n_lit">%1$d pieces</string>
 </resources>

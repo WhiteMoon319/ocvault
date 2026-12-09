@@ -858,4 +858,6 @@
     <string name="art_mention_none_lit">无此人</string>
     <string name="art_linked_n">%1$d 个角色关联</string>
     <string name="art_linked_n_lit">联 %1$d 人</string>
+    <string name="art_related_n">%1$d 篇文章写到</string>
+    <string name="art_related_n_lit">入文 %1$d 篇</string>
 </resources>
