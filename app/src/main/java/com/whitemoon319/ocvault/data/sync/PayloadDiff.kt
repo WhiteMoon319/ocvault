@@ -85,8 +85,24 @@ object PayloadDiff {
      * [serverPayload] 是服务端那份（对应 `+` 行）。
      */
     fun diff(localPayload: String, serverPayload: String): List<DiffRow> {
-        val a = parse(localPayload) ?: return emptyList()
-        val b = parse(serverPayload) ?: return emptyList()
+        val a = parse(localPayload)
+        val b = parse(serverPayload)
+
+        /*
+         * 解析不了就不能返回空列表。
+         *
+         * 空列表在界面上等于「两版一模一样」—— 用户会以为选哪个都行，随手点一个，
+         * 而实际上有一份数据是坏的。宁可给一行明话。
+         */
+        if (a == null || b == null) {
+            return listOf(
+                DiffRow(
+                    DiffKind.Removed,
+                    "数据读不出来",
+                    if (a == null) "本地这一份无法解析" else "服务端那一份无法解析",
+                )
+            )
+        }
         val out = mutableListOf<DiffRow>()
 
         /* 顶层字段。fields 跳过，下面单独处理 */
