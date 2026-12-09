@@ -113,13 +113,28 @@ object TimelineMath {
         val atKey = orderKey(eras, at) ?: return emptyMap()
         val acc = LinkedHashMap<String, String>()
         sorted(eras, events).forEach { e ->
+            /*
+             * 时刻落在已删除的纪元上 → 这个事件没有可用的时间坐标，跳过。
+             *
+             * 它仍然会出现在时间轴页面上（`sorted` 把它排在末尾），只是不参与
+             * 「某一刻长什么样」的合成 —— 一个没有坐标的时刻，没法判断它在目标
+             * 时刻之前还是之后，硬塞进去只会得到随机结果。
+             *
+             * 如果用户重建了同名纪元，坐标会重新对上，它自动恢复参与计算。
+             */
             val k = orderKey(eras, e.stamp) ?: return@forEach
             if (k <= atKey) e.overrides[targetId]?.let { acc.putAll(it) }
         }
         return acc
     }
 
-    /** 事件按时间升序。无法排序的（纪元被删了）排最后，不静默丢弃 */
+    /**
+     * 事件按时间升序。
+     *
+     * 坐标算不出来的（纪元被删了）排在末尾 —— 排序上不丢弃，是为了让时间轴页面
+     * 仍然把它们显示出来；但计算「某一刻的形态」时会被 [overridesAt] 跳过，
+     * 两条路径对这种情况的处理**不同且有意不同**。
+     */
     fun sorted(eras: List<Era>, events: List<TimelineEvent>): List<TimelineEvent> =
         events.sortedWith(
             compareBy({ orderKey(eras, it.stamp) ?: Long.MAX_VALUE }, { it.id })
