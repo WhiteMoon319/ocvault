@@ -801,4 +801,9 @@
     <string name="proj_switch_none_lit">未择</string>
     <string name="proj_manage">管理企划</string>
     <string name="proj_manage_lit">理企划</string>
+    <!-- 档案：按时刻统一显示 -->
+    <string name="prof_at_all">全部时刻</string>
+    <string name="prof_at_all_lit">通时</string>
+    <string name="prof_at_pick">选时刻</string>
+    <string name="prof_at_pick_lit">择时</string>
 </resources>
