@@ -84,16 +84,37 @@ Locale 正交：
 
 ## 提交前的校验
 
-仓库根目录（不进 Git）有几个一次性脚本，改完跑一遍能拦住大部分低级错误：
+`tools/` 下是一套**只读**校验脚本。改完随手跑一遍，比等 CI 快得多。
+它们自己 `chdir` 到仓库根，所以从哪个目录调用都行：
+
+```bash
+python3 tools/verify.py
+```
 
 | 脚本 | 查什么 |
 |---|---|
-| `verify.py` | 括号平衡、`tr()` 是否出现在非组合上下文、XML 转义、中英 key 是否一一对应 |
-| `check_refs.py` | Kotlin 里引用的 `R.string.*` 是否都存在于资源 |
-| `check_i18n.py` | 两套 strings 的 key 差集 |
-| `check_xml.py` | res 下 XML 语法 |
+| `tools/verify.py` | 括号平衡、`tr()` 是否出现在非组合上下文、XML 转义、中英 key 是否一一对应、实参个数 |
+| `tools/check_refs.py` | 调用了首字母大写 + UI 后缀的名字（`*Section` / `*Dialog` / `*Screen`…），但定义和 import 都没有 —— 即「符号是否存在」。文本层面的检查抓不到这个 |
+| `tools/check_i18n.py` | 两套 strings 的 key 差集、重复 key、占位符一致性、未被引用的 key |
+| `tools/check_xml.py` | res 下 XML 语法、非法资源名、`&` `<` 等转义 —— 这几样 aapt 会直接报错 |
+| `tools/check_style_dup.py` | `X` 与 `X_lit` 是否写成了同一串字 |
+
+### `check_style_dup.py` 为什么要单独存在
+
+文风开关（雅言 / 白话）是**两张 key 表**，`tr()` 按 `LocalLiterary` 选一张。
+如果某个词的白话位和雅言位填了同一串中文，切到白话什么都不会变 ——
+**不报错、不缺翻译、lint 查不出来**，界面上看着完全正常，只是开关空转。
+
+`v1.1.1` 之前的五个底栏 Tab 就是这样：白话位写的也是「翰墨寄身 / 心游万仞 /
+藻思绮和 / 叩寂求音 / 瞻物思纷」，只有「时间轴」和「文章」做了区分。
+
+脚本会输出二十来条「相同」，**绝大多数是应该相同的**：`tl_year` 就是「年」、
+`art_font_small` 就是「小」、`about_quote` 是陆机原文。单位、格式串、题记没有
+文风可言。要看的是那种一眼读过去就是雅言的词。
 
 CI 里只跑 Gradle 那套（编译 + 单测 + i18n 检查），这些脚本是本地快速反馈用的。
+`tools/` 里只放只读脚本；一次性的 `patch_*` / `split_*` / `add_keys*` 改造脚本
+不进仓库 —— 它们绑的是当时的文件与行号，留着只会误导后来的人。
 
 ---
 
