@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -84,6 +85,7 @@ fun ProfileScreen(
     onOpen: (String) -> Unit,
     onSearch: () -> Unit,
     onManageProjects: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val projects by vm.projects.collectAsStateWithLifecycle()
@@ -253,6 +255,19 @@ fun ProfileScreen(
                             Icon(
                                 Icons.Outlined.CheckCircle,
                                 contentDescription = tr(R.string.bulk_select),
+                            )
+                        }
+                        /*
+                         * 设置。
+                         *
+                         * 企划撤出底栏的时候漏了这件事 —— 设置原来只挂在企划页右上角，
+                         * 而企划页现在要「档案 → 下拉 → 管理企划」才到得了。一个
+                         * 全局设置藏在三层之下，等于没有。
+                         */
+                        IconButton(onClick = onOpenSettings) {
+                            Icon(
+                                Icons.Outlined.Settings,
+                                contentDescription = tr(R.string.set_title),
                             )
                         }
                     },

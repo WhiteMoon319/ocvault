@@ -413,6 +413,7 @@ fun VaultApp(
                         onSearch = { nav.navigate("search") },
                         /* 企划管理页不在底栏了，入口在标题下面那个下拉里 */
                         onManageProjects = { nav.navigate("projects") },
+                        onOpenSettings = { nav.navigate("settings") },
                     )
                 }
                 /*
