@@ -6,6 +6,7 @@ import com.whitemoon319.ocvault.data.db.ItemEntity
 import com.whitemoon319.ocvault.data.db.SyncStateEntity
 import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Kind
+import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Project
 import com.whitemoon319.ocvault.data.model.Question
@@ -105,6 +106,12 @@ class VaultRepo(
                 .filter { projectId == null || it.projectId == projectId }
         }.flowOn(Dispatchers.Default)
 
+    fun observeArticles(projectId: String?): Flow<List<Article>> =
+        items.observeKind(uid, Kind.Article.wire).map { rows ->
+            rows.mapNotNull { decodeArticle(it) }
+                .filter { projectId == null || it.projectId == projectId }
+        }.flowOn(Dispatchers.Default)
+
     fun observeRelations(projectId: String?): Flow<List<Relation>> =
         items.observeKind(uid, Kind.Relation.wire).map { rows ->
             rows.mapNotNull { decodeRelation(it) }
@@ -134,6 +141,11 @@ class VaultRepo(
     fun observeSyncState(): Flow<SyncStateEntity?> =
         syncState.observe(uid).flowOn(Dispatchers.Default)
 
+    suspend fun getArticle(id: String): Article? =
+        items.get(uid, id)?.takeIf { !it.deleted }?.let { decodeArticle(it) }
+
+    suspend fun deleteArticle(id: String) = items.tombstone(uid, id, nowMs())
+
     suspend fun getOc(id: String): Oc? = items.get(uid, id)?.let { decodeOc(it) }
 
     suspend fun getRelation(id: String): Relation? = items.get(uid, id)?.let { decodeRelation(it) }
@@ -150,6 +162,28 @@ class VaultRepo(
     suspend fun saveOc(oc: Oc) {
         val next = oc.copy(updatedAt = nowMs())
         write(next.id, Kind.Oc, json.encodeToString(Oc.serializer(), next))
+    }
+
+    /**
+     * 存一篇正文。**不记版本**。
+     *
+     * ── 为什么这里要破例 ────────────────────────────────────────
+     * 版本表是按「字段级增量」存的：角色改一个字段，只多存那个字段。
+     * 但正文是**一个**字段 —— 每改一个字，diff 出来就是整篇。
+     * 加上编辑页 800ms 防抖自动保存，写半小时能堆出几十份全文（上限 30 版），
+     * 一句话：把库写爆。
+     *
+     * 所以文章走 `history = false`。真要留底，用「另存为」复制一篇，
+     * 那是用户主动的动作，也是他能理解的语义。
+     */
+    suspend fun saveArticle(a: Article) {
+        val next = a.copy(updatedAt = nowMs())
+        write(
+            next.id,
+            Kind.Article,
+            json.encodeToString(Article.serializer(), next),
+            history = false,
+        )
     }
 
     suspend fun saveWorld(entry: WorldEntry) {
@@ -902,7 +936,15 @@ class VaultRepo(
 
     /* ------------------------- 内部 ------------------------- */
 
-    private suspend fun write(id: String, kind: Kind, payload: String) {
+    /**
+     * [history] = 要不要进版本表。默认 true；文章传 false（理由见 [saveArticle]）。
+     */
+    private suspend fun write(
+        id: String,
+        kind: Kind,
+        payload: String,
+        history: Boolean = true,
+    ) {
         val prev = items.get(uid, id)
 
         /*
@@ -969,7 +1011,7 @@ class VaultRepo(
          * 「一次没有发生的改动」的版本 —— 历史里凭空多出一版，点开跟上一版
          * 一模一样。
          */
-        if (written && prev?.payload != payload) {
+        if (history && written && prev?.payload != payload) {
             recordVersion(id, prev?.rev ?: 0, prev?.payload, payload)
         }
     }
@@ -985,6 +1027,9 @@ class VaultRepo(
 
     private fun decodeProject(e: ItemEntity): Project? =
         runCatching { json.decodeFromString(Project.serializer(), e.payload) }.getOrNull()
+
+    private fun decodeArticle(e: ItemEntity): Article? =
+        runCatching { json.decodeFromString(Article.serializer(), e.payload) }.getOrNull()
 
     private fun decodeWorld(e: ItemEntity): WorldEntry? =
         runCatching { json.decodeFromString(WorldEntry.serializer(), e.payload) }.getOrNull()

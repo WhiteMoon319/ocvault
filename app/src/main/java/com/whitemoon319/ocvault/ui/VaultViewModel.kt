@@ -22,6 +22,7 @@ import com.whitemoon319.ocvault.data.net.QuizRelation
 import com.whitemoon319.ocvault.data.net.QuizRequest
 import com.whitemoon319.ocvault.data.db.ConflictEntity
 import com.whitemoon319.ocvault.data.repo.VaultRepo
+import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Era
@@ -705,6 +706,12 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         combine(allRelations, currentProjectId) { all, pid ->
             if (pid.isBlank()) emptyList() else all.filter { it.projectId == pid }
         }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val allArticles: StateFlow<List<Article>> = repo.observeArticles(null)
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val articles: StateFlow<List<Article>> =
+        combine(allArticles, currentProjectId) { all, pid ->
+            if (pid.isBlank()) emptyList() else all.filter { it.projectId == pid }
+        }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /* ---------------------- 全局数据 ---------------------- */
 
@@ -861,6 +868,28 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun loadOc(id: String): Oc? = repo.getOc(id)
+
+    suspend fun loadArticle(id: String): Article? = repo.getArticle(id)
+
+    fun saveArticle(a: Article) = scope.launch { repo.saveArticle(a) }
+
+    fun createArticle(onCreated: (String) -> Unit = {}) {
+        val pid = _currentProjectId.value
+        if (pid.isBlank()) return
+        val blank = Article(projectId = pid)
+        scope.launch {
+            repo.saveArticle(blank)
+            onCreated(blank.id)
+        }
+    }
+
+    fun deleteArticle(id: String, onDone: () -> Unit = {}) {
+        deletedIds += id
+        scope.launch {
+            repo.deleteArticle(id)
+            onDone()
+        }
+    }
 
     /**
      * 删除角色。
