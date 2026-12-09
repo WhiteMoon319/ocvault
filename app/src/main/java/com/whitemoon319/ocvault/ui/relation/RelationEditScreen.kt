@@ -65,6 +65,8 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     var currentPayload by remember(id) { mutableStateOf("") }
     /* 「自定义类型」的输入 */
     var showAddType by remember { mutableStateOf(false) }
+    /* 想删的类型还有几段关系在用 —— 非 null 时在对话框里显示这行 */
+    var typeBlockedBy by remember { mutableStateOf<Int?>(null) }
     var newTypeName by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val versionList by vm.versionList.collectAsStateWithLifecycle()
@@ -323,12 +325,58 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             onDismissRequest = { showAddType = false },
             title = { Text(tr(R.string.rel_type_add)) },
             text = {
-                OutlinedTextField(
-                    value = newTypeName,
-                    onValueChange = { newTypeName = it.take(12) },
-                    label = { Text(tr(R.string.rel_type_name)) },
-                    singleLine = true,
-                )
+                Column {
+                    OutlinedTextField(
+                        value = newTypeName,
+                        onValueChange = { newTypeName = it.take(12) },
+                        label = { Text(tr(R.string.rel_type_name)) },
+                        singleLine = true,
+                    )
+                    /*
+                     * 已添加的自定义类型，每行右边一个删除。
+                     *
+                     * 删除放在这里而不是候选 chip 上：chip 是「点一下选中」的地方，
+                     * 旁边挂个 × 必然误触，而误触的后果是删掉一个类型。
+                     *
+                     * 还有关系在用时**不让删**，改为在原地说明还剩几段 ——
+                     * 删了会变成「孤儿类型」：显示得出来、候选里却没有，
+                     * 用户再也选不到它，也改不回去。
+                     */
+                    if (settings.relTypes.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            tr(R.string.rel_type_custom),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        settings.relTypes.forEach { t ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    t,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = {
+                                    val used = vm.relTypeUsage(t)
+                                    typeBlockedBy = if (used > 0) used else null
+                                    if (used == 0) vm.removeRelType(t)
+                                }) {
+                                    Text(
+                                        tr(R.string.ed_delete),
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    typeBlockedBy?.let { n ->
+                        Text(
+                            tr(R.string.rel_type_in_use, n),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
             },
             confirmButton = {
                 TextButton(onClick = {
