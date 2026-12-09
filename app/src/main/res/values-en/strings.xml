@@ -801,4 +801,9 @@
     <string name="proj_switch_none_lit">No project</string>
     <string name="proj_manage">Manage projects</string>
     <string name="proj_manage_lit">Manage projects</string>
+    <!-- Profile: show everyone at one moment -->
+    <string name="prof_at_all">All times</string>
+    <string name="prof_at_all_lit">All times</string>
+    <string name="prof_at_pick">Pick a time</string>
+    <string name="prof_at_pick_lit">Pick a time</string>
 </resources>

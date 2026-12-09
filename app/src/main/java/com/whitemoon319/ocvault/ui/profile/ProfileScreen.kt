@@ -35,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +48,10 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.data.model.Stamp
+import com.whitemoon319.ocvault.data.model.TimelineMath
+import com.whitemoon319.ocvault.ui.timeline.StampDialog
+import com.whitemoon319.ocvault.ui.timeline.stampText
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.project.ProjectSwitcher
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
@@ -90,6 +95,16 @@ fun ProfileScreen(
     var roleFilter by remember { mutableStateOf<String?>(null) }
     var sort by remember { mutableStateOf(OcSort.Recent) }
     var sortMenu by remember { mutableStateOf(false) }
+    /*
+     * 档案的「时刻」。
+     *
+     * `null` = 不加时间过滤，每人显示自己当前的样子（老行为）。
+     * 选了某一刻之后，整页换成那一刻的全员 —— 名字、定位、角色定位、字段值
+     * 都跟着走。覆盖是增量的，那一刻没提过的字段原样保留。
+     */
+    var atStamp by remember { mutableStateOf<Stamp?>(null) }
+    var showStampPicker by remember { mutableStateOf(false) }
+    val timeline by vm.timeline.collectAsStateWithLifecycle()
     var roleMenu by remember { mutableStateOf(false) }
     /* 多选：进入后每行前面出现勾选框，顶栏换成「已选 N 项」 */
     var selecting by remember { mutableStateOf(false) }
@@ -151,6 +166,17 @@ fun ProfileScreen(
                 it.filledCount.toFloat() / it.fields.size.coerceAtLeast(1)
             }
         }
+    }
+
+    if (showStampPicker) {
+        StampDialog(
+            initial = atStamp,
+            eras = timeline.eras,
+            /* 时间轴上已有的时刻可以直接挑，不用手填 */
+            suggestions = TimelineMath.sorted(timeline.eras, timeline.events),
+            onDismiss = { showStampPicker = false },
+            onConfirm = { atStamp = it },
+        )
     }
 
     Scaffold(
@@ -310,6 +336,21 @@ fun ProfileScreen(
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
+            /*
+             * 按时刻还原成「那一刻的每人」。
+             *
+             * 放在筛选之后，因为要先按标签 / 关键词筛完再换形态 —— 反过来也
+             * 一样，但先筛能少算几条。id 不变，所以 LazyColumn 的 key 稳定。
+             */
+            val view = remember(shown, atStamp, timeline) {
+                val at = atStamp ?: return@remember shown
+                shown.map { oc ->
+                    TimelineMath.applyOverrides(
+                        oc,
+                        TimelineMath.overridesAt(timeline.eras, timeline.events, at, oc.id),
+                    )
+                }
+            }
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -321,6 +362,39 @@ fun ProfileScreen(
             )
 
             Spacer(Modifier.height(12.dp))
+
+            /*
+             * 时刻条。
+             *
+             * 和搜索框并排会把它挤窄，所以单独一行。一个企划里的人少则几个、
+             * 多则几十，用 chip 横着排比下拉菜单快 —— 换时刻是浏览动作。
+             */
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChip(
+                    selected = atStamp == null,
+                    onClick = { atStamp = null },
+                    label = { Text(tr(R.string.prof_at_all)) },
+                )
+                AssistChip(
+                    onClick = { showStampPicker = true },
+                    label = {
+                        val at = atStamp
+                        val text = if (at == null) {
+                            tr(R.string.prof_at_pick)
+                        } else {
+                            stampText(timeline.eras, at)
+                        }
+                        Text(text, maxLines = 1)
+                    },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
 
             /*
              * 标签筛选条。
@@ -409,7 +483,7 @@ fun ProfileScreen(
                  * 十几张卡片的圆角与裁剪。
                  */
                 LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
-                    itemsIndexed(shown, key = { _, oc -> oc.id }) { index, oc ->
+                    itemsIndexed(view, key = { _, oc -> oc.id }) { index, oc ->
                         OcRow(
                             oc = oc,
                             projectName = projectName[oc.projectId],
