@@ -39,6 +39,14 @@ enum class Kind(val wire: String) {
      * 后端 `KIND_ALLOWED` 必须同时加 `timeline`，否则整条记录会被 400 打回。
      */
     Timeline("timeline"),
+    /**
+     * 文章：正文 / 设定文 / 大纲。一条记录一篇，不拆章节表。
+     *
+     * 为什么不做「作品 → 章节」两层：第一版只需要「写东西的地方」，
+     * 加一层就要多一套 CRUD 和拖拽排序。用 [Article.book] 这个自由文本分组
+     * 就够用了 —— 真写起长篇，再从扁平升级成两层是一次数据迁移，不亏。
+     */
+    Article("article"),
 }
 
 /**
@@ -480,4 +488,37 @@ data class Timeline(
         const val DEFAULT_ERA_ID = "era-gongyuan"
         val DEFAULT_ERA = Era(id = DEFAULT_ERA_ID, name = "公元", startAbsolute = 1)
     }
+}
+
+/**
+ * 一篇文章。
+ *
+ * ── 为什么正文是一个字段而不是一堆块 ──────────────────────────
+ * 块编辑器（Notion 那种）能做得更花，但它把「保存」变成了「同步一堆块的顺序」，
+ * 而我们已经有版本、冲突、墓碑这一整套按条目的机制。一条记录一篇正文，
+ * 这些现成的东西全都白送。
+ *
+ * 代价是单篇不能太大：Compose 的 TextField 处理几万字会掉帧，所以界面上
+ * 超过 15000 字会提示拆章（只提示，不硬截 —— 那是用户的稿子）。
+ */
+@Serializable
+data class Article(
+    val id: String = newId(),
+    val projectId: String = "",
+    val title: String = "",
+    val body: String = "",
+    /** 自由分类：正文 / 设定 / 大纲 / 随笔。不做枚举，用户自己起名字 */
+    val category: String = "正文",
+    /** 所属作品（自由文本，用于分组）。空 = 未归类 */
+    val book: String = "",
+    /** 同一作品内的顺序，越小越前 */
+    val order: Int = 0,
+    val linkedOcIds: List<String> = emptyList(),
+    val linkedWorldIds: List<String> = emptyList(),
+    /** 这段讲的是时间轴上哪一刻 */
+    val stamp: Stamp? = null,
+    val updatedAt: Long = nowMs(),
+) {
+    /** 字数：只数非空白字符，中英文都按「一个字」算 —— 这是作者关心的那个数 */
+    val wordCount: Int get() = body.count { !it.isWhitespace() }
 }

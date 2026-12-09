@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.Hub
 import androidx.compose.material.icons.outlined.Person
@@ -52,6 +53,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.whitemoon319.ocvault.ui.profile.OcEditScreen
+import com.whitemoon319.ocvault.ui.article.ArticleEditScreen
+import com.whitemoon319.ocvault.ui.article.ArticleScreen
 import com.whitemoon319.ocvault.ui.profile.ProfileScreen
 import com.whitemoon319.ocvault.ui.project.ProjectScreen
 import com.whitemoon319.ocvault.ui.quiz.QuizScreen
@@ -77,6 +80,7 @@ private val TABS = listOf(
     Tab("world", R.string.tab_world, Icons.Outlined.Public),
     Tab("relation", R.string.tab_relation, Icons.Outlined.Hub),
     Tab("timeline", R.string.tab_timeline, Icons.Outlined.Timeline),
+    Tab("articles", R.string.tab_articles, Icons.Outlined.EditNote),
     Tab("quiz", R.string.tab_quiz, Icons.Outlined.Psychology),
 )
 
@@ -471,6 +475,16 @@ fun VaultApp(
 
                 composable("timeline") { TimelineScreen(vm) }
                 composable("quiz") { QuizScreen(vm) }
+                composable("articles") {
+                    ArticleScreen(vm, onOpen = { nav.navigate("article/$it") })
+                }
+                composable("article/{id}") { back ->
+                    ArticleEditScreen(
+                        vm = vm,
+                        id = back.arguments?.getString("id").orEmpty(),
+                        onBack = { nav.popBackStack() },
+                    )
+                }
             }
 
             /*

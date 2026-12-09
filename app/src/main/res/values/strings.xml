@@ -811,4 +811,41 @@
     <string name="ai_lint_moment_lit">校此刻</string>
     <string name="ai_lint_timeline">检查整条时间线</string>
     <string name="ai_lint_timeline_lit">校全程</string>
+    <!-- 文章 -->
+    <string name="tab_articles">文章</string>
+    <string name="tab_articles_lit">文墨</string>
+    <string name="art_new">新建</string>
+    <string name="art_new_lit">新构</string>
+    <string name="art_empty">还没有文章</string>
+    <string name="art_empty_lit">尚无文</string>
+    <string name="art_empty_hint">点右下角新建，从这里开始写。</string>
+    <string name="art_empty_hint_lit">点右下以始笔。</string>
+    <string name="art_untitled">未命名</string>
+    <string name="art_untitled_lit">无题</string>
+    <string name="art_uncategorized">未归类</string>
+    <string name="art_uncategorized_lit">未归</string>
+    <string name="art_meta">%1$s · %2$d 字</string>
+    <string name="art_meta_lit">%1$s · %2$d 字</string>
+    <string name="art_words_n">%1$d 字</string>
+    <string name="art_words_n_lit">%1$d 字</string>
+    <string name="art_body_hint">从这儿开始写…</string>
+    <string name="art_body_hint_lit">自此起笔…</string>
+    <string name="art_info">文章信息</string>
+    <string name="art_info_lit">文之属</string>
+    <string name="art_category">分类</string>
+    <string name="art_category_lit">类</string>
+    <string name="art_book">作品</string>
+    <string name="art_book_lit">卷</string>
+    <string name="art_book_hint">留空 = 未归类</string>
+    <string name="art_book_hint_lit">留空则未归</string>
+    <string name="art_autosave">自动保存</string>
+    <string name="art_autosave_lit">自存</string>
+    <string name="art_delete">删除</string>
+    <string name="art_delete_lit">删之</string>
+    <string name="art_delete_confirm">删掉这篇？无法撤销。</string>
+    <string name="art_delete_confirm_lit">删此篇？不可追。</string>
+    <string name="art_too_long">超过 15000 字，建议拆章</string>
+    <string name="art_too_long_lit">逾万五千字，宜分之</string>
+    <string name="cancel">取消</string>
+    <string name="cancel_lit">罢</string>
 </resources>
