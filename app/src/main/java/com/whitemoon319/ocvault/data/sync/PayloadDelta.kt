@@ -154,17 +154,21 @@ object PayloadDelta {
         return collapse(root, cur).toString()
     }
 
-    private fun isEmptyContainer(el: JsonElement): Boolean = when (el) {
-        is JsonObject -> el.isEmpty()
-        is JsonArray -> el.isEmpty()
-        else -> false
-    }
+    /*
+     * 只认**对象**变空。
+     *
+     * 曾经这里同时把空数组算进来，于是 `{"fields":[a]}` → `{"fields":[]}`
+     * 会被判成「模板非空、还原后为空」，连 `fields` 这个键一起删掉 ——
+     * 还原出来是 `{}`，字段列表莫名其妙消失了。
+     *
+     * 两者语义不同：
+     *   · 对象塌成 `{}` 是错的：`{"birth":{}}` 会反序列化成 Stamp(0,0,0)，
+     *     于是「清掉生日」变成「生日是公元 0 年」；
+     *   · 数组变成 `[]` 是对的：空列表就是「一个都没有」。
+     */
+    private fun isEmptyObject(el: JsonElement): Boolean = el is JsonObject && el.isEmpty()
 
-    private fun isNonEmptyContainer(el: JsonElement): Boolean = when (el) {
-        is JsonObject -> el.isNotEmpty()
-        is JsonArray -> el.isNotEmpty()
-        else -> false
-    }
+    private fun isNonEmptyObject(el: JsonElement): Boolean = el is JsonObject && el.isNotEmpty()
 
     /** 模板里非空、还原后变空的容器节点，从结果里去掉（见 rebuild 末尾的说明） */
     private fun collapse(tpl: JsonElement, cur: JsonElement): JsonElement {
@@ -173,7 +177,7 @@ object PayloadDelta {
             cur.forEach { (k, v) ->
                 val t = tpl[k]
                 val next = if (t != null) collapse(t, v) else v
-                if (t != null && isNonEmptyContainer(t) && isEmptyContainer(next)) return@forEach
+                if (t != null && isNonEmptyObject(t) && isEmptyObject(next)) return@forEach
                 out[k] = next
             }
             return JsonObject(out)
