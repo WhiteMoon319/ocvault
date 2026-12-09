@@ -9,15 +9,22 @@
 -->
 <resources>
     <string name="app_name">尺素寸心</string>
-    <string name="tab_projects">瞻物思纷</string>
+    <!--
+        底栏 Tab：每行两个 key，X = 白话、X_lit = 雅言。
+
+        ⚠ 这里曾经五个 tab 的两行写成同一串字（tab_profile 与 tab_profile_lit
+        都是「翰墨寄身」），于是「切到白话」只对「时间轴 / 文章」生效，其余五个
+        tab 永远显示雅言词 —— 开关看着是开的，实际没起作用，而且不会报错。
+    -->
+    <string name="tab_projects">企划</string>
     <string name="tab_projects_lit">瞻物思纷</string>
-    <string name="tab_profile">翰墨寄身</string>
+    <string name="tab_profile">档案</string>
     <string name="tab_profile_lit">翰墨寄身</string>
-    <string name="tab_world">心游万仞</string>
+    <string name="tab_world">世界</string>
     <string name="tab_world_lit">心游万仞</string>
-    <string name="tab_relation">藻思绮和</string>
+    <string name="tab_relation">关系</string>
     <string name="tab_relation_lit">藻思绮和</string>
-    <string name="tab_quiz">叩寂求音</string>
+    <string name="tab_quiz">问答</string>
     <string name="tab_quiz_lit">叩寂求音</string>
     <string name="label_project">企划</string>
     <string name="label_project_lit">瞻物</string>
