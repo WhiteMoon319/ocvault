@@ -860,4 +860,12 @@
     <string name="art_linked_n_lit">%1$d linked</string>
     <string name="art_related_n">In %1$d pieces</string>
     <string name="art_related_n_lit">%1$d pieces</string>
+    <string name="art_export">Export this piece</string>
+    <string name="art_export_lit">Export</string>
+    <string name="art_export_all">Export all</string>
+    <string name="art_export_all_lit">Export all</string>
+    <string name="art_export_ok">Saved to Download/尺素寸心</string>
+    <string name="art_export_ok_lit">Saved to Download</string>
+    <string name="art_export_fail">Export failed (needs Android 10+)</string>
+    <string name="art_export_fail_lit">Export failed</string>
 </resources>

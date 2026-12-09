@@ -860,4 +860,12 @@
     <string name="art_linked_n_lit">联 %1$d 人</string>
     <string name="art_related_n">%1$d 篇文章写到</string>
     <string name="art_related_n_lit">入文 %1$d 篇</string>
+    <string name="art_export">导出本篇</string>
+    <string name="art_export_lit">录之</string>
+    <string name="art_export_all">导出全部</string>
+    <string name="art_export_all_lit">尽录</string>
+    <string name="art_export_ok">已存到 下载/尺素寸心</string>
+    <string name="art_export_ok_lit">已录于下载</string>
+    <string name="art_export_fail">导出失败（需要 Android 10 及以上）</string>
+    <string name="art_export_fail_lit">未能录（须安卓十以上）</string>
 </resources>

@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -148,6 +149,24 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 },
                 title = {},
                 actions = {
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    IconButton(onClick = {
+                        val ok = saveMarkdown(
+                            ctx,
+                            safeName(a.title, "article") + ".md",
+                            markdownOf(a, ocs),
+                        )
+                        android.widget.Toast.makeText(
+                            ctx,
+                            ctx.getString(if (ok) R.string.art_export_ok else R.string.art_export_fail),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }) {
+                        Icon(
+                            Icons.Outlined.IosShare,
+                            contentDescription = tr(R.string.art_export),
+                        )
+                    }
                     IconButton(onClick = { showInfo = true }) {
                         Icon(
                             Icons.Outlined.Info,
@@ -441,4 +460,54 @@ private fun MentionDialog(
             TextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) }
         },
     )
+}
+
+/* ───────────────────────── 导出 ───────────────────────── */
+
+/**
+ * 写成 .md 放进「下载/尺素寸心」。
+ *
+ * 走 MediaStore 的 `RELATIVE_PATH` + `IS_PENDING`，和关系图导出 PNG 同一套路，
+ * 不需要任何存储权限。代价是 Android 10 以下没这两个字段 —— 那里返回 false，
+ * 上层提示一句。为两代老系统给所有新系统用户加一个授权框，不划算。
+ */
+private fun saveMarkdown(ctx: android.content.Context, name: String, text: String): Boolean {
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return false
+    val resolver = ctx.contentResolver
+    val values = android.content.ContentValues().apply {
+        put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
+        put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/markdown")
+        put(android.provider.MediaStore.Downloads.RELATIVE_PATH, "Download/尺素寸心")
+        put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
+    }
+    val uri = resolver.insert(
+        android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values,
+    ) ?: return false
+    val ok = runCatching {
+        resolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) } != null
+    }.getOrDefault(false)
+    values.clear()
+    values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
+    resolver.update(uri, values, null, null)
+    return ok
+}
+
+/** 文件名里不能有的字符一律换成下划线；太长也只取前 40 个字 */
+private fun safeName(s: String, fallback: String): String {
+    val t = s.replace(Regex("[\\\\/:*?\"<>|\r\n\t]"), "_").trim().take(40)
+    return t.ifBlank { fallback }
+}
+
+private fun markdownOf(a: Article, ocs: List<Oc>): String {
+    val sb = StringBuilder()
+    sb.append("# ").append(a.title.ifBlank { "未命名" }).append("\n\n")
+    sb.append(a.body.trim()).append("\n\n")
+    sb.append("---\n\n")
+    val names = a.linkedOcIds.mapNotNull { id -> ocs.firstOrNull { it.id == id }?.name }
+        .filter { it.isNotBlank() }
+    sb.append("分类：").append(a.category.ifBlank { "—" })
+        .append(" · ").append(a.wordCount).append(" 字")
+    if (names.isNotEmpty()) sb.append(" · 涉及：").append(names.joinToString("、"))
+    sb.append("\n")
+    return sb.toString()
 }
