@@ -275,8 +275,15 @@ fun OcEditScreen(
      */
     val pickAvatar = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
-            val name = AvatarStore.save(ctx, ocId, uri)
-            if (name != null) draft = draft?.copy(avatar = name)
+            /*
+             * 存成内嵌 base64，跟着 payload 一起同步 —— 原来是「写本地文件 +
+             * payload 只存文件名」，换设备头像就没了，而且不报错，只是静静地
+             * 退回「首字」。压缩在 IO 线程做（原图可能 4000×3000）。
+             */
+            scope.launch {
+                val inline = AvatarStore.encodeInline(ctx, uri)
+                if (inline != null) draft = draft?.copy(avatar = inline)
+            }
         }
     }
 

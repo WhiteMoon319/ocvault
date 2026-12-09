@@ -63,12 +63,62 @@ object AvatarStore {
 
     fun load(ctx: Context, name: String): ImageBitmap? {
         if (name.isBlank()) return null
-        cache.get(name)?.let { return it }
+        val key = keyOf(name)
+        cache.get(key)?.let { return it }
+        if (isInline(name)) {
+            return decodeInline(name)?.also { cache.put(key, it) }
+        }
         return runCatching {
             val f = fileOf(ctx, name)
             if (!f.exists()) return null
             val bmp = BitmapFactory.decodeFile(f.absolutePath) ?: return null
-            bmp.asImageBitmap().also { cache.put(name, it) }
+            bmp.asImageBitmap().also { cache.put(key, it) }
+        }.getOrNull()
+    }
+
+    /*
+     * ── 内嵌头像 ────────────────────────────────────────────────
+     *
+     * 头像原来是「本地文件 + payload 只存文件名」，于是换设备、重装、导出备份
+     * 之后头像全空：B 设备拿到文件名，本地根本没有那个文件，而界面上只会
+     * 静静地退回「首字」—— 看起来就是「我的头像怎么没了」。
+     *
+     * 现在新选的头像压成 256px JPEG 再 base64，直接存进 `Oc.avatar`。
+     * 字段类型没变（还是 String），所以老数据不用迁移：靠内容判断——
+     * JPEG 的 base64 一定以 `/9j/` 开头，而旧值是 `oc_xxx.jpg` 这种文件名。
+     */
+
+    /** 这个值是新格式（base64）还是旧格式（文件名） */
+    private fun isInline(name: String): Boolean = name.startsWith("/9j/")
+
+    /** 缓存键：base64 有十几 KB，不能拿它本身当 key（一个 key 比一张图还大） */
+    private fun keyOf(name: String): String =
+        if (isInline(name)) "${name.length}:${name.hashCode()}" else name
+
+    private fun decodeInline(b64: String): ImageBitmap? = runCatching {
+        val bytes = android.util.Base64.decode(b64, android.util.Base64.NO_WRAP)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    }.getOrNull()
+
+    /**
+     * 相册 URI → 内嵌 base64（256px JPEG，质量 80，约 15KB）。
+     *
+     * 全程 IO 线程：原图动辄 4000×3000，解码 + 裁切 + 压缩在主线程上是 ANR。
+     */
+    suspend fun encodeInline(ctx: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            val full = ctx.contentResolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(it)
+            } ?: return@runCatching null
+            val side = minOf(full.width, full.height)
+            val square = Bitmap.createBitmap(full, (full.width - side) / 2, (full.height - side) / 2, side, side)
+            val scaled = Bitmap.createScaledBitmap(square, SIDE, SIDE, true)
+            val out = java.io.ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, 80, out)
+            full.recycle()
+            if (square !== full) square.recycle()
+            if (scaled !== square) scaled.recycle()
+            android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
         }.getOrNull()
     }
 
@@ -80,7 +130,7 @@ object AvatarStore {
      * [loadAsync] 回来再替换。
      */
     fun peek(name: String): ImageBitmap? =
-        if (name.isBlank()) null else cache.get(name)
+        if (name.isBlank()) null else cache.get(keyOf(name))
 
     /**
      * 异步读盘解码。
