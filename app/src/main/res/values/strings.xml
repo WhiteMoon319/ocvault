@@ -813,7 +813,7 @@
     <string name="ai_lint_timeline_lit">校全程</string>
     <!-- 文章 -->
     <string name="tab_articles">文章</string>
-    <string name="tab_articles_lit">文墨</string>
+    <string name="tab_articles_lit">篇籍见意</string>
     <string name="art_new">新建</string>
     <string name="art_new_lit">新构</string>
     <string name="art_empty">还没有文章</string>
