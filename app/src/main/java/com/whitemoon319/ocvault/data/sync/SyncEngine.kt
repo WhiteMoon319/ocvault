@@ -109,8 +109,16 @@ class SyncEngine(
                             val srv = r.server
                             val local = repo.rawItem(r.id)
                             if (srv != null && local != null) {
-                                repo.recordConflict(local, srv)
-                                conflictCount++
+                                /*
+                                 * 先看内容：一样就只是「服务端已经收下了、响应丢了」，
+                                 * 对齐 rev 收工，不要拿去打扰用户。
+                                 */
+                                if (repo.adoptIfSameContent(local, srv)) {
+                                    pushed++
+                                } else {
+                                    repo.recordConflict(local, srv)
+                                    conflictCount++
+                                }
                             }
                         }
 

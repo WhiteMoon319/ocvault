@@ -561,6 +561,35 @@ class VaultRepo(
     /** 取原始行（不解码成领域对象）。同步层要的是 payload 字符串本身 */
     suspend fun rawItem(id: String): ItemEntity? = items.get(uid, id)
 
+    /**
+     * 推送被判冲突，但两边内容其实一样 —— 直接对齐 rev，不当冲突记。
+     *
+     * ── 这种「假冲突」怎么来的 ────────────────────────────────
+     *
+     * 服务端判冲突只看 `baseRev !== 当前 rev`，不看内容。而请求可能**已经送达
+     * 服务端并被处理、只是响应在回程丢了**（超时、切网、进程被杀）：
+     *
+     *   push(baseRev=1, 内容X) → 服务端 rev 变 2、存下 X → 响应丢失
+     *   重试 push(baseRev=1, 内容X) → 服务端 rev=2 ≠ 1 → 判冲突
+     *
+     * 此时服务端存的就是客户端这份内容。用户打开冲突列表，看到两个一模一样的
+     * 版本互相「冲突」，还得点一次「保留哪份」——选哪个结果都一样。
+     *
+     * 判据用扁平 map 而不是字符串：同一份数据在不同次序列化里键序可能不同，
+     * 字符串比会漏掉真正相同的两份。
+     */
+    suspend fun adoptIfSameContent(local: ItemEntity, server: SyncRecord): Boolean {
+        if (local.deleted != server.deleted) return false
+        val a = PayloadDelta.flat(local.payload)
+        val b = PayloadDelta.flat(server.payload.toString())
+        if (a.isEmpty() && b.isEmpty()) return false
+        if (a != b) return false
+        items.upsert(
+            local.copy(rev = server.rev, serverSeq = server.serverSeq, dirty = false)
+        )
+        return true
+    }
+
     /** 推送成功：回填服务端分配的 rev / serverSeq，并退出 dirty 队列 */
     suspend fun markPushed(id: String, rev: Int, serverSeq: Long) {
         val prev = items.get(uid, id) ?: return
