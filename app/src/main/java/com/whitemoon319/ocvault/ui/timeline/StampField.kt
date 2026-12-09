@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -29,6 +31,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AssistChip
 import com.whitemoon319.ocvault.data.model.TimelineEvent
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.Era
@@ -58,11 +61,35 @@ internal fun StampField(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.width(72.dp))
-        TextButton(onClick = { open = true }) {
-            Text(if (stamp == null) tr(R.string.stamp_unset) else stampText(eras, stamp))
+        /*
+         * ── 这一行曾经把「清除」挤出屏幕 ──────────────────────────────
+         *
+         * 三个子项都没有 weight，Row 按顺序测量，后面的只能拿剩下的空间。
+         * 算一下：标签 72 + 时间（「公元618年6月18日」约 196 + 按钮内边距 32）
+         * + 清除（58 + 32）= 390dp，在 360dp 的屏上必然溢出 ——
+         * 清除按钮被压成 0 宽，看上去就是「时间填了之后删不掉」。
+         *
+         * 所以：时间那个按钮吃掉剩下的宽度并允许省略，清除换成图标
+         * （文字「清除」光 minWidth 就要 58dp，太贵）。
+         */
+        TextButton(
+            onClick = { open = true },
+            modifier = Modifier.weight(1f, fill = false),
+        ) {
+            Text(
+                if (stamp == null) tr(R.string.stamp_unset) else stampText(eras, stamp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         if (stamp != null) {
-            TextButton(onClick = { onPick(null) }) { Text(tr(R.string.stamp_clear)) }
+            IconButton(onClick = { onPick(null) }, modifier = Modifier.size(36.dp)) {
+                Icon(
+                    Icons.Outlined.Close,
+                    contentDescription = tr(R.string.stamp_clear),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
     if (open) {
