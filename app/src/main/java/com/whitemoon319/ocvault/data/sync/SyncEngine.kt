@@ -8,6 +8,7 @@ import com.whitemoon319.ocvault.data.net.ApiException
 import com.whitemoon319.ocvault.data.net.OcApi
 import com.whitemoon319.ocvault.data.net.SyncOp
 import com.whitemoon319.ocvault.data.net.SyncPushRequest
+import com.whitemoon319.ocvault.data.net.friendlyMessage
 import com.whitemoon319.ocvault.data.repo.VaultRepo
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
