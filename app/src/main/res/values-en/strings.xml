@@ -811,4 +811,41 @@
     <string name="ai_lint_moment_lit">Check this moment</string>
     <string name="ai_lint_timeline">Check the whole timeline</string>
     <string name="ai_lint_timeline_lit">Check the timeline</string>
+    <!-- Articles -->
+    <string name="tab_articles">Articles</string>
+    <string name="tab_articles_lit">Articles</string>
+    <string name="art_new">New</string>
+    <string name="art_new_lit">New</string>
+    <string name="art_empty">No articles yet</string>
+    <string name="art_empty_lit">No articles</string>
+    <string name="art_empty_hint">Tap + at the bottom right to start writing.</string>
+    <string name="art_empty_hint_lit">Tap + to begin.</string>
+    <string name="art_untitled">Untitled</string>
+    <string name="art_untitled_lit">Untitled</string>
+    <string name="art_uncategorized">Uncategorized</string>
+    <string name="art_uncategorized_lit">Uncategorized</string>
+    <string name="art_meta">%1$s · %2$d chars</string>
+    <string name="art_meta_lit">%1$s · %2$d</string>
+    <string name="art_words_n">%1$d chars</string>
+    <string name="art_words_n_lit">%1$d chars</string>
+    <string name="art_body_hint">Start writing…</string>
+    <string name="art_body_hint_lit">Start writing…</string>
+    <string name="art_info">Details</string>
+    <string name="art_info_lit">Details</string>
+    <string name="art_category">Category</string>
+    <string name="art_category_lit">Category</string>
+    <string name="art_book">Book</string>
+    <string name="art_book_lit">Book</string>
+    <string name="art_book_hint">Empty = uncategorized</string>
+    <string name="art_book_hint_lit">Empty = uncategorized</string>
+    <string name="art_autosave">Auto-saved</string>
+    <string name="art_autosave_lit">Auto-saved</string>
+    <string name="art_delete">Delete</string>
+    <string name="art_delete_lit">Delete</string>
+    <string name="art_delete_confirm">Delete this piece? This cannot be undone.</string>
+    <string name="art_delete_confirm_lit">Delete it?</string>
+    <string name="art_too_long">Over 15000 chars — consider splitting</string>
+    <string name="art_too_long_lit">Over 15000 — consider splitting</string>
+    <string name="cancel">Cancel</string>
+    <string name="cancel_lit">Cancel</string>
 </resources>
