@@ -134,7 +134,56 @@ object PayloadDelta {
             cur = edit(cur, splitPath(p), el, delete = false)
         }
 
-        return cur.toString()
+        /*
+         * 最后塌陷空容器。
+         *
+         * ── 这修的是「清空之后还是显示旧值」的第二种形态 ──────────────
+         *
+         * 删除阶段只删**叶子**路径（`/birth/eraId`、`/birth/year`…）。
+         * 而 `birth` 是一个对象，它的叶子被删光之后，节点本身还在，变成 `{}`：
+         *
+         *     模板 {"birth":{"eraId":"e1","year":618}}  目标 {"birth":null}
+         *     还原出来 {"birth":{}}   ← 反序列化成 Stamp(0,0,0)，不是 null
+         *
+         * 于是「把生日清掉」在回滚历史之后会变成「生日是公元 0 年」——
+         * 界面上看就是删不掉。和数组尾部那个空壳是同一类问题：结构节点
+         * 没有跟着叶子一起消失。
+         *
+         * 判据很窄：**模板里非空、还原后为空**才删。本来就空的对象不动。
+         */
+        return collapse(root, cur).toString()
+    }
+
+    private fun isEmptyContainer(el: JsonElement): Boolean = when (el) {
+        is JsonObject -> el.isEmpty()
+        is JsonArray -> el.isEmpty()
+        else -> false
+    }
+
+    private fun isNonEmptyContainer(el: JsonElement): Boolean = when (el) {
+        is JsonObject -> el.isNotEmpty()
+        is JsonArray -> el.isNotEmpty()
+        else -> false
+    }
+
+    /** 模板里非空、还原后变空的容器节点，从结果里去掉（见 rebuild 末尾的说明） */
+    private fun collapse(tpl: JsonElement, cur: JsonElement): JsonElement {
+        if (tpl is JsonObject && cur is JsonObject) {
+            val out = LinkedHashMap<String, JsonElement>(cur.size)
+            cur.forEach { (k, v) ->
+                val t = tpl[k]
+                val next = if (t != null) collapse(t, v) else v
+                if (t != null && isNonEmptyContainer(t) && isEmptyContainer(next)) return@forEach
+                out[k] = next
+            }
+            return JsonObject(out)
+        }
+        if (tpl is JsonArray && cur is JsonArray) {
+            return JsonArray(
+                cur.mapIndexed { i, v -> tpl.getOrNull(i)?.let { collapse(it, v) } ?: v }
+            )
+        }
+        return cur
     }
 
     /* ═════════════════════ 数组索引对齐 ═════════════════════ */

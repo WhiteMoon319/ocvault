@@ -118,4 +118,48 @@ class PayloadDeltaTest {
         assertEquals(patch.set, back.set)
         assertEquals(patch.del, back.del)
     }
+
+    /* ───────────────── 对象：清空之后必须真的变成 null ───────────────── */
+
+    /**
+     * 把 `birth` 从「有值」改成 `null`。
+     *
+     * 删除阶段只删叶子（`/birth/eraId` 等），对象节点本身会留下成 `{}`，
+     * 反序列化就是 `Stamp(year = 0)` —— 界面上表现为「生日删掉了，但显示
+     * 公元 0 年」。这是 collapse() 存在的理由。
+     */
+    @Test
+    fun `清空对象字段_还原后该键真的不存在`() {
+        val tpl = """{"name":"祁昭","birth":{"eraId":"e1","year":618,"month":6,"day":18}}"""
+        val next = """{"name":"祁昭"}"""
+        val back = roundTrip(tpl, next)
+        assertSame(next, back)
+        // 不能是 "birth":{} —— 那会反序列化成 Stamp(0,0,0)
+        assertEquals(null, json.parseToJsonElement(back).let {
+            (it as kotlinx.serialization.json.JsonObject)["birth"]
+        })
+    }
+
+    /** 本来就空的对象不该被动 —— 判据是「模板里非空、还原后为空」 */
+    @Test
+    fun `模板里本来就空的容器保持原样`() {
+        val tpl = """{"name":"未命名","fields":[]}"""
+        val next = """{"name":"祁昭","fields":[]}"""
+        assertSame(next, roundTrip(tpl, next))
+    }
+
+    /** 清空后再填回去，也要能还原 —— 别把「塌陷」做成不可逆的破坏 */
+    @Test
+    fun `清空之后重新填值_还能还原`() {
+        val tpl = """{"birth":{"year":618}}"""
+        val cleared = """{}"""
+        val refilled = """{"birth":{"year":630}}"""
+
+        var map = PayloadDelta.flat(tpl)
+        map = PayloadDelta.apply(map, PayloadDelta.diff(PayloadDelta.flat(tpl), PayloadDelta.flat(cleared)))
+        assertSame(cleared, PayloadDelta.rebuild(tpl, map))
+
+        map = PayloadDelta.apply(map, PayloadDelta.diff(PayloadDelta.flat(cleared), PayloadDelta.flat(refilled)))
+        assertSame(refilled, PayloadDelta.rebuild(tpl, map))
+    }
 }
