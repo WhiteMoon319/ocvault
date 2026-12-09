@@ -35,17 +35,35 @@ print('代码引用:', len(refs), ' 缺失:', sorted(refs - set(zh)) or 'none')
 
 
 def args_of(src, i):
+    """数 `tr(...)` 的实参个数。
+
+    两个坑都在这里踩过：
+
+    · 嵌套调用里的逗号不算 —— 靠 depth 区分；
+    · **尾随逗号不算一个参数**。Kotlin 风格普遍是
+
+          tr(
+              R.string.x,
+              other(...),
+          )
+
+      最后一个逗号后面只有空白就结束，按「见到逗号就 +1」会数出 4 个参数。
+    """
     depth, args = 0, 0
+    last_comma = -1
     while i < len(src):
         c = src[i]
         if c in '([{':
             depth += 1
         elif c in ')]}':
             if depth == 0:
+                if last_comma >= 0 and src[last_comma + 1:i].strip() == '':
+                    args -= 1
                 return args
             depth -= 1
         elif c == ',' and depth == 0:
             args += 1
+            last_comma = i
         i += 1
     return args
 
