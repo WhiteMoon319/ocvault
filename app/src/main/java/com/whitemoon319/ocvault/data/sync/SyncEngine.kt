@@ -101,6 +101,16 @@ class SyncEngine(
              */
             repo.purgeIdenticalConflicts()
 
+            /*
+             * 顺手清一次过期墓碑：30 天前删的、而且已经推送成功的那些。
+             *
+             * 服务端每小时也在做同一件事（OCService 的 purgeTombstones）。
+             * 两边都清，回收站才不会永远堆着十年前删掉的人。
+             *
+             * 失败不影响同步本身 —— 这次清不动，下次再来。
+             */
+            runCatching { repo.purgeOldTombstones() }
+
             /* ─────────── ① 推：本地 dirty → 服务端 ─────────── */
             val dirty = repo.dirtyItems()
             batches(dirty).forEach { batch ->

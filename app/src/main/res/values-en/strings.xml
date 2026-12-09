@@ -45,8 +45,8 @@
     <string name="trash_title_lit">Trash</string>
     <string name="trash_empty">Trash is empty</string>
     <string name="trash_empty_lit">Trash is empty</string>
-    <string name="trash_empty_hint">Deleted items stay here and can be restored</string>
-    <string name="trash_empty_hint_lit">Deleted items stay here and can be restored</string>
+    <string name="trash_empty_hint">Deleted items stay here for 30 days and can be restored; they are then removed</string>
+    <string name="trash_empty_hint_lit">Deleted items stay here for 30 days and can be restored; they are then removed</string>
     <string name="trash_restore">Restore</string>
     <string name="trash_restore_lit">Restore</string>
     <string name="set_export">Export everything</string>

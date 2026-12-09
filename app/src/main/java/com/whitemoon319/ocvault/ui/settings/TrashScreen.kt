@@ -111,6 +111,20 @@ fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
                 modifier = Modifier.padding(pad).fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 40.dp),
             ) {
+                /*
+                 * 列表非空时也要说清保留期。
+                 *
+                 * 只在空状态显示这句，等于「东西真在里面的时候反而看不到」——
+                 * 而恰恰是这时候用户才会想「这些会一直留着吗」。
+                 */
+                item {
+                    Text(
+                        tr(R.string.trash_empty_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                    )
+                }
                 items(rows, key = { it.id }) { row ->
                     TrashRow(row = row, onRestore = { vm.restoreFromTrash(row.id) })
                     ListItemDivider()

@@ -94,6 +94,20 @@ interface ItemDao {
     @Query("DELETE FROM oc_item WHERE ownerUid = :uid")
     suspend fun wipe(uid: String)
 
+    /**
+     * 清理过期的本地墓碑。
+     *
+     * ⚠ `dirty = 0` 是必须的：还没推上去的删除（dirty=1）如果在这里被删掉，
+     * 服务端就永远收不到「这条删了」，换台设备一看它还在。
+     *
+     * 只清「已经同步过的」墓碑：那次删除服务端已经知道，本地这条只剩占地方。
+     */
+    @Query(
+        "DELETE FROM oc_item WHERE ownerUid = :uid AND deleted = 1 " +
+            "AND dirty = 0 AND updatedAt < :cutoff"
+    )
+    suspend fun purgeTombstones(uid: String, cutoff: Long): Int
+
     @Query("SELECT * FROM oc_item WHERE ownerUid = :uid AND dirty = 1 ORDER BY updatedAt ASC")
     suspend fun dirtyOf(uid: String): List<ItemEntity>
 

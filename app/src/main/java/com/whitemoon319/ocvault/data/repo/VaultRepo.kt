@@ -272,6 +272,24 @@ class VaultRepo(
      */
 
     /**
+     * 物理删掉过期的本地墓碑，返回删了几条。
+     *
+     * ── 为什么可以删 ────────────────────────────────────────────
+     *
+     * 墓碑的作用只有一个：把「这条删了」传播给其他设备和未来的自己。
+     * 一旦提交并推送成功（dirty = 0），服务端已经知道，本地这条就只剩占地方。
+     *
+     * 保留期和服务端一致（`OCService/src/sync.mjs` 的 `TOMBSTONE_DAYS = 30`）。
+     * 服务端先清、客户端后清都没关系：谁先清掉，都不会让删除重新出现 ——
+     * 除非一台设备离线超过保留期才回来（见服务端那段说明）。
+     */
+    suspend fun purgeOldTombstones(keepDays: Int = 30): Int {
+        if (keepDays <= 0) return 0
+        val cutoff = nowMs() - keepDays * 24L * 3600 * 1000
+        return items.purgeTombstones(uid, cutoff)
+    }
+
+    /**
      * 把整个档案导成一个 JSON 字符串。
      *
      * ── 为什么导出的是 payload 原文 ────────────────────────────────

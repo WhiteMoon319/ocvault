@@ -52,8 +52,8 @@
     <string name="trash_title_lit">弃档</string>
     <string name="trash_empty">回收站是空的</string>
     <string name="trash_empty_lit">此中空无</string>
-    <string name="trash_empty_hint">删掉的东西会留在这里，可以恢复</string>
-    <string name="trash_empty_hint_lit">删者留此，犹可复之</string>
+    <string name="trash_empty_hint">删掉的东西会留在这里 30 天，随时可以恢复；之后自动清除</string>
+    <string name="trash_empty_hint_lit">删者留此三十日，随时可复；过此自去</string>
     <string name="trash_restore">恢复</string>
     <string name="trash_restore_lit">复之</string>
     <!-- 整档导出 -->
