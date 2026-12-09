@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.ui.article
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,8 +10,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -40,11 +43,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.Article
+import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.text.tr
 import kotlinx.coroutines.delay
@@ -62,6 +70,11 @@ private const val SOFT_LIMIT = 15_000
  * ── 为什么正文是 BasicTextField 而不是 OutlinedTextField ──
  * 后者自带边框、内边距和内部滚动，一篇文章几千字时滚动会和外面叠在一起。
  * 正文要的就是「一整块可以随意滚的纸」。
+ *
+ * ── 为什么要维护 linkedOcIds，而不是只留文本 ──────────────
+ * novelWriter 的 `@char:李世民` 只是字符串匹配：角色一改名，引用就断了。
+ * 我们有角色的 id，所以插入时写 id、保存时再扫一遍正文补齐 ——
+ * 改名不断链，手打的 `@名字` 也认。角色页那头的反向查询才有意义。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,9 +83,19 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     var loaded by remember(id) { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
+    var showMention by remember { mutableStateOf(false) }
+    /*
+     * 正文用 TextFieldValue 而不是 String：@ 引用要「插在光标处」，
+     * 拿不到 selection 就只能追加到末尾，那没法用。
+     */
+    var field by remember(id) { mutableStateOf(TextFieldValue("")) }
+
+    val ocs by vm.ocs.collectAsStateWithLifecycle()
 
     LaunchedEffect(id) {
-        draft = vm.loadArticle(id)
+        val a = vm.loadArticle(id)
+        draft = a
+        if (a != null) field = TextFieldValue(a.body)
         loaded = true
     }
     /*
@@ -84,6 +107,15 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     LaunchedEffect(draft) {
         val d = draft
         if (!loaded || d == null) return@LaunchedEffect
+        /* 先把正文里出现的人补进关联（手打的 @名字 也算）。补完回写一次，下一轮再存 */
+        val mentioned = ocs.mapNotNull { oc ->
+            if (oc.name.isNotBlank() && d.body.contains("@" + oc.name)) oc.id else null
+        }
+        val merged = (d.linkedOcIds + mentioned).distinct()
+        if (merged.size != d.linkedOcIds.size) {
+            draft = d.copy(linkedOcIds = merged)
+            return@LaunchedEffect
+        }
         delay(800)
         vm.saveArticle(d)
     }
@@ -177,14 +209,17 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                     .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
                 BasicTextField(
-                    value = a.body,
-                    onValueChange = { draft = a.copy(body = it) },
+                    value = field,
+                    onValueChange = {
+                        field = it
+                        draft = a.copy(body = it.text)
+                    },
                     textStyle = bodyStyle,
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     modifier = Modifier.fillMaxWidth(),
                     decorationBox = { inner ->
                         Box {
-                            if (a.body.isEmpty()) {
+                            if (field.text.isEmpty()) {
                                 Text(
                                     tr(R.string.art_body_hint),
                                     style = bodyStyle,
@@ -204,10 +239,13 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                TextButton(onClick = { showMention = true }) {
+                    Text(tr(R.string.art_mention), style = MaterialTheme.typography.labelMedium)
+                }
                 Text(
                     tr(R.string.art_words_n, a.wordCount),
                     style = MaterialTheme.typography.labelSmall,
@@ -224,6 +262,7 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                         tr(R.string.art_too_long),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(end = 8.dp),
                     )
                 }
             }
@@ -233,8 +272,26 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     if (showInfo) {
         ArticleInfoDialog(
             article = a,
+            ocs = ocs,
             onDismiss = { showInfo = false },
             onChange = { draft = it },
+        )
+    }
+    if (showMention) {
+        MentionDialog(
+            ocs = ocs,
+            onDismiss = { showMention = false },
+            onPick = { name ->
+                showMention = false
+                val ins = "@$name"
+                val sel = field.selection
+                val txt = field.text
+                val s = (if (sel.collapsed) sel.start else sel.min).coerceIn(0, txt.length)
+                val e = (if (sel.collapsed) sel.end else sel.max).coerceIn(0, txt.length)
+                val next = txt.substring(0, s) + ins + txt.substring(e)
+                field = TextFieldValue(next, TextRange(s + ins.length))
+                draft = a.copy(body = next)
+            },
         )
     }
     if (confirmDelete) {
@@ -259,15 +316,19 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     }
 }
 
-/** 作品 / 分类。写作时看不见，需要时点顶栏那个 ⓘ */
+/** 作品 / 分类 / 已关联的角色。写作时看不见，需要时点顶栏那个 ⓘ */
 @Composable
 private fun ArticleInfoDialog(
     article: Article,
+    ocs: List<Oc>,
     onDismiss: () -> Unit,
     onChange: (Article) -> Unit,
 ) {
     var book by remember(article.id) { mutableStateOf(article.book) }
     var category by remember(article.id) { mutableStateOf(article.category) }
+    val linked = remember(article.linkedOcIds, ocs) {
+        article.linkedOcIds.mapNotNull { lid -> ocs.firstOrNull { it.id == lid }?.name }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.art_info)) },
@@ -288,6 +349,18 @@ private fun ArticleInfoDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (linked.isNotEmpty()) {
+                    Text(
+                        tr(R.string.art_linked_n, linked.size),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        linked.joinToString("、"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
             }
         },
         confirmButton = {
@@ -299,6 +372,72 @@ private fun ArticleInfoDialog(
             }
         },
         dismissButton = {
+            TextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) }
+        },
+    )
+}
+
+/** 挑一个角色插进正文。插的是 `@名字`，落在光标处 */
+@Composable
+private fun MentionDialog(
+    ocs: List<Oc>,
+    onDismiss: () -> Unit,
+    onPick: (String) -> Unit,
+) {
+    var q by remember { mutableStateOf("") }
+    val hits = remember(q, ocs) {
+        val base = if (q.isBlank()) ocs
+        else ocs.filter { it.name.contains(q, true) || it.subtitle.contains(q, true) }
+        base.sortedBy { it.name }.take(60)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr(R.string.art_mention_title)) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = q,
+                    onValueChange = { q = it },
+                    placeholder = { Text(tr(R.string.art_mention_search)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                if (hits.isEmpty()) {
+                    Text(
+                        tr(R.string.art_mention_none),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    LazyColumn(Modifier.heightIn(max = 280.dp)) {
+                        items(hits, key = { it.id }) { oc ->
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onPick(oc.name) }
+                                    .padding(vertical = 8.dp),
+                            ) {
+                                Text(
+                                    oc.name.ifBlank { tr(R.string.art_untitled) },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                if (oc.subtitle.isNotBlank()) {
+                                    Text(
+                                        oc.subtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
             TextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) }
         },
     )

@@ -848,4 +848,14 @@
     <string name="art_too_long_lit">逾万五千字，宜分之</string>
     <string name="cancel">取消</string>
     <string name="cancel_lit">罢</string>
+    <string name="art_mention">引用</string>
+    <string name="art_mention_lit">引</string>
+    <string name="art_mention_title">插入角色引用</string>
+    <string name="art_mention_title_lit">引其名</string>
+    <string name="art_mention_search">搜角色</string>
+    <string name="art_mention_search_lit">索</string>
+    <string name="art_mention_none">没有匹配的角色</string>
+    <string name="art_mention_none_lit">无此人</string>
+    <string name="art_linked_n">%1$d 个角色关联</string>
+    <string name="art_linked_n_lit">联 %1$d 人</string>
 </resources>
