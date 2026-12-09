@@ -117,21 +117,140 @@ object PayloadDelta {
         val root = runCatching { json.parseToJsonElement(template) }.getOrNull()
             ?: JsonObject(emptyMap())
 
-        var cur: JsonElement = root
+        /* 先把数组索引对齐 —— 见 normalizeArrays 的说明 */
+        val aligned = normalizeArrays(root, map)
+
+        var cur: JsonElement = aligned.template
 
         /* 先删：模板里有、map 里没有的路径。深的先删，避免父节点提前消失 */
-        val templatePaths = flat(template).keys
-        (templatePaths - map.keys)
+        val templatePaths = flat(aligned.template.toString()).keys
+        (templatePaths - aligned.map.keys)
             .sortedByDescending { it.count { c -> c == '/' } }
             .forEach { cur = edit(cur, splitPath(it), null, delete = true) }
 
         /* 再填 */
-        map.forEach { (p, vText) ->
+        aligned.map.forEach { (p, vText) ->
             val el = runCatching { json.parseToJsonElement(vText) }.getOrNull() ?: return@forEach
             cur = edit(cur, splitPath(p), el, delete = false)
         }
 
         return cur.toString()
+    }
+
+    /* ═════════════════════ 数组索引对齐 ═════════════════════ */
+
+    private data class Aligned(val template: JsonElement, val map: Map<String, String>)
+
+    /**
+     * 把数组索引压成 0..n-1，并把模板里那个数组裁成同样长度。
+     *
+     * ── 这修的是一个真 bug ────────────────────────────────────
+     *
+     * 数组删掉中间一项后，扁平 map 的索引会整体前移；而 [rebuild] 的删除阶段是按
+     * 「模板有、map 没有」的路径逐个删 key —— 删数组元素内部的 key **不会让数组变短**，
+     * 于是尾部留下一个空壳：
+     *
+     *     模板 {"fields":[a,b,c]}  目标 {"fields":[a,c]}
+     *     旧实现还原出来是 {"fields":[a,c,{}]}   ← 多一个空字段
+     *
+     * 这个空壳一旦被再保存一次就会写进 payload，成为永久脏数据。界面上表现为
+     * 「回滚历史之后凭空多了一个空白字段」，而且删不掉（它是数组元素，不是字段值）。
+     *
+     * 所以在删之前先把索引重映射成连续的、把模板数组裁成同样长度。之后删除阶段
+     * 只会处理对象里的 key，不再碰数组结构。
+     *
+     * 深的重映射先做：外层数组的索引一变，内层的路径前缀就跟着变了。
+     */
+    private fun normalizeArrays(template: JsonElement, map: Map<String, String>): Aligned {
+        val arrays = mutableListOf<String>()
+        collectArrays(template, "", arrays)
+        if (arrays.isEmpty()) return Aligned(template, map)
+
+        var tpl = template
+        var m = map
+
+        arrays.sortedByDescending { it.count { c -> c == '/' } }.forEach { p ->
+            val prefix = "$p/"
+            val idxs = m.keys.mapNotNull { k ->
+                if (!k.startsWith(prefix)) return@mapNotNull null
+                k.removePrefix(prefix).substringBefore('/').toIntOrNull()
+            }.distinct().sorted()
+
+            /* 空数组：不处理。它由 map 里那条 "[]" 标记维持 */
+            if (idxs.isEmpty()) return@forEach
+
+            val remap = idxs.withIndex().associate { (newI, oldI) -> oldI to newI }
+            val identity = remap.all { (k, v) -> k == v }
+            if (identity && currentArrayLen(tpl, splitPath(p)) == idxs.size) return@forEach
+
+            val renamed = LinkedHashMap<String, String>(m.size)
+            m.forEach { (k, v) ->
+                if (!k.startsWith(prefix)) {
+                    renamed[k] = v
+                } else {
+                    val rest = k.removePrefix(prefix)
+                    val head = rest.substringBefore('/')
+                    val tail = rest.removePrefix(head)
+                    val newI = head.toIntOrNull()?.let { remap[it] }
+                    if (newI == null) renamed[k] = v
+                    else renamed["$prefix$newI$tail"] = v
+                }
+            }
+            m = renamed
+            tpl = resizeArray(tpl, splitPath(p), idxs.size)
+        }
+        return Aligned(tpl, m)
+    }
+
+    /** 模板里所有数组节点的路径（JSON Pointer 风格） */
+    private fun collectArrays(el: JsonElement, path: String, out: MutableList<String>) {
+        when (el) {
+            is JsonObject -> el.forEach { (k, v) -> collectArrays(v, "$path/$k", out) }
+            is JsonArray -> {
+                if (path.isNotEmpty()) out += path
+                el.forEachIndexed { i, v -> collectArrays(v, "$path/$i", out) }
+            }
+            else -> Unit
+        }
+    }
+
+    private fun currentArrayLen(root: JsonElement, parts: List<String>): Int {
+        var node: JsonElement = root
+        for (p in parts) {
+            node = when (node) {
+                is JsonObject -> node[p] ?: return 0
+                is JsonArray -> node.getOrNull(p.toIntOrNull() ?: return 0) ?: return 0
+                else -> return 0
+            }
+        }
+        return (node as? JsonArray)?.size ?: 0
+    }
+
+    /** 把路径 [parts] 上的数组裁/补成 [n] 个元素 */
+    private fun resizeArray(node: JsonElement, parts: List<String>, n: Int): JsonElement {
+        if (parts.isEmpty()) {
+            if (node !is JsonArray) return node
+            val list = node.toMutableList()
+            while (list.size < n) list += JsonObject(emptyMap())
+            return JsonArray(list.take(n))
+        }
+        val head = parts.first()
+        val rest = parts.drop(1)
+        return when (node) {
+            is JsonObject -> {
+                val map = node.toMutableMap()
+                map[head]?.let { map[head] = resizeArray(it, rest, n) }
+                JsonObject(map)
+            }
+            is JsonArray -> {
+                val idx = head.toIntOrNull() ?: return node
+                if (idx !in node.indices) return node
+                val list = node.toMutableList()
+                list[idx] = resizeArray(list[idx], rest, n)
+                JsonArray(list)
+            }
+            else -> node
+        }
     }
 
     private fun splitPath(path: String): List<String> =
