@@ -23,18 +23,31 @@ import java.io.IOException
 fun friendlyMessage(e: Throwable): String {
     Log.w("OcError", "原始错误", e)
 
+    /*
+     * ApiException 优先用它自己的 message。
+     *
+     * ── 这里踩过一次坑 ────────────────────────────────────
+     *
+     * 一开始我按状态码分类，把 401 一律翻成「登录已过期，请重新登录」。
+     * 结果**登录接口密码错了也返回 401**，用户输错密码看到的是「登录已过期」——
+     * 他以为自己被踢下线了，于是反复重登，越登越乱。
+     *
+     * 服务端那几条 message 本来就是写给用户看的：
+     *   401 「请先登录」/「登录已失效，请重新登录」/「用户名或密码不正确」
+     *   4xx 「密码强度不够」「账号已存在」
+     * 按状态码重写只会把这层信息抹掉。所以顺序反过来：**先信服务端，再兜底**。
+     */
+    if (e is ApiException) {
+        val fromServer = e.message.takeIf { it.isNotBlank() && it != e.code }
+        return fromServer ?: when {
+            e.status >= 500 -> "服务端出错了，稍后再试"
+            e.isUnauthorized -> "登录已失效，请重新登录"
+            e.status == 413 -> "一次要同步的内容太多"
+            else -> "请求被服务端拒绝（${e.status}）"
+        }
+    }
+
     return when {
-        e is ApiException && e.isUnauthorized -> "登录已过期，请重新登录"
-        e is ApiException && e.status == 413 -> "一次要同步的内容太多"
-        e is ApiException && e.status >= 500 -> "服务端出错了，稍后再试"
-        /*
-         * 4xx 用服务端自己的说法。
-         *
-         * 服务端的错误体是 { code, message }，message 是写给用户看的（「密码错误」
-         * 「账号已存在」），比「请求被拒绝（400）」有用得多 —— 这条链路不能一刀切。
-         */
-        e is ApiException && e.status >= 400 ->
-            e.message.takeIf { it.isNotBlank() } ?: "请求被服务端拒绝（${e.status}）"
         /*
          * 本地校验抛的异常，message 本身就是给用户看的（「先贴一段文字」）。
          * 这类不能用通用话术盖掉。
