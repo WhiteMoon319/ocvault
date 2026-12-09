@@ -168,7 +168,8 @@ class SyncEngine(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            val msg = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+            /* 存人话，不存 e.message —— 这一列会被设置页原样显示 */
+            val msg = friendlyMessage(e)
             repo.saveSyncError(msg)
             /*
              * 401 才清会话。服务不可达不是未登录 —— 把它当 401 处理会把用户

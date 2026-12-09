@@ -17,6 +17,7 @@ import com.whitemoon319.ocvault.data.net.LintIssue
 import com.whitemoon319.ocvault.data.net.LintResponse
 import com.whitemoon319.ocvault.data.net.MeResponse
 import com.whitemoon319.ocvault.data.net.OcApi
+import com.whitemoon319.ocvault.data.net.friendlyMessage
 import com.whitemoon319.ocvault.data.net.QuizQuestion
 import com.whitemoon319.ocvault.data.net.QuizRelation
 import com.whitemoon319.ocvault.data.net.QuizRequest
@@ -96,7 +97,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             _authBusy.value = true
             _authError.value = null
             val r = auth.login(username, password)
-            r.onFailure { _authError.value = it.message ?: "登录失败" }
+            r.onFailure { _authError.value = friendlyMessage(it) }
             _authBusy.value = false
             onDone(r.isSuccess)
             if (r.isSuccess) refreshMe()
@@ -283,9 +284,11 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
+                /* 同上：e.message 是给开发者看的，用户只需要知道「为什么失败」 */
+                val why = friendlyMessage(e)
                 _aiQuestions.value = emptyList()
-                _aiNote.value = e.message ?: "AI 请求失败"
-                emitHint(R.string.hint_quiz_failed, e.message.orEmpty())
+                _aiNote.value = why
+                emitHint(R.string.hint_quiz_failed, why)
             } finally {
                 _aiBusy.value = false
             }
@@ -554,7 +557,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             _structure.value = r.fold(
                 onSuccess = { cur.copy(busy = false, done = true, fields = it) },
                 onFailure = {
-                    cur.copy(busy = false, done = true, error = it.message ?: "拆解失败")
+                    cur.copy(busy = false, done = true, error = friendlyMessage(it))
                 },
             )
             r.fold(
@@ -564,7 +567,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
                         else "拆好了：${list.size} 个字段"
                     )
                 },
-                onFailure = { emitHint(R.string.hint_structure_failed, it.message.orEmpty()) },
+                onFailure = { emitHint(R.string.hint_structure_failed, friendlyMessage(it)) },
             )
         }
     }
@@ -597,7 +600,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
                     cur.copy(busy = false, done = true, issues = it.issues, truncated = it.truncated)
                 },
                 onFailure = {
-                    cur.copy(busy = false, done = true, error = it.message ?: "挑刺失败")
+                    cur.copy(busy = false, done = true, error = friendlyMessage(it))
                 },
             )
             r.fold(
@@ -607,7 +610,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
                         else "挑刺完成：${it.issues.size} 条"
                     )
                 },
-                onFailure = { emitHint(R.string.hint_lint_failed, it.message.orEmpty()) },
+                onFailure = { emitHint(R.string.hint_lint_failed, friendlyMessage(it)) },
             )
         }
     }
