@@ -121,6 +121,7 @@ internal object LiteraryMap {
     R.string.art_ai_chars to R.string.art_ai_chars_lit,
     R.string.art_ai_notes to R.string.art_ai_notes_lit,
     R.string.art_ai_no_notes to R.string.art_ai_no_notes_lit,
+    R.string.art_ai_bulk to R.string.art_ai_bulk_lit,
     R.string.art_ai_stale to R.string.art_ai_stale_lit,
     R.string.hint_polish_running to R.string.hint_polish_running_lit,
     R.string.hint_polish_empty to R.string.hint_polish_empty_lit,
