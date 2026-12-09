@@ -231,6 +231,52 @@ data class LintResponse(
     val truncated: Boolean = false,
 )
 
+/* ─────────────────── 文章校对 / 润色 ─────────────────── */
+
+/**
+ * 请 AI 校对或润色一段正文。
+ *
+ * [mode] 是两件不同的事，不是一个任务的强度档位：
+ * - `proof`：只改错别字、病句、标点。模型的改动直接可验证，改多了就是错。
+ * - `polish`：让表达更顺。主观成分大，靠 prompt 里那条「不夺走作者的笔」压着。
+ */
+@Serializable
+data class PolishRequest(
+    val text: String,
+    val mode: String = "proof",
+    val model: String? = null,
+)
+
+/**
+ * 一处改动。
+ *
+ * [from] / [to] 是模型自己摘出来的原文片段和改后片段。**它可能摘得不准**
+ * （模型经常把上下文裁掉几个字），所以 UI 上只把它当「说明」用，
+ * 真正的改动以 [PolishResponse.text] 全文为准。
+ */
+@Serializable
+data class PolishNote(
+    val from: String = "",
+    val to: String = "",
+    val why: String = "",
+)
+
+/**
+ * 校对结果。
+ *
+ * [text] 是**改好的全文**，不是 diff。客户端必须让用户看着它决定是否采用 ——
+ * 直接覆盖正文等于让模型替作者签字。
+ */
+@Serializable
+data class PolishResponse(
+    val text: String = "",
+    val notes: List<PolishNote> = emptyList(),
+    val mode: String = "proof",
+    /** 原文长度，用来在 UI 上显示「N 字 → M 字」 */
+    val chars: Int = 0,
+    val truncated: Boolean = false,
+)
+
 /**
  * 接口错误。
  *
@@ -397,6 +443,25 @@ object OcApi {
                 .build()
         )
         return json.decodeFromString(LintResponse.serializer(), text)
+    }
+
+    /**
+     * 文章校对 / 润色。
+     *
+     * 返回的是**改好的全文**。调用方拿到之后不要直接覆盖正文 ——
+     * 这是一次「建议」，采用与否必须由作者点。
+     *
+     * 服务端单次上限 4000 字，超了回 413 `text_too_long`。不让它静默截断：
+     * 半个段落送进去、回来比原文短，用户点「采用」就把后半篇删了。
+     */
+    suspend fun polish(token: String, req: PolishRequest): PolishResponse {
+        val body = json.encodeToString(PolishRequest.serializer(), req)
+        val text = exec(
+            authBuilder("/oc/ai/polish", token)
+                .post(body.toRequestBody(JSON_MEDIA))
+                .build()
+        )
+        return json.decodeFromString(PolishResponse.serializer(), text)
     }
 
     /* ───────────────────────── 同步（M3） ───────────────────────── */

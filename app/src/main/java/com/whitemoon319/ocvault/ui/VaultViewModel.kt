@@ -17,6 +17,8 @@ import com.whitemoon319.ocvault.data.net.LintIssue
 import com.whitemoon319.ocvault.data.net.LintResponse
 import com.whitemoon319.ocvault.data.net.MeResponse
 import com.whitemoon319.ocvault.data.net.OcApi
+import com.whitemoon319.ocvault.data.net.PolishRequest
+import com.whitemoon319.ocvault.data.net.PolishResponse
 import com.whitemoon319.ocvault.data.net.friendlyMessage
 import com.whitemoon319.ocvault.data.net.QuizQuestion
 import com.whitemoon319.ocvault.data.net.QuizRelation
@@ -540,6 +542,86 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearLint() {
         _lint.value = null
+    }
+
+    /* ═══════════════ 文章校对 / 润色 ═══════════════ */
+
+    /**
+     * 一次文章校对任务。
+     *
+     * ── 为什么要存 [original] ─────────────────────────────────
+     *
+     * 一次请求要十几秒到一分钟。这段时间用户完全可能接着往下写 ——
+     * 结果回来直接覆盖，就把这期间打的全抹了，而且**撤不回来**：
+     * 正文是 BasicTextField 的本地 state，没有 undo 栈。
+     *
+     * 所以提交时留一份原文快照，采用前和当前正文比对。不一致就把这件事
+     * 说出来，让用户自己决定要不要覆盖。
+     */
+    data class PolishState(
+        val articleId: String,
+        val mode: String = "proof",
+        val busy: Boolean = false,
+        val done: Boolean = false,
+        /** 提交那一刻的正文。采用前用来判断「这期间用户是不是又改了」 */
+        val original: String = "",
+        /** null = 还没结果；非空 = 拿到了改好的全文 */
+        val result: PolishResponse? = null,
+        val error: String? = null,
+    )
+
+    private val _polish = MutableStateFlow<PolishState?>(null)
+    val polish: StateFlow<PolishState?> = _polish.asStateFlow()
+
+    /** 关掉面板。正在跑的任务不取消 —— 钱已经花了，结果留着下次还能看 */
+    fun clearPolish() {
+        _polish.value = null
+    }
+
+    /**
+     * 发起一次校对 / 润色。
+     *
+     * [text] 是发起那一刻的正文快照，不是引用：用户会在等待期间继续打字，
+     * 而这次请求要处理的是「按下去那一刻的稿子」。
+     */
+    fun startPolish(articleId: String, text: String, mode: String = "proof") {
+        if (_polish.value?.busy == true) {
+            emitHint(R.string.hint_polish_running)
+            return
+        }
+        if (text.isBlank()) {
+            emitHint(R.string.hint_polish_empty)
+            return
+        }
+        _polish.value = PolishState(
+            articleId = articleId,
+            mode = mode,
+            busy = true,
+            original = text,
+        )
+        emitHint(R.string.hint_polish_started)
+        scope.launch {
+            val r = runCatching {
+                val s = auth.current()
+                    ?: throw ApiException(401, "no_session", "请先在设置里登录云端账号")
+                OcApi.polish(s.token, PolishRequest(text = text, mode = mode))
+            }.onFailure { e ->
+                if (e is ApiException && e.isUnauthorized) forgetSession()
+            }
+
+            val cur = _polish.value
+            /* 期间用户关了面板、或换了一篇文章：结果丢弃，别串到别处 */
+            if (cur == null || cur.articleId != articleId || !cur.busy) return@launch
+
+            _polish.value = r.fold(
+                onSuccess = { cur.copy(busy = false, done = true, result = it) },
+                onFailure = { cur.copy(busy = false, done = true, error = friendlyMessage(it)) },
+            )
+            r.fold(
+                onSuccess = { emitHint(R.string.hint_polish_done, it.notes.size) },
+                onFailure = { emitHint(R.string.hint_polish_failed, friendlyMessage(it)) },
+            )
+        }
     }
 
     /**

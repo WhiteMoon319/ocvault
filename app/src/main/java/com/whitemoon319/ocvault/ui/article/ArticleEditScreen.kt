@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -91,6 +93,11 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     var showInfo by remember { mutableStateOf(false) }
     var showMention by remember { mutableStateOf(false) }
     /*
+     * AI 面板默认收起。任务状态活在 ViewModel 里，所以用户关掉面板去别处，
+     * 请求照样跑完、结果还在；回来点开就能接着看。
+     */
+    var showAi by remember { mutableStateOf(false) }
+    /*
      * 正文用 TextFieldValue 而不是 String：@ 引用要「插在光标处」，
      * 拿不到 selection 就只能追加到末尾，那没法用。
      */
@@ -98,6 +105,11 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
 
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
+    /*
+     * 校对任务状态。只认本文的：别的文章的结果不该在这个页面弹出来，
+     * 所以下面用它之前会再比对一次 articleId。
+     */
+    val polishState by vm.polish.collectAsStateWithLifecycle()
     /*
      * 全部文章只用来收集「这本书叫什么」—— 作品和分类都是自由文本，
      * 已有的值就是最好的候选，不用另外维护一张字典表。
@@ -316,6 +328,14 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 TextButton(onClick = { showMention = true }) {
                     Text(tr(R.string.art_mention), style = MaterialTheme.typography.labelMedium)
                 }
+                /*
+                 * 校对入口放状态条而不是顶栏：顶栏已经挤了导出、信息、删除三个图标，
+                 * 再塞一个就变成一排小点。状态条本来就在讲「这篇现在什么状态」，
+                 * 校对也是状态的一部分。
+                 */
+                TextButton(onClick = { showAi = true }) {
+                    Text(tr(R.string.art_ai), style = MaterialTheme.typography.labelMedium)
+                }
                 Text(
                     tr(R.string.art_words_n, a.wordCount),
                     style = MaterialTheme.typography.labelSmall,
@@ -393,6 +413,196 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             },
         )
     }
+    if (showAi) {
+        ArticleAiDialog(
+            state = polishState?.takeIf { it.articleId == id },
+            current = field.text,
+            onStart = { mode -> vm.startPolish(id, field.text, mode) },
+            onApply = { text ->
+                /*
+                 * 只在用户点「采用」时才落地。
+                 *
+                 * 光标放回末尾而不是保留原位置：改写之后原光标位置的含义已经变了，
+                 * 硬留着会把光标落在句子中间。
+                 */
+                field = TextFieldValue(text, TextRange(text.length))
+                draft = a.copy(body = text)
+                vm.clearPolish()
+                showAi = false
+            },
+            onDismiss = {
+                showAi = false
+                vm.clearPolish()
+            },
+        )
+    }
+}
+
+/**
+ * AI 校对 / 润色面板。
+ *
+ * ── 为什么结果必须经用户点头才落地 ──────────────────────────
+ *
+ * 模型返回的是**改好的全文**，不是补丁。直接写回有两个挽回不了的后果：
+ * 一是它可能顺手「精简」掉一整段（prompt 压得住大部分情况，压不住全部），
+ * 二是正文是 BasicTextField 的本地 state，**没有 undo 栈** —— 覆盖之后就撤不回来了。
+ *
+ * 所以这里只出建议：先看字数变化、看它自己列了哪些改动，再决定用不用。
+ *
+ * ── 为什么还要跟 [current] 比一次 ──────────────────────────
+ *
+ * 一次请求十几秒到一分钟，用户在这期间接着往下写是常态。而结果对应的是
+ * 提交那一刻的稿子 —— 闷头采用会把中间写的那几段抹掉。比出来不一样就直说。
+ */
+@Composable
+private fun ArticleAiDialog(
+    state: VaultViewModel.PolishState?,
+    current: String,
+    onStart: (String) -> Unit,
+    onApply: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var mode by remember { mutableStateOf("proof") }
+    val busy = state?.busy == true
+    val result = state?.result
+    val original = state?.original ?: ""
+    val stale = result != null && original != current
+
+    AlertDialog(
+        /* 跑着的时候不让点外面关掉：关了看不到结果，回头还得重新等一次 */
+        onDismissRequest = { if (!busy) onDismiss() },
+        title = { Text(tr(R.string.art_ai_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                when {
+                    busy -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.size(10.dp))
+                        Text(
+                            tr(R.string.art_ai_running),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+
+                    result != null -> {
+                        Text(
+                            tr(R.string.art_ai_chars, original.length, result.text.length),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                        if (stale) {
+                            Text(
+                                tr(R.string.art_ai_stale),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                        if (result.notes.isEmpty()) {
+                            Text(
+                                tr(R.string.art_ai_no_notes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            Text(
+                                tr(R.string.art_ai_notes, result.notes.size),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            /*
+                             * 改动列表只当说明看，不是可点的 diff。
+                             *
+                             * 模型摘 from/to 时经常把上下文裁掉几个字，拿它做
+                             * 精确定位会错位；真正的改动以「采用」时的全文为准。
+                             */
+                            LazyColumn(Modifier.heightIn(max = 260.dp)) {
+                                items(result.notes) { n ->
+                                    Column(Modifier.padding(vertical = 4.dp)) {
+                                        if (n.from.isNotBlank()) {
+                                            Text(
+                                                n.from,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                        if (n.to.isNotBlank()) {
+                                            Text(
+                                                n.to,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                        if (n.why.isNotBlank()) {
+                                            Text(
+                                                n.why,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.outline,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    state?.error != null -> Text(
+                        state?.error ?: "",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+
+                    else -> {
+                        FilterChip(
+                            selected = mode == "proof",
+                            onClick = { mode = "proof" },
+                            label = { Text(tr(R.string.art_ai_proof)) },
+                        )
+                        Text(
+                            tr(R.string.art_ai_proof_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.size(4.dp))
+                        FilterChip(
+                            selected = mode == "polish",
+                            onClick = { mode = "polish" },
+                            label = { Text(tr(R.string.art_ai_polish)) },
+                        )
+                        Text(
+                            tr(R.string.art_ai_polish_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.size(4.dp))
+                        Text(
+                            tr(R.string.art_ai_limit),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            when {
+                busy -> Unit
+                result != null -> TextButton(onClick = { onApply(result.text) }) {
+                    Text(tr(R.string.art_ai_apply))
+                }
+                state?.error != null -> TextButton(onClick = onDismiss) {
+                    Text(tr(R.string.cancel))
+                }
+                else -> TextButton(onClick = { onStart(mode) }) {
+                    Text(tr(R.string.art_ai_start))
+                }
+            }
+        },
+        dismissButton = {
+            if (!busy) {
+                TextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) }
+            }
+        },
+    )
 }
 
 /** 作品 / 分类 / 已关联的角色。写作时看不见，需要时点顶栏那个 ⓘ */
