@@ -256,8 +256,6 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 textIndent = TextIndent(
                     firstLine = if (settings.articleIndent) 2.em else 0.em,
                 ),
-            ),
-                ),
             )
             Column(
                 Modifier
