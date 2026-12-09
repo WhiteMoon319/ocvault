@@ -50,6 +50,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -251,9 +252,11 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 else -> 17.sp
             }
             val bodyStyle: TextStyle = TextStyle(
-                fontSize = bodySize,
-                lineHeight = bodySize * 1.8f,
-                color = MaterialTheme.colorScheme.onSurface,
+                spanStyle = SpanStyle(
+                    fontSize = bodySize,
+                    lineHeight = bodySize * 1.8f,
+                    color = MaterialTheme.colorScheme.onSurface,
+                ),
                 paragraphStyle = ParagraphStyle(
                     textIndent = TextIndent(
                         firstLine = if (settings.articleIndent) 2.em else 0.em,
