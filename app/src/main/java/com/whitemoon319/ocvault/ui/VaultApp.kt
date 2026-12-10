@@ -307,7 +307,7 @@ fun VaultApp(
                         selectedRoute = route.orEmpty(),
                         onSelect = { onTabClick(it.route) },
                         backdrop = glassBackdrop,
-                        bottomInset = navBarInsetDp,
+                        modifier = Modifier.padding(bottom = navBarInsetDp.dp),
                     )
                 } else {
                 NavigationBar(

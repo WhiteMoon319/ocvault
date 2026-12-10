@@ -232,6 +232,20 @@ dependencies {
      * colorControls / runtimeShaderEffect 签名相同）。
      */
     implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.2")
+    /*
+     * MIUI X 的组件与主题本体。
+     *
+     * blur 只是它的一个特效模块，光有 blur 不叫 MIUI X —— 规范体现在
+     * 组件形态上：FloatingNavigationBar、Card 的大圆角与间距、
+     * SuperSwitch / SuperSlider、TopAppBar 的胶囊按钮、
+     * 以及 MiuixTheme 的一套字号与色板。
+     *
+     * 0.8.8 是 miuix-android 这条线的最后一版（之后拆成了
+     * core/ui/material/glass/nav 等独立模块，0.9.5 那套要 Compose 1.13 +
+     * Kotlin 2.5，本项目是 1.11.3 / 2.4.21，上不去）。
+     * 0.8.8 要 Compose 1.10.3，低于本项目，取高版本，安全。
+     */
+    implementation("top.yukonga.miuix.kmp:miuix-android:0.8.8")
 
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.4")
