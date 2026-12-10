@@ -44,7 +44,6 @@ import com.whitemoon319.ocvault.ui.design.Checkbox
 import com.whitemoon319.ocvault.ui.design.CircularProgressIndicator
 import com.whitemoon319.ocvault.ui.design.OcDropdownMenu
 import com.whitemoon319.ocvault.ui.design.OcDropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
@@ -115,7 +114,6 @@ private val PRESET_COLORS = listOf(
     0xFF6E7A4EL, 0xFF7A6A5AL, 0xFF4E7A78L, 0xFF8A8F98L,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OcEditScreen(
     vm: VaultViewModel,

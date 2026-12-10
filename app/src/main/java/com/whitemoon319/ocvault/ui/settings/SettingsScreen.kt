@@ -30,7 +30,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ChevronRight
 import com.whitemoon319.ocvault.ui.design.OcDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.CircularProgressIndicator
 import com.whitemoon319.ocvault.ui.design.IconButton
@@ -89,7 +88,6 @@ import com.whitemoon319.ocvault.ui.theme.Spacing
  * 一屏 = 若干「分区」，每个分区 = 小字灰标题 + 一张卡片。
  * 卡片里是若干行，行之间 0.5dp 缩进分隔线。参考 Aliothmoon/MAA-Meow。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     vm: VaultViewModel,

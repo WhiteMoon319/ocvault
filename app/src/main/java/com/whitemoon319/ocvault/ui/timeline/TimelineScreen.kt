@@ -34,7 +34,6 @@ import com.whitemoon319.ocvault.ui.design.Card
 import androidx.compose.material3.CardDefaults
 import com.whitemoon319.ocvault.ui.design.OcDropdownMenu
 import com.whitemoon319.ocvault.ui.design.OcDropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
@@ -88,7 +87,6 @@ import com.whitemoon319.ocvault.ui.text.tr
  * 为什么不用横向时间线：手机上没有横向滚动的耐心，而且事件带的文字（谁变成了什么）
  * 一横排就挤成一团。竖排 + 卡片能好好写字。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TimelineScreen(vm: VaultViewModel, onOpenArticle: (String) -> Unit = {}) {
     val timeline by vm.timeline.collectAsStateWithLifecycle()

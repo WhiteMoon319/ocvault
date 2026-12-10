@@ -22,8 +22,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import top.yukonga.miuix.kmp.basic.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import androidx.compose.runtime.Composable
@@ -370,13 +368,17 @@ fun VaultApp(
              * 子节点」，那是一个已经踩过坑的地方，不值得为排版再动一次。
              */
             if (wide && showBar) {
-                NavigationRail(
+                /*
+                 * miuix 的 NavigationRail：参数是 color（不是 containerColor），
+                 * 每个 item 的图标是 ImageVector、标签是字符串 —— 它不接 content 槽。
+                 */
+                top.yukonga.miuix.kmp.basic.NavigationRail(
                     modifier = Modifier.align(androidx.compose.ui.Alignment.TopStart),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
                 ) {
                     TABS.forEach { tab ->
                         val tabSelected = tab.route == route
-                        NavigationRailItem(
+                        top.yukonga.miuix.kmp.basic.NavigationRailItem(
                             selected = tabSelected,
                             onClick = {
                                 /*
@@ -397,8 +399,8 @@ fun VaultApp(
                                     }
                                 }
                             },
-                            icon = { Icon(tab.icon, contentDescription = tr(tab.labelRes)) },
-                            label = { Text(tr(tab.labelRes)) },
+                            icon = tab.icon,
+                            label = tr(tab.labelRes),
                         )
                     }
                 }

@@ -20,7 +20,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material3.ExperimentalMaterial3Api
 import com.whitemoon319.ocvault.ui.design.OcDialog
 import top.yukonga.miuix.kmp.basic.TextButton
 import com.whitemoon319.ocvault.ui.design.OcExtendedFab
@@ -77,7 +76,6 @@ import com.whitemoon319.ocvault.ui.text.tr
  *
  * `book` 为空的一律归到最后一组「未归类」—— 随手写的东西不该顶在正稿前面。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
     val articles by vm.articles.collectAsStateWithLifecycle()

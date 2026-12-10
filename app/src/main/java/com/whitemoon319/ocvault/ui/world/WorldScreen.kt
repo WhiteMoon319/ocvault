@@ -25,7 +25,6 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.SwapVert
-import androidx.compose.material3.ExperimentalMaterial3Api
 import com.whitemoon319.ocvault.ui.design.OcExtendedFab
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
@@ -60,7 +59,6 @@ import com.whitemoon319.ocvault.ui.text.tr
  * 用缩进 + 展开/折叠表达层级，而不是一层层跳页面 —— 人看设定的时候
  * 需要「同时看到上下文」，跳进跳出会丢失位置感。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
     val worlds by vm.worlds.collectAsStateWithLifecycle()

@@ -26,7 +26,6 @@ import com.whitemoon319.ocvault.ui.design.OcAssistChip
 import com.whitemoon319.ocvault.ui.design.Card
 import androidx.compose.material3.CardDefaults
 import com.whitemoon319.ocvault.ui.design.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import com.whitemoon319.ocvault.ui.design.Icon
@@ -64,7 +63,6 @@ import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.ui.text.tr
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QuizScreen(vm: VaultViewModel) {
     val question by vm.todayQuestion.collectAsStateWithLifecycle()

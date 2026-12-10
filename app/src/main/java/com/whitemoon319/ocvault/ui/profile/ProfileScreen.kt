@@ -34,7 +34,6 @@ import com.whitemoon319.ocvault.ui.design.OcDropdownMenu
 import com.whitemoon319.ocvault.ui.design.OcDropdownMenuItem
 import com.whitemoon319.ocvault.ui.design.Surface
 import top.yukonga.miuix.kmp.basic.TextButton
-import androidx.compose.material3.ExperimentalMaterial3Api
 import com.whitemoon319.ocvault.ui.design.OcExtendedFab
 import com.whitemoon319.ocvault.ui.design.OcAssistChip
 import com.whitemoon319.ocvault.ui.design.OcFilterChip
@@ -49,6 +48,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.design.OcTopAppBar
 import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.TimelineMath
@@ -79,7 +79,6 @@ import com.whitemoon319.ocvault.ui.components.ListItemDivider
 import com.whitemoon319.ocvault.ui.components.OcAvatar
 import com.whitemoon319.ocvault.ui.components.Tag
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
     vm: VaultViewModel,
@@ -216,8 +215,8 @@ fun ProfileScreen(
                     color = MaterialTheme.colorScheme.background,
                 )
             } else {
-                androidx.compose.material3.TopAppBar(
-                    title = {
+                OcTopAppBar(
+                    titleContent = {
                         Column {
                             Text(
                                 tr(R.string.prof_title),
@@ -263,7 +262,6 @@ fun ProfileScreen(
                             )
                         }
                     },
-                    colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 )
             }
         },

@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Search
 import com.whitemoon319.ocvault.ui.design.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,7 +60,6 @@ import kotlinx.coroutines.delay
  * 每类各取前 30 条。一个作者一天写不了 30 个同名的角色；真到那一步，
  * 需要的是更好的关键词，不是第 31 条结果。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(
     vm: VaultViewModel,

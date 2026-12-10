@@ -27,7 +27,6 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Settings
 import com.whitemoon319.ocvault.ui.design.OcDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import com.whitemoon319.ocvault.ui.design.OcExtendedFab
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
@@ -71,7 +70,6 @@ import com.whitemoon319.ocvault.ui.components.ListItemDivider
  * 企划是内容（可以有很多个、可以删），设置是 App 全局的，两者层级不同，
  * 不该平铺在同一屏里。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProjectScreen(
     vm: VaultViewModel,

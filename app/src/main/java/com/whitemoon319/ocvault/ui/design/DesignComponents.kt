@@ -876,3 +876,40 @@ fun OcTopAppBar(
         }
     }
 }
+
+
+/**
+ * 自定义标题槽的顶栏。
+ *
+ * 档案页的标题下面挂着一个企划切换器（不只是文字），塞不进字符串槽。
+ * 这里给一个 composable 版本：布局、高度、背景、状态栏内边距与 [OcTopAppBar]
+ * 完全一致，只是中间那块交给调用方。
+ */
+@Composable
+fun OcTopAppBar(
+    modifier: Modifier = Modifier,
+    titleContent: @Composable () -> Unit,
+    navigationIcon: @Composable () -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(start = 4.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            navigationIcon()
+            Column(modifier = Modifier.weight(1f)) {
+                titleContent()
+            }
+            actions()
+        }
+    }
+}

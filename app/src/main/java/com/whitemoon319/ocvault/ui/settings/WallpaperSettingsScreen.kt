@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import com.whitemoon319.ocvault.ui.design.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -78,7 +77,6 @@ import kotlinx.coroutines.launch
  * 但 cacheDir 里的源图还在 —— 存路径就能重新解码、继续调，不用重选一张。
  * 只存 Bitmap 的话，重建回来就是「裁剪页凭空消失」。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WallpaperSettingsScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current

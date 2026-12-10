@@ -23,7 +23,6 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
 import com.whitemoon319.ocvault.ui.design.OcDialog
 import com.whitemoon319.ocvault.ui.design.OcAssistChip
-import androidx.compose.material3.ExperimentalMaterial3Api
 import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
@@ -68,7 +67,6 @@ import androidx.compose.foundation.rememberScrollState
 import kotlinx.coroutines.launch
 import com.whitemoon319.ocvault.ui.profile.VersionHistoryDialog
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenArticle: (String) -> Unit = {}) {
     /* 建立 / 灭亡、国祚都按当前企划的纪元表换算 */

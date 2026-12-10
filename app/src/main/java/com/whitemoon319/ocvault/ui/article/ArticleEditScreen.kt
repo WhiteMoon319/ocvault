@@ -31,7 +31,6 @@ import androidx.compose.material.icons.outlined.Info
 import com.whitemoon319.ocvault.ui.design.OcDialog
 import com.whitemoon319.ocvault.ui.design.OcAssistChip
 import com.whitemoon319.ocvault.ui.design.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
@@ -98,7 +97,6 @@ private const val SOFT_LIMIT = 15_000
  * 我们有角色的 id，所以插入时写 id、保存时再扫一遍正文补齐 ——
  * 改名不断链，手打的 `@名字` 也认。角色页那头的反向查询才有意义。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ArticleEditScreen(
     vm: VaultViewModel,

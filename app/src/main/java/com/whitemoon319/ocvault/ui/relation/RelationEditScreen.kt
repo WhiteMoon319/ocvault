@@ -16,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteOutline
 import com.whitemoon319.ocvault.ui.design.OcDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
@@ -54,7 +53,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import com.whitemoon319.ocvault.ui.profile.VersionHistoryDialog
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     var draft by remember(id) { mutableStateOf<Relation?>(null) }

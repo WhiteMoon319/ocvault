@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
-import androidx.compose.material3.ExperimentalMaterial3Api
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,7 +55,6 @@ import java.util.Date
  * 「清空」而不是「翻页」，而清空目前不做（服务端没有物理删除，清了也会被
  * 下一次 pull 拉回来 —— 与其做一个假按钮，不如不做）。
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
     val rows by vm.trash.collectAsStateWithLifecycle()

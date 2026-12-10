@@ -39,7 +39,6 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Save
 import com.whitemoon319.ocvault.ui.design.OcDialog
 import com.whitemoon319.ocvault.ui.design.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
 import com.whitemoon319.ocvault.ui.design.OcAssistChip
 import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import com.whitemoon319.ocvault.ui.design.OcExtendedFab
@@ -104,7 +103,6 @@ import com.whitemoon319.ocvault.ui.text.tr
 internal val NODE_W = 88.dp
 internal val NODE_H = 96.dp
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RelationScreen(
     vm: VaultViewModel,
