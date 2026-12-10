@@ -89,6 +89,7 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
     var showExport by remember { mutableStateOf(false) }
     var q by remember { mutableStateOf("") }
     var cat by remember { mutableStateOf<String?>(null) }
+    var tag by remember { mutableStateOf<String?>(null) }
 
     /*
      * 分类不是枚举，是用户自己起的自由文本，所以从现有数据里现抓。
@@ -98,12 +99,26 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
         articles.map { it.category.trim() }.filter { it.isNotBlank() }.distinct().sorted()
     }
     /*
+     * 标签和分类一样，从现有数据现抓。
+     *
+     * 不维护一张「标签表」：那要处理「删掉最后一个用它的文章之后标签还在」
+     * 的问题，而现抓天然没有这个问题 —— 没有文章用的标签根本不存在。
+     */
+    val allTags = remember(articles) {
+        articles.flatMap { it.tags }
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .sorted()
+    }
+    /*
      * 搜索直接扫正文，不建索引：几十篇文章加起来几十 KB，每次按键扫一遍是毫秒级。
      * 上索引反而要处理「正文改了索引没更新」，那是给自己找 bug。
      */
-    val shown = remember(articles, q, cat) {
+    val shown = remember(articles, q, cat, tag) {
         articles.filter { a ->
             (cat == null || a.category.trim() == cat) &&
+                (tag == null || tag in a.tags) &&
                 (q.isBlank() || a.title.contains(q, true) || a.body.contains(q, true))
         }
     }
@@ -237,6 +252,20 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                                 selected = cat == c,
                                 onClick = { cat = if (cat == c) null else c },
                                 label = { Text(c) },
+                            )
+                        }
+                        /*
+                         * 标签接在分类后面同一条横向滚动里。
+                         *
+                         * 再接一行就变成三行筛选条，正文区被压得只剩半屏。
+                         * 用「#」前缀把两组区分开 —— 分类是名词，标签也是名词，
+                         * 不标一下就分不清哪个是哪个。
+                         */
+                        allTags.forEach { t ->
+                            FilterChip(
+                                selected = tag == t,
+                                onClick = { tag = if (tag == t) null else t },
+                                label = { Text("#$t") },
                             )
                         }
                     }
@@ -495,9 +524,17 @@ private fun ArticleRow(a: Article, dragging: Boolean, onClick: () -> Unit) {
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            tr(R.string.art_meta, a.category, a.wordCount),
+            buildString {
+                append(tr(R.string.art_meta, a.category, a.wordCount))
+                if (a.tags.isNotEmpty()) {
+                    append("  ·  ")
+                    append(a.tags.joinToString(" ") { "#$it" })
+                }
+            },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.outline,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

@@ -894,6 +894,9 @@ private fun ArticleInfoDialog(
      * 的文章会被挂上十几条，那不是关联，是噪音。
      */
     var worldIds by remember(article.id) { mutableStateOf(article.linkedWorldIds) }
+    /* 标签：输入框里的临时值和已确认的列表分开存，避免「边打边存」 */
+    var tags by remember(article.id) { mutableStateOf(article.tags) }
+    var tagInput by remember { mutableStateOf("") }
     var showMoment by remember { mutableStateOf(false) }
     val linked = remember(article.linkedOcIds, ocs) {
         article.linkedOcIds.mapNotNull { lid -> ocs.firstOrNull { it.id == lid }?.name }
@@ -957,6 +960,48 @@ private fun ArticleInfoDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                /*
+                 * ── 标签 ────────────────────────────────────────────────
+                 *
+                 * 和上面两个不一样：作品和分类是「这篇在哪儿」，标签是
+                 * 「这篇里有什么」。后者天然是多值的，而且跨卷跨分类。
+                 *
+                 * 输入时 `#` 会被吃掉 —— 作者习惯打 #唐，存进去的应该是「唐」，
+                 * 否则筛选时 `#唐` 和 `唐` 会变成两个标签。
+                 */
+                Text(
+                    tr(R.string.art_tags),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                if (tags.isNotEmpty()) {
+                    Column {
+                        tags.forEach { t ->
+                            AssistChip(
+                                onClick = { tags = tags - t },
+                                label = { Text("$t ×") },
+                                modifier = Modifier.padding(end = 8.dp, bottom = 4.dp),
+                            )
+                        }
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = tagInput,
+                        onValueChange = { tagInput = it },
+                        placeholder = { Text(tr(R.string.art_tag_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        enabled = tagInput.isNotBlank(),
+                        onClick = {
+                            val t = tagInput.trim().trimStart('#').trim()
+                            if (t.isNotBlank() && t !in tags) tags = tags + t
+                            tagInput = ""
+                        },
+                    ) { Text(tr(R.string.art_tag_add)) }
+                }
                 /* ── 排版（全局，点了就生效，不等确定） ── */
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
                 Text(
@@ -1086,6 +1131,7 @@ private fun ArticleInfoDialog(
                     article.copy(
                         book = book.trim(),
                         category = category.trim(),
+                        tags = tags,
                         linkedWorldIds = worldIds,
                     )
                 )

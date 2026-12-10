@@ -578,7 +578,11 @@ class VaultRepo(
             val articleHits = items.listKind(uid, Kind.Article.wire)
                 .mapNotNull { decodeArticle(it) }
                 .asSequence()
-                .filter { it.title.contains(q, true) || it.body.contains(q, true) }
+                .filter {
+                    it.title.contains(q, true) ||
+                        it.body.contains(q, true) ||
+                        it.tags.any { t -> t.contains(q, true) }
+                }
                 .map { a ->
                     SearchHit(
                         a.id,

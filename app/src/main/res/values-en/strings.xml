@@ -982,6 +982,12 @@
     <string name="art_moment_untitled_lit">Untitled event</string>
     <string name="art_worlds">World entries it touches</string>
     <string name="art_worlds_lit">World entries it touches</string>
+    <string name="art_tags">Tags</string>
+    <string name="art_tags_lit">Tags</string>
+    <string name="art_tag_hint">Add a tag</string>
+    <string name="art_tag_hint_lit">Add a tag</string>
+    <string name="art_tag_add">Add</string>
+    <string name="art_tag_add_lit">Add</string>
     <string name="world_articles">Articles that mention it</string>
     <string name="world_articles_lit">Articles that mention it</string>
     <string name="world_articles_none">No article mentions it yet</string>
