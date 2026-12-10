@@ -29,7 +29,7 @@ import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import com.whitemoon319.ocvault.ui.design.OcDialog
-import androidx.compose.material3.AssistChip
+import com.whitemoon319.ocvault.ui.design.OcAssistChip
 import com.whitemoon319.ocvault.ui.design.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu

@@ -38,13 +38,13 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Undo
 import com.whitemoon319.ocvault.ui.design.OcDialog
-import androidx.compose.material3.AssistChip
+import com.whitemoon319.ocvault.ui.design.OcAssistChip
 import com.whitemoon319.ocvault.ui.design.Checkbox
 import com.whitemoon319.ocvault.ui.design.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -156,7 +156,7 @@ internal fun TagEditor(tags: List<String>, onChange: (List<String>) -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 tags.forEach { t ->
-                    AssistChip(
+                    OcAssistChip(
                         onClick = { onChange(tags - t) },
                         label = { Text(t) },
                         trailingIcon = {

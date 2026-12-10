@@ -39,13 +39,13 @@ import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Undo
 import com.whitemoon319.ocvault.ui.design.OcDialog
-import androidx.compose.material3.AssistChip
+import com.whitemoon319.ocvault.ui.design.OcAssistChip
 import com.whitemoon319.ocvault.ui.design.Checkbox
 import com.whitemoon319.ocvault.ui.design.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -587,13 +587,13 @@ fun OcEditScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        FilterChip(
+                        OcFilterChip(
                             selected = atStamp == null,
                             onClick = { atStamp = null },
                             label = { Text(tr(R.string.tl_at_base)) },
                         )
                         moments.forEach { ev ->
-                            FilterChip(
+                            OcFilterChip(
                                 selected = atStamp == ev.stamp,
                                 onClick = {
                                     atStamp = if (atStamp == ev.stamp) null else ev.stamp
@@ -608,7 +608,7 @@ fun OcEditScreen(
                                 },
                             )
                         }
-                        AssistChip(
+                        OcAssistChip(
                             onClick = { showMomentPicker = true },
                             label = { Text(tr(R.string.tl_add_moment)) },
                             leadingIcon = {
@@ -793,7 +793,7 @@ fun OcEditScreen(
                             )
                         }
                         if (oc.gallery.size < GalleryStore.MAX_COUNT) {
-                            AssistChip(
+                            OcAssistChip(
                                 onClick = { pickGallery.launch("image/*") },
                                 label = { Text(tr(R.string.ed_gallery_add)) },
                                 leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null) },
@@ -849,7 +849,7 @@ fun OcEditScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AssistChip(
+                        OcAssistChip(
                             onClick = { showStructure = true },
                             label = { Text(structureLabel) },
                             leadingIcon = {
@@ -869,7 +869,7 @@ fun OcEditScreen(
                          * 这一件事在界面上占两个位置，而其余入口都只有一个。
                          */
                         Box {
-                            AssistChip(
+                            OcAssistChip(
                                 onClick = { lintMenu = true },
                                 label = { Text(lintLabel) },
                                 leadingIcon = {
@@ -925,7 +925,7 @@ fun OcEditScreen(
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Oc.ROLES.forEach { role ->
-                        FilterChip(
+                        OcFilterChip(
                             selected = oc.role == role,
                             onClick = { draft = oc.copy(role = role) },
                             label = { Text(role) },
@@ -1064,7 +1064,7 @@ fun OcEditScreen(
                 Spacer(Modifier.height(6.dp))
                 // tr 是 @Composable，只能在组合期取；onClick 是普通 lambda
                 val newFieldName = tr(R.string.ed_field_new)
-                AssistChip(
+                OcAssistChip(
                     onClick = {
                         draft = oc.copy(fields = oc.fields + OcField(name = newFieldName, value = ""))
                     },

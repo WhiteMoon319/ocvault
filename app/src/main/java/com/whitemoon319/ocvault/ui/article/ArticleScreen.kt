@@ -42,7 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import top.yukonga.miuix.kmp.basic.TextField
-import androidx.compose.material3.FilterChip
+import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.foundation.rememberScrollState
@@ -245,13 +245,13 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                             .padding(horizontal = 16.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        FilterChip(
+                        OcFilterChip(
                             selected = cat == null,
                             onClick = { cat = null },
                             label = { Text(tr(R.string.art_all_cats)) },
                         )
                         cats.forEach { c ->
-                            FilterChip(
+                            OcFilterChip(
                                 selected = cat == c,
                                 onClick = { cat = if (cat == c) null else c },
                                 label = { Text(c) },
@@ -265,7 +265,7 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                          * 不标一下就分不清哪个是哪个。
                          */
                         allTags.forEach { t ->
-                            FilterChip(
+                            OcFilterChip(
                                 selected = tag == t,
                                 onClick = { tag = if (tag == t) null else t },
                                 label = { Text("#$t") },

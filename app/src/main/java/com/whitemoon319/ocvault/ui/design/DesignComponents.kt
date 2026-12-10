@@ -10,6 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -584,5 +590,91 @@ fun OcDialog(
             text = text,
             properties = properties,
         )
+    }
+}
+
+
+/* ═════════════════════════════════════════════════════════════════════════
+ * 胶囊标签（Chip）。
+ *
+ * miuix 0.8.8 和 0.9.4 里都没有 Chip —— 这不是版本不够，是这个组件在 MIUI
+ * 的体系里不叫这个名字（它的筛选器常用 TabRow 或自绘的胶囊）。
+ * 所以这里按 MIUI 的度量造一套：高 32dp、圆角 16dp、水平内边距 12dp，
+ * 未选中用 surfaceVariant 底 + onSurfaceVariant 字，选中用 primaryContainer。
+ *
+ * label 保持 composable（不是字符串）—— 调用点里有带逻辑的标签
+ * （比如「某一刻」的芯片会自己判断显示事件名还是「选个时刻」），
+ * 压成字符串会丢掉那个判断。
+ * ═════════════════════════════════════════════════════════════════════════ */
+
+@Composable
+fun OcAssistChip(
+    onClick: () -> Unit,
+    label: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+) {
+    ChipSurface(
+        selected = false,
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        label = label,
+    )
+}
+
+@Composable
+fun OcFilterChip(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+) {
+    ChipSurface(
+        selected = selected,
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        leadingIcon = leadingIcon,
+        trailingIcon = trailingIcon,
+        label = label,
+    )
+}
+
+@Composable
+private fun ChipSurface(
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    enabled: Boolean,
+    leadingIcon: (@Composable () -> Unit)?,
+    trailingIcon: (@Composable () -> Unit)?,
+    label: @Composable () -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val bg = if (selected) scheme.primaryContainer else scheme.surfaceVariant.copy(alpha = 0.6f)
+    val fg = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant
+    CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides fg) {
+        Row(
+            modifier = modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(bg)
+                .clickable(enabled = enabled, onClick = onClick)
+                .heightIn(min = 32.dp)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            leadingIcon?.invoke()
+            label()
+            trailingIcon?.invoke()
+        }
     }
 }

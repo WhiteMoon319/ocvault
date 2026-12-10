@@ -28,7 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AssistChip
+import com.whitemoon319.ocvault.ui.design.OcAssistChip
 import com.whitemoon319.ocvault.data.model.TimelineEvent
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -192,7 +192,7 @@ internal fun StampDialog(
                     ) {
                         marks.forEach { ev ->
                             val whenText = stampText(eras, ev.stamp)
-                            AssistChip(
+                            OcAssistChip(
                                 onClick = { onConfirm(ev.stamp) },
                                 label = {
                                     Text(

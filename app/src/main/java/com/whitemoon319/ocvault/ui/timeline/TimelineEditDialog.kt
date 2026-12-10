@@ -17,7 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Close
 import com.whitemoon319.ocvault.ui.design.OcDialog
-import androidx.compose.material3.AssistChip
+import com.whitemoon319.ocvault.ui.design.OcAssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import com.whitemoon319.ocvault.ui.design.Icon
@@ -201,7 +201,7 @@ internal fun TimelineEditDialog(
                     Column {
                         ocs.forEach { oc ->
                             val on = oc.id in actorIds
-                            AssistChip(
+                            OcAssistChip(
                                 onClick = {
                                     actorIds = if (on) actorIds - oc.id else actorIds + oc.id
                                 },
@@ -236,7 +236,7 @@ internal fun TimelineEditDialog(
                     Column {
                         candidates.forEach { ev ->
                             val on = ev.id in causeIds
-                            AssistChip(
+                            OcAssistChip(
                                 onClick = {
                                     causeIds = if (on) causeIds - ev.id else causeIds + ev.id
                                 },

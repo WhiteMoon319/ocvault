@@ -22,9 +22,9 @@ import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
 import com.whitemoon319.ocvault.ui.design.OcDialog
-import androidx.compose.material3.AssistChip
+import com.whitemoon319.ocvault.ui.design.OcAssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -214,13 +214,13 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        FilterChip(
+                        OcFilterChip(
                             selected = atStamp == null,
                             onClick = { atStamp = null },
                             label = { Text(tr(R.string.tl_at_base)) },
                         )
                         moments.forEach { ev ->
-                            FilterChip(
+                            OcFilterChip(
                                 selected = atStamp == ev.stamp,
                                 onClick = {
                                     atStamp = if (atStamp == ev.stamp) null else ev.stamp
@@ -235,7 +235,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                                 },
                             )
                         }
-                        AssistChip(
+                        OcAssistChip(
                             onClick = { showMomentPicker = true },
                             label = { Text(tr(R.string.tl_add_moment)) },
                         )
@@ -303,7 +303,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                 Spacer(Modifier.height(6.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(WorldEntry.SUGGESTED) { word ->
-                        AssistChip(
+                        OcAssistChip(
                             onClick = { draft = entry.copy(category = word) },
                             label = { Text(word) },
                         )
@@ -425,7 +425,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                     Column {
                         ocs.forEach { oc ->
                             val on = oc.id in entry.linkedOcIds
-                            AssistChip(
+                            OcAssistChip(
                                 onClick = {
                                     draft = entry.copy(
                                         linkedOcIds = if (on) entry.linkedOcIds - oc.id

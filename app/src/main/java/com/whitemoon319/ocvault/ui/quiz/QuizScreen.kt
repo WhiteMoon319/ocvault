@@ -22,12 +22,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material3.AssistChip
+import com.whitemoon319.ocvault.ui.design.OcAssistChip
 import com.whitemoon319.ocvault.ui.design.Card
 import androidx.compose.material3.CardDefaults
 import com.whitemoon319.ocvault.ui.design.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
@@ -184,9 +184,9 @@ fun QuizScreen(vm: VaultViewModel) {
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        AssistChip(
+                        OcAssistChip(
                             onClick = {
-                                if (aiBusy) return@AssistChip
+                                if (aiBusy) return@OcAssistChip
                                 if (aiQuestions.isNotEmpty()) {
                                     vm.clearAi()
                                     aiPicked = null
@@ -261,14 +261,14 @@ fun QuizScreen(vm: VaultViewModel) {
                          */
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             item {
-                                FilterChip(
+                                OcFilterChip(
                                     selected = pickedOcId == null,
                                     onClick = { pickedOcId = null },
                                     label = { Text(tr(R.string.quiz_any)) },
                                 )
                             }
                             items(ocs, key = { it.id }) { oc ->
-                                FilterChip(
+                                OcFilterChip(
                                     selected = pickedOcId == oc.id,
                                     onClick = {
                                         pickedOcId = if (pickedOcId == oc.id) null else oc.id
@@ -302,9 +302,9 @@ fun QuizScreen(vm: VaultViewModel) {
 
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        AssistChip(
+                        OcAssistChip(
                             onClick = {
-                                if (answerText.isBlank()) return@AssistChip
+                                if (answerText.isBlank()) return@OcAssistChip
                                 /*
                                  * 选中的 AI 题临时包一个 Question 走同一条作答路径。
                                  *
@@ -320,7 +320,7 @@ fun QuizScreen(vm: VaultViewModel) {
                                         builtin = false,
                                     )
                                 } ?: q
-                                if (target == null) return@AssistChip
+                                if (target == null) return@OcAssistChip
                                 vm.answerToday(target, answerText, pickedOc)
                                 answerText = ""
                                 pickedOcId = null
@@ -329,7 +329,7 @@ fun QuizScreen(vm: VaultViewModel) {
                             label = { Text(tr(R.string.quiz_save)) },
                             leadingIcon = { Icon(Icons.Outlined.Check, contentDescription = null) },
                         )
-                        AssistChip(
+                        OcAssistChip(
                             onClick = { showAddQuestion = !showAddQuestion },
                             label = { Text(if (showAddQuestion) tr(R.string.quiz_collapse) else tr(R.string.quiz_own)) },
                             leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null) },
@@ -341,7 +341,7 @@ fun QuizScreen(vm: VaultViewModel) {
                          * 觉得不合适换一道 AI 的就行，不必再记一笔跳过。
                          */
                         if (q != null && aiPicked == null) {
-                            AssistChip(
+                            OcAssistChip(
                                 onClick = { vm.skipQuestion(q) },
                                 label = { Text(tr(R.string.quiz_skip)) },
                                 leadingIcon = {
@@ -380,9 +380,9 @@ fun QuizScreen(vm: VaultViewModel) {
                                 minLines = 2,
                             )
                             Spacer(Modifier.height(8.dp))
-                            AssistChip(
+                            OcAssistChip(
                                 onClick = {
-                                    if (newQuestionText.isBlank()) return@AssistChip
+                                    if (newQuestionText.isBlank()) return@OcAssistChip
                                     vm.addCustomQuestion(newQuestionText)
                                     newQuestionText = ""
                                     showAddQuestion = false

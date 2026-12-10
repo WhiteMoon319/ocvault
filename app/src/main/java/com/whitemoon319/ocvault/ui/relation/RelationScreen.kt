@@ -41,8 +41,8 @@ import com.whitemoon319.ocvault.ui.design.OcDialog
 import com.whitemoon319.ocvault.ui.design.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.FilterChip
+import com.whitemoon319.ocvault.ui.design.OcAssistChip
+import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import androidx.compose.material3.ExtendedFloatingActionButton
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
@@ -352,13 +352,13 @@ fun RelationScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        FilterChip(
+                        OcFilterChip(
                             selected = worldFilter == null,
                             onClick = { worldFilter = null },
                             label = { Text(tr(R.string.rel_world_all)) },
                         )
                         worldOptions.forEach { w ->
-                            FilterChip(
+                            OcFilterChip(
                                 selected = worldFilter == w.id,
                                 onClick = {
                                     worldFilter = if (worldFilter == w.id) null else w.id
@@ -388,7 +388,7 @@ fun RelationScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    FilterChip(
+                    OcFilterChip(
                         selected = typeFilter.isEmpty(),
                         onClick = { typeFilter = emptySet() },
                         label = { Text(tr(R.string.filter_all)) },
@@ -398,7 +398,7 @@ fun RelationScreen(
                         settings.relTypes,
                         relations.flatMap { it.typeList },
                     ).forEach { t ->
-                        FilterChip(
+                        OcFilterChip(
                             selected = t in typeFilter,
                             onClick = {
                                 typeFilter = if (t in typeFilter) typeFilter - t else typeFilter + t
@@ -418,12 +418,12 @@ fun RelationScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    FilterChip(
+                    OcFilterChip(
                         selected = atStamp == null,
                         onClick = { atStamp = null },
                         label = { Text(tr(R.string.rel_at_all)) },
                     )
-                    AssistChip(
+                    OcAssistChip(
                         onClick = { showStampPicker = true },
                         label = {
                             val st = atStamp

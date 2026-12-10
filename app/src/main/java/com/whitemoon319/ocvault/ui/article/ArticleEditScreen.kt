@@ -29,7 +29,7 @@ import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Info
 import com.whitemoon319.ocvault.ui.design.OcDialog
-import androidx.compose.material3.AssistChip
+import com.whitemoon319.ocvault.ui.design.OcAssistChip
 import com.whitemoon319.ocvault.ui.design.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.whitemoon319.ocvault.ui.design.HorizontalDivider
@@ -53,7 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextRange
-import androidx.compose.material3.FilterChip
+import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import com.whitemoon319.ocvault.ui.design.Switch
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.unit.em
@@ -865,7 +865,7 @@ private fun ArticleAiDialog(
                     )
 
                     else -> {
-                        FilterChip(
+                        OcFilterChip(
                             selected = mode == "proof",
                             onClick = { mode = "proof" },
                             label = { Text(tr(R.string.art_ai_proof)) },
@@ -876,7 +876,7 @@ private fun ArticleAiDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.size(4.dp))
-                        FilterChip(
+                        OcFilterChip(
                             selected = mode == "polish",
                             onClick = { mode = "polish" },
                             label = { Text(tr(R.string.art_ai_polish)) },
@@ -972,7 +972,7 @@ private fun ArticleInfoDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         books.forEach { b ->
-                            FilterChip(
+                            OcFilterChip(
                                 selected = book.trim() == b,
                                 onClick = { book = if (book.trim() == b) "" else b },
                                 label = { Text(b) },
@@ -996,7 +996,7 @@ private fun ArticleInfoDialog(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         cats.forEach { c ->
-                            FilterChip(
+                            OcFilterChip(
                                 selected = category.trim() == c,
                                 onClick = { category = if (category.trim() == c) "" else c },
                                 label = { Text(c) },
@@ -1041,7 +1041,7 @@ private fun ArticleInfoDialog(
                 if (tags.isNotEmpty()) {
                     Column {
                         tags.forEach { t ->
-                            AssistChip(
+                            OcAssistChip(
                                 onClick = { tags = tags - t },
                                 label = { Text("$t ×") },
                                 modifier = Modifier.padding(end = 8.dp, bottom = 4.dp),
@@ -1095,7 +1095,7 @@ private fun ArticleInfoDialog(
                         R.string.art_font_mid,
                         R.string.art_font_large,
                     ).forEachIndexed { i, res ->
-                        FilterChip(
+                        OcFilterChip(
                             selected = fontScale == i,
                             onClick = { onLayout(indent, i) },
                             label = { Text(tr(res)) },
@@ -1122,7 +1122,7 @@ private fun ArticleInfoDialog(
                      */
                     Column {
                         linkedOcs.forEach { oc ->
-                            AssistChip(
+                            OcAssistChip(
                                 onClick = { onUnlink(oc) },
                                 label = {
                                     Text(oc.name.ifBlank { tr(R.string.ed_untitled) } + " ×")
@@ -1147,7 +1147,7 @@ private fun ArticleInfoDialog(
                     /* 勾选式而不是搜索式：世界条目通常十几个，一屏就摆得下 */
                     worlds.forEach { w ->
                         val on = w.id in worldIds
-                        AssistChip(
+                        OcAssistChip(
                             onClick = {
                                 worldIds = if (on) worldIds - w.id else worldIds + w.id
                             },

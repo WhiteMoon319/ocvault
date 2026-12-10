@@ -36,8 +36,8 @@ import com.whitemoon319.ocvault.ui.design.Surface
 import top.yukonga.miuix.kmp.basic.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.FilterChip
+import com.whitemoon319.ocvault.ui.design.OcAssistChip
+import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -381,12 +381,12 @@ fun ProfileScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                FilterChip(
+                OcFilterChip(
                     selected = atStamp == null,
                     onClick = { atStamp = null },
                     label = { Text(tr(R.string.prof_at_all)) },
                 )
-                AssistChip(
+                OcAssistChip(
                     onClick = { showStampPicker = true },
                     label = {
                         val at = atStamp
@@ -431,7 +431,7 @@ fun ProfileScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box {
-                    FilterChip(
+                    OcFilterChip(
                         selected = sort != OcSort.Recent,
                         onClick = { sortMenu = true },
                         label = { Text(tr(sort.labelRes)) },
@@ -449,7 +449,7 @@ fun ProfileScreen(
                     }
                 }
                 Box {
-                    FilterChip(
+                    OcFilterChip(
                         selected = roleFilter != null,
                         onClick = { roleMenu = true },
                         label = { Text(roleFilter ?: tr(R.string.filter_role)) },
@@ -721,13 +721,13 @@ private fun TagFilterRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        FilterChip(
+        OcFilterChip(
             selected = active == null,
             onClick = { onPick(null) },
             label = { Text(tr(R.string.filter_all)) },
         )
         tags.forEach { t ->
-            FilterChip(
+            OcFilterChip(
                 selected = active == t,
                 onClick = { onPick(t) },
                 label = { Text(t) },

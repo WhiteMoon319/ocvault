@@ -17,7 +17,7 @@ import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteOutline
 import com.whitemoon319.ocvault.ui.design.OcDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -187,7 +187,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                     typeOptions.chunked(4).forEach { rowTypes ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             rowTypes.forEach { type ->
-                                FilterChip(
+                                OcFilterChip(
                                     selected = type in pickedTypes,
                                     onClick = {
                                         /*
