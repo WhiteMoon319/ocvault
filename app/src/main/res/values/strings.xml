@@ -302,6 +302,14 @@
     <string name="conf_keep_server">留服务端</string>
     <string name="conf_keep_server_lit">留远端</string>
     <string name="conf_keep_both">都留</string>
+    <string name="conf_merge_title">逐字段选：点那边就用那边</string>
+    <string name="conf_merge_title_lit">逐项择之</string>
+    <string name="conf_merge_apply">按选择合并</string>
+    <string name="conf_merge_apply_lit">从所选而合</string>
+    <string name="conf_merge_more">还有 %1$d 处差异未列出</string>
+    <string name="conf_merge_more_lit">尚有 %1$d 处未列</string>
+    <string name="conf_empty_pair">（空）</string>
+    <string name="conf_empty_pair_lit">（无）</string>
     <string name="conf_keep_both_lit">两存</string>
     <string name="conf_kind_oc">角色</string>
     <string name="conf_kind_oc_lit">人物</string>

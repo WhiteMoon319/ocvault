@@ -1763,6 +1763,11 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         repo.keepBothConflicts(conflict)
     }
 
+    /** 「按选择合并」：作者逐字段挑过，结果两边都不等于 */
+    fun resolveConflictWith(conflict: ConflictEntity, payload: String) = scope.launch {
+        repo.resolveConflictWith(conflict, payload)
+    }
+
     /* ═══════════════════ M3：版本历史 ═══════════════════ */
 
     private val _versionList = MutableStateFlow<List<VaultRepo.VersionInfo>>(emptyList())

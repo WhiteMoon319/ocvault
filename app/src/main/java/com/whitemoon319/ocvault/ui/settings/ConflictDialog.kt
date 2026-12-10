@@ -1,10 +1,12 @@
 package com.whitemoon319.ocvault.ui.settings
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -19,13 +21,17 @@ import androidx.compose.ui.res.stringResource
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.text.tr
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.whitemoon319.ocvault.data.db.ConflictEntity
+import com.whitemoon319.ocvault.data.sync.ConflictMerge
 import com.whitemoon319.ocvault.data.sync.PayloadDiff
 import com.whitemoon319.ocvault.ui.components.DiffLineRow
 import com.whitemoon319.ocvault.ui.components.FoldHint
@@ -50,6 +56,7 @@ fun ConflictDialog(
     onKeepLocal: (ConflictEntity) -> Unit,
     onKeepServer: (ConflictEntity) -> Unit,
     onKeepBoth: (ConflictEntity) -> Unit,
+    onMerge: (ConflictEntity, String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     OpaqueTheme {
@@ -69,7 +76,7 @@ fun ConflictDialog(
                         verticalArrangement = Arrangement.spacedBy(18.dp),
                     ) {
                         conflicts.forEachIndexed { i, c ->
-                            ConflictBlock(c, onKeepLocal, onKeepServer, onKeepBoth)
+                            ConflictBlock(c, onKeepLocal, onKeepServer, onKeepBoth, onMerge)
                             if (i != conflicts.lastIndex) HorizontalDivider()
                         }
                     }
@@ -88,6 +95,7 @@ private fun ConflictBlock(
     onKeepLocal: (ConflictEntity) -> Unit,
     onKeepServer: (ConflictEntity) -> Unit,
     onKeepBoth: (ConflictEntity) -> Unit,
+    onMerge: (ConflictEntity, String) -> Unit,
 ) {
     val rows = remember(c.id) { PayloadDiff.diff(c.localPayload, c.serverPayload) }
     val title = remember(c.id) { PayloadDiff.displayName(c.serverPayload) }
@@ -139,6 +147,15 @@ private fun ConflictBlock(
             )
         }
 
+        /*
+         * 逐字段选。只有「可逐项选的差异」才出来 —— 数组整组切换那种
+         * （fields / tags）不在这里，理由见 ConflictMerge 的注释。
+         */
+        val choices = remember(c.id) { ConflictMerge.choices(c.localPayload, c.serverPayload) }
+        if (choices.isNotEmpty()) {
+            MergePicks(c, choices, onMerge)
+        }
+
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             ActionButton(tr(R.string.conf_keep_local)) { onKeepLocal(c) }
             ActionButton(tr(R.string.conf_keep_server)) { onKeepServer(c) }
@@ -175,4 +192,96 @@ private fun kindLabel(kind: String): String = when (kind) {
     "setting" -> tr(R.string.conf_kind_setting)
     "timeline" -> tr(R.string.conf_kind_timeline)
     else -> kind
+}
+
+/**
+ * 逐字段选：每个差异一行，左边服务端、右边本地，点哪边用哪边。
+ *
+ * ── 为什么默认全部用服务端 ──────────────────────────────────
+ *
+ * 服务端那份是「已经写进去的」，本地那份可能从没成功推上去过。
+ * 以服务端为底，用户不点就是「接受远端」，这和「什么都不做」的直觉一致。
+ *
+ * ── 为什么只列前几个 ────────────────────────────────────────
+ *
+ * 差异超过六个时，这个区块会变成两屏长的表格，把三个主按钮挤到看不见 ——
+ * 而主按钮才是大多数人要用的。列前六个，剩下的明说没列。
+ */
+@Composable
+private fun MergePicks(
+    c: ConflictEntity,
+    choices: List<ConflictMerge.FieldChoice>,
+    onMerge: (ConflictEntity, String) -> Unit,
+) {
+    /* key → 是否取本地值 */
+    var picks by remember(c.id) { mutableStateOf(emptySet<String>()) }
+    val shown = choices.take(6)
+
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            tr(R.string.conf_merge_title),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        shown.forEach { ch ->
+            val localOn = ch.key in picks
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    ch.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.width(56.dp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                SideValue(
+                    text = ch.serverValue,
+                    selected = !localOn,
+                    modifier = Modifier.weight(1f).clickable {
+                        picks = picks - ch.key
+                    },
+                )
+                Spacer(Modifier.width(4.dp))
+                SideValue(
+                    text = ch.localValue,
+                    selected = localOn,
+                    modifier = Modifier.weight(1f).clickable {
+                        picks = picks + ch.key
+                    },
+                )
+            }
+        }
+        if (choices.size > shown.size) {
+            Text(
+                tr(R.string.conf_merge_more, choices.size - shown.size),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.outline,
+            )
+        }
+        TextButton(
+            onClick = { onMerge(c, ConflictMerge.merge(c.localPayload, c.serverPayload, picks)) },
+        ) {
+            Text(tr(R.string.conf_merge_apply))
+        }
+    }
+}
+
+@Composable
+private fun SideValue(text: String, selected: Boolean, modifier: Modifier) {
+    Text(
+        text.ifBlank { tr(R.string.conf_empty_pair) },
+        style = MaterialTheme.typography.bodySmall,
+        color = if (selected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        fontWeight = if (selected) FontWeight.Medium else null,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.padding(2.dp),
+    )
 }

@@ -54,6 +54,13 @@ object PayloadDiff {
 
     private val SKIP = setOf("id", "createdAt", "updatedAt")
 
+    /**
+     * 键名的中文标签。没收录的直接给原名，不去猜。
+     *
+     * 路径式的 key（`fields/0/value`）取最后一段 —— 逐字段合并那边要显示它。
+     */
+    fun labelOf(key: String): String = LABELS[key] ?: key.substringAfterLast('/')
+
     /** 键名 → 中文。没收录的键直接显示原名，不去猜 */
     private val LABELS = mapOf(
         "name" to "名字",

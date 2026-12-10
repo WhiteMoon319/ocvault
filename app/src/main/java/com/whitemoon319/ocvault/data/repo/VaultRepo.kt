@@ -469,6 +469,34 @@ class VaultRepo(
         conflicts.markResolved(conflict.id)
     }
 
+    /**
+     * 用一份**合并后**的 payload 结束冲突。
+     *
+     * 和 [resolveConflict] 的区别：那个是「二选一」，这里的结果两边都不等于 ——
+     * 作者逐字段挑过。
+     *
+     * 两个字段不能省：
+     * - `rev = serverRev`：合并基于服务端那份，下次推送的 baseRev 必须对上它，
+     *   否则一推又被判冲突。
+     * - `dirty = true`：合并结果是**没推过**的新内容，必须让同步送上去。
+     */
+    suspend fun resolveConflictWith(conflict: ConflictEntity, payload: String) {
+        val prev = items.get(uid, conflict.itemId) ?: run {
+            conflicts.markResolved(conflict.id)
+            return
+        }
+        items.upsert(
+            prev.copy(
+                rev = conflict.serverRev,
+                serverSeq = conflict.serverSeq,
+                payload = payload,
+                dirty = true,
+                updatedAt = nowMs(),
+            )
+        )
+        conflicts.markResolved(conflict.id)
+    }
+
     /* ------------------------- 企划 ------------------------- */
 
     suspend fun listProjects(): List<Project> =

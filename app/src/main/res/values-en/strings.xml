@@ -294,6 +294,14 @@
     <string name="conf_keep_server">Keep server</string>
     <string name="conf_keep_server_lit">Keep server</string>
     <string name="conf_keep_both">Keep both</string>
+    <string name="conf_merge_title">Pick per field: tap the side you want</string>
+    <string name="conf_merge_title_lit">Pick per field: tap the side you want</string>
+    <string name="conf_merge_apply">Merge as chosen</string>
+    <string name="conf_merge_apply_lit">Merge as chosen</string>
+    <string name="conf_merge_more">%1$d more differences not listed</string>
+    <string name="conf_merge_more_lit">%1$d more differences not listed</string>
+    <string name="conf_empty_pair">(empty)</string>
+    <string name="conf_empty_pair_lit">(empty)</string>
     <string name="conf_keep_both_lit">Keep both</string>
     <string name="conf_kind_oc">Character</string>
     <string name="conf_kind_oc_lit">Character</string>

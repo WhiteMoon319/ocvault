@@ -521,6 +521,7 @@ fun SettingsScreen(
             onKeepLocal = { vm.resolveConflict(it, true) },
             onKeepServer = { vm.resolveConflict(it, false) },
             onKeepBoth = { vm.keepBoth(it) },
+            onMerge = { c, payload -> vm.resolveConflictWith(c, payload) },
             onDismiss = { showConflicts = false },
         )
     }
