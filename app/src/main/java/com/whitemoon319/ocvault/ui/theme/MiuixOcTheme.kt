@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.ui.theme.design.Design
 import com.whitemoon319.ocvault.ui.theme.design.DesignLanguage
+import com.whitemoon319.ocvault.ui.design.LocalMiuixUi
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.LocalContentColor
@@ -72,6 +73,8 @@ fun MiuixOcTheme(
          */
         CompositionLocalProvider(
             LocalContentColor provides miuixColors.onBackground,
+            /* 适配层靠这个布尔分派到 miuix 组件 */
+            LocalMiuixUi provides true,
         ) {
             MaterialTheme(
                 colorScheme = miuixColors.toMaterial3(darkTheme),

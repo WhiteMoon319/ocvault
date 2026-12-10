@@ -50,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.whitemoon319.ocvault.ui.theme.Spacing
+import com.whitemoon319.ocvault.ui.design.LocalMiuixUi
 
 /* ═════════════════════════════════════════════════════════════════════════
  * 列表 / 设置页的设计系统
@@ -89,6 +90,15 @@ fun SectionHeader(
     text: String,
     modifier: Modifier = Modifier,
 ) {
+    if (LocalMiuixUi.current) {
+        /*
+         * miuix 有自己的分区标题（SmallTitle）：小字、左侧缩进、上下留白
+         * 都由它决定。用 Text 自己拼一个「差不多」的，缩进和行高就会和
+         * miuix 的列表对不齐 —— 那种错位一眼能看出来。
+         */
+        top.yukonga.miuix.kmp.basic.SmallTitle(text = text, modifier = modifier)
+        return
+    }
     Text(
         text = text,
         style = MaterialTheme.typography.bodySmall,
@@ -114,6 +124,22 @@ fun AppCard(
     contentPadding: PaddingValues = PaddingValues(Spacing.lg),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    if (LocalMiuixUi.current) {
+        /*
+         * MIUI X 的卡片：圆角更大、四周留白由 CardDefaults 给。
+         * 它内部就是 Column，所以我们的 ColumnScope 内容可以直接塞进去。
+         */
+        top.yukonga.miuix.kmp.basic.Card(
+            modifier = modifier.fillMaxWidth(),
+            cornerRadius = 16.dp,
+            insideMargin = contentPadding,
+            colors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(
+                color = containerColor,
+            ),
+            content = { content() },
+        )
+        return
+    }
     Card(
         modifier = modifier.fillMaxWidth(),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -240,6 +266,14 @@ fun ListItemDivider(
     modifier: Modifier = Modifier,
     startInset: Dp = Spacing.lg,
 ) {
+    if (LocalMiuixUi.current) {
+        top.yukonga.miuix.kmp.basic.HorizontalDivider(
+            modifier = modifier.padding(start = startInset),
+            thickness = 0.5.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+        )
+        return
+    }
     HorizontalDivider(
         modifier = modifier.padding(start = startInset),
         thickness = 0.5.dp,
@@ -342,10 +376,19 @@ fun SliderRow(
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
             )
         }
-        Slider(
-            value = draft,
-            onValueChange = { draft = it },
-            onValueChangeFinished = { onCommit(draft) },
-        )
+        if (LocalMiuixUi.current) {
+            /* miuix 的滑杆：触点更大、松手回弹，松手才落库的语义一致 */
+            top.yukonga.miuix.kmp.basic.Slider(
+                value = draft,
+                onValueChange = { draft = it },
+                onValueChangeFinished = { onCommit(draft) },
+            )
+        } else {
+            Slider(
+                value = draft,
+                onValueChange = { draft = it },
+                onValueChangeFinished = { onCommit(draft) },
+            )
+        }
     }
 }
