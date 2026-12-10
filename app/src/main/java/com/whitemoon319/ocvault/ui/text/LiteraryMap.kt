@@ -554,6 +554,7 @@ internal object LiteraryMap {
         R.string.set_sync_backend_pick to R.string.set_sync_backend_pick_lit,
         R.string.set_sync_backend_service to R.string.set_sync_backend_service_lit,
         R.string.set_sync_backend_service_desc to R.string.set_sync_backend_service_desc_lit,
+        R.string.dav_account_note to R.string.dav_account_note_lit,
         R.string.set_backdrop to R.string.set_backdrop_lit,
         R.string.set_backdrop_none to R.string.set_backdrop_none_lit,
         R.string.set_backdrop_set to R.string.set_backdrop_set_lit,

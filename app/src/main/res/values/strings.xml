@@ -700,6 +700,8 @@
     <string name="dav_note_lit">文卷依 {类型}/{id}.json 存放，他器亦可直读。暗语密藏于本机。</string>
     <string name="action_save">保存</string>
     <string name="action_save_lit">存之</string>
+    <string name="dav_account_note">WebDAV 同步不需要登录；下面的账号只用于 AI 命题与自建服务</string>
+    <string name="dav_account_note_lit">WebDAV 相合不需入籍；下之账号唯供 AI 命题与自建服务</string>
     <string name="set_backdrop">背景图</string>
     <string name="set_backdrop_lit">背景</string>
     <string name="set_backdrop_none">未设置 · 点一下从相册选一张</string>

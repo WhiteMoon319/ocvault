@@ -1739,7 +1739,19 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun autoSync() {
         if (_syncBusy.value) return
-        if (auth.current() == null) return
+        /*
+         * 能不能自动同步，取决于当前后端「准备好了没有」，而不是「登没登录」。
+         *
+         * 原来这里写的是 `auth.current() == null` 就 return —— 换成 WebDAV 之后
+         * 那条判断会让整个自动同步永久失效：WebDAV 用户根本不登录，
+         * 于是应用启动、离开编辑页都不再触发同步，而他不会看到任何报错。
+         */
+        val cfg = com.whitemoon319.ocvault.data.sync.SyncBackendStore.config.value
+        val ready = when (cfg.type) {
+            com.whitemoon319.ocvault.data.sync.SyncBackendType.OcService -> auth.current() != null
+            com.whitemoon319.ocvault.data.sync.SyncBackendType.WebDav -> cfg.davReady
+        }
+        if (!ready) return
 
         val now = System.currentTimeMillis()
         if (now - lastAutoSyncAt < AUTO_SYNC_MIN_GAP_MS) return

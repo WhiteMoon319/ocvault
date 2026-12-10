@@ -207,6 +207,16 @@ fun SettingsScreen(
             item {
                 Column {
                     SectionHeader(tr(R.string.label_account))
+                    /*
+                     * WebDAV 模式下同步不需要登录，但 AI 命题仍然要 ——
+                     * 不解释一句的话，用户会以为「换了后端还要再登一次」，
+                     * 或者反过来以为「登录了同步就会走服务端」。
+                     */
+                    if (backendCfg.type == SyncBackendType.WebDav) {
+                        SettingsGroup {
+                            SettingRow(title = tr(R.string.dav_account_note))
+                        }
+                    }
                     AccountSection(
                         session = session,
                         me = me,
