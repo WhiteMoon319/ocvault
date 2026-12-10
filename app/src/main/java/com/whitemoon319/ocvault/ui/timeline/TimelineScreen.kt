@@ -39,7 +39,7 @@ import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import androidx.compose.material3.TextButton
@@ -539,18 +539,18 @@ private fun EraDialog(
                     var name by remember(draft.id) { mutableStateOf(draft.name) }
                     var start by remember(draft.id) { mutableStateOf(draft.startAbsolute.toString()) }
                     Column(Modifier.fillMaxWidth()) {
-                        OutlinedTextField(
+                        TextField(
                             value = name,
                             onValueChange = { name = it },
-                            label = { Text(tr(R.string.tl_era_name)) },
+                            label = tr(R.string.tl_era_name),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(
+                        TextField(
                             value = start,
                             onValueChange = { start = it.filter { c -> c.isDigit() || c == '-' } },
-                            label = { Text(tr(R.string.tl_era_start)) },
+                            label = tr(R.string.tl_era_start),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )

@@ -23,7 +23,7 @@ import androidx.compose.material3.DropdownMenuItem
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import top.yukonga.miuix.kmp.basic.TextField
 import com.whitemoon319.ocvault.ui.design.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -144,35 +144,35 @@ internal fun TimelineEditDialog(
                             }
                         }
                     }
-                    OutlinedTextField(
+                    TextField(
                         value = year,
                         onValueChange = { year = it.filter(Char::isDigit) },
-                        label = { Text(tr(R.string.tl_year)) },
+                        label = tr(R.string.tl_year),
                         singleLine = true,
                         modifier = Modifier.width(96.dp),
                     )
                     Spacer(Modifier.width(6.dp))
-                    OutlinedTextField(
+                    TextField(
                         value = month,
                         onValueChange = { month = it.filter(Char::isDigit).take(2) },
-                        label = { Text(tr(R.string.tl_month)) },
+                        label = tr(R.string.tl_month),
                         singleLine = true,
                         modifier = Modifier.width(76.dp),
                     )
                     Spacer(Modifier.width(6.dp))
-                    OutlinedTextField(
+                    TextField(
                         value = day,
                         onValueChange = { day = it.filter(Char::isDigit).take(2) },
-                        label = { Text(tr(R.string.tl_day)) },
+                        label = tr(R.string.tl_day),
                         singleLine = true,
                         modifier = Modifier.width(76.dp),
                     )
                 }
 
-                OutlinedTextField(
+                TextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text(tr(R.string.tl_event_title)) },
+                    label = tr(R.string.tl_event_title),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -184,11 +184,11 @@ internal fun TimelineEditDialog(
                  * 变成了什么）。作者往往只需要前者 —— 一件事发生了，但谁的
                  * 档案字段都没改。
                  */
-                OutlinedTextField(
+                TextField(
                     value = action,
                     onValueChange = { action = it },
-                    label = { Text(tr(R.string.tl_event_action)) },
-                    placeholder = { Text(tr(R.string.tl_event_action_hint)) },
+                    label = tr(R.string.tl_event_action),
+                    useLabelAsPlaceholder = true,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -216,11 +216,11 @@ internal fun TimelineEditDialog(
                         }
                     }
                 }
-                OutlinedTextField(
+                TextField(
                     value = group,
                     onValueChange = { group = it },
-                    label = { Text(tr(R.string.tl_event_group)) },
-                    placeholder = { Text(tr(R.string.tl_event_group_hint)) },
+                    label = tr(R.string.tl_event_group),
+                    useLabelAsPlaceholder = true,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -252,10 +252,10 @@ internal fun TimelineEditDialog(
                         }
                     }
                 }
-OutlinedTextField(
+TextField(
                     value = note,
                     onValueChange = { note = it },
-                    label = { Text(tr(R.string.tl_event_note)) },
+                    label = tr(R.string.tl_event_note),
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -334,10 +334,10 @@ OutlinedTextField(
             title = { Text(field) },
             text = {
                 Column {
-                    OutlinedTextField(
+                    TextField(
                         value = value,
                         onValueChange = { value = it },
-                        label = { Text(tr(R.string.tl_free_value)) },
+                        label = tr(R.string.tl_free_value),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Text(

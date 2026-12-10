@@ -48,11 +48,10 @@ import androidx.compose.material3.FilterChip
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
@@ -295,14 +294,15 @@ internal fun StructureDialog(
                         }
 
                         else -> {
-                            OutlinedTextField(
+                            TextField(
                                 value = raw,
                                 onValueChange = onRawChange,
                                 modifier = Modifier.fillMaxWidth(),
-                                placeholder = { Text(tr(R.string.ed_raw_hint)) },
+                                label = tr(R.string.ed_raw_hint),
+
+                                useLabelAsPlaceholder = true,
                                 minLines = 6,
                                 maxLines = 12,
-                                shape = MaterialTheme.shapes.small,
                             )
                             Text(
                                 tr(R.string.ed_raw_note, raw.length),

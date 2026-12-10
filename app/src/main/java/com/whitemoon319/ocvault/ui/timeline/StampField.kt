@@ -17,7 +17,7 @@ import androidx.compose.material3.DropdownMenuItem
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import top.yukonga.miuix.kmp.basic.TextField
 import com.whitemoon319.ocvault.ui.design.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -226,24 +226,24 @@ internal fun StampDialog(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
+                    TextField(
                         value = year,
                         onValueChange = { year = it.filter(Char::isDigit) },
-                        label = { Text(tr(R.string.tl_year)) },
+                        label = tr(R.string.tl_year),
                         singleLine = true,
                         modifier = Modifier.width(110.dp),
                     )
-                    OutlinedTextField(
+                    TextField(
                         value = month,
                         onValueChange = { month = it.filter(Char::isDigit).take(2) },
-                        label = { Text(tr(R.string.tl_month)) },
+                        label = tr(R.string.tl_month),
                         singleLine = true,
                         modifier = Modifier.width(84.dp),
                     )
-                    OutlinedTextField(
+                    TextField(
                         value = day,
                         onValueChange = { day = it.filter(Char::isDigit).take(2) },
-                        label = { Text(tr(R.string.tl_day)) },
+                        label = tr(R.string.tl_day),
                         singleLine = true,
                         modifier = Modifier.width(84.dp),
                     )

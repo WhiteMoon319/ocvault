@@ -32,7 +32,7 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import androidx.compose.material3.TextButton
@@ -199,12 +199,13 @@ fun ProjectScreen(
                 onDismissRequest = { showCreate = false },
                 title = { Text(tr(R.string.proj_new)) },
                 text = {
-                    OutlinedTextField(
+                    TextField(
                         value = newName,
                         onValueChange = { newName = it },
-                        placeholder = { Text(tr(R.string.proj_name_hint)) },
+                        label = tr(R.string.proj_name_hint),
+
+                        useLabelAsPlaceholder = true,
                         singleLine = true,
-                        shape = MaterialTheme.shapes.medium,
                         modifier = Modifier.imePadding(),
                     )
                 },

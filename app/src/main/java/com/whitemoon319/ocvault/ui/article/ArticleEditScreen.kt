@@ -36,7 +36,7 @@ import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import androidx.compose.material3.TextButton
@@ -348,14 +348,16 @@ fun ArticleEditScreen(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
+                        TextField(
                             value = findQ,
                             onValueChange = {
                                 findQ = it
                                 /* 换关键词就从头数，否则「3/5」会指到新结果的中段 */
                                 findIndex = 0
                             },
-                            placeholder = { Text(tr(R.string.find_placeholder)) },
+                            label = tr(R.string.find_placeholder),
+
+                            useLabelAsPlaceholder = true,
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
@@ -390,10 +392,12 @@ fun ArticleEditScreen(
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
+                        TextField(
                             value = replaceQ,
                             onValueChange = { replaceQ = it },
-                            placeholder = { Text(tr(R.string.find_replace_hint)) },
+                            label = tr(R.string.find_replace_hint),
+
+                            useLabelAsPlaceholder = true,
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
@@ -984,11 +988,11 @@ private fun ArticleInfoDialog(
                         }
                     }
                 }
-                OutlinedTextField(
+                TextField(
                     value = book,
                     onValueChange = { book = it },
-                    label = { Text(tr(R.string.art_book)) },
-                    placeholder = { Text(tr(R.string.art_book_hint)) },
+                    label = tr(R.string.art_book),
+                    useLabelAsPlaceholder = true,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -1008,10 +1012,10 @@ private fun ArticleInfoDialog(
                         }
                     }
                 }
-                OutlinedTextField(
+                TextField(
                     value = category,
                     onValueChange = { category = it },
-                    label = { Text(tr(R.string.art_category)) },
+                    label = tr(R.string.art_category),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -1054,10 +1058,12 @@ private fun ArticleInfoDialog(
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
+                    TextField(
                         value = tagInput,
                         onValueChange = { tagInput = it },
-                        placeholder = { Text(tr(R.string.art_tag_hint)) },
+                        label = tr(R.string.art_tag_hint),
+
+                        useLabelAsPlaceholder = true,
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
@@ -1297,10 +1303,12 @@ private fun MentionDialog(
         title = { Text(tr(R.string.art_mention_title)) },
         text = {
             Column {
-                OutlinedTextField(
+                TextField(
                     value = q,
                     onValueChange = { q = it },
-                    placeholder = { Text(tr(R.string.art_mention_search)) },
+                    label = tr(R.string.art_mention_search),
+
+                    useLabelAsPlaceholder = true,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

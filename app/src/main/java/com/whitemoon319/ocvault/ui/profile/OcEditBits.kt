@@ -48,11 +48,10 @@ import androidx.compose.material3.FilterChip
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
@@ -172,13 +171,14 @@ internal fun TagEditor(tags: List<String>, onChange: (List<String>) -> Unit) {
             }
         }
         Spacer(Modifier.height(6.dp))
-        OutlinedTextField(
+        TextField(
             value = input,
             onValueChange = { input = it },
             modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text(tr(R.string.tag_add_hint)) },
+            label = tr(R.string.tag_add_hint),
+
+            useLabelAsPlaceholder = true,
             singleLine = true,
-            shape = MaterialTheme.shapes.medium,
             keyboardActions = KeyboardActions(onDone = { add() }),
             trailingIcon = {
                 if (input.isNotBlank()) {

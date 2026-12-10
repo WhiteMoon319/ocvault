@@ -41,7 +41,7 @@ import androidx.compose.material3.FilterChip
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import top.yukonga.miuix.kmp.basic.TopAppBar
@@ -357,14 +357,15 @@ fun ProfileScreen(
                     )
                 }
             }
-            OutlinedTextField(
+            TextField(
                 value = query,
                 onValueChange = { query = it },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                placeholder = { Text(tr(R.string.prof_search_hint)) },
+                label = tr(R.string.prof_search_hint),
+
+                useLabelAsPlaceholder = true,
                 leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                 singleLine = true,
-                shape = MaterialTheme.shapes.medium,
             )
 
             Spacer(Modifier.height(12.dp))

@@ -35,7 +35,7 @@ import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.CircularProgressIndicator
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Slider
 import com.whitemoon319.ocvault.ui.design.Switch
@@ -625,24 +625,22 @@ private fun LoginDialog(
                     modifier = Modifier.imePadding(),
                     verticalArrangement = Arrangement.spacedBy(Spacing.md),
                 ) {
-                    OutlinedTextField(
+                    TextField(
                         value = username,
                         onValueChange = { username = it },
-                        label = { Text(tr(R.string.set_username)) },
+                        label = tr(R.string.set_username),
                         singleLine = true,
-                        shape = MaterialTheme.shapes.small,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Text,
                             imeAction = ImeAction.Next,
                         ),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    TextField(
                         value = password,
                         onValueChange = { password = it },
-                        label = { Text(tr(R.string.set_password)) },
+                        label = tr(R.string.set_password),
                         singleLine = true,
-                        shape = MaterialTheme.shapes.small,
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Password,

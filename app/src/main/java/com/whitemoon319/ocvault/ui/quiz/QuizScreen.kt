@@ -32,7 +32,7 @@ import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import androidx.compose.material3.TopAppBar
@@ -287,14 +287,15 @@ fun QuizScreen(vm: VaultViewModel) {
                 }
 
                 item {
-                    OutlinedTextField(
+                    TextField(
                         value = answerText,
                         onValueChange = { answerText = it },
                         modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text(tr(R.string.quiz_answer_hint)) },
+                        label = tr(R.string.quiz_answer_hint),
+
+                        useLabelAsPlaceholder = true,
                         minLines = 4,
                         maxLines = 12,
-                        shape = MaterialTheme.shapes.medium,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Default),
                     )
                 }
@@ -369,13 +370,14 @@ fun QuizScreen(vm: VaultViewModel) {
                 if (showAddQuestion) {
                     item {
                         Column {
-                            OutlinedTextField(
+                            TextField(
                                 value = newQuestionText,
                                 onValueChange = { newQuestionText = it },
                                 modifier = Modifier.fillMaxWidth(),
-                                placeholder = { Text(tr(R.string.quiz_own_hint)) },
+                                label = tr(R.string.quiz_own_hint),
+
+                                useLabelAsPlaceholder = true,
                                 minLines = 2,
-                                shape = MaterialTheme.shapes.medium,
                             )
                             Spacer(Modifier.height(8.dp))
                             AssistChip(
@@ -590,7 +592,7 @@ private fun AnswerEditDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
+                TextField(
                     value = text,
                     onValueChange = { text = it },
                     modifier = Modifier.fillMaxWidth(),

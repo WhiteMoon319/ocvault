@@ -21,7 +21,7 @@ import androidx.compose.material3.FilterChip
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Slider
 import com.whitemoon319.ocvault.ui.design.Text
@@ -240,28 +240,26 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             }
 
             item {
-                OutlinedTextField(
+                TextField(
                     value = rel.fromView,
                     onValueChange = { draft = rel.copy(fromView = it) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(tr(R.string.red_view_how, fromName, toName)) },
-                    placeholder = { Text(tr(R.string.red_view_ab_hint)) },
+                    label = tr(R.string.red_view_how, fromName, toName),
+                    useLabelAsPlaceholder = true,
                     minLines = 3,
                     maxLines = 10,
-                    shape = MaterialTheme.shapes.medium,
                 )
             }
 
             item {
-                OutlinedTextField(
+                TextField(
                     value = rel.toView,
                     onValueChange = { draft = rel.copy(toView = it) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(tr(R.string.red_view_how, toName, fromName)) },
-                    placeholder = { Text(tr(R.string.red_view_note)) },
+                    label = tr(R.string.red_view_how, toName, fromName),
+                    useLabelAsPlaceholder = true,
                     minLines = 3,
                     maxLines = 10,
-                    shape = MaterialTheme.shapes.medium,
                 )
             }
 
@@ -295,14 +293,13 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 )
             }
             item {
-                OutlinedTextField(
+                TextField(
                     value = rel.note,
                     onValueChange = { draft = rel.copy(note = it) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(tr(R.string.red_note)) },
-                    placeholder = { Text(tr(R.string.red_note_hint)) },
+                    label = tr(R.string.red_note),
+                    useLabelAsPlaceholder = true,
                     singleLine = true,
-                    shape = MaterialTheme.shapes.medium,
                 )
             }
 
@@ -324,10 +321,10 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             title = { Text(tr(R.string.rel_type_add)) },
             text = {
                 Column {
-                    OutlinedTextField(
+                    TextField(
                         value = newTypeName,
                         onValueChange = { newTypeName = it.take(12) },
-                        label = { Text(tr(R.string.rel_type_name)) },
+                        label = tr(R.string.rel_type_name),
                         singleLine = true,
                     )
                     /*

@@ -47,7 +47,7 @@ import androidx.compose.material3.ExtendedFloatingActionButton
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Surface
 import com.whitemoon319.ocvault.ui.design.Text
@@ -576,13 +576,14 @@ fun RelationScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(
+                        TextField(
                             value = query,
                             onValueChange = { query = it },
                             modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text(tr(R.string.rel_search_hint)) },
+                            label = tr(R.string.rel_search_hint),
+
+                            useLabelAsPlaceholder = true,
                             singleLine = true,
-                            shape = MaterialTheme.shapes.medium,
                         )
                         Spacer(Modifier.height(6.dp))
                         LazyColumn(Modifier.heightIn(max = 260.dp)) {

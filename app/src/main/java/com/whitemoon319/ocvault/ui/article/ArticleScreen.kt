@@ -41,7 +41,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.material3.OutlinedTextField
+import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.material3.FilterChip
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
@@ -218,10 +218,12 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                 WritingSummary(logs = logs, onClick = { showStats = true })
             }
             if (articles.isNotEmpty()) {
-                OutlinedTextField(
+                TextField(
                     value = q,
                     onValueChange = { q = it },
-                    placeholder = { Text(tr(R.string.art_search)) },
+                    label = tr(R.string.art_search),
+
+                    useLabelAsPlaceholder = true,
                     singleLine = true,
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                     trailingIcon = {
@@ -596,10 +598,12 @@ private fun VolumeDialog(
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
+                    TextField(
                         value = newName,
                         onValueChange = { newName = it },
-                        placeholder = { Text(tr(R.string.vol_new)) },
+                        label = tr(R.string.vol_new),
+
+                        useLabelAsPlaceholder = true,
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
@@ -652,7 +656,7 @@ private fun VolumeRow(
     var draft by remember(name) { mutableStateOf(name) }
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
+            TextField(
                 value = draft,
                 onValueChange = { draft = it },
                 singleLine = true,
