@@ -30,7 +30,7 @@ import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
 import top.yukonga.miuix.kmp.basic.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
-import androidx.compose.material3.TopAppBar
+import top.yukonga.miuix.kmp.basic.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.background
@@ -179,12 +179,7 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = {
-                    Text(
-                        tr(R.string.tab_articles),
-                        style = MaterialTheme.typography.headlineMedium,
-                    )
-                },
+                title = tr(R.string.tab_articles),
                 actions = {
                     /* 卷：改名、排序、新建、删除。卷名以前只能一篇篇改 */
                     IconButton(onClick = { showVolumes = true }) {
@@ -200,9 +195,7 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
+                color = MaterialTheme.colorScheme.background,
             )
         },
         floatingActionButton = {

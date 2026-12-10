@@ -26,7 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
-import androidx.compose.material3.TopAppBar
+import top.yukonga.miuix.kmp.basic.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -95,10 +95,8 @@ fun SearchScreen(
                         Icon(Icons.Outlined.ArrowBack, contentDescription = tr(R.string.label_close))
                     }
                 },
-                title = { Text(tr(R.string.search_title), style = MaterialTheme.typography.titleLarge) },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
+                title = tr(R.string.search_title),
+                color = MaterialTheme.colorScheme.background,
             )
         },
     ) { pad ->

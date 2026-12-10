@@ -43,7 +43,7 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import androidx.compose.material3.TopAppBar
+import com.whitemoon319.ocvault.ui.design.OcTopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -133,8 +133,8 @@ fun TimelineScreen(vm: VaultViewModel, onOpenArticle: (String) -> Unit = {}) {
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(tr(R.string.tab_timeline)) },
+            OcTopAppBar(
+                title = tr(R.string.tab_timeline),
                 actions = {
                     IconButton(onClick = { showEras = true }) {
                         Icon(Icons.Outlined.DateRange, contentDescription = tr(R.string.tl_eras))
