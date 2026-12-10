@@ -40,9 +40,22 @@
         真机验证方式：手指从屏幕边缘往里拖但**不抬起**，当前页应该跟着手指
         一起缩小；抬起才真正返回，反悔往回拖就复位。
     -->
+<!--
+    为什么关掉系统备份：
+
+    1. 隐私：整个 filesDir 和 Room 数据库（全部档案、图集 base64，连墓碑里
+       删掉的内容）会进用户的 Google 云备份。这是个私密的档案库，不该悄悄传上去。
+
+    2. 功能：EncryptedSharedPreferences 的文件会被备份，但密钥在 Android
+       Keystore 里不备份。换机恢复后读 token 会因为密钥对不上而抛异常 ——
+       这是官方文档点名要求排除的东西。
+
+    3. 已经有两条退路：登录后走自建同步；没登录时可以「导出全部档案」成 JSON。
+       系统备份是第三份副本，而且和同步游标状态对不上。
+-->
     <application
         android:name=".OcApp"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
