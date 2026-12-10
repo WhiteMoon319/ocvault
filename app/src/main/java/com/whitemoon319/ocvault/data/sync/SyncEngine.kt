@@ -83,98 +83,42 @@ class SyncEngine(
         }
     }
 
+    /* ═════════════════════ 编排 ═════════════════════ */
+
+    /**
+     * 一次同步。
+     *
+     * 这里只做三件事：取会话、按顺序跑推和拉、把结果和错误收拢成 [SyncReport]。
+     *
+     * ── 清理去哪了 ────────────────────────────────────────────
+     *
+     * 原来这个函数开头会「清假冲突、清过期墓碑」。那两件事和推拉数据没有
+     * 因果关系，绑在这里的后果是**不同步就永远不清理**：用户离线一周，
+     * 墓碑就堆一周。
+     *
+     * 现在它们在 [housekeeping] 里，由启动和每天一次单独触发 ——
+     * 和服务端「每小时清一次墓碑」对齐，而不是「跟着用户点同步」。
+     */
     suspend fun syncNow(): SyncReport {
         val session = auth.current()
             ?: return SyncReport(error = "未登录云端账号")
 
         var pushed = 0
+        var conflicts = 0
         var pulled = 0
-        var conflictCount = 0
 
         try {
-            /*
-             * 先清掉「内容其实一样」的历史冲突。
-             *
-             * 那是修复之前的产物：服务端只看 rev、客户端不复查内容，
-             * 于是一次「响应丢在回程」的重试就留下一条假冲突。放着不管的话，
-             * 用户升级后还得手动逐条点「保留哪份」—— 等于没修好。
-             */
-            repo.purgeIdenticalConflicts()
-
-            /*
-             * 顺手清一次过期墓碑：30 天前删的、而且已经推送成功的那些。
-             *
-             * 服务端每小时也在做同一件事（OCService 的 purgeTombstones）。
-             * 两边都清，回收站才不会永远堆着十年前删掉的人。
-             *
-             * 失败不影响同步本身 —— 这次清不动，下次再来。
-             */
-            runCatching { repo.purgeOldTombstones() }
-
-            /* ─────────── ① 推：本地 dirty → 服务端 ─────────── */
-            val dirty = repo.dirtyItems()
-            batches(dirty).forEach { batch ->
-                val ops = batch.mapNotNull { toOp(it) }
-                if (ops.isEmpty()) return@forEach
-
-                val resp = OcApi.syncPush(session.token, SyncPushRequest(deviceId, ops))
-                resp.results.forEach { r ->
-                    when (r.status) {
-                        "ok" -> {
-                            repo.markPushed(r.id, r.rev, r.serverSeq)
-                            pushed++
-                        }
-
-                        "conflict" -> {
-                            val srv = r.server
-                            val local = repo.rawItem(r.id)
-                            if (srv != null && local != null) {
-                                /*
-                                 * 先看内容：一样就只是「服务端已经收下了、响应丢了」，
-                                 * 对齐 rev 收工，不要拿去打扰用户。
-                                 */
-                                if (repo.adoptIfSameContent(local, srv)) {
-                                    pushed++
-                                } else {
-                                    repo.recordConflict(local, srv)
-                                    conflictCount++
-                                }
-                            }
-                        }
-
-                        /*
-                         * 未知状态不动本地。
-                         * 服务端将来加了新状态（比如 rejected），这条会保持
-                         * dirty，下次同步继续尝试 —— 总比按「成功」处理、
-                         * 把没推上去的记录标成已同步要好。
-                         */
-                        else -> Unit
-                    }
-                }
-            }
-            if (dirty.isNotEmpty()) repo.savePushed(nowMs())
-
-            /* ─────────── ② 拉：服务端变更 → 本地 ─────────── */
-            var since = repo.syncCursor()
-            var rounds = 0
-            while (rounds++ < MAX_PULL_ROUNDS) {
-                val resp = OcApi.syncPull(session.token, since, PULL_PAGE)
-                resp.changes.forEach { rec ->
-                    if (repo.applyRemote(rec)) pulled++
-                }
-                since = resp.serverSeq
-                repo.savePulled(since, nowMs())
-                // hasMore 为 false 或者本轮空转，就停。后者防服务端游标异常导致的死循环
-                if (!resp.hasMore || resp.changes.isEmpty()) break
-            }
-
-            return SyncReport(pushed = pushed, pulled = pulled, conflicts = conflictCount)
+            val p = push(session.token)
+            pushed = p.pushed
+            conflicts = p.conflicts
+            pulled = pull(session.token).pulled
+            return SyncReport(pushed = pushed, pulled = pulled, conflicts = conflicts)
         /*
          * 取消不算同步失败。
          *
-         * CancellationException 是 Exception 的子类，会被下面那个 catch 接住，
-         * 于是「用户退出了页面 / ViewModel 被清掉」会被记成一条同步错误，
-         * 下次打开还显示「上次同步失败」。取消就是取消，不该写库、不该上报。
+         * CancellationException 是 Exception 的子类，会被下面那个 catch
+         * 接住，于是「用户退出了页面 / ViewModel 被清掉」会被记成一条同步
+         * 错误，下次打开还显示「上次同步失败」。取消就是取消，不写库。
          */
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -183,12 +127,116 @@ class SyncEngine(
             val msg = friendlyMessage(e)
             repo.saveSyncError(msg)
             /*
-             * 401 才清会话。服务不可达不是未登录 —— 把它当 401 处理会把用户
+             * 401 才清会话。服务不可达不是未登录 —— 把它当 401 会把用户
              * 在飞行模式下踢下线，然后他回来看不到自己的档案。
              */
             if (e is ApiException && e.isUnauthorized) auth.forget()
-            return SyncReport(pushed = pushed, pulled = pulled, conflicts = conflictCount, error = msg)
+            return SyncReport(
+                pushed = pushed, pulled = pulled, conflicts = conflicts, error = msg,
+            )
         }
+    }
+
+    /* ═════════════════════ ① 推 ═════════════════════ */
+
+    private data class PushOutcome(val pushed: Int, val conflicts: Int)
+
+    /**
+     * 把本地 dirty 的记录送上去。
+     *
+     * 三种回执的处理：
+     * - `ok`：标已推，rev / serverSeq 回填
+     * - `conflict`：先比对内容 —— 一样就只是「服务端收下了、响应丢了」，
+     *   对齐 rev 收工，不打扰用户；不一样才记一条冲突
+     * - 其它（未知状态）：**什么都不做**，保持 dirty 下次再试。
+     *   按「成功」处理会把没推上去的记录标成已同步，那才是真丢数据。
+     */
+    private suspend fun push(token: String): PushOutcome {
+        var pushed = 0
+        var conflicts = 0
+
+        val dirty = repo.dirtyItems()
+        for (batch in batches(dirty)) {
+            val ops = batch.mapNotNull { toOp(it) }
+            if (ops.isEmpty()) continue
+
+            val resp = OcApi.syncPush(token, SyncPushRequest(deviceId, ops))
+            for (r in resp.results) {
+                when (r.status) {
+                    "ok" -> {
+                        repo.markPushed(r.id, r.rev, r.serverSeq)
+                        pushed++
+                    }
+
+                    "conflict" -> {
+                        val srv = r.server
+                        val local = repo.rawItem(r.id)
+                        if (srv != null && local != null) {
+                            if (repo.adoptIfSameContent(local, srv)) {
+                                pushed++
+                            } else {
+                                repo.recordConflict(local, srv)
+                                conflicts++
+                            }
+                        }
+                    }
+
+                    else -> Unit
+                }
+            }
+        }
+        if (dirty.isNotEmpty()) repo.savePushed(nowMs())
+        return PushOutcome(pushed, conflicts)
+    }
+
+    /* ═════════════════════ ② 拉 ═════════════════════ */
+
+    private data class PullOutcome(val pulled: Int)
+
+    private suspend fun pull(token: String): PullOutcome {
+        var pulled = 0
+        var since = repo.syncCursor()
+        var rounds = 0
+
+        while (rounds++ < MAX_PULL_ROUNDS) {
+            val resp = OcApi.syncPull(token, since, PULL_PAGE)
+            resp.changes.forEach { rec ->
+                if (repo.applyRemote(rec)) pulled++
+            }
+
+            /*
+             * 游标只前进，不后退。
+             *
+             * 服务端异常时可能返回一个比本地游标更小的 serverSeq，无条件
+             * 覆盖会让下次从更早的位置重拉 —— 这一整段记录会被再 applyRemote
+             * 一遍。applyRemote 是幂等的，不至于丢数据，但白费流量和一轮
+             * 数据库写入。
+             */
+            since = maxOf(since, resp.serverSeq)
+            repo.savePulled(since, nowMs())
+
+            /* hasMore 为 false，或本轮空转（防服务端游标异常导致死循环） */
+            if (!resp.hasMore || resp.changes.isEmpty()) break
+        }
+        return PullOutcome(pulled)
+    }
+
+    /* ═════════════════════ 清理（和同步无关） ═════════════════════ */
+
+    /**
+     * 数据清理。**别把它挪回 [syncNow]**。
+     *
+     * 这两件事的成本是 O(表大小)，一天做一次就够；而同步是「用户改一个字
+     * 就可能触发」的频率。绑在一起的代价是把全表扫描摊到每一次同步上。
+     *
+     * 每一项独立 runCatching：一项失败不该拖住另一项，但失败要留日志 ——
+     * 原来这里是静默吞掉的，清理一直不成功也没人知道。
+     */
+    suspend fun housekeeping() {
+        runCatching { repo.purgeIdenticalConflicts() }
+            .onFailure { android.util.Log.w(TAG, "清理假冲突失败", it) }
+        runCatching { repo.purgeOldTombstones() }
+            .onFailure { android.util.Log.w(TAG, "清理过期墓碑失败", it) }
     }
 
     /**
@@ -248,6 +296,8 @@ class SyncEngine(
     }
 
     private companion object {
+        const val TAG = "SyncEngine"
+
         /** 服务端单次上限（超了 413 too_many_ops） */
         const val MAX_OPS_PER_PUSH = 200
         /**

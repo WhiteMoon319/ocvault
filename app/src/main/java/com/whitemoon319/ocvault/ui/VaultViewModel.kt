@@ -884,6 +884,16 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             /* 时间轴跟着企划走：启动时把上次那个企划的时间轴读出来 */
             _timeline.value = repo.loadTimeline(target)
         }
+        /*
+         * 数据清理。
+         *
+         * 原来这两件事挂在 syncNow 开头，后果是「不同步就永远不清理」——
+         * 用户离线一周，墓碑堆一周。现在挪到冷启动，每次开 App 跑一遍：
+         * 成本是两次全表扫描，一分钟内只可能发生一次。
+         *
+         * 失败已经由 housekeeping 自己记日志，这里不用再管。
+         */
+        scope.launch { runCatching { syncEngine.housekeeping() } }
     }
 
     /* --------------------------- 企划 --------------------------- */
