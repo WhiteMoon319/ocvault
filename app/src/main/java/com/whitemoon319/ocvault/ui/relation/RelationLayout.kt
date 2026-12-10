@@ -157,7 +157,23 @@ internal fun forceLayout(
 
     val k = minOf(width, height) * 0.42f
 
-    repeat(iterations) { iter ->
+    /*
+     * 迭代次数按节点数缩水。
+     *
+     * 每一轮是两个 O(n²) 的双重循环，所以总代价是 O(n² · iterations)。
+     * 20 个点是 3 万次距离计算（几毫秒），200 个点是 320 万次 —— 而这个
+     * 函数跑在 remember 里，也就是主线程，卡起来是直接的掉帧。
+     *
+     * 60 轮和 160 轮的差别肉眼几乎看不出来（力导向收敛很快），但对 200 个点
+     * 就是 2.6 倍的差距。宁可布局略欠一点，也不要在开关系图时白屏半秒。
+     */
+    val effective = when {
+        ids.size <= 40 -> iterations
+        ids.size <= 80 -> iterations * 3 / 5
+        else -> iterations * 2 / 5
+    }
+
+    repeat(effective) { iter ->
         val temp = (1f - iter.toFloat() / iterations) * (minOf(width, height) * 0.05f) + 0.4f
         val disp = HashMap<String, Offset>(ids.size)
         ids.forEach { disp[it] = Offset.Zero }
