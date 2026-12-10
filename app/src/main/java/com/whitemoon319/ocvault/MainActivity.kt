@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.ui.VaultApp
 import com.whitemoon319.ocvault.ui.appearance.Backdrop
+import com.whitemoon319.ocvault.ui.theme.design.Design
 import com.whitemoon319.ocvault.ui.text.LocalLiterary
 import com.whitemoon319.ocvault.ui.text.StylePref
 import com.whitemoon319.ocvault.ui.theme.AppBackgroundHost
@@ -50,6 +51,13 @@ class MainActivity : ComponentActivity() {
         StylePref.attach(this)
         /* 背景图偏好同理：只看有没有图 / 透明度 / 模糊 / 压暗，图片本身异步解码 */
         Backdrop.attach(this)
+        /*
+         * 设计语言（Material 3 / MIUI X）。
+         *
+         * 和文风、背景图一样在这里读一次 —— 它有持久化，重进 App 要回到
+         * 用户上次选的那一套；但切换本身走 StateFlow，不需要重建 Activity。
+         */
+        Design.attach(this)
 
         setContent {
             OcTheme {

@@ -33,6 +33,17 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.res.stringResource
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.text.tr
+import com.whitemoon319.ocvault.ui.components.MiuixFloatingBar
+import com.whitemoon319.ocvault.ui.components.NavBarItem
+import com.whitemoon319.ocvault.ui.theme.design.Design
+import com.whitemoon319.ocvault.ui.theme.design.DesignLanguage
+import com.whitemoon319.ocvault.ui.theme.design.LiquidGlass
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.ui.platform.LocalDensity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import kotlin.math.roundToInt
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
@@ -160,6 +171,61 @@ fun VaultApp(
     // 编辑页全屏，不显示底栏 —— 写东西的时候底部那排图标只是噪音
     val showBar = TABS.any { it.route == route }
 
+    /* 设计语言：Material 3 还是 MIUI X。切换即时生效，不重启 */
+    val designLanguage by Design.language.collectAsStateWithLifecycle()
+
+    /*
+     * 玻璃的采集源。
+     *
+     * 它必须和**内容层**绑在一起（下面的 Modifier.layerBackdrop），
+     * 底栏再用 drawBackdrop 把这一层采样回来做模糊。不挂的话底栏
+     * 拿到的是一片空白 —— 这不是「配置错了」，是玻璃的物理前提没了。
+     */
+    /*
+     * 只在支持玻璃的系统上创建。
+     *
+     * 条件调用 remember 在这里是安全的：这个条件是运行期常量（系统版本），
+     * 不会在一次组合里变来变去。这样 SDK < 33 的设备连 miuix 的
+     * rememberLayerBackdrop 都不会执行 —— 那是 overrideLibrary 的代价所在，
+     * 必须靠「不碰」而不是「报了错再兜」。
+     */
+    val glassBackdrop = if (LiquidGlass.isSupported()) rememberLayerBackdrop() else null
+
+    /* 悬浮胶囊要自己避开系统导航栏，它不像 NavigationBar 那样自动吃 inset */
+    val navBarInsetDp = with(LocalDensity.current) {
+        WindowInsets.navigationBars.getBottom(this).toDp().value.roundToInt()
+    }
+
+    /*
+     * Tab 点击规则，底栏和侧栏共用。
+     *
+     * ── 点当前 Tab ──
+     * 回到它的根页面。原来是「点当前 Tab 什么都不做」，于是
+     * 「档案 → 某个角色 → 想回列表」只能靠返回键，那颗「档案」是死的。
+     *
+     * ── 切 Tab ──
+     * 只保留「清到根 + 单例」，不带 saveState / restoreState。
+     * 那对组合会让 popUpTo 的目标和 restoreState 撞在一起，等价于
+     * 「把刚 pop 掉的那段又放回来」，表现是「点某个 Tab 永远点不进去」。
+     * 代价是各 Tab 的子页面不再跨 Tab 保留（在角色页切走，回来回到列表）。
+     * 这个代价换来的是「点哪儿去哪儿」，比状态保留重要。
+     */
+    val onTabClick: (String) -> Unit = { target ->
+        if (target == route) {
+            nav.popBackStack(target, inclusive = false)
+        } else {
+            nav.navigate(target) {
+                popUpTo(nav.graph.findStartDestination().id) { inclusive = false }
+                launchSingleTop = true
+            }
+        }
+    }
+
+    /* 底栏数据。TABS 是顶层 val，NavBarItem 里存的是资源 id，取文案在 composition 内 */
+    val barItems = remember {
+        TABS.map { NavBarItem(it.route, it.icon, it.labelRes) }
+    }
+
     /*
      * ── 大屏：底栏换侧栏 ────────────────────────────────────────────
      *
@@ -229,6 +295,21 @@ fun VaultApp(
         bottomBar = {
             /* 宽屏用侧栏，底栏整条不渲染 —— 不是隐藏，是根本不存在 */
             if (showBar && !wide) {
+                if (designLanguage == DesignLanguage.Miuix) {
+                    /*
+                     * MIUI X：悬浮胶囊 + 液态玻璃。
+                     *
+                     * 和下面那条 NavigationBar 的 onClick 走同一个 onTabClick，
+                     * 两套外壳的行为必须完全一致 —— 换的是外观，不是导航逻辑。
+                     */
+                    MiuixFloatingBar(
+                        items = barItems,
+                        selectedRoute = route.orEmpty(),
+                        onSelect = { onTabClick(it.route) },
+                        backdrop = glassBackdrop,
+                        bottomInset = navBarInsetDp,
+                    )
+                } else {
                 NavigationBar(
                     // 底部栏比卡片高一档：它要压住内容，不能和列表卡片同色
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -239,51 +320,27 @@ fun VaultApp(
                         NavigationBarItem(
                             selected = selected,
                             onClick = {
-                                if (selected) {
-                                    /*
-                                     * 已经在这个 Tab 上，再点一次回到它的根页面。
-                                     *
-                                     * 原来这里是 `if (!selected) {...}` —— 点当前 Tab
-                                     * 什么都不做。于是「档案 → 某个角色 → 想回列表」
-                                     * 只能靠返回键，点底部那颗「档案」是死的。
-                                     */
-                                    nav.popBackStack(tab.route, inclusive = false)
-                                } else {
-                                    /*
-                                     * 切 Tab。
-                                     *
-                                     * ── 为什么去掉了 saveState / restoreState ──
-                                     *
-                                     * 原来是这个组合：
-                                     *
-                                     *   popUpTo(findStartDestination().id) { saveState = true }
-                                     *   launchSingleTop = true
-                                     *   restoreState = true
-                                     *
-                                     * 从「企划」进到「档案」之后（栈：[projects, profile]），
-                                     * 再点底部那颗「企划」，会先 pop 掉 profile 并把它的
-                                     * 状态存进 backStackMap，然后 navigate("projects")。
-                                     * 问题就出在这里：restoreState 会在导航到 projects 时
-                                     * 尝试恢复 projects 的已保存状态，而 popUpTo 的目标
-                                     * 恰好也是 projects —— 两者撞在一起，等价于「把刚 pop
-                                     * 掉的那一段又原样放回来」，于是屏幕上还是档案页，
-                                     * 表现就是「点企划永远点不进去」。
-                                     *
-                                     * 现在只保留「清到根 + 单例」，行为可以一步步推：
-                                     *   popUpTo(projects, inclusive = false)  → 栈变成 [projects]
-                                     *   launchSingleTop                        → 复用栈顶，不再压一层
-                                     *
-                                     * 代价是各 Tab 的子页面不再跨 Tab 保留（在角色页切走，
-                                     * 回来会回到列表）。这个代价换来的是「点哪儿去哪儿」，
-                                     * 比状态保留重要。
-                                     */
-                                    nav.navigate(tab.route) {
-                                        popUpTo(nav.graph.findStartDestination().id) {
-                                            inclusive = false
-                                        }
-                                        launchSingleTop = true
-                                    }
-                                }
+                                /*
+                                 * 已经在这个 Tab 上，再点一次回到它的根页面。
+                                 *
+                                 * 原来这里是 `if (!selected) {...}` —— 点当前 Tab
+                                 * 什么都不做。于是「档案 → 某个角色 → 想回列表」
+                                 * 只能靠返回键，点底部那颗「档案」是死的。
+                                 */
+                                /*
+                                 * 「点当前 Tab 回到根页面」和「切 Tab」都交给 onTabClick。
+                                 *
+                                 * 那里保留了两条踩坑记录：
+                                 *   1. 点当前 Tab 什么都不做 → 那颗图标是死的，
+                                 *      从列表进详情后只能靠返回键回去；
+                                 *   2. saveState + restoreState 与 popUpTo 的目标撞车，
+                                 *      等价于「把刚 pop 掉的那段又放回来」，表现是
+                                 *      「点某个 Tab 永远点不进去」。
+                                 *
+                                 * 两套外壳（NavigationBar / 悬浮玻璃底栏）必须走同一份逻辑 ——
+                                 * 换的是外观，不是导航行为。
+                                 */
+                                onTabClick(tab.route)
                             },
                             icon = { Icon(tab.icon, contentDescription = tr(tab.labelRes)) },
                             label = { Text(tr(tab.labelRes)) },
@@ -293,6 +350,7 @@ fun VaultApp(
                             ),
                         )
                     }
+                }
                 }
             }
         },
@@ -357,6 +415,16 @@ fun VaultApp(
                  * 吃两次，标题会被推下去一大截。
                  */
                 modifier = Modifier
+                    /*
+                     * 把内容这一层录成 GraphicsLayer，供底栏的玻璃采样。
+                     *
+                     * 放在 padding 之前：录到的是「还没被底栏留白挤压」的完整内容，
+                     * 底栏采样时坐标才对得上。玻璃是唯一用到它的地方，
+                     * Material 3 那条底栏不会读它（没有任何开销，只是没被采样）。
+                     */
+                    .then(
+                        if (glassBackdrop != null) Modifier.layerBackdrop(glassBackdrop) else Modifier
+                    )
                     .padding(
                         /* 宽屏时让出侧栏的 80dp —— NavigationRail 的默认宽度 */
                         start = if (wide && showBar) 80.dp else 0.dp,
