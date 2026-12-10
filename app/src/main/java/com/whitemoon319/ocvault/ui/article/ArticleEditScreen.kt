@@ -65,7 +65,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.horizontalScroll
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.Article
+import com.whitemoon319.ocvault.data.model.Era
 import com.whitemoon319.ocvault.data.model.Oc
+import com.whitemoon319.ocvault.data.model.Stamp
+import com.whitemoon319.ocvault.data.model.TimelineEvent
+import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.text.diffText
@@ -133,6 +137,9 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
      * @Composable function」，而这行报错离真正的原因挺远。
      */
     val copySuffix = tr(R.string.art_copy_suffix)
+
+    /* 时间轴：文章挂在它的某个事件上，见 ArticleInfoDialog 里的「讲的是哪一刻」 */
+    val timeline by vm.timeline.collectAsStateWithLifecycle()
 
     /* 目录每次正文变了重扫：一万字扫一遍是毫秒级，比维护一份「脏了没」便宜 */
     val outline = remember(field.text) { outlineOf(field.text) }
@@ -523,6 +530,10 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 showInfo = false
                 vm.duplicateArticle(id, copySuffix)
             },
+            stamp = a.stamp,
+            eras = timeline.eras,
+            events = timeline.events,
+            onStamp = { draft = a.copy(stamp = it) },
         )
     }
     if (showMention) {
@@ -862,9 +873,14 @@ private fun ArticleInfoDialog(
     onDismiss: () -> Unit,
     onChange: (Article) -> Unit,
     onDuplicate: () -> Unit,
+    stamp: Stamp?,
+    eras: List<Era>,
+    events: List<TimelineEvent>,
+    onStamp: (Stamp?) -> Unit,
 ) {
     var book by remember(article.id) { mutableStateOf(article.book) }
     var category by remember(article.id) { mutableStateOf(article.category) }
+    var showMoment by remember { mutableStateOf(false) }
     val linked = remember(article.linkedOcIds, ocs) {
         article.linkedOcIds.mapNotNull { lid -> ocs.firstOrNull { it.id == lid }?.name }
     }
@@ -979,6 +995,42 @@ private fun ArticleInfoDialog(
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
                 /*
+                 * 挂到时间轴。
+                 *
+                 * ── 为什么选「事件」而不是自由挑年月日 ──────────────────
+                 *
+                 * `Article.stamp` 是 Stamp（年月日），但时间轴上显示文章靠的是
+                 * 「和某个事件的 stamp 相等」。让用户自由填日期，很容易填出一个
+                 * 轴上根本不存在的事件点 —— 那篇文章就永远不出现了，而且看不
+                 * 出哪里错。
+                 *
+                 * 所以候选列表直接给事件：选中的是那个事件的 stamp，天然对得上。
+                 */
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        tr(R.string.art_moment),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { showMoment = true }) {
+                        Text(
+                            stamp?.let { TimelineMath.timelineStampLabel(eras, it) }
+                                ?: tr(R.string.art_moment_none),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (stamp != null) {
+                        TextButton(onClick = { onStamp(null) }) {
+                            Text(
+                                tr(R.string.stamp_clear),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.outline,
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                /*
                  * 另存为。
                  *
                  * 文章没有版本历史（自动保存会把库写爆），所以「改坏了」的
@@ -1002,6 +1054,50 @@ private fun ArticleInfoDialog(
             TextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) }
         },
     )
+
+    if (showMoment) {
+        val ordered = remember(events, eras) { TimelineMath.sorted(eras, events) }
+        AlertDialog(
+            onDismissRequest = { showMoment = false },
+            title = { Text(tr(R.string.art_moment_pick)) },
+            text = {
+                if (ordered.isEmpty()) {
+                    Text(
+                        tr(R.string.art_moment_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        items(ordered) { ev ->
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        onStamp(ev.stamp)
+                                        showMoment = false
+                                    }
+                                    .padding(vertical = 8.dp),
+                            ) {
+                                Text(
+                                    ev.title.ifBlank { tr(R.string.art_moment_untitled) },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Text(
+                                    TimelineMath.timelineStampLabel(eras, ev.stamp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.outline,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showMoment = false }) { Text(tr(R.string.label_close)) }
+            },
+        )
+    }
 }
 
 /** 挑一个角色插进正文。插的是 `@名字`，落在光标处 */

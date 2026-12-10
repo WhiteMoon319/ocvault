@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.Era
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Stamp
@@ -86,10 +87,21 @@ import com.whitemoon319.ocvault.ui.text.tr
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TimelineScreen(vm: VaultViewModel) {
+fun TimelineScreen(vm: VaultViewModel, onOpenArticle: (String) -> Unit = {}) {
     val timeline by vm.timeline.collectAsStateWithLifecycle()
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val worlds by vm.worlds.collectAsStateWithLifecycle()
+    /*
+     * 挂在时间轴上的文章。
+     *
+     * 按 stamp 分组 —— 和事件「同一刻」的文章就出现在那张卡下面。用 stamp
+     * 相等而不是「区间包含」：时间轴上的事件本身就是点，不是段；写文章时
+     * 选的也是某个具体事件（见 ArticleInfoDialog），天然对得上。
+     */
+    val articles by vm.articles.collectAsStateWithLifecycle()
+    val articlesByStamp = remember(articles) {
+        articles.filter { it.stamp != null }.groupBy { it.stamp!! }
+    }
     var editing by remember { mutableStateOf<TimelineEvent?>(null) }
     var showEras by remember { mutableStateOf(false) }
     /*
@@ -178,6 +190,8 @@ fun TimelineScreen(vm: VaultViewModel) {
                         prev = if (i == 0) null else events[i - 1],
                         events = events,
                         eras = timeline.eras,
+                        articles = articlesByStamp[ev.stamp].orEmpty(),
+                        onOpenArticle = onOpenArticle,
                         ocById = ocById,
                         worldById = worldById,
                         onEdit = { editing = ev },
@@ -230,6 +244,8 @@ private fun EventCard(
     prev: TimelineEvent?,
     events: List<TimelineEvent>,
     eras: List<Era>,
+    articles: List<Article>,
+    onOpenArticle: (String) -> Unit,
     ocById: Map<String, Oc>,
     worldById: Map<String, WorldEntry>,
     onEdit: () -> Unit,
@@ -345,6 +361,39 @@ private fun EventCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = dim,
                 )
+            }
+            /*
+             * 这一刻的文章：只给标题和涉及的角色。
+             *
+             * 不放正文摘要 —— 时间轴是「看全局」的地方，把正文塞进来会让每张
+             * 事件卡拉成三屏，一眼扫不出这条线上发生过什么。
+             */
+            if (articles.isNotEmpty()) {
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier.padding(vertical = 6.dp),
+                )
+                articles.forEach { a ->
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenArticle(a.id) }
+                            .padding(vertical = 4.dp),
+                    ) {
+                        Text(
+                            a.title.ifBlank { tr(R.string.art_untitled) },
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        val names = a.linkedOcIds.mapNotNull { ocById[it]?.name?.ifBlank { null } }
+                        if (names.isNotEmpty()) {
+                            Text(
+                                names.joinToString("、"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
             }
         }
     }

@@ -477,7 +477,9 @@ fun VaultApp(
                     )
                 }
 
-                composable("timeline") { TimelineScreen(vm) }
+                composable("timeline") {
+                    TimelineScreen(vm) { nav.navigate("article/$it") }
+                }
                 composable("quiz") { QuizScreen(vm) }
                 composable("articles") {
                     ArticleScreen(vm, onOpen = { nav.navigate("article/$it") })

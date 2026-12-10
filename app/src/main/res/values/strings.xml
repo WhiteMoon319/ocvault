@@ -976,6 +976,17 @@
     <string name="outline_title_lit">篇目</string>
     <string name="outline_empty">正文里还没认到章节。行首写「第一章」或「## 标题」就会自动收进来</string>
     <string name="outline_empty_lit">文中未见章目。行首书「第一章」或「## 题」，自入此中</string>
+    <!-- 文章挂到时间轴 -->
+    <string name="art_moment">讲的是哪一刻</string>
+    <string name="art_moment_lit">所述何时</string>
+    <string name="art_moment_none">没挂到时间轴</string>
+    <string name="art_moment_none_lit">未系于时</string>
+    <string name="art_moment_pick">挑一个时刻</string>
+    <string name="art_moment_pick_lit">择一时</string>
+    <string name="art_moment_empty">时间轴上还没有事件。先在时间轴加一个，再回来挂文章</string>
+    <string name="art_moment_empty_lit">轴上尚无事迹。先立事，再系文</string>
+    <string name="art_moment_untitled">未命名事件</string>
+    <string name="art_moment_untitled_lit">无名之事</string>
     <!-- 卷：目录分组。以前只能靠文章里那个自由文本 book，改名要逐篇改 -->
     <string name="vol_title">卷</string>
     <string name="vol_title_lit">卷帙</string>

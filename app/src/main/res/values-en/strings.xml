@@ -962,6 +962,16 @@
     <string name="outline_title_lit">Contents</string>
     <string name="outline_empty">No chapters recognised yet. Start a line with “Chapter 1” or “## Title” and it will show up here</string>
     <string name="outline_empty_lit">No chapters recognised yet. Start a line with “Chapter 1” or “## Title” and it will show up here</string>
+    <string name="art_moment">Which moment it covers</string>
+    <string name="art_moment_lit">Which moment it covers</string>
+    <string name="art_moment_none">Not on the timeline</string>
+    <string name="art_moment_none_lit">Not on the timeline</string>
+    <string name="art_moment_pick">Pick a moment</string>
+    <string name="art_moment_pick_lit">Pick a moment</string>
+    <string name="art_moment_empty">The timeline has no events yet. Add one there first</string>
+    <string name="art_moment_empty_lit">The timeline has no events yet. Add one there first</string>
+    <string name="art_moment_untitled">Untitled event</string>
+    <string name="art_moment_untitled_lit">Untitled event</string>
     <string name="vol_title">Volumes</string>
     <string name="vol_title_lit">Volumes</string>
     <string name="vol_empty">No volumes yet. Create one so posts have a place to go</string>
