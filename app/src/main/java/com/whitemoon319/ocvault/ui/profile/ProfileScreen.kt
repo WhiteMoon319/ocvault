@@ -35,7 +35,7 @@ import androidx.compose.material3.DropdownMenuItem
 import com.whitemoon319.ocvault.ui.design.Surface
 import top.yukonga.miuix.kmp.basic.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
+import com.whitemoon319.ocvault.ui.design.OcExtendedFab
 import com.whitemoon319.ocvault.ui.design.OcAssistChip
 import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import com.whitemoon319.ocvault.ui.design.Icon
@@ -269,9 +269,9 @@ fun ProfileScreen(
         floatingActionButton = {
             /* 选择模式下不显示「新建」—— 那只手在挑东西，不想新建 */
             if (!selecting) {
-                ExtendedFloatingActionButton(
+                OcExtendedFab(
                     onClick = {
-                        if (creating) return@ExtendedFloatingActionButton
+                        if (creating) return@OcExtendedFab
                         creating = true
                         vm.createOc { id ->
                             creating = false

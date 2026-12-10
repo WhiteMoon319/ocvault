@@ -23,7 +23,7 @@ import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.whitemoon319.ocvault.ui.design.OcDialog
 import top.yukonga.miuix.kmp.basic.TextButton
-import androidx.compose.material3.ExtendedFloatingActionButton
+import com.whitemoon319.ocvault.ui.design.OcExtendedFab
 import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
@@ -205,7 +205,7 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
+            OcExtendedFab(
                 onClick = { vm.createArticle { onOpen(it) } },
                 icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
                 text = { Text(tr(R.string.art_new)) },

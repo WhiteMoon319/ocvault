@@ -678,3 +678,44 @@ private fun ChipSurface(
         }
     }
 }
+
+
+/**
+ * 带文字的悬浮按钮。
+ *
+ * miuix 只有圆形的 FloatingActionButton（content 一个槽），没有 M3 的
+ * ExtendedFloatingActionButton。这里把 icon + text 排成一行塞进它的 content，
+ * 外形与尺寸仍由 miuix 的 FAB 决定（胶囊形、主色底、投影）。
+ *
+ * onClick 里的 `return@OcExtendedFab` 能正常工作 —— 这是个普通函数，
+ * 不是 inline，标签指向它自己。
+ */
+@Composable
+fun OcExtendedFab(
+    onClick: () -> Unit,
+    icon: @Composable () -> Unit = {},
+    text: @Composable () -> Unit = {},
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.primary,
+    contentColor: Color = MaterialTheme.colorScheme.onPrimary,
+) {
+    top.yukonga.miuix.kmp.basic.FloatingActionButton(
+        onClick = onClick,
+        modifier = modifier,
+        containerColor = containerColor,
+        content = {
+            CompositionLocalProvider(
+                top.yukonga.miuix.kmp.theme.LocalContentColor provides contentColor,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                ) {
+                    icon()
+                    text()
+                }
+            }
+        },
+    )
+}

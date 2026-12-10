@@ -26,7 +26,7 @@ import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
+import com.whitemoon319.ocvault.ui.design.OcExtendedFab
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -103,9 +103,9 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
         floatingActionButton = {
             // 同上：tr 不能在 onClick 里调，组合期先取出来
             val newWorldCategory = tr(R.string.world_title)
-            ExtendedFloatingActionButton(
+            OcExtendedFab(
                 onClick = {
-                    if (creating) return@ExtendedFloatingActionButton
+                    if (creating) return@OcExtendedFab
                     creating = true
                     vm.createWorld(null, newWorldCategory) { id ->
                         creating = false
