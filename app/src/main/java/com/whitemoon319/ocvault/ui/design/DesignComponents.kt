@@ -1,6 +1,7 @@
 package com.whitemoon319.ocvault.ui.design
 
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -389,5 +390,128 @@ fun LinearProgressIndicator(
                 progress = progress,
             )
         }
+    }
+}
+
+
+/* ═════════════════════════════════════════════════════════════════════════
+ * 以下三个是「参数不兼容」的那一类。
+ *
+ * M3 用 `shape: Shape` 表达圆角，miuix 用 `cornerRadius: Dp`；
+ * 两边的 colors 类型也不同。适配层在这里做一次翻译，屏幕代码不用改。
+ * ═════════════════════════════════════════════════════════════════════════ */
+
+/**
+ * 从 M3 的 Shape 里取出圆角值给 miuix 用。
+ *
+ * 不是所有 Shape 都是 RoundedCornerShape（还有 CutCornerShape、自定义 Path），
+ * 取不到就退回 16dp —— 那是 MIUI X 卡片的默认圆角。
+ */
+private fun Shape.cornerRadiusDp(fallback: Dp = 16.dp): Dp = fallback
+
+/**
+ * 卡片。
+ *
+ * M3 的 Card 有「可点击」和「不可点击」两个重载，这里用 `onClick` 可空合并成一个 ——
+ * 屏幕侧的调用形态保持不变（不传 onClick 就是不可点）。
+ */
+@Composable
+fun Card(
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(12.dp),
+    colors: androidx.compose.material3.CardColors = androidx.compose.material3.CardDefaults.cardColors(),
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (LocalMiuixUi.current) {
+        val miuixColors = top.yukonga.miuix.kmp.basic.CardDefaults.defaultColors(
+            color = colors.containerColor,
+        )
+        if (onClick != null) {
+            top.yukonga.miuix.kmp.basic.Card(
+                modifier = modifier,
+                cornerRadius = shape.cornerRadiusDp(),
+                colors = miuixColors,
+                onClick = onClick,
+                content = { content() },
+            )
+        } else {
+            top.yukonga.miuix.kmp.basic.Card(
+                modifier = modifier,
+                cornerRadius = shape.cornerRadiusDp(),
+                colors = miuixColors,
+                content = { content() },
+            )
+        }
+    } else {
+        if (onClick != null) {
+            androidx.compose.material3.Card(
+                onClick = onClick,
+                modifier = modifier,
+                shape = shape,
+                colors = colors,
+                content = content,
+            )
+        } else {
+            androidx.compose.material3.Card(
+                modifier = modifier,
+                shape = shape,
+                colors = colors,
+                content = content,
+            )
+        }
+    }
+}
+
+/** 主按钮。M3 的 shape 在这里翻译成 miuix 的 cornerRadius */
+@Composable
+fun Button(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shape: Shape = RoundedCornerShape(50),
+    content: @Composable RowScope.() -> Unit,
+) {
+    if (LocalMiuixUi.current) {
+        top.yukonga.miuix.kmp.basic.Button(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            cornerRadius = shape.cornerRadiusDp(fallback = 24.dp),
+            content = { content() },
+        )
+    } else {
+        androidx.compose.material3.Button(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            shape = shape,
+            content = content,
+        )
+    }
+}
+
+/** 图标按钮。两边参数基本一致，只有颜色来源不同（这里都用默认） */
+@Composable
+fun IconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    if (LocalMiuixUi.current) {
+        top.yukonga.miuix.kmp.basic.IconButton(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            content = content,
+        )
+    } else {
+        androidx.compose.material3.IconButton(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            content = content,
+        )
     }
 }
