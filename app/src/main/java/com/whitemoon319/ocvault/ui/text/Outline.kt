@@ -18,8 +18,13 @@ data class OutlineItem(
     val text: String,
 )
 
-/** Markdown 的 `# 标题`：写博客的人习惯这个 */
-private val MARKDOWN_HEADING = Regex("^\\s*#{1,6}\\s+\\S")
+/**
+ * Markdown 的 `# 标题`：写博客的人习惯这个
+ *
+ * `　` 是全角空格 —— Java 的 `\s` 不含它，而中文排版的首行缩进恰恰就是
+ * 两个全角空格。不显式算上，「　　第一章」这种最常见的写法会全部漏掉。
+ */
+private val MARKDOWN_HEADING = Regex("^[\\s　]*#{1,6}\\s+\\S")
 
 /*
  * 中文小说的章回。
@@ -27,7 +32,7 @@ private val MARKDOWN_HEADING = Regex("^\\s*#{1,6}\\s+\\S")
  * 只认行首 —— 「他翻到第三章」这种句子里的不算。数字支持阿拉伯和中文两种，
  * 「两」也带上：有人写「第二回」也有人写「第两回」（少见但存在）。
  */
-private val CN_CHAPTER = Regex("^\\s*第[0-9一二三四五六七八九十百千零〇两]+[章节回卷篇章]")
+private val CN_CHAPTER = Regex("^[\\s　]*第[0-9一二三四五六七八九十百千零〇两]+[章节回卷篇章]")
 
 /** 目录最多列这么多条：再多也翻不过来，还会把弹窗撑爆 */
 private const val MAX_ITEMS = 300
