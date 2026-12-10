@@ -37,7 +37,6 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import com.whitemoon319.ocvault.ui.design.OcTopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme

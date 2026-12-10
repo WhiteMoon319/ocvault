@@ -33,7 +33,6 @@ import androidx.compose.material3.MaterialTheme
 import top.yukonga.miuix.kmp.basic.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import com.whitemoon319.ocvault.ui.design.OcTopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf

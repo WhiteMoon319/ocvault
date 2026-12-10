@@ -39,7 +39,6 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Save
 import com.whitemoon319.ocvault.ui.design.OcDialog
 import com.whitemoon319.ocvault.ui.design.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.whitemoon319.ocvault.ui.design.OcAssistChip
 import com.whitemoon319.ocvault.ui.design.OcFilterChip
@@ -53,7 +52,6 @@ import com.whitemoon319.ocvault.ui.design.Surface
 import com.whitemoon319.ocvault.ui.design.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import com.whitemoon319.ocvault.ui.design.OcTopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
