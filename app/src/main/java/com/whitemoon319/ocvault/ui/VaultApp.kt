@@ -431,6 +431,7 @@ fun VaultApp(
                                 "oc" -> "oc/$id"
                                 "world" -> "world/$id"
                                 "relation" -> "relation/$id"
+                                "article" -> "article/$id"
                                 else -> null
                             }
                             if (route != null) nav.navigate(route)

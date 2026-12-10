@@ -179,7 +179,7 @@ class VaultRepo(
      * 所以文章走 `history = false`。真要留底，用「另存为」复制一篇，
      * 那是用户主动的动作，也是他能理解的语义。
      */
-    suspend fun saveArticle(a: Article) {
+    suspend fun saveArticle(a: Article, countWords: Boolean = true) {
         /*
          * 先读一次旧值，只为了算「这次写了多少字」。
          *
@@ -196,7 +196,8 @@ class VaultRepo(
             history = false,
         )
         if (!written) return
-        /* 只记正增长；删改不扣（理由见 WritingLog 的注释） */
+        /* 只记正增长；删改不扣（理由见 WritingLog 的注释）。副本不算 */
+        if (!countWords) return
         val delta = next.wordCount - (prev?.wordCount ?: 0)
         if (delta > 0) addWritingWords(next.projectId, delta)
     }
@@ -568,8 +569,29 @@ class VaultRepo(
                 }
                 .take(limitPerKind)
                 .toList()
-
-            ocHits + worldHits + relHits
+            /*
+             * 文章。原来 searchAll 只扫角色 / 世界 / 关系 —— 搜索结果里
+             * 一篇文章都不出现，而文章恰恰是写得最多、最需要被找回来的东西。
+             * 但它一出现就要考虑「正文可能很长」：预览必须用 clip() 取命中词
+             * 前后一小截，整段塞进列表行会撑爆。
+             */
+            val articleHits = items.listKind(uid, Kind.Article.wire)
+                .mapNotNull { decodeArticle(it) }
+                .asSequence()
+                .filter { it.title.contains(q, true) || it.body.contains(q, true) }
+                .map { a ->
+                    SearchHit(
+                        a.id,
+                        Kind.Article.wire,
+                        /* 标题空的时候拿正文开头顶上，否则搜索结果是一条空行 */
+                        a.title.ifBlank { a.body.trim().take(16) },
+                        clip(a.body, q),
+                        proj(a.projectId),
+                    )
+                }
+                .take(limitPerKind)
+                .toList()
+            ocHits + worldHits + relHits + articleHits
         }
 
     /** 取命中词前后各一小截，别把整段背景故事塞进列表 */

@@ -27,6 +27,8 @@
     <string name="label_lore_lit">Lore</string>
     <string name="label_relation">Relation</string>
     <string name="label_relation_lit">Relation</string>
+    <string name="label_article">Article</string>
+    <string name="label_article_lit">Article</string>
     <string name="label_settings">Settings</string>
     <string name="label_settings_lit">Settings</string>
     <string name="label_tags">Tags</string>
@@ -938,6 +940,10 @@
     <string name="art_ai_bulk_lit">Too many changes to list here; check the full text after applying</string>
     <string name="art_ai_stale">You edited the text while waiting; using this will overwrite those edits</string>
     <string name="art_ai_stale_lit">You edited the text while waiting; using this will overwrite those edits</string>
+    <string name="art_copy">Save a copy</string>
+    <string name="art_copy_lit">Save a copy</string>
+    <string name="art_copy_suffix"> (copy)</string>
+    <string name="art_copy_suffix_lit"> (copy)</string>
     <string name="vol_title">Volumes</string>
     <string name="vol_title_lit">Volumes</string>
     <string name="vol_empty">No volumes yet. Create one so posts have a place to go</string>

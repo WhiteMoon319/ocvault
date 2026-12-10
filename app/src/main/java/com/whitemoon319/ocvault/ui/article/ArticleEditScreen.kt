@@ -360,6 +360,10 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             onLayout = { ind, fs -> vm.setArticleLayout(ind, fs) },
             onDismiss = { showInfo = false },
             onChange = { draft = it },
+            onDuplicate = {
+                showInfo = false
+                vm.duplicateArticle(id, tr(R.string.art_copy_suffix))
+            },
         )
     }
     if (showMention) {
@@ -659,6 +663,7 @@ private fun ArticleInfoDialog(
     onLayout: (Boolean, Int) -> Unit,
     onDismiss: () -> Unit,
     onChange: (Article) -> Unit,
+    onDuplicate: () -> Unit,
 ) {
     var book by remember(article.id) { mutableStateOf(article.book) }
     var category by remember(article.id) { mutableStateOf(article.category) }
@@ -773,6 +778,17 @@ private fun ArticleInfoDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                /*
+                 * 另存为。
+                 *
+                 * 文章没有版本历史（自动保存会把库写爆），所以「改坏了」的
+                 * 唯一退路就是提前留个副本。放在这里而不是顶栏：顶栏已经
+                 * 挤了三个图标，而且这不是每天都会做的动作。
+                 */
+                TextButton(onClick = onDuplicate) {
+                    Text(tr(R.string.art_copy), style = MaterialTheme.typography.bodyMedium)
                 }
             }
         },

@@ -204,6 +204,7 @@ private fun kindLabel(kind: String): Int = when (kind) {
     "oc" -> R.string.label_character
     "world" -> R.string.label_lore
     "relation" -> R.string.label_relation
+    "article" -> R.string.label_article
     "project" -> R.string.label_project
     "timeline" -> R.string.label_timeline
     else -> R.string.trash_kind_other

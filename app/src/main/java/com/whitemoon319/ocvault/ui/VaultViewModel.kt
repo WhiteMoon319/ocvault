@@ -1047,6 +1047,34 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             if (pid.isBlank()) flowOf(emptyList()) else repo.observeWritingLogs(pid)
         }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /**
+     * 另存为：复制出一篇独立的新文章。
+     *
+     * ── 为什么这个必须有 ────────────────────────────────────────
+     *
+     * 文章没有版本历史（800ms 自动保存会把库写爆，理由见 `saveArticle`），
+     * 所以「改坏了」的退路只有一条：提前留个副本。这也正是那个 `history = false`
+     * 的注释里承诺的东西 —— 之前一直没做。
+     *
+     * 副本不计入码字：点一下复制就 +5000 字，那数字立刻变成假的。
+     */
+    fun duplicateArticle(
+        id: String,
+        suffix: String = "",
+        onCreated: (String) -> Unit = {},
+    ) {
+        scope.launch {
+            val src = repo.getArticle(id) ?: return@launch
+            val copy = src.copy(
+                id = newId(),
+                title = (src.title + suffix).ifBlank { suffix },
+                updatedAt = nowMs(),
+            )
+            repo.saveArticle(copy, countWords = false)
+            onCreated(copy.id)
+        }
+    }
+
     suspend fun loadProject(id: String): Project? =
         repo.listProjects().firstOrNull { it.id == id }
 
