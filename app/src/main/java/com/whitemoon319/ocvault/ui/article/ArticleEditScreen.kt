@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.horizontalScroll
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.inlineTagsOf
 import com.whitemoon319.ocvault.data.model.Era
@@ -401,18 +402,8 @@ fun ArticleEditScreen(
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
-                        androidx.compose.material3.TextButton(onClick = { replaceCurrent() }, enabled = matches.isNotEmpty()) {
-                            Text(
-                                tr(R.string.find_replace),
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
-                        androidx.compose.material3.TextButton(onClick = { replaceAllMatches() }, enabled = matches.isNotEmpty()) {
-                            Text(
-                                tr(R.string.find_replace_all),
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
+                        OcTextButtonEx(tr(R.string.find_replace), onClick = { replaceCurrent() }, enabled = matches.isNotEmpty())
+                        OcTextButtonEx(tr(R.string.find_replace_all), onClick = { replaceAllMatches() }, enabled = matches.isNotEmpty())
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
@@ -496,17 +487,13 @@ fun ArticleEditScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                androidx.compose.material3.TextButton(onClick = { showMention = true }) {
-                    Text(tr(R.string.art_mention), style = MaterialTheme.typography.labelMedium)
-                }
+                OcTextButtonEx(tr(R.string.art_mention), onClick = { showMention = true })
                 /*
                  * 校对入口放状态条而不是顶栏：顶栏已经挤了导出、信息、删除三个图标，
                  * 再塞一个就变成一排小点。状态条本来就在讲「这篇现在什么状态」，
                  * 校对也是状态的一部分。
                  */
-                androidx.compose.material3.TextButton(onClick = { showAi = true }) {
-                    Text(tr(R.string.art_ai), style = MaterialTheme.typography.labelMedium)
-                }
+                OcTextButtonEx(tr(R.string.art_ai), onClick = { showAi = true })
                 /*
                  * 设定速查。
                  *
@@ -515,9 +502,7 @@ fun ArticleEditScreen(
                  * 点一下跳过去看。写作时忘设定是真实痛点，但解决它不必推翻
                  * 纯文本架构。
                  */
-                androidx.compose.material3.TextButton(onClick = { showCast = true }) {
-                    Text(tr(R.string.art_cast), style = MaterialTheme.typography.labelMedium)
-                }
+                OcTextButtonEx(tr(R.string.art_cast), onClick = { showCast = true })
                 Text(
                     tr(R.string.art_words_n, a.wordCount),
                     style = MaterialTheme.typography.labelSmall,
@@ -612,12 +597,10 @@ fun ArticleEditScreen(
             title = { Text(tr(R.string.art_delete)) },
             text = { Text(tr(R.string.art_delete_confirm)) },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
+                OcTextButtonEx(tr(R.string.art_delete), onClick = {
                     confirmDelete = false
                     vm.deleteArticle(id) { onBack() }
-                }) {
-                    Text(tr(R.string.art_delete), color = MaterialTheme.colorScheme.error)
-                }
+                }, contentColor = MaterialTheme.colorScheme.error)
             },
             dismissButton = {
                 TextButton(tr(R.string.cancel), onClick = { confirmDelete = false })
@@ -1180,21 +1163,10 @@ private fun ArticleInfoDialog(
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f),
                     )
-                    androidx.compose.material3.TextButton(onClick = { showMoment = true }) {
-                        Text(
-                            stamp?.let { TimelineMath.timelineStampLabel(eras, it) }
-                                ?: tr(R.string.art_moment_none),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
+                    OcTextButtonEx(stamp?.let { TimelineMath.timelineStampLabel(eras, it) }
+                                ?: tr(R.string.art_moment_none), onClick = { showMoment = true })
                     if (stamp != null) {
-                        androidx.compose.material3.TextButton(onClick = { onStamp(null) }) {
-                            Text(
-                                tr(R.string.stamp_clear),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.outline,
-                            )
-                        }
+                        OcTextButtonEx(tr(R.string.stamp_clear), onClick = { onStamp(null) }, contentColor = MaterialTheme.colorScheme.outline)
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
@@ -1205,9 +1177,7 @@ private fun ArticleInfoDialog(
                  * 唯一退路就是提前留个副本。放在这里而不是顶栏：顶栏已经
                  * 挤了三个图标，而且这不是每天都会做的动作。
                  */
-                androidx.compose.material3.TextButton(onClick = onDuplicate) {
-                    Text(tr(R.string.art_copy), style = MaterialTheme.typography.bodyMedium)
-                }
+                OcTextButtonEx(tr(R.string.art_copy), onClick = onDuplicate)
             }
         },
         confirmButton = {

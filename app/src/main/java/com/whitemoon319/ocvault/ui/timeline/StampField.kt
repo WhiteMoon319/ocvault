@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.data.model.Era
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.TimelineMath
@@ -83,17 +84,9 @@ internal fun StampField(
          * 所以：时间那个按钮吃掉剩下的宽度并允许省略，清除换成图标
          * （文字「清除」光 minWidth 就要 58dp，太贵）。
          */
-        androidx.compose.material3.TextButton(
-            onClick = { open = true },
+        OcTextButtonEx(if (stamp == null) tr(R.string.stamp_unset) else stampText(eras, stamp), onClick = { open = true },
             enabled = enabled,
-            modifier = Modifier.weight(1f, fill = false),
-        ) {
-            Text(
-                if (stamp == null) tr(R.string.stamp_unset) else stampText(eras, stamp),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+            modifier = Modifier.weight(1f, fill = false),)
         if (enabled && stamp != null) {
             IconButton(onClick = { onPick(null) }, modifier = Modifier.size(36.dp)) {
                 Icon(
@@ -208,14 +201,7 @@ internal fun StampDialog(
                 var expanded by remember { mutableStateOf(false) }
                 val eraName = TimelineMath.eraOf(eras, eraId)?.name ?: tr(R.string.tl_eras)
                 Box {
-                    androidx.compose.material3.TextButton(onClick = { expanded = true }) {
-                        Text(eraName)
-                        Icon(
-                            Icons.Outlined.ArrowDropDown,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
+                    OcTextButtonEx(eraName, onClick = { expanded = true })
                     OcDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         eras.forEach { era ->
                             OcDropdownMenuItem(

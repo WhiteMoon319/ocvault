@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.ui.text.tr
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -219,15 +220,11 @@ private fun VersionDetail(
         }
 
         Spacer(Modifier.height(2.dp))
-        androidx.compose.material3.TextButton(
-            onClick = onRestore,
+        OcTextButtonEx(tr(R.string.ver_restore), onClick = onRestore,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 horizontal = 6.dp,
                 vertical = 2.dp,
-            ),
-        ) {
-            Text(tr(R.string.ver_restore), style = MaterialTheme.typography.labelLarge)
-        }
+            ),)
     }
 }
 

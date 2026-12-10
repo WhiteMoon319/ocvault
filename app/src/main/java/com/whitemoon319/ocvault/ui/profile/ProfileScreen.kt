@@ -49,6 +49,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.ui.timeline.StampDialog
@@ -325,15 +326,8 @@ fun ProfileScreen(
                             }
                         }
                         Spacer(Modifier.weight(1f))
-                        androidx.compose.material3.TextButton(
-                            onClick = { confirmBulkDelete = true },
-                            enabled = selected.isNotEmpty(),
-                        ) {
-                            Text(
-                                tr(R.string.bulk_delete),
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
+                        OcTextButtonEx(tr(R.string.bulk_delete), onClick = { confirmBulkDelete = true },
+                            enabled = selected.isNotEmpty(), contentColor = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -524,15 +518,13 @@ fun ProfileScreen(
                 title = { Text(tr(R.string.bulk_delete)) },
                 text = { Text(tr(R.string.bulk_delete_confirm, selected.size)) },
                 confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = {
+                    OcTextButtonEx(tr(R.string.label_delete), onClick = {
                         val ids = selected.toList()
                         confirmBulkDelete = false
                         selecting = false
                         selected.clear()
                         vm.deleteOcs(ids)
-                    }) {
-                        Text(tr(R.string.label_delete), color = MaterialTheme.colorScheme.error)
-                    }
+                    }, contentColor = MaterialTheme.colorScheme.error)
                 },
                 dismissButton = {
                     TextButton(tr(R.string.label_cancel), onClick = { confirmBulkDelete = false })

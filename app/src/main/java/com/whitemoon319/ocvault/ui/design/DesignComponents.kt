@@ -776,3 +776,45 @@ fun OcDropdownMenuItem(
         text()
     }
 }
+
+
+/**
+ * 带颜色的文字按钮。
+ *
+ * 项目和 miuix 的 TextButton 都只接一个文案字符串，没法像 M3 那样在 content 里
+ * 自己塞一个带颜色的 Text。而项目里有 34 处正是要用颜色：删除、清空、注销
+ * 这类危险动作用 error 色，避免用户误点。
+ *
+ * 所以这里把「文案 + 颜色」都提成参数，不再需要 content 槽。
+ */
+@Composable
+fun OcTextButtonEx(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    contentColor: Color = Color.Unspecified,
+    contentPadding: androidx.compose.foundation.layout.PaddingValues =
+        androidx.compose.foundation.layout.PaddingValues(horizontal = 15.dp, vertical = 8.dp),
+) {
+    val color = if (contentColor == Color.Unspecified) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        contentColor
+    }
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+            .heightIn(min = 40.dp)
+            .padding(contentPadding),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        top.yukonga.miuix.kmp.basic.Text(
+            text = text,
+            color = color,
+            style = MaterialTheme.typography.labelLarge,
+        )
+    }
+}

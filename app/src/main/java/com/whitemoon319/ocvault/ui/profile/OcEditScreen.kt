@@ -100,6 +100,7 @@ import com.whitemoon319.ocvault.data.net.LintIssue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.timeline.StampField
 import com.whitemoon319.ocvault.ui.timeline.StampDialog
@@ -639,12 +640,7 @@ fun OcEditScreen(
                              * 想删的时候原来无处可点 —— 只能让它一直挂在时间轴上。
                              * 加和删要一样容易找。
                              */
-                            androidx.compose.material3.TextButton(onClick = { confirmClearMoment = true }) {
-                                Text(
-                                    tr(R.string.tl_clear_moment),
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            }
+                            OcTextButtonEx(tr(R.string.tl_clear_moment), onClick = { confirmClearMoment = true }, contentColor = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -673,15 +669,11 @@ fun OcEditScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (oc.avatar.isNotBlank()) {
-                            androidx.compose.material3.TextButton(
-                                onClick = {
+                            OcTextButtonEx(tr(R.string.ed_avatar_remove), onClick = {
                                     AvatarStore.delete(ctx, oc.avatar)
                                     draft = oc.copy(avatar = "")
                                 },
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                            ) {
-                                Text(tr(R.string.ed_avatar_remove), color = MaterialTheme.colorScheme.error)
-                            }
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp), contentColor = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -1331,16 +1323,11 @@ fun OcEditScreen(
                 },
                 text = { Text(tr(R.string.tl_clear_moment_body)) },
                 confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = {
+                    OcTextButtonEx(tr(R.string.tl_clear_moment_ok), onClick = {
                         confirmClearMoment = false
                         vm.clearMoment(ocId, momentToClear)
                         atStamp = null
-                    }) {
-                        Text(
-                            tr(R.string.tl_clear_moment_ok),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
+                    }, contentColor = MaterialTheme.colorScheme.error)
                 },
                 dismissButton = {
                     TextButton(tr(R.string.ed_nevermind), onClick = { confirmClearMoment = false })
@@ -1372,7 +1359,7 @@ fun OcEditScreen(
                 title = { Text(tr(R.string.ed_delete_title, oc.name.ifBlank { tr(R.string.ed_untitled) })) },
                 text = { Text(tr(R.string.ed_delete_body)) },
                 confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = {
+                    OcTextButtonEx(tr(R.string.ed_delete), onClick = {
                         confirmDelete = false
                         /*
                          * 先立旗，再删。
@@ -1384,7 +1371,7 @@ fun OcEditScreen(
                         deletedNow.value = true
                         // 删完才返回：列表不会「先显示再消失」闪一下
                         vm.deleteOc(oc.id) { onBack() }
-                    }) { Text(tr(R.string.ed_delete), color = MaterialTheme.colorScheme.error) }
+                    }, contentColor = MaterialTheme.colorScheme.error)
                 },
                 dismissButton = {
                     TextButton(tr(R.string.ed_nevermind), onClick = { confirmDelete = false })

@@ -55,6 +55,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.allTags
 import com.whitemoon319.ocvault.data.model.Oc
@@ -627,12 +628,10 @@ private fun VolumeDialog(
             title = { Text(tr(R.string.vol_delete)) },
             text = { Text(tr(R.string.vol_delete_confirm, removing, counts[removing] ?: 0)) },
             confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
+                OcTextButtonEx(tr(R.string.vol_delete), onClick = {
                     pendingRemove = null
                     onRemove(removing)
-                }) {
-                    Text(tr(R.string.vol_delete), color = MaterialTheme.colorScheme.error)
-                }
+                }, contentColor = MaterialTheme.colorScheme.error)
             },
             dismissButton = {
                 TextButton(tr(R.string.cancel), onClick = { pendingRemove = null })
@@ -674,9 +673,7 @@ private fun VolumeRow(
             )
             TextButton("↑", onClick = { onMove(-1) }, enabled = !first)
             TextButton("↓", onClick = { onMove(1) }, enabled = !last)
-            androidx.compose.material3.TextButton(onClick = onRemove) {
-                Text(tr(R.string.vol_delete), color = MaterialTheme.colorScheme.error)
-            }
+            OcTextButtonEx(tr(R.string.vol_delete), onClick = onRemove, contentColor = MaterialTheme.colorScheme.error)
         }
     }
 }

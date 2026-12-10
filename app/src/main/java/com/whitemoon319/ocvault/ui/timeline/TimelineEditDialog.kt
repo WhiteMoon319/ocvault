@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.data.model.Era
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Stamp
@@ -127,14 +128,7 @@ internal fun TimelineEditDialog(
                     var expanded by remember { mutableStateOf(false) }
                     val eraName = TimelineMath.eraOf(eras, eraId)?.name ?: tr(R.string.tl_eras)
                     Box {
-                        androidx.compose.material3.TextButton(onClick = { expanded = true }) {
-                            Text(eraName)
-                            Icon(
-                                Icons.Outlined.ArrowDropDown,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
+                        OcTextButtonEx(eraName, onClick = { expanded = true })
                         OcDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                             eras.forEach { era ->
                                 OcDropdownMenuItem(

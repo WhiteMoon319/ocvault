@@ -99,6 +99,7 @@ import com.whitemoon319.ocvault.data.net.LintIssue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.timeline.StampField
 import com.whitemoon319.ocvault.ui.timeline.StampDialog
@@ -273,10 +274,10 @@ internal fun FieldRow(
                     )
                 },
                 confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = {
+                    OcTextButtonEx(tr(R.string.ed_field_delete_ok), onClick = {
                         confirmRemove = false
                         onRemove()
-                    }) { Text(tr(R.string.ed_field_delete_ok), color = MaterialTheme.colorScheme.error) }
+                    }, contentColor = MaterialTheme.colorScheme.error)
                 },
                 dismissButton = {
                     TextButton(tr(R.string.ed_nevermind), onClick = { confirmRemove = false })

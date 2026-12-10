@@ -62,6 +62,7 @@ import com.whitemoon319.ocvault.data.model.todayKey
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.ListItemDivider
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.ui.text.tr
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -357,12 +358,7 @@ fun QuizScreen(vm: VaultViewModel) {
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            androidx.compose.material3.TextButton(onClick = { vm.clearSkippedQuestions() }) {
-                                Text(
-                                    tr(R.string.quiz_restore_skipped),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
+                            OcTextButtonEx(tr(R.string.quiz_restore_skipped), onClick = { vm.clearSkippedQuestions() })
                         }
                     }
                 }
@@ -613,12 +609,7 @@ private fun AnswerEditDialog(
             TextButton(tr(R.string.ans_save), onClick = { onSave(text) }, enabled = text.isNotBlank())
         },
         dismissButton = {
-            androidx.compose.material3.TextButton(onClick = { if (confirming) onDelete() else confirming = true }) {
-                Text(
-                    if (confirming) tr(R.string.ans_delete_yes) else tr(R.string.ans_delete),
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
+            OcTextButtonEx(if (confirming) tr(R.string.ans_delete_yes) else tr(R.string.ans_delete), onClick = { if (confirming) onDelete() else confirming = true }, contentColor = MaterialTheme.colorScheme.error)
         },
     )
 }

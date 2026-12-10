@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.ui.text.tr
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -233,10 +234,10 @@ fun ProjectScreen(
                     Text(tr(R.string.proj_delete_body, ocs, worlds))
                 },
                 confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = {
+                    OcTextButtonEx(tr(R.string.label_delete), onClick = {
                         pendingDelete = null
                         vm.deleteProject(p.id)
-                    }) { Text(tr(R.string.label_delete), color = MaterialTheme.colorScheme.error) }
+                    }, contentColor = MaterialTheme.colorScheme.error)
                 },
                 dismissButton = {
                     TextButton(tr(R.string.proj_nevermind), onClick = { pendingDelete = null })

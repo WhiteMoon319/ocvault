@@ -55,6 +55,7 @@ import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import kotlinx.coroutines.delay
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.timeline.StampField
 import com.whitemoon319.ocvault.ui.timeline.StampDialog
@@ -259,12 +260,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                              * 原来无处可点 —— 只能让它一直挂在时间轴上。加和删要一样
                              * 容易找。
                              */
-                            androidx.compose.material3.TextButton(onClick = { confirmClearMoment = true }) {
-                                Text(
-                                    tr(R.string.tl_clear_moment),
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            }
+                            OcTextButtonEx(tr(R.string.tl_clear_moment), onClick = { confirmClearMoment = true }, contentColor = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -532,16 +528,11 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                 },
                 text = { Text(tr(R.string.tl_clear_moment_body)) },
                 confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = {
+                    OcTextButtonEx(tr(R.string.tl_clear_moment_ok), onClick = {
                         confirmClearMoment = false
                         vm.clearMoment(id, momentToClear)
                         atStamp = null
-                    }) {
-                        Text(
-                            tr(R.string.tl_clear_moment_ok),
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
+                    }, contentColor = MaterialTheme.colorScheme.error)
                 },
                 dismissButton = {
                     TextButton(tr(R.string.ed_nevermind), onClick = { confirmClearMoment = false })
@@ -576,7 +567,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                 title = { Text(tr(R.string.world_delete_title, entry.title.ifBlank { tr(R.string.ed_untitled) })) },
                 text = { Text(tr(R.string.world_delete_body)) },
                 confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = {
+                    OcTextButtonEx(tr(R.string.ed_delete), onClick = {
                         confirmDelete = false
                         deletedNow.value = true
                         /*
@@ -585,7 +576,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                          * 也不会和 onDispose 保存抢同一个 id。
                          */
                         vm.deleteWorldCascade(entry.id) { onBack() }
-                    }) { Text(tr(R.string.ed_delete), color = MaterialTheme.colorScheme.error) }
+                    }, contentColor = MaterialTheme.colorScheme.error)
                 },
                 dismissButton = {
                     TextButton(tr(R.string.ed_nevermind), onClick = { confirmDelete = false })

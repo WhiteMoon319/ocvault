@@ -48,6 +48,7 @@ import com.whitemoon319.ocvault.ui.VaultViewModel
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.ui.text.tr
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.runtime.rememberCoroutineScope
@@ -208,9 +209,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                         }
                     }
                     /* 自己起的类型。放在网格内部，视觉上属于「类型」这一块 */
-                    androidx.compose.material3.TextButton(onClick = { showAddType = true }) {
-                        Text(tr(R.string.rel_type_add), style = MaterialTheme.typography.labelMedium)
-                    }
+                    OcTextButtonEx(tr(R.string.rel_type_add), onClick = { showAddType = true })
                 }
                 if (pickedTypes.isEmpty()) {
                     Spacer(Modifier.height(4.dp))
@@ -351,16 +350,11 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                                     style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier.weight(1f),
                                 )
-                                androidx.compose.material3.TextButton(onClick = {
+                                OcTextButtonEx(tr(R.string.ed_delete), onClick = {
                                     val used = vm.relTypeUsage(t)
                                     typeBlockedBy = if (used > 0) used else null
                                     if (used == 0) vm.removeRelType(t)
-                                }) {
-                                    Text(
-                                        tr(R.string.ed_delete),
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                }
+                                }, contentColor = MaterialTheme.colorScheme.error)
                             }
                         }
                     }
@@ -414,11 +408,11 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 title = { Text(tr(R.string.red_delete_title)) },
                 text = { Text(tr(R.string.red_delete_body)) },
                 confirmButton = {
-                    androidx.compose.material3.TextButton(onClick = {
+                    OcTextButtonEx(tr(R.string.ed_delete), onClick = {
                         confirmDelete = false
                         deletedNow.value = true
                         vm.deleteRelation(rel.id) { onBack() }
-                    }) { Text(tr(R.string.ed_delete), color = MaterialTheme.colorScheme.error) }
+                    }, contentColor = MaterialTheme.colorScheme.error)
                 },
                 dismissButton = {
                     TextButton(tr(R.string.ed_nevermind), onClick = { confirmDelete = false })
