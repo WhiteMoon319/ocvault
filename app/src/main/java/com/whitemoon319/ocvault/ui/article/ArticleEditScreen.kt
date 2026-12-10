@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -70,6 +71,7 @@ import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.TimelineEvent
 import com.whitemoon319.ocvault.data.model.TimelineMath
+import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.text.diffText
@@ -121,6 +123,8 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     var field by remember(id) { mutableStateOf(TextFieldValue("")) }
 
     val ocs by vm.ocs.collectAsStateWithLifecycle()
+    /* 世界条目：信息对话框里勾选「涉及的世界」用 */
+    val worlds by vm.worlds.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     /*
      * 校对任务状态。只认本文的：别的文章的结果不该在这个页面弹出来，
@@ -534,6 +538,7 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             eras = timeline.eras,
             events = timeline.events,
             onStamp = { draft = a.copy(stamp = it) },
+            worlds = worlds,
         )
     }
     if (showMention) {
@@ -877,9 +882,18 @@ private fun ArticleInfoDialog(
     eras: List<Era>,
     events: List<TimelineEvent>,
     onStamp: (Stamp?) -> Unit,
+    worlds: List<WorldEntry>,
 ) {
     var book by remember(article.id) { mutableStateOf(article.book) }
     var category by remember(article.id) { mutableStateOf(article.category) }
+    /*
+     * 关联的世界条目。和角色不同，这里不自动扫正文。
+     *
+     * 角色名通常两三个字以上、而且作者会用 @ 显式提及；世界条目的名字经常
+     * 是「唐」「长安」这种一两个字，正文里随便出现就自动挂上 —— 一篇写长安
+     * 的文章会被挂上十几条，那不是关联，是噪音。
+     */
+    var worldIds by remember(article.id) { mutableStateOf(article.linkedWorldIds) }
     var showMoment by remember { mutableStateOf(false) }
     val linked = remember(article.linkedOcIds, ocs) {
         article.linkedOcIds.mapNotNull { lid -> ocs.firstOrNull { it.id == lid }?.name }
@@ -993,6 +1007,30 @@ private fun ArticleInfoDialog(
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
+                if (worlds.isNotEmpty()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                    Text(
+                        tr(R.string.art_worlds),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    /* 勾选式而不是搜索式：世界条目通常十几个，一屏就摆得下 */
+                    worlds.forEach { w ->
+                        val on = w.id in worldIds
+                        AssistChip(
+                            onClick = {
+                                worldIds = if (on) worldIds - w.id else worldIds + w.id
+                            },
+                            label = {
+                                Text(
+                                    w.title.ifBlank { tr(R.string.ed_untitled) } +
+                                        if (on) " ✓" else ""
+                                )
+                            },
+                            modifier = Modifier.padding(end = 8.dp, bottom = 4.dp),
+                        )
+                    }
+                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
                 /*
                  * 挂到时间轴。
@@ -1044,7 +1082,13 @@ private fun ArticleInfoDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                onChange(article.copy(book = book.trim(), category = category.trim()))
+                onChange(
+                    article.copy(
+                        book = book.trim(),
+                        category = category.trim(),
+                        linkedWorldIds = worldIds,
+                    )
+                )
                 onDismiss()
             }) {
                 Text(tr(R.string.ans_save))

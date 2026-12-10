@@ -972,6 +972,12 @@
     <string name="art_moment_empty_lit">The timeline has no events yet. Add one there first</string>
     <string name="art_moment_untitled">Untitled event</string>
     <string name="art_moment_untitled_lit">Untitled event</string>
+    <string name="art_worlds">World entries it touches</string>
+    <string name="art_worlds_lit">World entries it touches</string>
+    <string name="world_articles">Articles that mention it</string>
+    <string name="world_articles_lit">Articles that mention it</string>
+    <string name="world_articles_none">No article mentions it yet</string>
+    <string name="world_articles_none_lit">No article mentions it yet</string>
     <string name="vol_title">Volumes</string>
     <string name="vol_title_lit">Volumes</string>
     <string name="vol_empty">No volumes yet. Create one so posts have a place to go</string>

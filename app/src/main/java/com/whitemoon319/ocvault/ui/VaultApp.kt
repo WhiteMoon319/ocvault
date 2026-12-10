@@ -459,6 +459,7 @@ fun VaultApp(
                         vm = vm,
                         id = back.arguments?.getString("id").orEmpty(),
                         onBack = { nav.popBackStack() },
+                        onOpenArticle = { nav.navigate("article/$it") },
                     )
                 }
 

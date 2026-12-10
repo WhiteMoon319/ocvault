@@ -987,6 +987,13 @@
     <string name="art_moment_empty_lit">轴上尚无事迹。先立事，再系文</string>
     <string name="art_moment_untitled">未命名事件</string>
     <string name="art_moment_untitled_lit">无名之事</string>
+    <!-- 文章关联世界条目 -->
+    <string name="art_worlds">涉及的世界</string>
+    <string name="art_worlds_lit">所涉之世</string>
+    <string name="world_articles">写到它的文章</string>
+    <string name="world_articles_lit">述其之文</string>
+    <string name="world_articles_none">还没有文章提到它</string>
+    <string name="world_articles_none_lit">尚无文述及</string>
     <!-- 卷：目录分组。以前只能靠文章里那个自由文本 book，改名要逐篇改 -->
     <string name="vol_title">卷</string>
     <string name="vol_title_lit">卷帙</string>

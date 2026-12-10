@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.data.model.WorldEntry
+import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import kotlinx.coroutines.delay
@@ -69,9 +70,11 @@ import com.whitemoon319.ocvault.ui.profile.VersionHistoryDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
+fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenArticle: (String) -> Unit = {}) {
     /* 建立 / 灭亡、国祚都按当前企划的纪元表换算 */
     val timeline by vm.timeline.collectAsStateWithLifecycle()
+    /* 反查用：哪些文章把这个条目挂进了 linkedWorldIds */
+    val articles by vm.articles.collectAsStateWithLifecycle()
     var draft by remember(id) { mutableStateOf<WorldEntry?>(null) }
     var loaded by remember(id) { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -439,6 +442,50 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 }
             }
 
+            item {
+                /*
+                 * 反查：哪些文章把这个世界挂进了 linkedWorldIds。
+                 *
+                 * 和角色页的「他被写进哪几篇文章」同一个道理 —— 关联是双向的，
+                 * 只在文章那边能看等于只能单向找。
+                 */
+                val related = articles.filter { entry.id in it.linkedWorldIds }
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    tr(R.string.world_articles),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.height(6.dp))
+                if (related.isEmpty()) {
+                    Text(
+                        tr(R.string.world_articles_none),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Column {
+                        related.forEach { a ->
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenArticle(a.id) }
+                                    .padding(vertical = 6.dp),
+                            ) {
+                                Text(
+                                    a.title.ifBlank { tr(R.string.art_untitled) },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                Text(
+                                    tr(R.string.art_words_n, a.wordCount),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.outline,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             item {
                 Spacer(Modifier.height(24.dp))
                 Text(
