@@ -122,6 +122,16 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     val polishState by vm.polish.collectAsStateWithLifecycle()
 
     /*
+     * 副本后缀在这里先算好。
+     *
+     * `tr()` 是 @Composable —— 只能在组合作用域里调用。如果直接写在
+     * `onDuplicate = { ... }` 这种普通 lambda 里，编译期就会报
+     * 「@Composable invocations can only happen from the context of a
+     * @Composable function」，而这行报错离真正的原因挺远。
+     */
+    val copySuffix = tr(R.string.art_copy_suffix)
+
+    /*
      * 所有命中位置。
      *
      * 不建索引、不缓存到别处：正文最坏也就一万多字，每改一个字符重扫一遍
@@ -499,7 +509,7 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             onChange = { draft = it },
             onDuplicate = {
                 showInfo = false
-                vm.duplicateArticle(id, tr(R.string.art_copy_suffix))
+                vm.duplicateArticle(id, copySuffix)
             },
         )
     }
