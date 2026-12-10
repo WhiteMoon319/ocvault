@@ -5,6 +5,7 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.WindowInsets
@@ -187,7 +188,32 @@ fun VaultApp(
      * rememberLayerBackdrop 都不会执行 —— 那是 overrideLibrary 的代价所在，
      * 必须靠「不碰」而不是「报了错再兜」。
      */
-    val glassBackdrop = if (LiquidGlass.isSupported()) rememberLayerBackdrop() else null
+    /*
+     * 玻璃采样层。
+     *
+     * 必须用「带绘制回调」的版本，而不是无参的 rememberLayerBackdrop()。
+     * 上游 SukiSU 的 rememberBlurBackdrop 也是这么写的：
+     *
+     *     rememberLayerBackdrop {
+     *         drawRect(surfaceColor)   // 先垫底色
+     *         drawContent()            // 再画这个节点的内容
+     *     }
+     *
+     * 差别在于：无参版本录到的只有 NavHost 自己的绘制，而 NavHost 是透明的 ——
+     * 列表没铺满时底部那一片没有任何绘制，采样拿到空，底部栏 0.4 的表面色叠在
+     * 空上就是一块脏灰，看起来像盖了层遮罩，而不是玻璃。
+     *
+     * 垫上底色之后，采到的就是「背景 + 内容」，和屏幕上真正在栏下方的像素一致。
+     */
+    val sceneBg = MaterialTheme.colorScheme.background
+    val glassBackdrop = if (LiquidGlass.isSupported()) {
+        rememberLayerBackdrop {
+            drawRect(sceneBg)
+            drawContent()
+        }
+    } else {
+        null
+    }
 
     /* 悬浮胶囊要自己避开系统导航栏，它不像 NavigationBar 那样自动吃 inset */
     val navBarInsetDp = with(LocalDensity.current) {
@@ -291,23 +317,15 @@ fun VaultApp(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            /* 宽屏用侧栏，底栏整条不渲染 —— 不是隐藏，是根本不存在 */
-            if (showBar && !wide) {
-                if (designLanguage == DesignLanguage.Miuix) {
-                    /*
-                     * MIUI X：悬浮胶囊 + 液态玻璃。
-                     *
-                     * 和下面那条 NavigationBar 的 onClick 走同一个 onTabClick，
-                     * 两套外壳的行为必须完全一致 —— 换的是外观，不是导航逻辑。
-                     */
-                    MiuixFloatingBar(
-                        items = barItems,
-                        selectedRoute = route.orEmpty(),
-                        onSelect = { onTabClick(it.route) },
-                        backdrop = glassBackdrop,
-                        modifier = Modifier.padding(bottom = navBarInsetDp.dp),
-                    )
-                } else {
+            /*
+             * 只有 Material 3 用 Scaffold 的底栏槽。
+             *
+             * MIUI X 的悬浮胶囊不放这里 —— bottomBar 与 content 是两个独立的
+             * 布局槽，而玻璃要采样的是 content 那一层（layerBackdrop 挂在
+             * NavHost 上）。两个槽的坐标原点不同，采出来是空白，表现就是
+             * 「盖一层灰膜，透不出下面的内容」。它叠在 content 里，见下面那段。
+             */
+            if (showBar && !wide && designLanguage != DesignLanguage.Miuix) {
                 NavigationBar(
                     // 底部栏比卡片高一档：它要压住内容，不能和列表卡片同色
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
@@ -318,13 +336,6 @@ fun VaultApp(
                         NavigationBarItem(
                             selected = selected,
                             onClick = {
-                                /*
-                                 * 已经在这个 Tab 上，再点一次回到它的根页面。
-                                 *
-                                 * 原来这里是 `if (!selected) {...}` —— 点当前 Tab
-                                 * 什么都不做。于是「档案 → 某个角色 → 想回列表」
-                                 * 只能靠返回键，点底部那颗「档案」是死的。
-                                 */
                                 /*
                                  * 「点当前 Tab 回到根页面」和「切 Tab」都交给 onTabClick。
                                  *
@@ -349,7 +360,6 @@ fun VaultApp(
                         )
                     }
                 }
-                }
             }
         },
     ) { padding ->
@@ -359,6 +369,22 @@ fun VaultApp(
          * 回调先被调用」，而「之后」在 Compose 里只能是同一层的后一个子节点。
          */
         Box(Modifier.fillMaxSize()) {
+            /*
+             * 内容底部留白。
+             *
+             * Material 3 的底栏由 Scaffold 自己占位，padding.calculateBottomPadding()
+             * 就是它的高度。MIUI X 的胶囊是「叠」上去的 —— Scaffold 根本不知道
+             * 它存在，也就不会替它让出位置，所以这里自己算：
+             *   栏高 64dp + 离屏幕底 8dp + 系统手势条
+             *
+             * 不留这段，列表最后一项会被胶囊压住，而且滚到底也翻不出来。
+             */
+            val contentBottomPadding =
+                if (showBar && !wide && designLanguage == DesignLanguage.Miuix) {
+                    64.dp + 8.dp + navBarInsetDp.dp
+                } else {
+                    padding.calculateBottomPadding()
+                }
             /*
              * 宽屏侧栏。
              *
@@ -418,11 +444,20 @@ fun VaultApp(
                  */
                 modifier = Modifier
                     /*
-                     * 把内容这一层录成 GraphicsLayer，供底栏的玻璃采样。
+                     * 玻璃采样层。
                      *
-                     * 放在 padding 之前：录到的是「还没被底栏留白挤压」的完整内容，
-                     * 底栏采样时坐标才对得上。玻璃是唯一用到它的地方，
-                     * Material 3 那条底栏不会读它（没有任何开销，只是没被采样）。
+                     * ── 为什么背景要在层里 ──
+                     * NavHost 自己是透明的，列表没铺满时底部那一片没有绘制，
+                     * 采样拿到空，0.4 的表面色叠在空上就是一块脏灰。
+                     * 底色由 rememberLayerBackdrop 的绘制回调负责垫进去（见上）。
+                     *
+                     * ── 为什么不能挂在外面那个 Box 上 ──
+                     * 底栏是外层 Box 的子节点。层挂在 Box 上就等于把底栏自己也
+                     * 录进去，而底栏又要采样这个层 —— RenderNode 自己引用自己，
+                     * hwui 在 prepareTreeImpl 里无限递归，直接 SIGSEGV。
+                     * 它在 Java 侧不可见：crash buffer 是空的，只有 tombstone。
+                     *
+                     * 所以层必须挂在 NavHost 上：底栏与它是兄弟节点，不在层内。
                      */
                     .then(
                         if (glassBackdrop != null) Modifier.layerBackdrop(glassBackdrop) else Modifier
@@ -430,7 +465,7 @@ fun VaultApp(
                     .padding(
                         /* 宽屏时让出侧栏的 80dp —— NavigationRail 的默认宽度 */
                         start = if (wide && showBar) 80.dp else 0.dp,
-                        bottom = padding.calculateBottomPadding(),
+                        bottom = contentBottomPadding,
                     )
                     /* 返回手势进行中，整块内容按进度缩小，松手再弹回 */
                     .graphicsLayer {
@@ -625,6 +660,28 @@ fun VaultApp(
                  * pop 失败（栈已空 / 目标不存在）才需要动画，否则画面就永远是瘦的。
                  */
                 if (nav.popBackStack()) backScale.snapTo(1f) else backScale.animateTo(1f)
+            }
+
+            /*
+             * MIUI X 的悬浮胶囊：叠在内容之上。
+             *
+             * 为什么必须在 Box 的最后一个子节点：
+             *   - 绘制顺序在 NavHost 之后 → 压住内容，而不是被内容压住；
+             *   - 与 NavHost 共享同一坐标系 → drawBackdrop 采样位置对得上，
+             *     玻璃才真的「透出下面的内容」，而不是一层灰膜。
+             *
+             * 离屏幕底 8dp（SukiSU 的取值）+ 系统手势条高度。
+             */
+            if (showBar && !wide && designLanguage == DesignLanguage.Miuix) {
+                MiuixFloatingBar(
+                    items = barItems,
+                    selectedRoute = route.orEmpty(),
+                    onSelect = { onTabClick(it.route) },
+                    backdrop = glassBackdrop,
+                    modifier = Modifier
+                        .align(androidx.compose.ui.Alignment.BottomCenter)
+                        .padding(bottom = navBarInsetDp.dp + 8.dp),
+                )
             }
         }
     }

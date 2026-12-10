@@ -240,6 +240,34 @@ internal val AppTypography = Typography(
     labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium),
 )
 
+/**
+ * MIUI X 用的排版：字号不动，只压行高。
+ *
+ * 字号是产品设计的一部分（正文 15sp、标题 20sp…），这里不碰。变的只有行距：
+ * miuix 自己的 TextStyles 是 `lineHeight = 1.2f.em`（见上游 TextStyles.kt 的
+ * Paragraph），而项目原来普遍在 1.4~1.47。
+ *
+ * 多出来那 4~5sp 会把控件一起撑高 —— `OcAssistChip` 的 `heightIn(min = 32.dp)`
+ * 被 22sp 的行高顶到 38dp，列表项同理。视觉上就是「整体偏大、间距松散」，
+ * 但其实字号一点没大，是行距在占地方。
+ *
+ * 1.25 是中文的舒适下沿：汉字没有西文的升降部，可以比西文紧，再紧会粘。
+ */
+internal val MiuixTypography = Typography(
+    headlineLarge = TextStyle(fontSize = 28.sp, lineHeight = 35.sp, fontWeight = FontWeight.SemiBold),
+    headlineMedium = TextStyle(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold),
+    headlineSmall = TextStyle(fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold),
+    titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.Medium),
+    titleMedium = TextStyle(fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium),
+    titleSmall = TextStyle(fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium),
+    bodyLarge = TextStyle(fontSize = 17.sp, lineHeight = 21.sp),
+    bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 19.sp),
+    bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 16.sp),
+    labelLarge = TextStyle(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
+    labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium),
+    labelSmall = TextStyle(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium),
+)
+
 /* ─────────────────────── 间距与尺寸令牌 ─────────────────────── */
 
 object Spacing {

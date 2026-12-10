@@ -83,8 +83,18 @@ class MainActivity : ComponentActivity() {
              * 自己在根节点提供一个。放得比 OcTheme 还外层：弹窗会开在单独的窗口
              * 里，但它的 composition 仍继承这里的 CompositionLocal。
              */
+            /*
+             * parent 必须显式传 null —— 这是根分发器。
+             *
+             * 默认参数是 parent = LocalNavigationEventDispatcherOwner.current，
+             * 而它在求值时发现 current 为 null 就直接抛：
+             *   No NavigationEventDispatcherOwner provided in
+             *   LocalNavigationEventDispatcherOwner. If you intended to create
+             *   a root dispatcher, explicitly pass null as the parent.
+             * 也就是说「不传」和「传 null」语义不同：不传是「接父级」。
+             */
             val backOwner: NavigationEventDispatcherOwner =
-                rememberNavigationEventDispatcherOwner()
+                rememberNavigationEventDispatcherOwner(parent = null)
             CompositionLocalProvider(
                 LocalNavigationEventDispatcherOwner provides backOwner,
             ) {

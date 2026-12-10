@@ -62,14 +62,14 @@ fun OcTheme(
             isDark = darkTheme,
         )
         MiuixTheme(controller = controller) {
-            ThemeBody(MiuixTheme.colorScheme, darkTheme, content)
+            ThemeBody(MiuixTheme.colorScheme, darkTheme, MiuixTypography, content)
         }
     } else {
         /*
          * Material：项目原有的暖纸配色，逐项映射进 miuix 的 token。
          */
         MiuixTheme(colors = projectMiuixColors(darkTheme)) {
-            ThemeBody(MiuixTheme.colorScheme, darkTheme, content)
+            ThemeBody(MiuixTheme.colorScheme, darkTheme, AppTypography, content)
         }
     }
 }
@@ -84,6 +84,7 @@ fun OcTheme(
 private fun ThemeBody(
     miuixColors: Colors,
     darkTheme: Boolean,
+    typography: androidx.compose.material3.Typography,
     content: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(
@@ -92,7 +93,7 @@ private fun ThemeBody(
     ) {
         MaterialTheme(
             colorScheme = miuixColors.toMaterial3(darkTheme),
-            typography = AppTypography,
+            typography = typography,
             shapes = AppShapes,
             content = content,
         )
