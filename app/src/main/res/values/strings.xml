@@ -956,6 +956,21 @@
     <string name="art_copy_lit">别录一本</string>
     <string name="art_copy_suffix">（副本）</string>
     <string name="art_copy_suffix_lit">（副）</string>
+    <!-- 查找替换 -->
+    <string name="find_title">查找</string>
+    <string name="find_title_lit">寻文</string>
+    <string name="find_placeholder">要找什么</string>
+    <string name="find_placeholder_lit">欲寻何字</string>
+    <string name="find_replace_hint">换成什么</string>
+    <string name="find_replace_hint_lit">易以何字</string>
+    <string name="find_replace">替换</string>
+    <string name="find_replace_lit">易之</string>
+    <string name="find_replace_all">全部替换</string>
+    <string name="find_replace_all_lit">尽易之</string>
+    <string name="find_none">没找到</string>
+    <string name="find_none_lit">未见</string>
+    <string name="find_count">%1$d/%2$d</string>
+    <string name="find_count_lit">%1$d/%2$d</string>
     <!-- 卷：目录分组。以前只能靠文章里那个自由文本 book，改名要逐篇改 -->
     <string name="vol_title">卷</string>
     <string name="vol_title_lit">卷帙</string>

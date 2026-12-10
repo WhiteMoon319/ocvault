@@ -20,8 +20,12 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -99,6 +103,10 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
      */
     var showAi by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
+    var showFind by remember { mutableStateOf(false) }
+    var findQ by remember { mutableStateOf("") }
+    var replaceQ by remember { mutableStateOf("") }
+    var findIndex by remember { mutableStateOf(0) }
     /*
      * 正文用 TextFieldValue 而不是 String：@ 引用要「插在光标处」，
      * 拿不到 selection 就只能追加到末尾，那没法用。
@@ -112,6 +120,56 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
      * 所以下面用它之前会再比对一次 articleId。
      */
     val polishState by vm.polish.collectAsStateWithLifecycle()
+
+    /*
+     * 所有命中位置。
+     *
+     * 不建索引、不缓存到别处：正文最坏也就一万多字，每改一个字符重扫一遍
+     * 是毫秒级；缓存反而要处理「正文变了但缓存没更新」。
+     */
+    val matches = remember(field.text, findQ) {
+        if (findQ.isEmpty()) {
+            emptyList<Int>()
+        } else {
+            buildList {
+                var i = field.text.indexOf(findQ, ignoreCase = true)
+                while (i >= 0) {
+                    add(i)
+                    i = field.text.indexOf(findQ, i + 1, ignoreCase = true)
+                }
+            }
+        }
+    }
+
+    /*
+     * 跳到第 i 个匹配。
+     *
+     * 用 selection 而不是自绘高亮：BasicTextField 没有「给某一段画背景」的
+     * 钩子，而选中区间它原生支持 —— 顺带还白拿了「选中即滚到可见」。
+     */
+    fun gotoMatch(i: Int) {
+        if (matches.isEmpty()) return
+        val idx = ((i % matches.size) + matches.size) % matches.size
+        findIndex = idx
+        val pos = matches[idx]
+        field = field.copy(selection = TextRange(pos, pos + findQ.length))
+    }
+
+    fun replaceCurrent() {
+        if (matches.isEmpty()) return
+        val pos = matches[findIndex.coerceIn(0, matches.lastIndex)]
+        val next = field.text.substring(0, pos) + replaceQ + field.text.substring(pos + findQ.length)
+        field = TextFieldValue(next, TextRange(pos + replaceQ.length))
+        draft = draft?.copy(body = next)
+    }
+
+    fun replaceAllMatches() {
+        if (matches.isEmpty()) return
+        val next = field.text.replace(findQ, replaceQ, ignoreCase = true)
+        field = TextFieldValue(next)
+        draft = draft?.copy(body = next)
+        findIndex = 0
+    }
     /*
      * 全部文章只用来收集「这本书叫什么」—— 作品和分类都是自由文本，
      * 已有的值就是最好的候选，不用另外维护一张字典表。
@@ -182,6 +240,12 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 },
                 title = {},
                 actions = {
+                    IconButton(onClick = { showFind = !showFind }) {
+                        Icon(
+                            Icons.Outlined.Search,
+                            contentDescription = tr(R.string.find_title),
+                        )
+                    }
                     IconButton(onClick = { showExport = true }) {
                         Icon(
                             Icons.Outlined.IosShare,
@@ -236,6 +300,79 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 },
             )
             HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+
+            /* ── 查找替换 ── */
+            if (showFind) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = findQ,
+                            onValueChange = {
+                                findQ = it
+                                /* 换关键词就从头数，否则「3/5」会指到新结果的中段 */
+                                findIndex = 0
+                            },
+                            placeholder = { Text(tr(R.string.find_placeholder)) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            when {
+                                findQ.isEmpty() -> ""
+                                matches.isEmpty() -> tr(R.string.find_none)
+                                else -> tr(
+                                    R.string.find_count,
+                                    findIndex.coerceIn(0, matches.lastIndex) + 1,
+                                    matches.size,
+                                )
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline,
+                            modifier = Modifier.padding(horizontal = 6.dp),
+                        )
+                        IconButton(
+                            onClick = { gotoMatch(findIndex - 1) },
+                            enabled = matches.isNotEmpty(),
+                        ) {
+                            Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = null)
+                        }
+                        IconButton(
+                            onClick = { gotoMatch(findIndex + 1) },
+                            enabled = matches.isNotEmpty(),
+                        ) {
+                            Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null)
+                        }
+                        IconButton(onClick = { showFind = false }) {
+                            Icon(Icons.Outlined.Close, contentDescription = tr(R.string.label_close))
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = replaceQ,
+                            onValueChange = { replaceQ = it },
+                            placeholder = { Text(tr(R.string.find_replace_hint)) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { replaceCurrent() }, enabled = matches.isNotEmpty()) {
+                            Text(
+                                tr(R.string.find_replace),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                        TextButton(onClick = { replaceAllMatches() }, enabled = matches.isNotEmpty()) {
+                            Text(
+                                tr(R.string.find_replace_all),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+            }
 
             /* ── 正文 ── */
             /*
