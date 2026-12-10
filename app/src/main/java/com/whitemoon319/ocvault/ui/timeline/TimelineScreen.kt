@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DateRange
@@ -120,6 +122,14 @@ fun TimelineScreen(vm: VaultViewModel, onOpenArticle: (String) -> Unit = {}) {
     val ocById = remember(ocs) { ocs.associateBy { it.id } }
     val worldById = remember(worlds) { worlds.associateBy { it.id } }
     val events = remember(timeline) { TimelineMath.sorted(timeline.eras, timeline.events) }
+    /*
+     * 连续的同名事件折叠成一块。
+     *
+     * 只折叠**相邻**的：跨事件重组会让时间顺序看不出来，而时间轴的全部价值
+     * 就是那个顺序。
+     */
+    val blocks = remember(events) { buildBlocks(events) }
+    var expandedGroups by remember { mutableStateOf(emptySet<String>()) }
 
     Scaffold(
         topBar = {
@@ -185,18 +195,51 @@ fun TimelineScreen(vm: VaultViewModel, onOpenArticle: (String) -> Unit = {}) {
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                itemsIndexed(events, key = { _, ev -> ev.id }) { i, ev ->
-                    EventCard(
-                        event = ev,
-                        prev = if (i == 0) null else events[i - 1],
-                        events = events,
-                        eras = timeline.eras,
-                        articles = articlesByStamp[ev.stamp].orEmpty(),
-                        onOpenArticle = onOpenArticle,
-                        ocById = ocById,
-                        worldById = worldById,
-                        onEdit = { editing = ev },
-                    )
+                items(blocks, key = { it.key }) { block ->
+                    when (block) {
+                        is Block.Single -> EventCard(
+                            event = block.event,
+                            prev = block.prev,
+                            events = events,
+                            eras = timeline.eras,
+                            articles = articlesByStamp[block.event.stamp].orEmpty(),
+                            onOpenArticle = onOpenArticle,
+                            ocById = ocById,
+                            worldById = worldById,
+                            onEdit = { editing = block.event },
+                        )
+
+                        is Block.Group -> {
+                            val open = block.name in expandedGroups
+                            GroupCard(
+                                name = block.name,
+                                count = block.items.size,
+                                expanded = open,
+                                onToggle = {
+                                    expandedGroups = if (open) {
+                                        expandedGroups - block.name
+                                    } else {
+                                        expandedGroups + block.name
+                                    }
+                                },
+                            )
+                            if (open) {
+                                block.items.forEachIndexed { j, ev ->
+                                    EventCard(
+                                        event = ev,
+                                        prev = if (j == 0) block.prev else block.items[j - 1],
+                                        events = events,
+                                        eras = timeline.eras,
+                                        articles = articlesByStamp[ev.stamp].orEmpty(),
+                                        onOpenArticle = onOpenArticle,
+                                        ocById = ocById,
+                                        worldById = worldById,
+                                        onEdit = { editing = ev },
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
             }
@@ -217,6 +260,7 @@ fun TimelineScreen(vm: VaultViewModel, onOpenArticle: (String) -> Unit = {}) {
             initial = ev,
             eras = timeline.eras,
             ocs = ocs,
+            events = timeline.events,
             worlds = worlds,
             onDismiss = { editing = null },
             onSave = { vm.upsertTimelineEvent(it); editing = null },
@@ -340,6 +384,27 @@ private fun EventCard(
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
                 )
+            }
+            /*
+             * 因果：这一件事是什么引起的。
+             *
+             * 只写名字不画箭头 —— 时间轴上事件本来就是一条线，再加因果箭头，
+             * 三五个事件就成蜘蛛网了。
+             */
+            if (event.causeIds.isNotEmpty()) {
+                val causeNames = event.causeIds.mapNotNull { id ->
+                    events.firstOrNull { it.id == id }?.let { c ->
+                        c.title.ifBlank { TimelineMath.timelineStampLabel(eras, c.stamp) }
+                    }
+                }
+                if (causeNames.isNotEmpty()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        tr(R.string.tl_cause_of, causeNames.joinToString("、")),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.outline,
+                    )
+                }
             }
             changes.take(8).forEach { ch ->
                 val who = ocById[ch.targetId]?.name?.ifBlank { null }
@@ -530,5 +595,86 @@ internal fun stampText(eras: List<Era>, stamp: Stamp): String {
         stamp.day > 0 -> tr(R.string.tl_d_ymd, era.name, stamp.year, stamp.month, stamp.day)
         stamp.month > 0 -> tr(R.string.tl_d_ym, era.name, stamp.year, stamp.month)
         else -> tr(R.string.tl_d_y, era.name, stamp.year)
+    }
+}
+
+/* ═════════════════════ 时间轴的「块」 ═════════════════════ */
+
+/** 渲染单位：一个独立事件，或者一折「大事件」 */
+private sealed class Block {
+    abstract val key: String
+
+    data class Single(val event: TimelineEvent, val prev: TimelineEvent?) : Block() {
+        override val key: String get() = event.id
+    }
+
+    data class Group(
+        val name: String,
+        val items: List<TimelineEvent>,
+        val prev: TimelineEvent?,
+    ) : Block() {
+        /* key 带上首事件 id：同名的两段不连续会被拆成两个块，各自独立折叠 */
+        override val key: String get() = "group:$name:${items.first().id}"
+    }
+}
+
+/**
+ * 把线性的事件列表切成块。
+ *
+ * 只合并**相邻**的同名事件。用户如果先写「大乱」、中间插了一条无关的、
+ * 又写「大乱」，那是两个块 —— 时间轴的意义是顺序，为了合并而打乱顺序
+ * 是本末倒置。
+ */
+private fun buildBlocks(events: List<TimelineEvent>): List<Block> {
+    val out = ArrayList<Block>()
+    var prev: TimelineEvent? = null
+    var i = 0
+    while (i < events.size) {
+        val e = events[i]
+        val g = e.group.trim()
+        if (g.isEmpty()) {
+            out += Block.Single(e, prev)
+            prev = e
+            i++
+        } else {
+            val run = ArrayList<TimelineEvent>()
+            var j = i
+            while (j < events.size && events[j].group.trim() == g) {
+                run += events[j]
+                j++
+            }
+            out += Block.Group(g, run, prev)
+            prev = run.last()
+            i = j
+        }
+    }
+    return out
+}
+
+/** 折起来的大事件：一行标题 + 数量，点一下展开里面的事件 */
+@Composable
+private fun GroupCard(name: String, count: Int, expanded: Boolean, onToggle: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f),
+        ),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                tr(R.string.tl_group_n, name, count),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }

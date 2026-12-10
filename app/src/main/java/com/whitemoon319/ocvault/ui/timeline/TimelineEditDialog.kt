@@ -65,6 +65,8 @@ internal fun TimelineEditDialog(
     initial: TimelineEvent,
     eras: List<Era>,
     ocs: List<Oc>,
+    /** 全部事件：用来选「前置原因」，排除自己 */
+    events: List<TimelineEvent>,
     worlds: List<WorldEntry>,
     onDismiss: () -> Unit,
     onSave: (TimelineEvent) -> Unit,
@@ -81,6 +83,8 @@ internal fun TimelineEditDialog(
     /* 「谁干了什么」—— 和下面的 overrides（谁变成了什么）是两件事 */
     var actorIds by remember(initial.id) { mutableStateOf(initial.actorIds) }
     var action by remember(initial.id) { mutableStateOf(initial.action) }
+    var causeIds by remember(initial.id) { mutableStateOf(initial.causeIds) }
+    var group by remember(initial.id) { mutableStateOf(initial.group) }
 
     /*
      * 覆盖表用普通的 MutableMap 包在 state 里，而不是 mutableStateMapOf：
@@ -212,6 +216,42 @@ internal fun TimelineEditDialog(
                         }
                     }
                 }
+                OutlinedTextField(
+                    value = group,
+                    onValueChange = { group = it },
+                    label = { Text(tr(R.string.tl_event_group)) },
+                    placeholder = { Text(tr(R.string.tl_event_group_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                val candidates = remember(events, eras, initial.id) {
+                    TimelineMath.sorted(eras, events.filter { it.id != initial.id })
+                }
+                if (candidates.isNotEmpty()) {
+                    Text(
+                        tr(R.string.tl_event_cause),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Column {
+                        candidates.forEach { ev ->
+                            val on = ev.id in causeIds
+                            AssistChip(
+                                onClick = {
+                                    causeIds = if (on) causeIds - ev.id else causeIds + ev.id
+                                },
+                                label = {
+                                    Text(
+                                        ev.title.ifBlank {
+                                            TimelineMath.timelineStampLabel(eras, ev.stamp)
+                                        } + if (on) " ✓" else ""
+                                    )
+                                },
+                                modifier = Modifier.padding(end = 8.dp, bottom = 4.dp),
+                            )
+                        }
+                    }
+                }
 OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
@@ -250,6 +290,8 @@ OutlinedTextField(
                         title = title.trim(),
                         actorIds = actorIds,
                         action = action.trim(),
+                        causeIds = causeIds,
+                        group = group.trim(),
                         note = note,
                         overrides = merged,
                     )

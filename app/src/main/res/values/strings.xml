@@ -715,6 +715,16 @@
     <string name="tl_event_action_lit">所为何事</string>
     <string name="tl_event_action_hint">一句话，如「伏兵于玄武门」</string>
     <string name="tl_event_action_hint_lit">一语，如「伏兵玄武门」</string>
+    <string name="tl_event_group">大事件</string>
+    <string name="tl_event_group_lit">大势</string>
+    <string name="tl_event_group_hint">归到哪个大事件下（可留空）</string>
+    <string name="tl_event_group_hint_lit">归入何大势（可阙）</string>
+    <string name="tl_event_cause">前置原因</string>
+    <string name="tl_event_cause_lit">缘起</string>
+    <string name="tl_cause_of">因：%1$s</string>
+    <string name="tl_cause_of_lit">因：%1$s</string>
+    <string name="tl_group_n">%1$s · %2$d 件事</string>
+    <string name="tl_group_n_lit">%1$s · %2$d 事</string>
     <string name="tl_event_actors">参与者</string>
     <string name="tl_event_actors_lit">当事者</string>
     <string name="tl_overrides">这一刻谁变了</string>

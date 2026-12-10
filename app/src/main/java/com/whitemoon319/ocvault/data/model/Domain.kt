@@ -543,6 +543,26 @@ data class TimelineEvent(
     val actorIds: List<String> = emptyList(),
     /** 一句话说明他们做了什么，如「伏兵于玄武门」。空 = 只记状态变化 */
     val action: String = "",
+    /**
+     * 前置原因：这一件事是由哪些事件引起的。
+     *
+     * 单向就够（原因指向结果），「结果」靠反查 —— 双向存要维护两边一致，
+     * 删一条就得去改另一条，那是自找的 bug。
+     *
+     * 只在事件卡上用一行字显示，**不在图上画箭头**：时间轴上事件本来就是一
+     * 条线，再加因果箭头，三五个事件就会织成蜘蛛网。
+     */
+    val causeIds: List<String> = emptyList(),
+    /**
+     * 归到哪个「大事件」下。空 = 独立事件。
+     *
+     * 自由文本（和文章的 book 一样），不是实体：修仙文里「天下大乱」这种
+     * 宏大叙事本身就只是个名字，给它建表反而要先解决「大事件之间能不能嵌套」。
+     *
+     * 连续的同名事件在时间轴上折叠成一块，点开展开 —— 只折叠**相邻**的，
+     * 不跨事件重组，否则时间顺序就乱了。
+     */
+    val group: String = "",
     val note: String = "",
     /** 目标 id（oc / world）→ 字段名 → 值 */
     val overrides: Map<String, Map<String, String>> = emptyMap(),
