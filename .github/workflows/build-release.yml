@@ -46,8 +46,15 @@ jobs:
 
       - name: 安装 SDK 组件
         run: |
+          # compileSdk 现在是 37：miuix-blur 的 AAR 元数据要求 37，
+          # 而它又依赖 Compose 1.11 —— 这两条一起把下限顶上去了。
+          #
+          # 平台名带小版本号（android-37.0）。先试 37.0，失败再退回 37，
+          # 因为 sdkmanager 不同版本的索引里叫法不一致，不值得为此锁版本。
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platforms;android-34" "build-tools;36.0.0" > /dev/null
+            "platforms;android-37.0" "build-tools;36.0.0" > /dev/null \
+            || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+              "platforms;android-37" "build-tools;36.0.0" > /dev/null
           echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
 
       - name: 从 tag 推导版本号

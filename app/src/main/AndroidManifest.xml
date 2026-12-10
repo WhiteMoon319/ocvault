@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!--
         M2 登录 / 同步 / AI 需要联网。没有这一条，OkHttp 会直接抛
@@ -53,6 +54,27 @@
     3. 已经有两条退路：登录后走自建同步；没登录时可以「导出全部档案」成 JSON。
        系统备份是第三份副本，而且和同步游标状态对不上。
 -->
+    <!--
+        液态玻璃库 miuix-blur 声明了 minSdk 33。
+
+        ── 为什么要 override，而不是把本项目的 minSdk 提到 33 ──────
+        它用 33 的原因只有一个：`android.graphics.RuntimeShader` 是 API 33 的类，
+        而折射效果（lens）必须用它。但整个库在入口处就有
+        `isRuntimeShaderSupported() == SDK_INT >= 33` 的判断，31/32 还能用
+        RenderEffect 做真模糊。
+
+        把 minSdk 从 26 提到 33 等于一次性放弃 Android 8~12 的用户 ——
+        为了一个纯装饰的底栏不值得。所以这里 override，改成**运行时守卫**：
+        SDK < 33 时根本不调用库里的任何函数（见 MiuixFloatingBar 的 supported
+        与 VaultApp 里 glassBackdrop 的条件创建），底栏退化成半透明 + 描边。
+
+        ── 这个 override 的风险 ────────────────────────────────
+        如果哪天有人在 <33 的路径上直接调用了 drawBackdrop 或 lens，
+        ART 会在解析到 RuntimeShader 的指令时抛 NoClassDefFoundError。
+        守卫必须一直留着。
+    -->
+    <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur,top.yukonga.miuix.kmp.shader" />
+
     <application
         android:name=".OcApp"
         android:allowBackup="false"

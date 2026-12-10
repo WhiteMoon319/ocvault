@@ -40,9 +40,16 @@ jobs:
       - name: 安装 SDK 组件
         run: |
           # 这里不用 android-actions/setup-android：runner 自带 sdkmanager，
-          # 只要补 platform 34 与 build-tools 36（AGP 9.1 要求 >= 36.0.0）
+          # 只要补 platform 37 与 build-tools 36（AGP 9.1 要求 >= 36.0.0）
+          # compileSdk 现在是 37：miuix-blur 的 AAR 元数据要求 37，
+          # 而它又依赖 Compose 1.11 —— 这两条一起把下限顶上去了。
+          #
+          # 平台名带小版本号（android-37.0）。先试 37.0，失败再退回 37，
+          # 因为 sdkmanager 不同版本的索引里叫法不一致，不值得为此锁版本。
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platforms;android-34" "build-tools;36.0.0" > /dev/null
+            "platforms;android-37.0" "build-tools;36.0.0" > /dev/null \
+            || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+              "platforms;android-37" "build-tools;36.0.0" > /dev/null
           echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
 
       - name: 准备签名（配了 secrets 就用正式证书）

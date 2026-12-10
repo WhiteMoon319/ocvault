@@ -105,7 +105,7 @@ val keystoreProps = Properties().apply {
 
 android {
     namespace = "com.whitemoon319.ocvault"
-    compileSdk = 34
+    compileSdk = 37
 
     // AGP 9 要求 build-tools >= 36.0.0；本机只装了 35.0.0 和 36.0.0，钉在 36.0.0
     buildToolsVersion = "36.0.0"
@@ -211,12 +211,27 @@ dependencies {
 
     // 主题里用了 IndicationNodeFactory 自己做「无水波纹」的 indication，
     // 那是 Compose foundation 1.7 才有的接口；2024.06.00（1.6.8）编不过
-    implementation(platform("androidx.compose:compose-bom:2024.09.00"))
+    implementation(platform("androidx.compose:compose-bom:2026.06.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+    /*
+     * 液态玻璃的后台采集与模糊。
+     *
+     * ── 为什么需要它 ─────────────────────────────────────
+     * Compose 自带的 Modifier.blur() 只能模糊「自己」，拿不到身后的
+     * 内容。要做到「玻璃」必须先把背后那一层录成 GraphicsLayer，再
+     * 在绘制时采样回来 —— 这套采集机制是 miuix-blur 的 Backdrop，
+     * 自己写要动 RenderNode 和 layer 管理，不是底栏该背的成本。
+     *
+     * 0.9.2 而不是 0.9.4：0.9.4 依赖 Compose 1.12.0，而 1.12.0 要求
+     * compileSdk 37（本机和 CI 都没有）。0.9.2 要 Compose 1.11.1，
+     * compileSdk 35 即可，API 与 0.9.4 一致（drawBackdrop / blur /
+     * colorControls / runtimeShaderEffect 签名相同）。
+     */
+    implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.2")
 
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.4")
