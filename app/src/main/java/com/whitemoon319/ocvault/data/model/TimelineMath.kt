@@ -24,8 +24,25 @@ object TimelineMath {
     private const val YEAR_SCALE = 10_000L
 
     /** 纪元不存在时回退到第一个 —— 宁可算在默认纪元，也不返回 null 让整页空白 */
+    /**
+     * 按 id 找纪元。
+     *
+     * ── 为什么空 id 回退、非空但不认识的不回退 ────────────────
+     *
+     * `Stamp.eraId` 为空字符串的约定是「用第一个纪元」（只有一个纪元时用户
+     * 不必选），这种情况必须回退。
+     *
+     * 但**非空却找不到**是数据异常：纪元被另一台设备删了、或者导入的 JSON
+     * 对不上。这时候回退到第一个纪元，会把「开元三年」当成「公元三年」参与
+     * 计算 —— 角色在某一刻的样子静默算错，事后完全看不出来。
+     *
+     * 返回 null 让调用方自己决定。`absoluteYear` 会跟着返回 null，
+     * `overridesAt` 于是跳过这条事件 —— 那里的注释本来就是这么写的，
+     * 但之前 `orderKey` 永远不会返回 null，那段防御根本走不到。
+     */
     fun eraOf(eras: List<Era>, eraId: String): Era? =
-        eras.firstOrNull { it.id == eraId } ?: eras.firstOrNull()
+        if (eraId.isEmpty()) eras.firstOrNull()
+        else eras.firstOrNull { it.id == eraId }
 
     /**
      * 时间点 → 绝对年。
