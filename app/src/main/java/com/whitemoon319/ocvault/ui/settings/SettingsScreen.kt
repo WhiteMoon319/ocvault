@@ -161,6 +161,7 @@ fun SettingsScreen(
         }
     }
     val conflicts by vm.openConflicts.collectAsStateWithLifecycle()
+    val syncState by vm.syncState.collectAsStateWithLifecycle()
 
     /* ── 账号（M2）── */
     val session by vm.session.collectAsStateWithLifecycle()
@@ -396,7 +397,15 @@ fun SettingsScreen(
                             description = when {
                                 syncBusy -> tr(R.string.set_syncing)
                                 !syncNote.isNullOrBlank() -> syncNote.orEmpty()
+                                /*
+                                 * 失败优先于「N 条待推送」：待推送是常态，
+                                 * 失败是需要用户动手的。两个同时成立时必须先说失败。
+                                 */
+                                !syncState?.lastError.isNullOrBlank() ->
+                                    tr(R.string.set_sync_error, syncState?.lastError.orEmpty().take(80))
                                 dirty > 0 -> tr(R.string.set_sync_dirty, dirty)
+                                (syncState?.lastPushAt ?: 0L) > 0L ->
+                                    tr(R.string.set_sync_at, agoText(syncState?.lastPushAt ?: 0L))
                                 else -> tr(R.string.set_synced)
                             },
                             onClick = { if (!syncBusy) vm.syncNow() },
@@ -668,5 +677,23 @@ private fun LoginDialog(
                 TextButton(onClick = onDismiss, enabled = !busy) { Text(tr(R.string.label_cancel)) }
             },
         )
+    }
+}
+
+/**
+ * 「3 分钟前」这种相对时间。
+ *
+ * 不显示绝对时刻（14:32）：同步是后台行为，用户关心的是「新不新」，不是
+ * 「几点几分」。超过一天退化成天数 —— 「27 小时前」不如「1 天前」好读。
+ */
+@Composable
+private fun agoText(at: Long): String {
+    if (at <= 0L) return tr(R.string.set_synced)
+    val minutes = (System.currentTimeMillis() - at) / 60_000L
+    return when {
+        minutes < 1L -> tr(R.string.sync_just_now)
+        minutes < 60L -> tr(R.string.sync_min_ago, minutes)
+        minutes < 60L * 24L -> tr(R.string.sync_hour_ago, minutes / 60L)
+        else -> tr(R.string.sync_day_ago, minutes / (60L * 24L))
     }
 }

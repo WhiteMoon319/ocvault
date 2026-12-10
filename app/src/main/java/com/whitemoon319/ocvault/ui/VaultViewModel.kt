@@ -25,6 +25,7 @@ import com.whitemoon319.ocvault.data.net.QuizQuestion
 import com.whitemoon319.ocvault.data.net.QuizRelation
 import com.whitemoon319.ocvault.data.net.QuizRequest
 import com.whitemoon319.ocvault.data.db.ConflictEntity
+import com.whitemoon319.ocvault.data.db.SyncStateEntity
 import com.whitemoon319.ocvault.data.repo.VaultRepo
 import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.AnswerLog
@@ -1676,6 +1677,15 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      */
     private val _syncNote = MutableStateFlow<String?>(null)
     val syncNote: StateFlow<String?> = _syncNote.asStateFlow()
+    /**
+     * 同步状态：上次成功的时间、上次失败的原因。
+     *
+     * 这个字段（`SyncStateEntity`）从建表起就在写，但**从来没有被读过** ——
+     * 界面上只能看到「已同步 / N 条待同步」，看不到「上次是什么时候」
+     * 和「上次为什么失败」。同步悄悄失败了，用户只会觉得数据没上去。
+     */
+    val syncState: StateFlow<SyncStateEntity?> = repo.observeSyncState()
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun syncNow() = scope.launch {
         if (_syncBusy.value) return@launch
