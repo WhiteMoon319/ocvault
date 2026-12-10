@@ -535,6 +535,28 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 showInfo = false
                 vm.duplicateArticle(id, copySuffix)
             },
+            onUnlink = { oc ->
+                val d = draft
+                if (d != null && oc.name.isNotBlank()) {
+                    /*
+                     * 把正文里的「@名字」换成「名字」：去掉了 @，下次保存时扫描
+                     * 就找不到，关联才不会又被加回来。
+                     *
+                     * 光标要夹到新长度内 —— 替换会让正文变短，原来的 offset 可能
+                     * 越界，TextFieldValue 会直接抛。
+                     */
+                    val newBody = d.body.replace("@" + oc.name, oc.name)
+                    field = TextFieldValue(
+                        newBody,
+                        TextRange(field.selection.start.coerceIn(0, newBody.length)),
+                    )
+                    draft = d.copy(
+                        linkedOcIds = d.linkedOcIds - oc.id,
+                        body = newBody,
+                    )
+                }
+                showInfo = false
+            },
             stamp = a.stamp,
             eras = timeline.eras,
             events = timeline.events,
@@ -879,6 +901,7 @@ private fun ArticleInfoDialog(
     onDismiss: () -> Unit,
     onChange: (Article) -> Unit,
     onDuplicate: () -> Unit,
+    onUnlink: (Oc) -> Unit,
     stamp: Stamp?,
     eras: List<Era>,
     events: List<TimelineEvent>,
@@ -901,8 +924,9 @@ private fun ArticleInfoDialog(
     /* 正文里写的 #标签：只读，不存库（理由见 Tags.kt） */
     val inline = remember(article.body) { inlineTagsOf(article.body) }
     var showMoment by remember { mutableStateOf(false) }
-    val linked = remember(article.linkedOcIds, ocs) {
-        article.linkedOcIds.mapNotNull { lid -> ocs.firstOrNull { it.id == lid }?.name }
+    /* 保留整个 Oc 而不是只留名字：解除关联时要拿 id */
+    val linkedOcs = remember(article.linkedOcIds, ocs) {
+        article.linkedOcIds.mapNotNull { lid -> ocs.firstOrNull { it.id == lid } }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1056,16 +1080,37 @@ private fun ArticleInfoDialog(
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
 
-                if (linked.isNotEmpty()) {
+                if (linkedOcs.isNotEmpty()) {
                     Text(
-                        tr(R.string.art_linked_n, linked.size),
+                        tr(R.string.art_linked_n, linkedOcs.size),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    /*
+                     * 可点 = 可以取消引用。
+                     *
+                     * 关联原来只能加不能减：正文里删掉「@李世民」之后，linkedOcIds
+                     * 里那条还在（保存时取并集，为的是角色改名后靠 id 不断链），
+                     * 角色页于是继续显示「他被写进这篇」。
+                     *
+                     * 取消不能只是删 id —— 下次保存扫描正文又会加回来。真正的
+                     * 「取消引用」是把正文里的 @ 也去掉，这样扫描才扫不到。
+                     */
+                    Column {
+                        linkedOcs.forEach { oc ->
+                            AssistChip(
+                                onClick = { onUnlink(oc) },
+                                label = {
+                                    Text(oc.name.ifBlank { tr(R.string.ed_untitled) } + " ×")
+                                },
+                                modifier = Modifier.padding(end = 8.dp, bottom = 4.dp),
+                            )
+                        }
+                    }
                     Text(
-                        linked.joinToString("、"),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        tr(R.string.art_unlink_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.outline,
                     )
                 }
                 if (worlds.isNotEmpty()) {

@@ -1000,6 +1000,8 @@
     <string name="art_moment_empty_lit">The timeline has no events yet. Add one there first</string>
     <string name="art_moment_untitled">Untitled event</string>
     <string name="art_moment_untitled_lit">Untitled event</string>
+    <string name="art_unlink_hint">Tap a name to unlink (the @ in the text becomes plain text)</string>
+    <string name="art_unlink_hint_lit">Tap a name to unlink (the @ in the text becomes plain text)</string>
     <string name="art_worlds">World entries it touches</string>
     <string name="art_worlds_lit">World entries it touches</string>
     <string name="art_tags">Tags</string>

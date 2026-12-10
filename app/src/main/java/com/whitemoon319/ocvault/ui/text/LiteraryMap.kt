@@ -150,6 +150,7 @@ internal object LiteraryMap {
     R.string.art_moment_empty to R.string.art_moment_empty_lit,
     R.string.art_moment_untitled to R.string.art_moment_untitled_lit,
     R.string.art_worlds to R.string.art_worlds_lit,
+    R.string.art_unlink_hint to R.string.art_unlink_hint_lit,
     R.string.art_tags to R.string.art_tags_lit,
     R.string.art_tag_hint to R.string.art_tag_hint_lit,
     R.string.art_tag_add to R.string.art_tag_add_lit,

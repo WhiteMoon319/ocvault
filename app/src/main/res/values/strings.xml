@@ -1016,6 +1016,8 @@
     <string name="art_moment_untitled">未命名事件</string>
     <string name="art_moment_untitled_lit">无名之事</string>
     <!-- 文章关联世界条目 -->
+    <string name="art_unlink_hint">点名字可取消引用（正文里的 @ 会变成普通文字）</string>
+    <string name="art_unlink_hint_lit">点其名可去其引（文中之 @ 将化为常文）</string>
     <string name="art_worlds">涉及的世界</string>
     <string name="art_worlds_lit">所涉之世</string>
     <string name="art_tags">标签</string>
