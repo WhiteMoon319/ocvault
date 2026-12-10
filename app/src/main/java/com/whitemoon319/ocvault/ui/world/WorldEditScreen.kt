@@ -32,7 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import top.yukonga.miuix.kmp.basic.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -174,7 +174,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                         Icon(Icons.Outlined.ArrowBack, contentDescription = tr(R.string.ed_back))
                     }
                 },
-                title = { Text(entry.title.ifBlank { tr(R.string.world_entry_new) }, style = MaterialTheme.typography.titleLarge) },
+                title = entry.title.ifBlank { tr(R.string.world_entry_new) },
                 actions = {
                     IconButton(onClick = {
                         scope.launch {
@@ -190,9 +190,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                             tint = MaterialTheme.colorScheme.error)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
+                color = MaterialTheme.colorScheme.background,
             )
         },
     ) { pad ->

@@ -26,7 +26,7 @@ import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Slider
 import com.whitemoon319.ocvault.ui.design.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import top.yukonga.miuix.kmp.basic.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -131,7 +131,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                         Icon(Icons.Outlined.ArrowBack, contentDescription = tr(R.string.ed_back))
                     }
                 },
-                title = { Text("$fromName ↔ $toName", style = MaterialTheme.typography.titleLarge) },
+                title = "$fromName ↔ $toName",
                 actions = {
                     /*
                      * 历史 = 备份。关系的每次保存都会记一版（Repo.write 对
@@ -155,9 +155,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                             tint = MaterialTheme.colorScheme.error)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
+                color = MaterialTheme.colorScheme.background,
             )
         },
     ) { pad ->

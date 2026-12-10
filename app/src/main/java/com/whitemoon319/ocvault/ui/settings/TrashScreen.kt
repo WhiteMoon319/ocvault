@@ -23,7 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import top.yukonga.miuix.kmp.basic.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -72,15 +72,8 @@ fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
                         Icon(Icons.Outlined.ArrowBack, contentDescription = tr(R.string.label_close))
                     }
                 },
-                title = {
-                    Text(
-                        tr(R.string.trash_title),
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
+                title = tr(R.string.trash_title),
+                color = MaterialTheme.colorScheme.background,
             )
         },
     ) { pad ->

@@ -28,7 +28,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Switch
 import com.whitemoon319.ocvault.ui.design.Text
-import androidx.compose.material3.TopAppBar
+import top.yukonga.miuix.kmp.basic.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -153,15 +153,8 @@ fun WallpaperSettingsScreen(onBack: () -> Unit) {
                         )
                     }
                 },
-                title = {
-                    Text(
-                        tr(R.string.set_backdrop),
-                        style = MaterialTheme.typography.headlineMedium,
-                    )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
+                title = tr(R.string.set_backdrop),
+                color = MaterialTheme.colorScheme.background,
             )
         },
     ) { padding ->

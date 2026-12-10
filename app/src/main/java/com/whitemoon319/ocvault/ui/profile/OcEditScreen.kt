@@ -56,7 +56,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material3.TopAppBar
+import top.yukonga.miuix.kmp.basic.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -505,12 +505,7 @@ fun OcEditScreen(
                         Icon(Icons.Outlined.ArrowBack, contentDescription = tr(R.string.ed_back))
                     }
                 },
-                title = {
-                    Text(
-                        oc.name.ifBlank { tr(R.string.ed_untitled) },
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                },
+                title = oc.name.ifBlank { tr(R.string.ed_untitled) },
                 actions = {
                     /*
                      * 撤销。
@@ -563,9 +558,7 @@ fun OcEditScreen(
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
+                color = MaterialTheme.colorScheme.background,
             )
         },
     ) { pad ->

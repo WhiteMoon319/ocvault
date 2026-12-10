@@ -44,7 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
-import androidx.compose.material3.TopAppBar
+import top.yukonga.miuix.kmp.basic.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
@@ -201,12 +201,7 @@ fun ProfileScreen(
                             Icon(Icons.Outlined.Close, contentDescription = tr(R.string.bulk_exit))
                         }
                     },
-                    title = {
-                        Text(
-                            tr(R.string.bulk_selected_n, selected.size),
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                    },
+                    title = tr(R.string.bulk_selected_n, selected.size),
                     actions = {
                         TextButton(onClick = {
                             if (shown.isNotEmpty() && selected.size == shown.size) {
@@ -219,12 +214,10 @@ fun ProfileScreen(
                             Text(tr(R.string.bulk_select_all))
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                    ),
+                    color = MaterialTheme.colorScheme.background,
                 )
             } else {
-                TopAppBar(
+                androidx.compose.material3.TopAppBar(
                     title = {
                         Column {
                             Text(
@@ -271,9 +264,7 @@ fun ProfileScreen(
                             )
                         }
                     },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                    ),
+                    colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
                 )
             }
         },

@@ -41,7 +41,7 @@ import com.whitemoon319.ocvault.ui.design.Slider
 import com.whitemoon319.ocvault.ui.design.Switch
 import com.whitemoon319.ocvault.ui.design.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
+import top.yukonga.miuix.kmp.basic.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
@@ -186,12 +186,8 @@ fun SettingsScreen(
                         Icon(Icons.Outlined.ArrowBack, contentDescription = tr(R.string.label_back))
                     }
                 },
-                title = {
-                    Text(tr(R.string.label_settings), style = MaterialTheme.typography.headlineMedium)
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
+                title = tr(R.string.label_settings),
+                color = MaterialTheme.colorScheme.background,
             )
         },
     ) { pad ->
