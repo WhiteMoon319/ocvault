@@ -16,6 +16,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.navigationevent.NavigationEventDispatcherOwner
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.ui.VaultApp
 import com.whitemoon319.ocvault.ui.appearance.Backdrop
@@ -66,6 +69,25 @@ class MainActivity : ComponentActivity() {
         com.whitemoon319.ocvault.data.sync.SyncBackendStore.attach(this)
 
         setContent {
+            /*
+             * 返回事件分发器。
+             *
+             * miuix 的弹窗（SuperDialog 的 DialogContentLayout）在内部注册了返回
+             * 处理，它要从 LocalNavigationEventDispatcherOwner 取分发器。这个 Local
+             * 由 navigation-compose 2.9+ 的 NavHost 或 activity-compose 1.11+ 的
+             * ComponentActivity 提供 —— 我们两者都还不到那个版本，于是取到 null，
+             * 一点弹窗就崩：
+             *   IllegalStateException: No NavigationEventDispatcher was provided
+             *   via LocalNavigationEventDispatcherOwner
+             *
+             * 自己在根节点提供一个。放得比 OcTheme 还外层：弹窗会开在单独的窗口
+             * 里，但它的 composition 仍继承这里的 CompositionLocal。
+             */
+            val backOwner: NavigationEventDispatcherOwner =
+                rememberNavigationEventDispatcherOwner()
+            CompositionLocalProvider(
+                LocalNavigationEventDispatcherOwner provides backOwner,
+            ) {
             OcTheme {
                 /*
                  * 文风由 CompositionLocal 下发，全局一处。
@@ -136,5 +158,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
     }
 }

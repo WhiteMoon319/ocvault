@@ -250,8 +250,22 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.4")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
-
     implementation("androidx.navigation:navigation-compose:2.7.7")
+
+    /*
+     * 返回事件分发。
+     *
+     * miuix 的弹窗（SuperDialog → DialogContentLayout）内部用
+     * androidx.navigationevent.compose 的 NavigationEventHandler 处理返回，
+     * 它要从 LocalNavigationEventDispatcherOwner 取分发器。这个 Local 一般由
+     * navigation-compose 2.9+ 的 NavHost 或 activity-compose 1.11+ 的
+     * ComponentActivity 提供 —— 我们两个都还没到，于是它取到 null，一点弹窗就崩。
+     *
+     * 原本它只是 miuix 带进来的传递依赖（implementation 不可见），这里显式声明
+     * 一份以便在根节点自己 provide。版本跟 miuix 要求的对齐（1.0.2）。
+     */
+    implementation("androidx.navigationevent:navigationevent-compose:1.0.2")
+
 
     // Room 2.8 起才完整支持 KSP2；2.6.1 的 processor 在 KSP2 下会炸
     implementation("androidx.room:room-runtime:2.8.5")
