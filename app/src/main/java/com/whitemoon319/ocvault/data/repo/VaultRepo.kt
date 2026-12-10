@@ -22,6 +22,8 @@ import com.whitemoon319.ocvault.data.model.nowMs
 import com.whitemoon319.ocvault.data.model.todayKey
 import com.whitemoon319.ocvault.data.db.ItemVersionEntity
 import com.whitemoon319.ocvault.data.net.SyncRecord
+import com.whitemoon319.ocvault.data.sync.MergeDecision
+import com.whitemoon319.ocvault.data.sync.MergePolicy
 import com.whitemoon319.ocvault.data.sync.PayloadDelta
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -783,71 +785,70 @@ class VaultRepo(
      * 注意情形 1 和 2 也要推进 serverSeq：游标不前进，下次 pull 又会拿到
      * 同一条，同步会卡在原地反复空转。
      */
+    /**
+     * 把一条远端记录落到本地。
+     *
+     * 「谁赢」的规则全部在 [MergePolicy.decide] 里 —— 这里只负责按决定写库。
+     * 原来四个 if 散在这个函数里，每个都是某次「删了又冒出来」之后补的。
+     */
     suspend fun applyRemote(rec: SyncRecord): Boolean {
         val remotePayload = rec.payload.toString()
         val prev = items.get(uid, rec.id)
 
-        if (prev == null) {
-            items.upsert(
-                ItemEntity(
-                    ownerUid = uid,
-                    id = rec.id,
-                    kind = rec.kind,
-                    rev = rec.rev,
-                    serverSeq = rec.serverSeq,
-                    deleted = rec.deleted,
-                    payload = remotePayload,
-                    clientUpdatedAt = rec.clientUpdatedAt,
-                    updatedAt = rec.updatedAt,
-                    dirty = false,
+        return when (MergePolicy.decide(prev, rec)) {
+            MergeDecision.Insert -> {
+                items.upsert(
+                    ItemEntity(
+                        ownerUid = uid,
+                        id = rec.id,
+                        kind = rec.kind,
+                        rev = rec.rev,
+                        serverSeq = rec.serverSeq,
+                        deleted = rec.deleted,
+                        payload = remotePayload,
+                        clientUpdatedAt = rec.clientUpdatedAt,
+                        updatedAt = rec.updatedAt,
+                        dirty = false,
+                    )
                 )
-            )
-            return true
-        }
-
-        if (prev.dirty) {
-            if (rec.serverSeq > prev.serverSeq) items.upsert(prev.copy(serverSeq = rec.serverSeq))
-            return false
-        }
-
-        /*
-         * 本地是墓碑、服务端还活着 → 保留墓碑。
-         *
-         * 这条是「删了又冒出来」最隐蔽的一条路：删除在本地打了墓碑，但
-         * 推送被判冲突（baseRev 对不上）、或者那批推送失败，于是服务端
-         * 仍然认为这条活着。之后一次 pull 把服务端的旧版本拉下来，只要
-         * 它的 rev 比本地大，就会被当成「更新的版本」覆盖回本地 ——
-         * 用户什么都没做，记录自己回来了。
-         *
-         * 判据很简单：**本地墓碑优先**。删除是用户明确表达的意图，服务端
-         * 上的活记录只能说明「它还没收到这个意图」，不能说明用户反悔。
-         * 真要恢复，走「都留」或手动新建，而不是让同步默默撤销删除。
-         */
-        if (prev.deleted && !rec.deleted) {
-            if (rec.serverSeq > prev.serverSeq) items.upsert(prev.copy(serverSeq = rec.serverSeq))
-            return false
-        }
-
-        if (rec.rev <= prev.rev) {
-            if (rec.serverSeq > prev.serverSeq) {
-                items.upsert(prev.copy(serverSeq = rec.serverSeq))
+                true
             }
-            return false
-        }
 
-        items.upsert(
-            prev.copy(
-                kind = rec.kind,
-                rev = rec.rev,
-                serverSeq = rec.serverSeq,
-                deleted = rec.deleted,
-                payload = remotePayload,
-                clientUpdatedAt = rec.clientUpdatedAt,
-                updatedAt = rec.updatedAt,
-                dirty = false,
-            )
-        )
-        return true
+            /*
+             * 保留本地：内容一个字不动，只把游标位置推过去。
+             *
+             * serverSeq 必须推进，否则这条会被反复拉下来、每轮都走一次同样的
+             * 判断。但只「推进」不「覆盖」—— 乱序到达时远端的 seq 可能比本地
+             * 还小，退回去会让游标倒退。
+             */
+            is MergeDecision.KeepLocal -> {
+                if (prev != null && rec.serverSeq > prev.serverSeq) {
+                    items.upsert(prev.copy(serverSeq = rec.serverSeq))
+                }
+                false
+            }
+
+            MergeDecision.TakeRemote -> {
+                val base = prev
+                if (base == null) {
+                    false
+                } else {
+                    items.upsert(
+                        base.copy(
+                            kind = rec.kind,
+                            rev = rec.rev,
+                            serverSeq = rec.serverSeq,
+                            deleted = rec.deleted,
+                            payload = remotePayload,
+                            clientUpdatedAt = rec.clientUpdatedAt,
+                            updatedAt = rec.updatedAt,
+                            dirty = false,
+                        )
+                    )
+                    true
+                }
+            }
+        }
     }
 
     /**
