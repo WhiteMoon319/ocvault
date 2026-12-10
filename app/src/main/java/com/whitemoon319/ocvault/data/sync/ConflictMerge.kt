@@ -1,5 +1,9 @@
 package com.whitemoon319.ocvault.data.sync
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+
 /**
  * 冲突的逐字段合并。
  *
@@ -39,6 +43,22 @@ object ConflictMerge {
         val serverValue: String,
     )
 
+    private val json = Json { ignoreUnknownKeys = true }
+
+    /**
+     * 把 flat 里的值还原成「给人看的字符串」。
+     *
+     * `PayloadDelta.flat` 存的是 `JsonPrimitive.toString()` —— 字符串值带双引号，
+     * 直接显示会变成 `"皇子"`。那是给 diff 机器比较用的格式，不是给人读的。
+     *
+     * `{}` / `[]` 是空对象和空数组的标记（见 walk），原样返回，别去解析。
+     */
+    private fun render(v: String): String {
+        if (v == "{}" || v == "[]") return v
+        val prim = runCatching { json.parseToJsonElement(v) as? JsonPrimitive }.getOrNull()
+        return prim?.contentOrNull ?: v
+    }
+
     /** 路径里有没有数组索引段 */
     private fun hasArrayIndex(path: String): Boolean =
         path.split('/').any { it.toIntOrNull() != null }
@@ -58,7 +78,7 @@ object ConflictMerge {
             .mapNotNull { k ->
                 val l = lf[k].orEmpty()
                 val s = sf[k].orEmpty()
-                if (l == s) null else FieldChoice(k, PayloadDiff.labelOf(k), l, s)
+                if (l == s) null else FieldChoice(k, PayloadDiff.labelOf(k), render(l), render(s))
             }
             .sortedBy { it.key }
     }
