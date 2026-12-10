@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material3.AlertDialog
@@ -540,6 +541,18 @@ fun OcEditScreen(
                         Icon(
                             Icons.Outlined.History,
                             contentDescription = tr(R.string.label_history),
+                        )
+                    }
+                    /*
+                     * 生平：把他的一生（从生卒到参与的每个事件）拼成一篇文章。
+                     *
+                     * 放在历史旁边 —— 两者都是「回顾这个人」，一个看改动记录，
+                     * 一个看人生轨迹。
+                     */
+                    IconButton(onClick = { vm.generateBiography(ocId) { onOpenArticle(it) } }) {
+                        Icon(
+                            Icons.Outlined.MenuBook,
+                            contentDescription = tr(R.string.biog_generate),
                         )
                     }
                     IconButton(onClick = { confirmDelete = true }) {

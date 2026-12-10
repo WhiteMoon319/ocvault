@@ -143,6 +143,65 @@ class TimelineMathTest {
         assertNull(TimelineMath.ageAt(eras, null, null, stamp(600)))
     }
 
+    /* ───────────────────── 生平生成 ───────────────────── */
+
+    private val hero = Oc(
+        name = "江驰原",
+        subtitle = "清云宗弟子",
+        birth = stamp(600),
+        death = stamp(626),
+    )
+
+    @Test
+    fun biography_has_name_and_lifespan() {
+        val text = TimelineMath.biographyOf(eras, emptyList(), hero)
+        assertTrue(text.contains("江驰原"))
+        assertTrue(text.contains("生于公元600年"))
+        assertTrue(text.contains("卒于公元626年"))
+        assertTrue(text.contains("年26"))
+    }
+
+    @Test
+    fun biography_lists_only_related_events() {
+        val mine = TimelineEvent(
+            id = "a",
+            stamp = stamp(618),
+            title = "玄武门之变",
+            actorIds = listOf(hero.id),
+            action = "伏兵于玄武门",
+        )
+        /* 别人主导、他既不在场也没有状态变化的事件，不该进他的生平 */
+        val others = TimelineEvent(
+            id = "b",
+            stamp = stamp(620),
+            title = "别人的事",
+            actorIds = listOf("someone-else"),
+        )
+        val text = TimelineMath.biographyOf(eras, listOf(mine, others), hero)
+        assertTrue(text.contains("玄武门之变"))
+        assertTrue(text.contains("伏兵于玄武门"))
+        assertTrue(!text.contains("别人的事"))
+    }
+
+    @Test
+    fun biography_shows_state_change() {
+        val e = TimelineEvent(
+            id = "a",
+            stamp = stamp(618),
+            title = "玄武门之变",
+            overrides = mapOf(hero.id to mapOf("role" to "太子")),
+        )
+        val text = TimelineMath.biographyOf(eras, listOf(e), hero)
+        assertTrue(text.contains("身份："))
+        assertTrue(text.contains("太子"))
+    }
+
+    @Test
+    fun biography_without_events_says_so() {
+        val text = TimelineMath.biographyOf(eras, emptyList(), hero)
+        assertTrue(text.contains("还没有关于"))
+    }
+
     @Test
     fun age_counts_birthday_not_yet_reached() {
         /* 生日 6 月 18 日，目标 3 月 1 日 —— 还没过生日，少一岁 */

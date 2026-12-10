@@ -1782,6 +1782,34 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         repo.keepBothConflicts(conflict)
     }
 
+    /**
+     * 生成一篇文章：这个角色在时间轴上的一生。
+     *
+     * ── 两个刻意的决定 ────────────────────────────────────────
+     *
+     * 1. **不计入码字**（countWords = false）。这是机器根据已有数据拼出来的，
+     *    点一下就给今日字数加一千，那数字立刻是假的。
+     *
+     * 2. **不自动归卷**（book 留空）。生成完落到「未归类」，作者自己拖进
+     *    该去的那一卷 —— 替他猜卷名是越界。
+     */
+    fun generateBiography(ocId: String, onCreated: (String) -> Unit = {}) {
+        scope.launch {
+            val oc = repo.getOc(ocId) ?: return@launch
+            val tl = _timeline.value
+            val suffix = "生平纪事"
+            val article = Article(
+                projectId = _currentProjectId.value,
+                title = (oc.name.ifBlank { "未命名" }) + suffix,
+                body = TimelineMath.biographyOf(tl.eras, tl.events, oc),
+                category = "设定",
+                linkedOcIds = listOf(oc.id),
+            )
+            repo.saveArticle(article, countWords = false)
+            onCreated(article.id)
+        }
+    }
+
     /** 「按选择合并」：作者逐字段挑过，结果两边都不等于 */
     fun resolveConflictWith(conflict: ConflictEntity, payload: String) = scope.launch {
         repo.resolveConflictWith(conflict, payload)

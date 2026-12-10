@@ -156,6 +156,7 @@ internal object LiteraryMap {
     R.string.art_tag_add to R.string.art_tag_add_lit,
     R.string.art_tags_inline to R.string.art_tags_inline_lit,
     R.string.world_articles to R.string.world_articles_lit,
+    R.string.biog_generate to R.string.biog_generate_lit,
     R.string.world_articles_none to R.string.world_articles_none_lit,
     R.string.tl_event_action to R.string.tl_event_action_lit,
     R.string.tl_event_action_hint to R.string.tl_event_action_hint_lit,

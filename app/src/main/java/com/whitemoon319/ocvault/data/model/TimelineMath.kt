@@ -181,6 +181,112 @@ object TimelineMath {
             compareBy({ orderKey(eras, it.stamp) ?: Long.MAX_VALUE }, { it.id })
         )
 
+    /* ═════════════════════ 人物生平 ═════════════════════ */
+
+    /**
+     * 把一个角色的生平拼成一篇纯文本。
+     *
+     * ── 为什么放在这里而不是 UI ────────────────────────────────
+     *
+     * 它只是数据组织：角色 + 参与的事件 → 一段文字。不碰 Compose、不碰数据库，
+     * 所以能单测，也能被别处复用（比如将来导成 docx）。
+     *
+     * ── 收什么、不收什么 ──────────────────────────────────────
+     *
+     * 只收**和他有关**的事件：他在场（`actorIds`），或者这一刻他的状态变了
+     * （`overrides` 里有他）。时间轴上别的千军万马跟他无关，塞进来就不叫
+     * 「他的生平」了。
+     *
+     * ── 为什么直接写中文 ──────────────────────────────────────
+     *
+     * 生成出来的是一篇**文章正文**，不是界面文案。走 `tr()` 会让「切换雅言」
+     * 把这个人的生平也一起改掉 —— 那是他写的东西，不是 App 的话术。
+     */
+    fun biographyOf(eras: List<Era>, events: List<TimelineEvent>, oc: Oc): String {
+        val name = oc.name.ifBlank { "未命名" }
+        val sb = StringBuilder()
+
+        sb.append(name)
+        if (oc.subtitle.isNotBlank()) sb.append("，").append(oc.subtitle)
+        sb.append("\n\n")
+
+        val birthLabel = oc.birth?.let { timelineStampLabel(eras, it) }
+        val death = oc.death
+        val deathLabel = death?.let { timelineStampLabel(eras, it) }
+        when {
+            birthLabel != null && death != null && deathLabel != null -> {
+                val age = ageAt(eras, oc.birth, death, death)
+                sb.append("生于").append(birthLabel).append("，卒于").append(deathLabel)
+                if (age != null) sb.append("，年").append(age)
+                sb.append("。\n\n")
+            }
+            birthLabel != null -> sb.append("生于").append(birthLabel).append("。\n\n")
+            else -> Unit
+        }
+
+        val related = sorted(
+            eras,
+            events.filter { e -> e.overrides.containsKey(oc.id) || oc.id in e.actorIds },
+        )
+
+        if (related.isEmpty()) {
+            sb.append("（时间轴上还没有关于").append(name).append("的事件。）\n")
+            return sb.toString()
+        }
+
+        related.forEach { e ->
+            sb.append("【").append(timelineStampLabel(eras, e.stamp)).append("】")
+            if (e.title.isNotBlank()) sb.append(" ").append(e.title)
+            sb.append("\n")
+
+            if (oc.id in e.actorIds && e.action.isNotBlank()) {
+                sb.append("· ").append(e.action).append("\n")
+            }
+
+            /*
+             * 他变成了什么。
+             *
+             * 用 deltaAt 而不是直接读 overrides：后者是「这一刻设成了 X」，
+             * 读者想知道的是「从什么变成了什么」。
+             */
+            deltaAt(eras, events, e)
+                .filter { it.targetId == oc.id }
+                .forEach { ch ->
+                    sb.append("· ").append(fieldLabelOf(oc, ch.key)).append("：")
+                    if (ch.from.isBlank()) {
+                        sb.append(ch.to)
+                    } else {
+                        sb.append(ch.from).append(" → ").append(ch.to)
+                    }
+                    sb.append("\n")
+                }
+
+            if (e.note.isNotBlank()) sb.append("· ").append(e.note).append("\n")
+            sb.append("\n")
+        }
+
+        return sb.toString().trimEnd() + "\n"
+    }
+
+    /**
+     * 覆盖表里的字段 key → 人话。
+     *
+     * 只用于生成的文章正文，所以是固定的中文（理由见 [biographyOf]）。
+     */
+    private fun fieldLabelOf(oc: Oc, key: String): String = when {
+        key == "name" -> "名字"
+        key == "subtitle" -> "定位"
+        key == "role" -> "身份"
+        key == "colorArgb" -> "主题色"
+        key == "avatar" -> "头像"
+        key == "projectId" -> "所属企划"
+        key.startsWith("f:") ->
+            oc.fields.firstOrNull { "f:" + it.id == key }?.name?.takeIf { it.isNotBlank() } ?: "字段"
+        key.startsWith("+") -> key.removePrefix("+")
+        key.startsWith("-") -> "移除"
+        else -> key
+    }
+
     /**
      * 某条目在时间轴上出现过的所有时刻 —— UI 用来显示「他一生的关键节点」。
      */
