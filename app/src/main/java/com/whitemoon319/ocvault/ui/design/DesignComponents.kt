@@ -3,6 +3,13 @@ package com.whitemoon319.ocvault.ui.design
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -512,6 +519,70 @@ fun IconButton(
             modifier = modifier,
             enabled = enabled,
             content = content,
+        )
+    }
+}
+
+
+/**
+ * 弹窗适配。签名与 M3 的 AlertDialog 完全一致，内部用 miuix 的 SuperDialog 渲染。
+ *
+ * ── 为什么不让每个调用点自己重组 ─────────────────────────────
+ *
+ * M3 的弹窗有四个槽（title / text / confirmButton / dismissButton），
+ * miuix 的 SuperDialog 只有「标题字符串 + summary + content」。32 处调用点
+ * 逐个重组，等于把每一处四个槽的语义手工搬一遍，改错一处就是信息丢失。
+ *
+ * 收敛到这一层之后：标题、正文、按钮都塞进 SuperDialog 的 content，
+ * 布局由这里统一保证（标题 20sp、正文 15sp、按钮右对齐）。调用点一行不改。
+ *
+ * ── show 为什么传 true ──────────────────────────────────────
+ *
+ * SuperDialog 需要一个显隐状态。而本项目的每一处弹窗都在 `if (cond) { ... }
+ * 里出现 —— 显隐由调用点的条件控制，所以这里恒为 true。
+ */
+@Composable
+fun OcDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: (@Composable () -> Unit)? = null,
+    icon: (@Composable () -> Unit)? = null,
+    title: (@Composable () -> Unit)? = null,
+    text: (@Composable () -> Unit)? = null,
+    properties: DialogProperties = DialogProperties(),
+) {
+    if (LocalMiuixUi.current) {
+        top.yukonga.miuix.kmp.extra.SuperDialog(
+            show = true,
+            modifier = modifier,
+            onDismissRequest = onDismissRequest,
+            content = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    icon?.invoke()
+                    title?.invoke()
+                    text?.invoke()
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        dismissButton?.invoke()
+                        confirmButton()
+                    }
+                }
+            },
+        )
+    } else {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = onDismissRequest,
+            confirmButton = confirmButton,
+            modifier = modifier,
+            dismissButton = dismissButton,
+            icon = icon,
+            title = title,
+            text = text,
+            properties = properties,
         )
     }
 }

@@ -43,7 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.material3.AlertDialog
+import com.whitemoon319.ocvault.ui.design.OcDialog
 import top.yukonga.miuix.kmp.basic.TextButton
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.ui.Modifier
@@ -581,7 +581,7 @@ private fun AnswerEditDialog(
 ) {
     var text by remember(log.id) { mutableStateOf(log.answer) }
     var confirming by remember { mutableStateOf(false) }
-    AlertDialog(
+    OcDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.ans_edit_title)) },
         text = {

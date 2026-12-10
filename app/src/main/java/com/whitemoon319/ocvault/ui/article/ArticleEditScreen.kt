@@ -28,7 +28,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.AlertDialog
+import com.whitemoon319.ocvault.ui.design.OcDialog
 import androidx.compose.material3.AssistChip
 import com.whitemoon319.ocvault.ui.design.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -607,7 +607,7 @@ fun ArticleEditScreen(
         )
     }
     if (confirmDelete) {
-        AlertDialog(
+        OcDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text(tr(R.string.art_delete)) },
             text = { Text(tr(R.string.art_delete_confirm)) },
@@ -691,7 +691,7 @@ fun ArticleEditScreen(
     }
 
     if (showOutline) {
-        AlertDialog(
+        OcDialog(
             onDismissRequest = { showOutline = false },
             title = { Text(tr(R.string.outline_title)) },
             text = {
@@ -771,7 +771,7 @@ private fun ArticleAiDialog(
         if (result == null) null else diffText(original, result.text)
     }
 
-    AlertDialog(
+    OcDialog(
         /* 跑着的时候不让点外面关掉：关了看不到结果，回头还得重新等一次 */
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(tr(R.string.art_ai_title)) },
@@ -952,7 +952,7 @@ private fun ArticleInfoDialog(
     val linkedOcs = remember(article.linkedOcIds, ocs) {
         article.linkedOcIds.mapNotNull { lid -> ocs.firstOrNull { it.id == lid } }
     }
-    AlertDialog(
+    OcDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.art_info)) },
         text = {
@@ -1230,7 +1230,7 @@ private fun ArticleInfoDialog(
 
     if (showMoment) {
         val ordered = remember(events, eras) { TimelineMath.sorted(eras, events) }
-        AlertDialog(
+        OcDialog(
             onDismissRequest = { showMoment = false },
             title = { Text(tr(R.string.art_moment_pick)) },
             text = {
@@ -1286,7 +1286,7 @@ private fun MentionDialog(
         else ocs.filter { it.name.contains(q, true) || it.subtitle.contains(q, true) }
         base.sortedBy { it.name }.take(60)
     }
-    AlertDialog(
+    OcDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.art_mention_title)) },
         text = {
@@ -1370,7 +1370,7 @@ private fun CastDialog(
     /* 文章挂了时刻，年龄按那一刻算 —— 不然 618 年这一篇会显示他今天的岁数 */
     val atLabel = article.stamp?.let { TimelineMath.timelineStampLabel(eras, it) }
 
-    AlertDialog(
+    OcDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.art_cast_title)) },
         text = {

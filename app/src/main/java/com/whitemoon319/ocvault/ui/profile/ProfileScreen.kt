@@ -27,7 +27,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.AlertDialog
+import com.whitemoon319.ocvault.ui.design.OcDialog
 import com.whitemoon319.ocvault.ui.design.Button
 import com.whitemoon319.ocvault.ui.design.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -519,7 +519,7 @@ fun ProfileScreen(
      */
     if (confirmBulkDelete) {
         OpaqueTheme {
-            AlertDialog(
+            OcDialog(
                 onDismissRequest = { confirmBulkDelete = false },
                 title = { Text(tr(R.string.bulk_delete)) },
                 text = { Text(tr(R.string.bulk_delete_confirm, selected.size)) },

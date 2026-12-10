@@ -37,7 +37,7 @@ import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Undo
-import androidx.compose.material3.AlertDialog
+import com.whitemoon319.ocvault.ui.design.OcDialog
 import androidx.compose.material3.AssistChip
 import com.whitemoon319.ocvault.ui.design.Checkbox
 import com.whitemoon319.ocvault.ui.design.CircularProgressIndicator
@@ -258,7 +258,7 @@ internal fun FieldRow(
         val label = field.name.ifBlank { tr(R.string.ed_field_scope) }
         val preview = field.value.replace("\n", " ").trim()
         OpaqueTheme {
-            AlertDialog(
+            OcDialog(
                 onDismissRequest = { confirmRemove = false },
                 title = { Text(tr(R.string.ed_field_delete_title, label)) },
                 text = {

@@ -21,7 +21,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.AlertDialog
+import com.whitemoon319.ocvault.ui.design.OcDialog
 import top.yukonga.miuix.kmp.basic.TextButton
 import androidx.compose.material3.ExtendedFloatingActionButton
 import com.whitemoon319.ocvault.ui.design.HorizontalDivider
@@ -461,7 +461,7 @@ internal fun ExportDialog(
     onPick: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    OcDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.exp_title)) },
         text = {
@@ -570,7 +570,7 @@ private fun VolumeDialog(
     var newName by remember { mutableStateOf("") }
     var pendingRemove by remember { mutableStateOf<String?>(null) }
 
-    AlertDialog(
+    OcDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.vol_title)) },
         text = {
@@ -622,7 +622,7 @@ private fun VolumeDialog(
 
     val removing = pendingRemove
     if (removing != null) {
-        AlertDialog(
+        OcDialog(
             onDismissRequest = { pendingRemove = null },
             title = { Text(tr(R.string.vol_delete)) },
             text = { Text(tr(R.string.vol_delete_confirm, removing, counts[removing] ?: 0)) },
@@ -749,7 +749,7 @@ private fun WritingStatsDialog(logs: List<WritingLog>, onDismiss: () -> Unit) {
     val byDay = logs.associate { it.day to it.words }
     val today = LocalDate.now()
     val days = remember(today) { (0..13).map { today.minusDays(it.toLong()) } }
-    AlertDialog(
+    OcDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.stat_title)) },
         text = {

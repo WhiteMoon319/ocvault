@@ -16,7 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.AlertDialog
+import com.whitemoon319.ocvault.ui.design.OcDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -106,7 +106,7 @@ internal fun TimelineEditDialog(
         day = day.toIntOrNull()?.coerceIn(0, 31) ?: 0,
     )
 
-    AlertDialog(
+    OcDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(if (initial.title.isBlank()) tr(R.string.tl_add) else initial.title)
@@ -329,7 +329,7 @@ TextField(
         var value by remember(field, targetId) {
             mutableStateOf(overrides[targetId]?.get(field) ?: baseline)
         }
-        AlertDialog(
+        OcDialog(
             onDismissRequest = { editingField = null },
             title = { Text(field) },
             text = {

@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.whitemoon319.ocvault.ui.design.OcDialog
 import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import com.whitemoon319.ocvault.ui.design.Text
@@ -60,7 +60,7 @@ fun ConflictDialog(
     onDismiss: () -> Unit,
 ) {
     OpaqueTheme {
-        AlertDialog(
+        OcDialog(
             onDismissRequest = onDismiss,
             title = { Text(tr(R.string.conf_title, conflicts.size)) },
             text = {

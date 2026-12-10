@@ -38,7 +38,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Undo
-import androidx.compose.material3.AlertDialog
+import com.whitemoon319.ocvault.ui.design.OcDialog
 import androidx.compose.material3.AssistChip
 import com.whitemoon319.ocvault.ui.design.Checkbox
 import com.whitemoon319.ocvault.ui.design.CircularProgressIndicator
@@ -1319,7 +1319,7 @@ fun OcEditScreen(
     val momentToClear = atStamp
     if (confirmClearMoment && momentToClear != null) {
         OpaqueTheme {
-            AlertDialog(
+            OcDialog(
                 onDismissRequest = { confirmClearMoment = false },
                 title = {
                     Text(
@@ -1367,7 +1367,7 @@ fun OcEditScreen(
 
     if (confirmDelete) {
         OpaqueTheme {
-            AlertDialog(
+            OcDialog(
                 onDismissRequest = { confirmDelete = false },
                 title = { Text(tr(R.string.ed_delete_title, oc.name.ifBlank { tr(R.string.ed_untitled) })) },
                 text = { Text(tr(R.string.ed_delete_body)) },

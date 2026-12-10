@@ -54,7 +54,7 @@ import com.whitemoon319.ocvault.ui.components.SettingsGroup
 import com.whitemoon319.ocvault.ui.components.SliderRow
 import com.whitemoon319.ocvault.ui.text.tr
 import androidx.compose.foundation.clickable
-import androidx.compose.material3.AlertDialog
+import com.whitemoon319.ocvault.ui.design.OcDialog
 import com.whitemoon319.ocvault.ui.design.RadioButton
 import top.yukonga.miuix.kmp.basic.TextButton
 import com.whitemoon319.ocvault.ui.theme.design.Design
@@ -301,7 +301,7 @@ fun WallpaperSettingsScreen(onBack: () -> Unit) {
      * 玻璃坏了。
      */
     if (designPickerOpen) {
-        AlertDialog(
+        OcDialog(
             onDismissRequest = { designPickerOpen = false },
             title = { Text(tr(R.string.set_design_pick)) },
             text = {

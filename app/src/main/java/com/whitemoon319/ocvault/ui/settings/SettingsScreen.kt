@@ -29,7 +29,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material3.AlertDialog
+import com.whitemoon319.ocvault.ui.design.OcDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.CircularProgressIndicator
@@ -615,7 +615,7 @@ private fun LoginDialog(
     val ready = username.isNotBlank() && password.isNotBlank() && !busy
 
     OpaqueTheme {
-        AlertDialog(
+        OcDialog(
             /* 键盘弹起时对话框要浮上去，否则密码框会被盖住 */
             properties = DialogProperties(decorFitsSystemWindows = false),
             onDismissRequest = { if (!busy) onDismiss() },

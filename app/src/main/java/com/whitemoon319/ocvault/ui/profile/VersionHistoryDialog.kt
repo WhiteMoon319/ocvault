@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.whitemoon319.ocvault.ui.design.OcDialog
 import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import com.whitemoon319.ocvault.ui.design.Text
@@ -84,7 +84,7 @@ fun VersionHistoryDialog(
     }
 
     OpaqueTheme {
-        AlertDialog(
+        OcDialog(
             onDismissRequest = onDismiss,
             title = { Text(tr(R.string.ver_title)) },
             text = {

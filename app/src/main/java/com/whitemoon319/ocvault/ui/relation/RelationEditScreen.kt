@@ -15,7 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material3.AlertDialog
+import com.whitemoon319.ocvault.ui.design.OcDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import com.whitemoon319.ocvault.ui.design.Icon
@@ -316,7 +316,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
 
     /* 自定义类型输入 */
     if (showAddType) {
-        AlertDialog(
+        OcDialog(
             onDismissRequest = { showAddType = false },
             title = { Text(tr(R.string.rel_type_add)) },
             text = {
@@ -409,7 +409,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
 
     if (confirmDelete) {
         OpaqueTheme {
-            AlertDialog(
+            OcDialog(
                 onDismissRequest = { confirmDelete = false },
                 title = { Text(tr(R.string.red_delete_title)) },
                 text = { Text(tr(R.string.red_delete_body)) },

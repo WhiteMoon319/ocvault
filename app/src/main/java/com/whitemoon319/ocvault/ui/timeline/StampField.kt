@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material3.AlertDialog
+import com.whitemoon319.ocvault.ui.design.OcDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import com.whitemoon319.ocvault.ui.design.Icon
@@ -166,7 +166,7 @@ internal fun StampDialog(
         day = day.toIntOrNull()?.coerceIn(0, 31) ?: 0,
     )
 
-    AlertDialog(
+    OcDialog(
         onDismissRequest = onDismiss,
         title = { Text(stampText(eras, stamp)) },
         text = {

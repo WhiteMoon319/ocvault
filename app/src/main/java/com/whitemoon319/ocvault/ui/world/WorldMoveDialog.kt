@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import com.whitemoon319.ocvault.ui.design.OcDialog
 import androidx.compose.material3.MaterialTheme
 import com.whitemoon319.ocvault.ui.design.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -54,7 +54,7 @@ fun WorldMoveDialog(
 ) {
     val candidates = remember(entry.id, all) { parentCandidates(all, entry.id) }
     OpaqueTheme {
-        AlertDialog(
+        OcDialog(
             onDismissRequest = onDismiss,
             title = { Text(tr(R.string.world_parent_pick)) },
             text = {

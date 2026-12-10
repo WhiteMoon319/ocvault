@@ -37,7 +37,7 @@ import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Undo
-import androidx.compose.material3.AlertDialog
+import com.whitemoon319.ocvault.ui.design.OcDialog
 import androidx.compose.material3.AssistChip
 import com.whitemoon319.ocvault.ui.design.Checkbox
 import com.whitemoon319.ocvault.ui.design.CircularProgressIndicator
@@ -174,7 +174,7 @@ internal fun StructureDialog(
     val showResult = done && fields.isNotEmpty()
 
     OpaqueTheme {
-        AlertDialog(
+        OcDialog(
             onDismissRequest = onDismiss,
             title = {
                 Text(
@@ -359,7 +359,7 @@ internal fun LintDialog(
     val truncated = stage?.truncated == true
 
     OpaqueTheme {
-        AlertDialog(
+        OcDialog(
             onDismissRequest = onDismiss,
             title = { Text(tr(R.string.ed_lint_title)) },
             properties = DialogProperties(decorFitsSystemWindows = false),

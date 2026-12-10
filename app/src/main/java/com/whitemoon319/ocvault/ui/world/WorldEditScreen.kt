@@ -21,7 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material3.AlertDialog
+import com.whitemoon319.ocvault.ui.design.OcDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -520,7 +520,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
     val momentToClear = atStamp
     if (confirmClearMoment && momentToClear != null) {
         OpaqueTheme {
-            AlertDialog(
+            OcDialog(
                 onDismissRequest = { confirmClearMoment = false },
                 title = {
                     Text(
@@ -571,7 +571,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
 
     if (confirmDelete) {
         OpaqueTheme {
-            AlertDialog(
+            OcDialog(
                 onDismissRequest = { confirmDelete = false },
                 title = { Text(tr(R.string.world_delete_title, entry.title.ifBlank { tr(R.string.ed_untitled) })) },
                 text = { Text(tr(R.string.world_delete_body)) },

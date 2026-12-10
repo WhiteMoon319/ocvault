@@ -26,7 +26,7 @@ import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.AlertDialog
+import com.whitemoon319.ocvault.ui.design.OcDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import com.whitemoon319.ocvault.ui.design.Icon
@@ -193,7 +193,7 @@ fun ProjectScreen(
 
     if (showCreate) {
         OpaqueTheme {
-            AlertDialog(
+            OcDialog(
                 /* 键盘弹起时对话框要浮上去，否则单行输入框会被盖住 */
                 properties = DialogProperties(decorFitsSystemWindows = false),
                 onDismissRequest = { showCreate = false },
@@ -226,7 +226,7 @@ fun ProjectScreen(
         val ocs = ocCount[p.id] ?: 0
         val worlds = worldCount[p.id] ?: 0
         OpaqueTheme {
-            AlertDialog(
+            OcDialog(
                 onDismissRequest = { pendingDelete = null },
                 title = { Text(tr(R.string.proj_delete_title, displayName(p))) },
                 text = {
