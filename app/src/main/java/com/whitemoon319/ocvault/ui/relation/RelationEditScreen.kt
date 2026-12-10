@@ -25,7 +25,7 @@ import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Slider
 import com.whitemoon319.ocvault.ui.design.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -208,7 +208,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                         }
                     }
                     /* 自己起的类型。放在网格内部，视觉上属于「类型」这一块 */
-                    TextButton(onClick = { showAddType = true }) {
+                    androidx.compose.material3.TextButton(onClick = { showAddType = true }) {
                         Text(tr(R.string.rel_type_add), style = MaterialTheme.typography.labelMedium)
                     }
                 }
@@ -351,7 +351,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                                     style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier.weight(1f),
                                 )
-                                TextButton(onClick = {
+                                androidx.compose.material3.TextButton(onClick = {
                                     val used = vm.relTypeUsage(t)
                                     typeBlockedBy = if (used > 0) used else null
                                     if (used == 0) vm.removeRelType(t)
@@ -374,7 +374,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(tr(R.string.tl_save), onClick = {
                     val n = newTypeName.trim()
                     if (n.isNotBlank()) {
                         vm.addRelType(n)
@@ -383,12 +383,10 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                     }
                     newTypeName = ""
                     showAddType = false
-                }) { Text(tr(R.string.tl_save)) }
+                })
             },
             dismissButton = {
-                TextButton(onClick = { newTypeName = ""; showAddType = false }) {
-                    Text(tr(R.string.tl_cancel))
-                }
+                TextButton(tr(R.string.tl_cancel), onClick = { newTypeName = ""; showAddType = false })
             },
         )
     }
@@ -416,14 +414,14 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 title = { Text(tr(R.string.red_delete_title)) },
                 text = { Text(tr(R.string.red_delete_body)) },
                 confirmButton = {
-                    TextButton(onClick = {
+                    androidx.compose.material3.TextButton(onClick = {
                         confirmDelete = false
                         deletedNow.value = true
                         vm.deleteRelation(rel.id) { onBack() }
                     }) { Text(tr(R.string.ed_delete), color = MaterialTheme.colorScheme.error) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { confirmDelete = false }) { Text(tr(R.string.ed_nevermind)) }
+                    TextButton(tr(R.string.ed_nevermind), onClick = { confirmDelete = false })
                 },
             )
         }

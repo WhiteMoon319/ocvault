@@ -22,7 +22,7 @@ import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -170,9 +170,7 @@ private fun TrashRow(row: TrashItem, onRestore: () -> Unit) {
             )
         }
         Spacer(Modifier.width(8.dp))
-        TextButton(onClick = onRestore) {
-            Text(tr(R.string.trash_restore))
-        }
+        TextButton(tr(R.string.trash_restore), onClick = onRestore)
     }
 }
 

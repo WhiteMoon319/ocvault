@@ -15,7 +15,7 @@ import androidx.compose.material3.AlertDialog
 import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import com.whitemoon319.ocvault.ui.design.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.basic.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
@@ -83,7 +83,7 @@ fun ConflictDialog(
                 }
             },
             confirmButton = {
-                TextButton(onClick = onDismiss) { Text(tr(R.string.label_close)) }
+                TextButton(tr(R.string.label_close), onClick = onDismiss)
             },
         )
     }
@@ -166,7 +166,7 @@ private fun ConflictBlock(
 
 @Composable
 private fun ActionButton(text: String, onClick: () -> Unit) {
-    TextButton(
+    androidx.compose.material3.TextButton(
         onClick = onClick,
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
     ) {
@@ -261,11 +261,7 @@ private fun MergePicks(
                 color = MaterialTheme.colorScheme.outline,
             )
         }
-        TextButton(
-            onClick = { onMerge(c, ConflictMerge.merge(c.localPayload, c.serverPayload, picks)) },
-        ) {
-            Text(tr(R.string.conf_merge_apply))
-        }
+        TextButton(tr(R.string.conf_merge_apply), onClick = { onMerge(c, ConflictMerge.merge(c.localPayload, c.serverPayload, picks)) },)
     }
 }
 

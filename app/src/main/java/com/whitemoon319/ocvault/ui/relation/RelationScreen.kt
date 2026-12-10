@@ -51,7 +51,7 @@ import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Surface
 import com.whitemoon319.ocvault.ui.design.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.basic.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -647,8 +647,7 @@ fun RelationScreen(
                     }
                 },
                 confirmButton = {
-                    TextButton(
-                        enabled = pickedA != null && pickedB != null,
+                    TextButton(tr(R.string.rel_create), enabled = pickedA != null && pickedB != null,
                         onClick = {
                             val a = pickedA ?: return@TextButton
                             val b = pickedB ?: return@TextButton
@@ -656,15 +655,14 @@ fun RelationScreen(
                             vm.createRelation(a, b) { id -> onCreate(a, b, id) }
                             newFrom = null
                             newTo = null
-                        },
-                    ) { Text(tr(R.string.rel_create)) }
+                        },)
                 },
                 dismissButton = {
-                    TextButton(onClick = {
+                    TextButton(tr(R.string.rel_cancel), onClick = {
                         showCreate = false
                         newFrom = null
                         newTo = null
-                    }) { Text(tr(R.string.rel_cancel)) }
+                    })
                 },
             )
         }

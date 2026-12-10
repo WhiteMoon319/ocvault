@@ -31,7 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -259,7 +259,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                              * 原来无处可点 —— 只能让它一直挂在时间轴上。加和删要一样
                              * 容易找。
                              */
-                            TextButton(onClick = { confirmClearMoment = true }) {
+                            androidx.compose.material3.TextButton(onClick = { confirmClearMoment = true }) {
                                 Text(
                                     tr(R.string.tl_clear_moment),
                                     color = MaterialTheme.colorScheme.error,
@@ -532,7 +532,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                 },
                 text = { Text(tr(R.string.tl_clear_moment_body)) },
                 confirmButton = {
-                    TextButton(onClick = {
+                    androidx.compose.material3.TextButton(onClick = {
                         confirmClearMoment = false
                         vm.clearMoment(id, momentToClear)
                         atStamp = null
@@ -544,9 +544,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { confirmClearMoment = false }) {
-                        Text(tr(R.string.ed_nevermind))
-                    }
+                    TextButton(tr(R.string.ed_nevermind), onClick = { confirmClearMoment = false })
                 },
             )
         }
@@ -578,7 +576,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                 title = { Text(tr(R.string.world_delete_title, entry.title.ifBlank { tr(R.string.ed_untitled) })) },
                 text = { Text(tr(R.string.world_delete_body)) },
                 confirmButton = {
-                    TextButton(onClick = {
+                    androidx.compose.material3.TextButton(onClick = {
                         confirmDelete = false
                         deletedNow.value = true
                         /*
@@ -590,7 +588,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                     }) { Text(tr(R.string.ed_delete), color = MaterialTheme.colorScheme.error) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { confirmDelete = false }) { Text(tr(R.string.ed_nevermind)) }
+                    TextButton(tr(R.string.ed_nevermind), onClick = { confirmDelete = false })
                 },
             )
         }

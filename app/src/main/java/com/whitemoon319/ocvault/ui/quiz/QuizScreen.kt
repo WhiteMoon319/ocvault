@@ -44,7 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.basic.TextButton
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -357,7 +357,7 @@ fun QuizScreen(vm: VaultViewModel) {
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            TextButton(onClick = { vm.clearSkippedQuestions() }) {
+                            androidx.compose.material3.TextButton(onClick = { vm.clearSkippedQuestions() }) {
                                 Text(
                                     tr(R.string.quiz_restore_skipped),
                                     style = MaterialTheme.typography.labelSmall,
@@ -610,12 +610,10 @@ private fun AnswerEditDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(text) }, enabled = text.isNotBlank()) {
-                Text(tr(R.string.ans_save))
-            }
+            TextButton(tr(R.string.ans_save), onClick = { onSave(text) }, enabled = text.isNotBlank())
         },
         dismissButton = {
-            TextButton(onClick = { if (confirming) onDelete() else confirming = true }) {
+            androidx.compose.material3.TextButton(onClick = { if (confirming) onDelete() else confirming = true }) {
                 Text(
                     if (confirming) tr(R.string.ans_delete_yes) else tr(R.string.ans_delete),
                     color = MaterialTheme.colorScheme.error,

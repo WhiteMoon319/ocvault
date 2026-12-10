@@ -35,7 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.basic.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -210,13 +210,13 @@ fun ProjectScreen(
                     )
                 },
                 confirmButton = {
-                    TextButton(onClick = {
+                    TextButton(tr(R.string.proj_create), onClick = {
                         showCreate = false
                         vm.createProject(newName) { onOpenProject() }
-                    }) { Text(tr(R.string.proj_create)) }
+                    })
                 },
                 dismissButton = {
-                    TextButton(onClick = { showCreate = false }) { Text(tr(R.string.label_cancel)) }
+                    TextButton(tr(R.string.label_cancel), onClick = { showCreate = false })
                 },
             )
         }
@@ -233,13 +233,13 @@ fun ProjectScreen(
                     Text(tr(R.string.proj_delete_body, ocs, worlds))
                 },
                 confirmButton = {
-                    TextButton(onClick = {
+                    androidx.compose.material3.TextButton(onClick = {
                         pendingDelete = null
                         vm.deleteProject(p.id)
                     }) { Text(tr(R.string.label_delete), color = MaterialTheme.colorScheme.error) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { pendingDelete = null }) { Text(tr(R.string.proj_nevermind)) }
+                    TextButton(tr(R.string.proj_nevermind), onClick = { pendingDelete = null })
                 },
             )
         }

@@ -56,7 +56,7 @@ import com.whitemoon319.ocvault.ui.text.tr
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.AlertDialog
 import com.whitemoon319.ocvault.ui.design.RadioButton
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.basic.TextButton
 import com.whitemoon319.ocvault.ui.theme.design.Design
 import com.whitemoon319.ocvault.ui.theme.design.DesignLanguage
 import com.whitemoon319.ocvault.ui.theme.design.LiquidGlass
@@ -333,9 +333,7 @@ fun WallpaperSettingsScreen(onBack: () -> Unit) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = { designPickerOpen = false }) {
-                    Text(tr(R.string.label_close))
-                }
+                TextButton(tr(R.string.label_close), onClick = { designPickerOpen = false })
             },
         )
     }

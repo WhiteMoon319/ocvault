@@ -51,7 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.basic.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TextFieldDefaults
@@ -273,13 +273,13 @@ internal fun FieldRow(
                     )
                 },
                 confirmButton = {
-                    TextButton(onClick = {
+                    androidx.compose.material3.TextButton(onClick = {
                         confirmRemove = false
                         onRemove()
                     }) { Text(tr(R.string.ed_field_delete_ok), color = MaterialTheme.colorScheme.error) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { confirmRemove = false }) { Text(tr(R.string.ed_nevermind)) }
+                    TextButton(tr(R.string.ed_nevermind), onClick = { confirmRemove = false })
                 },
             )
         }

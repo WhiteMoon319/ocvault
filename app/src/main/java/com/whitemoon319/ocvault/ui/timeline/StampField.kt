@@ -19,7 +19,7 @@ import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
 import top.yukonga.miuix.kmp.basic.TextField
 import com.whitemoon319.ocvault.ui.design.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.basic.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -83,7 +83,7 @@ internal fun StampField(
          * 所以：时间那个按钮吃掉剩下的宽度并允许省略，清除换成图标
          * （文字「清除」光 minWidth 就要 58dp，太贵）。
          */
-        TextButton(
+        androidx.compose.material3.TextButton(
             onClick = { open = true },
             enabled = enabled,
             modifier = Modifier.weight(1f, fill = false),
@@ -208,7 +208,7 @@ internal fun StampDialog(
                 var expanded by remember { mutableStateOf(false) }
                 val eraName = TimelineMath.eraOf(eras, eraId)?.name ?: tr(R.string.tl_eras)
                 Box {
-                    TextButton(onClick = { expanded = true }) {
+                    androidx.compose.material3.TextButton(onClick = { expanded = true }) {
                         Text(eraName)
                         Icon(
                             Icons.Outlined.ArrowDropDown,
@@ -256,12 +256,10 @@ internal fun StampDialog(
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = { onConfirm(stamp) },
+            TextButton(tr(R.string.tl_save), onClick = { onConfirm(stamp) },
                 /* 年都不填就没有时间点可言 —— 与其存一个 0 年，不如不让保存 */
-                enabled = stamp.year != 0L,
-            ) { Text(tr(R.string.tl_save)) }
+                enabled = stamp.year != 0L,)
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(tr(R.string.tl_cancel)) } },
+        dismissButton = { TextButton(tr(R.string.tl_cancel), onClick = onDismiss) },
     )
 }

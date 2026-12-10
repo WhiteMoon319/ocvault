@@ -25,7 +25,7 @@ import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
 import top.yukonga.miuix.kmp.basic.TextField
 import com.whitemoon319.ocvault.ui.design.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.basic.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -127,7 +127,7 @@ internal fun TimelineEditDialog(
                     var expanded by remember { mutableStateOf(false) }
                     val eraName = TimelineMath.eraOf(eras, eraId)?.name ?: tr(R.string.tl_eras)
                     Box {
-                        TextButton(onClick = { expanded = true }) {
+                        androidx.compose.material3.TextButton(onClick = { expanded = true }) {
                             Text(eraName)
                             Icon(
                                 Icons.Outlined.ArrowDropDown,
@@ -275,7 +275,7 @@ TextField(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            TextButton(tr(R.string.tl_save), onClick = {
                 /* 自由行落到 `_free` 这个保留 key 下，和真实条目 id 不会撞（id 是 uuid） */
                 val merged = overrides
                     .filterValues { it.isNotEmpty() }
@@ -296,14 +296,14 @@ TextField(
                         overrides = merged,
                     )
                 )
-            }) { Text(tr(R.string.tl_save)) }
+            })
         },
         dismissButton = {
             Row {
                 if (onDelete != null) {
-                    TextButton(onClick = onDelete) { Text(tr(R.string.tl_delete)) }
+                    TextButton(tr(R.string.tl_delete), onClick = onDelete)
                 }
-                TextButton(onClick = onDismiss) { Text(tr(R.string.tl_cancel)) }
+                TextButton(tr(R.string.tl_cancel), onClick = onDismiss)
             }
         },
     )
@@ -348,15 +348,15 @@ TextField(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(tr(R.string.tl_save), onClick = {
                     val m = overrides[targetId]?.toMutableMap() ?: mutableMapOf()
                     m[field] = value
                     overrides = overrides + (targetId to m)
                     editingField = null
-                }) { Text(tr(R.string.tl_save)) }
+                })
             },
             dismissButton = {
-                TextButton(onClick = { editingField = null }) { Text(tr(R.string.tl_cancel)) }
+                TextButton(tr(R.string.tl_cancel), onClick = { editingField = null })
             },
         )
     }

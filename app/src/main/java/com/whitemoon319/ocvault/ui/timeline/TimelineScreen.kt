@@ -42,7 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.basic.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -529,7 +529,7 @@ private fun EraDialog(
                     }
                 }
                 if (editing == null) {
-                    TextButton(onClick = { editing = Era(id = newId()) }) {
+                    androidx.compose.material3.TextButton(onClick = { editing = Era(id = newId()) }) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(tr(R.string.tl_eras))
@@ -560,8 +560,8 @@ private fun EraDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { editing = null }) { Text(tr(R.string.tl_cancel)) }
-                            TextButton(onClick = {
+                            TextButton(tr(R.string.tl_cancel), onClick = { editing = null })
+                            TextButton(tr(R.string.tl_save), onClick = {
                                 val year = start.toLongOrNull() ?: 1L
                                 onUpsert(
                                     draft.copy(
@@ -570,13 +570,13 @@ private fun EraDialog(
                                     )
                                 )
                                 editing = null
-                            }) { Text(tr(R.string.tl_save)) }
+                            })
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(tr(R.string.tl_save)) } },
+        confirmButton = { TextButton(tr(R.string.tl_save), onClick = onDismiss) },
     )
 }
 

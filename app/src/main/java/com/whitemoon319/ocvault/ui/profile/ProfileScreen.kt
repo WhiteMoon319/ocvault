@@ -33,7 +33,7 @@ import com.whitemoon319.ocvault.ui.design.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import com.whitemoon319.ocvault.ui.design.Surface
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.basic.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.AssistChip
@@ -203,16 +203,14 @@ fun ProfileScreen(
                     },
                     title = tr(R.string.bulk_selected_n, selected.size),
                     actions = {
-                        TextButton(onClick = {
+                        TextButton(tr(R.string.bulk_select_all), onClick = {
                             if (shown.isNotEmpty() && selected.size == shown.size) {
                                 selected.clear()
                             } else {
                                 selected.clear()
                                 selected.addAll(shown.map { it.id })
                             }
-                        }) {
-                            Text(tr(R.string.bulk_select_all))
-                        }
+                        })
                     },
                     color = MaterialTheme.colorScheme.background,
                 )
@@ -327,7 +325,7 @@ fun ProfileScreen(
                             }
                         }
                         Spacer(Modifier.weight(1f))
-                        TextButton(
+                        androidx.compose.material3.TextButton(
                             onClick = { confirmBulkDelete = true },
                             enabled = selected.isNotEmpty(),
                         ) {
@@ -526,7 +524,7 @@ fun ProfileScreen(
                 title = { Text(tr(R.string.bulk_delete)) },
                 text = { Text(tr(R.string.bulk_delete_confirm, selected.size)) },
                 confirmButton = {
-                    TextButton(onClick = {
+                    androidx.compose.material3.TextButton(onClick = {
                         val ids = selected.toList()
                         confirmBulkDelete = false
                         selecting = false
@@ -537,9 +535,7 @@ fun ProfileScreen(
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { confirmBulkDelete = false }) {
-                        Text(tr(R.string.label_cancel))
-                    }
+                    TextButton(tr(R.string.label_cancel), onClick = { confirmBulkDelete = false })
                 },
             )
         }

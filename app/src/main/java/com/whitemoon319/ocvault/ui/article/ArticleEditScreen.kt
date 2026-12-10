@@ -39,7 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.basic.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -401,13 +401,13 @@ fun ArticleEditScreen(
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(onClick = { replaceCurrent() }, enabled = matches.isNotEmpty()) {
+                        androidx.compose.material3.TextButton(onClick = { replaceCurrent() }, enabled = matches.isNotEmpty()) {
                             Text(
                                 tr(R.string.find_replace),
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         }
-                        TextButton(onClick = { replaceAllMatches() }, enabled = matches.isNotEmpty()) {
+                        androidx.compose.material3.TextButton(onClick = { replaceAllMatches() }, enabled = matches.isNotEmpty()) {
                             Text(
                                 tr(R.string.find_replace_all),
                                 style = MaterialTheme.typography.labelMedium,
@@ -496,7 +496,7 @@ fun ArticleEditScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                TextButton(onClick = { showMention = true }) {
+                androidx.compose.material3.TextButton(onClick = { showMention = true }) {
                     Text(tr(R.string.art_mention), style = MaterialTheme.typography.labelMedium)
                 }
                 /*
@@ -504,7 +504,7 @@ fun ArticleEditScreen(
                  * 再塞一个就变成一排小点。状态条本来就在讲「这篇现在什么状态」，
                  * 校对也是状态的一部分。
                  */
-                TextButton(onClick = { showAi = true }) {
+                androidx.compose.material3.TextButton(onClick = { showAi = true }) {
                     Text(tr(R.string.art_ai), style = MaterialTheme.typography.labelMedium)
                 }
                 /*
@@ -515,7 +515,7 @@ fun ArticleEditScreen(
                  * 点一下跳过去看。写作时忘设定是真实痛点，但解决它不必推翻
                  * 纯文本架构。
                  */
-                TextButton(onClick = { showCast = true }) {
+                androidx.compose.material3.TextButton(onClick = { showCast = true }) {
                     Text(tr(R.string.art_cast), style = MaterialTheme.typography.labelMedium)
                 }
                 Text(
@@ -612,7 +612,7 @@ fun ArticleEditScreen(
             title = { Text(tr(R.string.art_delete)) },
             text = { Text(tr(R.string.art_delete_confirm)) },
             confirmButton = {
-                TextButton(onClick = {
+                androidx.compose.material3.TextButton(onClick = {
                     confirmDelete = false
                     vm.deleteArticle(id) { onBack() }
                 }) {
@@ -620,9 +620,7 @@ fun ArticleEditScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { confirmDelete = false }) {
-                    Text(tr(R.string.cancel))
-                }
+                TextButton(tr(R.string.cancel), onClick = { confirmDelete = false })
             },
         )
     }
@@ -726,7 +724,7 @@ fun ArticleEditScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showOutline = false }) { Text(tr(R.string.label_close)) }
+                TextButton(tr(R.string.label_close), onClick = { showOutline = false })
             },
         )
     }
@@ -901,20 +899,14 @@ private fun ArticleAiDialog(
         confirmButton = {
             when {
                 busy -> Unit
-                result != null -> TextButton(onClick = { onApply(result.text) }) {
-                    Text(tr(R.string.art_ai_apply))
-                }
-                state?.error != null -> TextButton(onClick = onDismiss) {
-                    Text(tr(R.string.cancel))
-                }
-                else -> TextButton(onClick = { onStart(mode) }) {
-                    Text(tr(R.string.art_ai_start))
-                }
+                result != null -> TextButton(tr(R.string.art_ai_apply), onClick = { onApply(result.text) })
+                state?.error != null -> TextButton(tr(R.string.cancel), onClick = onDismiss)
+                else -> TextButton(tr(R.string.art_ai_start), onClick = { onStart(mode) })
             }
         },
         dismissButton = {
             if (!busy) {
-                TextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) }
+                TextButton(tr(R.string.cancel), onClick = onDismiss)
             }
         },
     )
@@ -1067,14 +1059,12 @@ private fun ArticleInfoDialog(
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(
-                        enabled = tagInput.isNotBlank(),
+                    TextButton(tr(R.string.art_tag_add), enabled = tagInput.isNotBlank(),
                         onClick = {
                             val t = tagInput.trim().trimStart('#').trim()
                             if (t.isNotBlank() && t !in tags) tags = tags + t
                             tagInput = ""
-                        },
-                    ) { Text(tr(R.string.art_tag_add)) }
+                        },)
                 }
                 /* ── 排版（全局，点了就生效，不等确定） ── */
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
@@ -1190,7 +1180,7 @@ private fun ArticleInfoDialog(
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(onClick = { showMoment = true }) {
+                    androidx.compose.material3.TextButton(onClick = { showMoment = true }) {
                         Text(
                             stamp?.let { TimelineMath.timelineStampLabel(eras, it) }
                                 ?: tr(R.string.art_moment_none),
@@ -1198,7 +1188,7 @@ private fun ArticleInfoDialog(
                         )
                     }
                     if (stamp != null) {
-                        TextButton(onClick = { onStamp(null) }) {
+                        androidx.compose.material3.TextButton(onClick = { onStamp(null) }) {
                             Text(
                                 tr(R.string.stamp_clear),
                                 style = MaterialTheme.typography.labelSmall,
@@ -1215,13 +1205,13 @@ private fun ArticleInfoDialog(
                  * 唯一退路就是提前留个副本。放在这里而不是顶栏：顶栏已经
                  * 挤了三个图标，而且这不是每天都会做的动作。
                  */
-                TextButton(onClick = onDuplicate) {
+                androidx.compose.material3.TextButton(onClick = onDuplicate) {
                     Text(tr(R.string.art_copy), style = MaterialTheme.typography.bodyMedium)
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            TextButton(tr(R.string.ans_save), onClick = {
                 onChange(
                     article.copy(
                         book = book.trim(),
@@ -1231,12 +1221,10 @@ private fun ArticleInfoDialog(
                     )
                 )
                 onDismiss()
-            }) {
-                Text(tr(R.string.ans_save))
-            }
+            })
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) }
+            TextButton(tr(R.string.cancel), onClick = onDismiss)
         },
     )
 
@@ -1279,7 +1267,7 @@ private fun ArticleInfoDialog(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showMoment = false }) { Text(tr(R.string.label_close)) }
+                TextButton(tr(R.string.label_close), onClick = { showMoment = false })
             },
         )
     }
@@ -1348,7 +1336,7 @@ private fun MentionDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) }
+            TextButton(tr(R.string.cancel), onClick = onDismiss)
         },
     )
 }
@@ -1457,7 +1445,7 @@ private fun CastDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(tr(R.string.label_close)) }
+            TextButton(tr(R.string.label_close), onClick = onDismiss)
         },
     )
 }

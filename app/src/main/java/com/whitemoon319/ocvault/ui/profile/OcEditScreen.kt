@@ -52,7 +52,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.basic.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TextFieldDefaults
@@ -639,7 +639,7 @@ fun OcEditScreen(
                              * 想删的时候原来无处可点 —— 只能让它一直挂在时间轴上。
                              * 加和删要一样容易找。
                              */
-                            TextButton(onClick = { confirmClearMoment = true }) {
+                            androidx.compose.material3.TextButton(onClick = { confirmClearMoment = true }) {
                                 Text(
                                     tr(R.string.tl_clear_moment),
                                     color = MaterialTheme.colorScheme.error,
@@ -673,7 +673,7 @@ fun OcEditScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (oc.avatar.isNotBlank()) {
-                            TextButton(
+                            androidx.compose.material3.TextButton(
                                 onClick = {
                                     AvatarStore.delete(ctx, oc.avatar)
                                     draft = oc.copy(avatar = "")
@@ -1331,7 +1331,7 @@ fun OcEditScreen(
                 },
                 text = { Text(tr(R.string.tl_clear_moment_body)) },
                 confirmButton = {
-                    TextButton(onClick = {
+                    androidx.compose.material3.TextButton(onClick = {
                         confirmClearMoment = false
                         vm.clearMoment(ocId, momentToClear)
                         atStamp = null
@@ -1343,9 +1343,7 @@ fun OcEditScreen(
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { confirmClearMoment = false }) {
-                        Text(tr(R.string.ed_nevermind))
-                    }
+                    TextButton(tr(R.string.ed_nevermind), onClick = { confirmClearMoment = false })
                 },
             )
         }
@@ -1374,7 +1372,7 @@ fun OcEditScreen(
                 title = { Text(tr(R.string.ed_delete_title, oc.name.ifBlank { tr(R.string.ed_untitled) })) },
                 text = { Text(tr(R.string.ed_delete_body)) },
                 confirmButton = {
-                    TextButton(onClick = {
+                    androidx.compose.material3.TextButton(onClick = {
                         confirmDelete = false
                         /*
                          * 先立旗，再删。
@@ -1389,7 +1387,7 @@ fun OcEditScreen(
                     }) { Text(tr(R.string.ed_delete), color = MaterialTheme.colorScheme.error) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { confirmDelete = false }) { Text(tr(R.string.ed_nevermind)) }
+                    TextButton(tr(R.string.ed_nevermind), onClick = { confirmDelete = false })
                 },
             )
         }

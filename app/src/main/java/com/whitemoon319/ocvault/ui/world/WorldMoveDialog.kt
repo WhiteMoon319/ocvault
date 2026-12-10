@@ -14,7 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import com.whitemoon319.ocvault.ui.design.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.basic.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -76,7 +76,7 @@ fun WorldMoveDialog(
                 }
             },
             confirmButton = {
-                TextButton(onClick = onDismiss) { Text(tr(R.string.label_cancel)) }
+                TextButton(tr(R.string.label_cancel), onClick = onDismiss)
             },
         )
     }

@@ -51,7 +51,7 @@ import androidx.compose.material3.MaterialTheme
 import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.basic.TextButton
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
@@ -321,23 +321,19 @@ internal fun StructureDialog(
             },
             confirmButton = {
                 when {
-                    busy -> TextButton(onClick = onDismiss) { Text(tr(R.string.ed_got_it)) }
-                    showResult -> TextButton(
-                        enabled = picked.isNotEmpty(),
+                    busy -> TextButton(tr(R.string.ed_got_it), onClick = onDismiss)
+                    showResult -> TextButton(tr(R.string.ed_apply_n, picked.size), enabled = picked.isNotEmpty(),
                         onClick = {
                             onApply(fields.filter { it.name in picked })
                             onDismiss()
-                        },
-                    ) { Text(tr(R.string.ed_apply_n, picked.size)) }
-                    else -> TextButton(onClick = onDismiss) { Text(tr(R.string.ed_close)) }
+                        },)
+                    else -> TextButton(tr(R.string.ed_close), onClick = onDismiss)
                 }
             },
             dismissButton = {
                 if (!busy && !showResult) {
-                    TextButton(
-                        enabled = raw.isNotBlank(),
-                        onClick = { onStart(raw) },
-                    ) { Text(tr(R.string.ed_start_structure)) }
+                    TextButton(tr(R.string.ed_start_structure), enabled = raw.isNotBlank(),
+                        onClick = { onStart(raw) },)
                 }
             },
         )
@@ -449,7 +445,7 @@ internal fun LintDialog(
                 }
             },
             confirmButton = {
-                TextButton(onClick = onDismiss) { Text(tr(R.string.ed_close)) }
+                TextButton(tr(R.string.ed_close), onClick = onDismiss)
             },
         )
     }

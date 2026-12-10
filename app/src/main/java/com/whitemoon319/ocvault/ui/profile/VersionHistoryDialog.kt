@@ -17,7 +17,7 @@ import androidx.compose.material3.AlertDialog
 import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import com.whitemoon319.ocvault.ui.design.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.basic.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
@@ -126,7 +126,7 @@ fun VersionHistoryDialog(
                 }
             },
             confirmButton = {
-                TextButton(onClick = onDismiss) { Text(tr(R.string.label_close)) }
+                TextButton(tr(R.string.label_close), onClick = onDismiss)
             },
         )
     }
@@ -219,7 +219,7 @@ private fun VersionDetail(
         }
 
         Spacer(Modifier.height(2.dp))
-        TextButton(
+        androidx.compose.material3.TextButton(
             onClick = onRestore,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 horizontal = 6.dp,

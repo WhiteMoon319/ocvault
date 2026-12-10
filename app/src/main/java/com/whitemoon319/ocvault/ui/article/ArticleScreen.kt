@@ -22,7 +22,7 @@ import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.basic.TextButton
 import androidx.compose.material3.ExtendedFloatingActionButton
 import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import com.whitemoon319.ocvault.ui.design.Icon
@@ -488,7 +488,7 @@ internal fun ExportDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) }
+            TextButton(tr(R.string.cancel), onClick = onDismiss)
         },
     )
 }
@@ -607,18 +607,16 @@ private fun VolumeDialog(
                         singleLine = true,
                         modifier = Modifier.weight(1f),
                     )
-                    TextButton(
-                        onClick = {
+                    TextButton(tr(R.string.vol_add), onClick = {
                             onAdd(newName)
                             newName = ""
                         },
-                        enabled = newName.isNotBlank(),
-                    ) { Text(tr(R.string.vol_add)) }
+                        enabled = newName.isNotBlank(),)
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(tr(R.string.label_close)) }
+            TextButton(tr(R.string.label_close), onClick = onDismiss)
         },
     )
 
@@ -629,7 +627,7 @@ private fun VolumeDialog(
             title = { Text(tr(R.string.vol_delete)) },
             text = { Text(tr(R.string.vol_delete_confirm, removing, counts[removing] ?: 0)) },
             confirmButton = {
-                TextButton(onClick = {
+                androidx.compose.material3.TextButton(onClick = {
                     pendingRemove = null
                     onRemove(removing)
                 }) {
@@ -637,7 +635,7 @@ private fun VolumeDialog(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingRemove = null }) { Text(tr(R.string.cancel)) }
+                TextButton(tr(R.string.cancel), onClick = { pendingRemove = null })
             },
         )
     }
@@ -664,9 +662,7 @@ private fun VolumeRow(
             )
             /* 只有真的改了才出现「改」，否则每行常驻一个按钮，看着像操作栏 */
             if (draft.trim() != name && draft.isNotBlank()) {
-                TextButton(onClick = { onRename(draft.trim()) }) {
-                    Text(tr(R.string.vol_rename))
-                }
+                TextButton(tr(R.string.vol_rename), onClick = { onRename(draft.trim()) })
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -676,9 +672,9 @@ private fun VolumeRow(
                 color = MaterialTheme.colorScheme.outline,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = { onMove(-1) }, enabled = !first) { Text("↑") }
-            TextButton(onClick = { onMove(1) }, enabled = !last) { Text("↓") }
-            TextButton(onClick = onRemove) {
+            TextButton("↑", onClick = { onMove(-1) }, enabled = !first)
+            TextButton("↓", onClick = { onMove(1) }, enabled = !last)
+            androidx.compose.material3.TextButton(onClick = onRemove) {
                 Text(tr(R.string.vol_delete), color = MaterialTheme.colorScheme.error)
             }
         }
@@ -792,7 +788,7 @@ private fun WritingStatsDialog(logs: List<WritingLog>, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(tr(R.string.label_close)) }
+            TextButton(tr(R.string.label_close), onClick = onDismiss)
         },
     )
 }

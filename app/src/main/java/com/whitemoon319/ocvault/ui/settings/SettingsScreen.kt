@@ -40,7 +40,7 @@ import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Slider
 import com.whitemoon319.ocvault.ui.design.Switch
 import com.whitemoon319.ocvault.ui.design.Text
-import androidx.compose.material3.TextButton
+import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -663,13 +663,11 @@ private fun LoginDialog(
                 }
             },
             confirmButton = {
-                TextButton(
-                    onClick = { onSubmit(username, password) },
-                    enabled = ready,
-                ) { Text(if (busy) tr(R.string.set_logging_in) else tr(R.string.set_sign_in)) }
+                TextButton(if (busy) tr(R.string.set_logging_in) else tr(R.string.set_sign_in), onClick = { onSubmit(username, password) },
+                    enabled = ready,)
             },
             dismissButton = {
-                TextButton(onClick = onDismiss, enabled = !busy) { Text(tr(R.string.label_cancel)) }
+                TextButton(tr(R.string.label_cancel), onClick = onDismiss, enabled = !busy)
             },
         )
     }
