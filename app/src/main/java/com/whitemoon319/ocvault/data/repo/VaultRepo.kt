@@ -661,19 +661,35 @@ class VaultRepo(
         return pid
     }
 
-    /** 把 projectId 为空的数据挂到指定企划下 */
+    /**
+     * 把 projectId 为空的数据挂到指定企划下。
+     *
+     * ── 为什么先 count 一遍 ────────────────────────────────────
+     *
+     * 这件事只在「从没有企划概念的版本升级上来」时需要做一次。做完之后
+     * 新写的数据都带 projectId，每次冷启动却还是会把几百条记录逐一
+     * `decode` 一遍去找孤儿 —— 那是纯浪费，而且正好压在启动路径上。
+     *
+     * 先用一次 LIKE 数一下（只扫 TEXT，不解析 JSON），为 0 就直接返回。
+     */
     private suspend fun adoptOrphans(projectId: String) {
-        items.listKind(uid, Kind.Oc.wire).forEach { e ->
-            val oc = decodeOc(e) ?: return@forEach
-            if (oc.projectId.isBlank()) saveOc(oc.copy(projectId = projectId))
+        if (items.countOrphans(uid, Kind.Oc.wire) > 0) {
+            items.listKind(uid, Kind.Oc.wire).forEach { e ->
+                val oc = decodeOc(e) ?: return@forEach
+                if (oc.projectId.isBlank()) saveOc(oc.copy(projectId = projectId))
+            }
         }
-        items.listKind(uid, Kind.World.wire).forEach { e ->
-            val w = decodeWorld(e) ?: return@forEach
-            if (w.projectId.isBlank()) saveWorld(w.copy(projectId = projectId))
+        if (items.countOrphans(uid, Kind.World.wire) > 0) {
+            items.listKind(uid, Kind.World.wire).forEach { e ->
+                val w = decodeWorld(e) ?: return@forEach
+                if (w.projectId.isBlank()) saveWorld(w.copy(projectId = projectId))
+            }
         }
-        items.listKind(uid, Kind.Relation.wire).forEach { e ->
-            val r = decodeRelation(e) ?: return@forEach
-            if (r.projectId.isBlank()) saveRelation(r.copy(projectId = projectId))
+        if (items.countOrphans(uid, Kind.Relation.wire) > 0) {
+            items.listKind(uid, Kind.Relation.wire).forEach { e ->
+                val r = decodeRelation(e) ?: return@forEach
+                if (r.projectId.isBlank()) saveRelation(r.copy(projectId = projectId))
+            }
         }
     }
 

@@ -108,6 +108,23 @@ interface ItemDao {
     )
     suspend fun purgeTombstones(uid: String, cutoff: Long): Int
 
+    /**
+     * 还有多少条没挂企划的（孤儿）。
+     *
+     * 启动时要做「把旧数据挂到默认企划」，而那次归并需要把每条都解码一遍。
+     * 升级后第一次做完之后，这个数就永远是 0 —— 但每次冷启动还是会把
+     * 几百条记录 parse 一遍，纯浪费。
+     *
+     * 这个查询只扫 TEXT、不做 JSON 解析，便宜两个数量级。判据是
+     * `"projectId":""` 这个字面量：`encodeDefaults = true`，所以空 projectId
+     * 一定被序列化出来，不会因为省略默认值而漏掉。
+     */
+    @Query(
+        "SELECT COUNT(*) FROM oc_item WHERE ownerUid = :uid AND kind = :kind " +
+            "AND deleted = 0 AND payload LIKE '%\"projectId\":\"\"%'"
+    )
+    suspend fun countOrphans(uid: String, kind: String): Int
+
     @Query("SELECT * FROM oc_item WHERE ownerUid = :uid AND dirty = 1 ORDER BY updatedAt ASC")
     suspend fun dirtyOf(uid: String): List<ItemEntity>
 
