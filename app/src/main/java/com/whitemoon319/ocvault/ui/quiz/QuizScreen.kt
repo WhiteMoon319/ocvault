@@ -35,7 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
-import androidx.compose.material3.TopAppBar
+import com.whitemoon319.ocvault.ui.design.OcTopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -129,20 +129,9 @@ fun QuizScreen(vm: VaultViewModel) {
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(tr(R.string.quiz_title), style = MaterialTheme.typography.headlineMedium)
-                        Text(
-                            tr(R.string.quiz_streak, todayKey(), settings.streak),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
+            OcTopAppBar(
+                title = tr(R.string.quiz_title),
+                subtitle = tr(R.string.quiz_streak, todayKey(), settings.streak),
             )
         },
     ) { pad ->

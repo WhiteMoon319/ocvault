@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -816,5 +817,62 @@ fun OcTextButtonEx(
             color = color,
             style = MaterialTheme.typography.labelLarge,
         )
+    }
+}
+
+
+/**
+ * 带副标题的顶栏。
+ *
+ * miuix 0.8.8 的 TopAppBar 只有 title / largeTitle，没有副标题槽（subtitle 是
+ * 0.9.5 才加的）。而项目里有五处是「主标题 + 一行统计」的双行顶栏，
+ * 信息不能丢。
+ *
+ * 所以这里自绘一个：高 56dp，主标题 headlineSmall、副标题 bodySmall 次要色，
+ * 左对齐，右侧放 actions。配色取 MaterialTheme（MIUI X 下它就是 miuix 色板），
+ * 状态栏内边距自己加（M3 的 TopAppBar 内部会加，自绘必须显式加）。
+ */
+@Composable
+fun OcTopAppBar(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    navigationIcon: @Composable () -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(start = 4.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            navigationIcon()
+            Column(modifier = Modifier.weight(1f)) {
+                top.yukonga.miuix.kmp.basic.Text(
+                    text = title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subtitle != null) {
+                    top.yukonga.miuix.kmp.basic.Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            actions()
+        }
     }
 }

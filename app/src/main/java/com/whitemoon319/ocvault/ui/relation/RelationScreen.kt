@@ -52,7 +52,7 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import com.whitemoon319.ocvault.ui.design.Surface
 import com.whitemoon319.ocvault.ui.design.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import androidx.compose.material3.TopAppBar
+import com.whitemoon319.ocvault.ui.design.OcTopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -281,20 +281,12 @@ fun RelationScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(tr(R.string.rel_title), style = MaterialTheme.typography.headlineMedium)
-                        Text(
-                            when {
-                                selectedOc != null -> tr(R.string.rel_selected, selectedOc.name.ifBlank { tr(R.string.ed_untitled) })
-                                relations.isEmpty() -> tr(R.string.rel_empty)
-                                else -> tr(R.string.rel_stats, ocs.size, relations.size)
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+            OcTopAppBar(
+                title = tr(R.string.rel_title),
+                subtitle = when {
+                    selectedOc != null -> tr(R.string.rel_selected, selectedOc.name.ifBlank { tr(R.string.ed_untitled) })
+                    relations.isEmpty() -> tr(R.string.rel_empty)
+                    else -> tr(R.string.rel_stats, ocs.size, relations.size)
                 },
                 actions = {
                     IconButton(onClick = { exportGraph() }) {
@@ -304,9 +296,6 @@ fun RelationScreen(
                         Icon(Icons.Outlined.CenterFocusStrong, contentDescription = tr(R.string.rel_relayout))
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
             )
         },
         floatingActionButton = {

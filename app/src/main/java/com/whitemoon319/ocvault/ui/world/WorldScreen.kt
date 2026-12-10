@@ -32,7 +32,7 @@ import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
 import top.yukonga.miuix.kmp.basic.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
-import androidx.compose.material3.TopAppBar
+import com.whitemoon319.ocvault.ui.design.OcTopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -84,20 +84,10 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(tr(R.string.world_title), style = MaterialTheme.typography.headlineMedium)
-                        Text(
-                            project?.name?.ifBlank { tr(R.string.world_proj_unnamed) } ?: tr(R.string.world_proj_none),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
+            OcTopAppBar(
+                title = tr(R.string.world_title),
+                subtitle = project?.name?.ifBlank { tr(R.string.world_proj_unnamed) }
+                    ?: tr(R.string.world_proj_none),
             )
         },
         floatingActionButton = {

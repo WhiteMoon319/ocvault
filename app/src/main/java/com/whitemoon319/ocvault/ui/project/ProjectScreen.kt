@@ -36,7 +36,7 @@ import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import androidx.compose.material3.TopAppBar
+import com.whitemoon319.ocvault.ui.design.OcTopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
@@ -105,7 +105,7 @@ fun ProjectScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
+            OcTopAppBar(
                 navigationIcon = {
                     if (onBack != null) {
                         IconButton(onClick = onBack) {
@@ -116,25 +116,14 @@ fun ProjectScreen(
                         }
                     }
                 },
-                title = {
-                    Column {
-                        Text(tr(R.string.tab_projects), style = MaterialTheme.typography.headlineMedium)
-                        Text(
-                            if (projects.isEmpty()) tr(R.string.proj_empty)
-                            else tr(R.string.proj_subtitle_count, projects.size, allOcs.size),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
+                title = tr(R.string.tab_projects),
+                subtitle = if (projects.isEmpty()) tr(R.string.proj_empty)
+                else tr(R.string.proj_subtitle_count, projects.size, allOcs.size),
                 actions = {
                     IconButton(onClick = onOpenSettings) {
                         Icon(Icons.Outlined.Settings, contentDescription = tr(R.string.label_settings))
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
             )
         },
         floatingActionButton = {
