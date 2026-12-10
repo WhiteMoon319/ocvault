@@ -23,17 +23,21 @@ class ConflictMergeTest {
 
     private val server = """{"id":"x","name":"李世民","subtitle":"天策上将","role":"太子"}"""
 
+    /*
+     * 注意 key 的格式：`PayloadDelta.walk` 用 `"$path/$k"` 拼，初始 path 是
+     * 空串，所以顶层字段的路径是 `/role` 而不是 `role`。
+     */
     @Test
     fun choices_lists_only_differences() {
         val c = ConflictMerge.choices(local, server)
-        assertEquals(setOf("subtitle", "role"), c.map { it.key }.toSet())
+        assertEquals(setOf("/subtitle", "/role"), c.map { it.key }.toSet())
         /* 两边一样的 name 不该出现 */
-        assertTrue(c.none { it.key == "name" })
+        assertTrue(c.none { it.key == "/name" })
     }
 
     @Test
     fun choices_carry_both_values() {
-        val role = ConflictMerge.choices(local, server).first { it.key == "role" }
+        val role = ConflictMerge.choices(local, server).first { it.key == "/role" }
         assertEquals("皇子", role.localValue)
         assertEquals("太子", role.serverValue)
         assertEquals("身份", role.label)
@@ -53,7 +57,7 @@ class ConflictMergeTest {
     @Test
     fun merge_mixed_takes_both_sides() {
         /* 定位用服务端的、身份用本地的 */
-        val out = ConflictMerge.merge(local, server, setOf("role"))
+        val out = ConflictMerge.merge(local, server, setOf("/role"))
         assertJson(
             """{"id":"x","name":"李世民","subtitle":"天策上将","role":"皇子"}""",
             out,
@@ -73,6 +77,6 @@ class ConflictMergeTest {
         val l = """{"id":"x","fields":[{"name":"弱点","value":"怕火"}]}"""
         val s = """{"id":"x","fields":[{"name":"弱点","value":"怕水"}]}"""
         /* 硬塞索引路径进来也不该生效 —— 以服务端为准 */
-        assertJson(s, ConflictMerge.merge(l, s, setOf("fields/0/value")))
+        assertJson(s, ConflictMerge.merge(l, s, setOf("/fields/0/value")))
     }
 }
