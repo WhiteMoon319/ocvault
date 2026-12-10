@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
@@ -68,6 +69,7 @@ import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.text.diffText
+import com.whitemoon319.ocvault.ui.text.outlineOf
 import kotlinx.coroutines.delay
 
 /** 单篇超过这个字数就提示拆章。只提示，不截 —— 那是用户的稿子 */
@@ -104,6 +106,7 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     var showAi by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
     var showFind by remember { mutableStateOf(false) }
+    var showOutline by remember { mutableStateOf(false) }
     var findQ by remember { mutableStateOf("") }
     var replaceQ by remember { mutableStateOf("") }
     var findIndex by remember { mutableStateOf(0) }
@@ -130,6 +133,9 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
      * @Composable function」，而这行报错离真正的原因挺远。
      */
     val copySuffix = tr(R.string.art_copy_suffix)
+
+    /* 目录每次正文变了重扫：一万字扫一遍是毫秒级，比维护一份「脏了没」便宜 */
+    val outline = remember(field.text) { outlineOf(field.text) }
 
     /*
      * 所有命中位置。
@@ -250,6 +256,12 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 },
                 title = {},
                 actions = {
+                    IconButton(onClick = { showOutline = true }) {
+                        Icon(
+                            Icons.Outlined.MenuBook,
+                            contentDescription = tr(R.string.outline_title),
+                        )
+                    }
                     IconButton(onClick = { showFind = !showFind }) {
                         Icon(
                             Icons.Outlined.Search,
@@ -606,6 +618,45 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 ).show()
             },
             onDismiss = { showExport = false },
+        )
+    }
+
+    if (showOutline) {
+        AlertDialog(
+            onDismissRequest = { showOutline = false },
+            title = { Text(tr(R.string.outline_title)) },
+            text = {
+                if (outline.isEmpty()) {
+                    Text(
+                        tr(R.string.outline_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
+                        items(outline) { item ->
+                            Text(
+                                item.text,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        /*
+                                         * 把光标放到那一行 —— BasicTextField 会跟着滚过去。
+                                         * 不选中整行：光标比选区更轻，跳完还能继续写。
+                                         */
+                                        field = field.copy(selection = TextRange(item.offset))
+                                        showOutline = false
+                                    }
+                                    .padding(vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showOutline = false }) { Text(tr(R.string.label_close)) }
+            },
         )
     }
 }

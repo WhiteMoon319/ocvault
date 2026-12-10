@@ -132,6 +132,8 @@ internal object LiteraryMap {
     R.string.find_replace_all to R.string.find_replace_all_lit,
     R.string.find_none to R.string.find_none_lit,
     R.string.find_count to R.string.find_count_lit,
+    R.string.outline_title to R.string.outline_title_lit,
+    R.string.outline_empty to R.string.outline_empty_lit,
     R.string.label_article to R.string.label_article_lit,
     R.string.vol_title to R.string.vol_title_lit,
     R.string.vol_empty to R.string.vol_empty_lit,

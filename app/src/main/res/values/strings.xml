@@ -971,6 +971,11 @@
     <string name="find_none_lit">未见</string>
     <string name="find_count">%1$d/%2$d</string>
     <string name="find_count_lit">%1$d/%2$d</string>
+    <!-- 目录（从正文里认章节标题） -->
+    <string name="outline_title">目录</string>
+    <string name="outline_title_lit">篇目</string>
+    <string name="outline_empty">正文里还没认到章节。行首写「第一章」或「## 标题」就会自动收进来</string>
+    <string name="outline_empty_lit">文中未见章目。行首书「第一章」或「## 题」，自入此中</string>
     <!-- 卷：目录分组。以前只能靠文章里那个自由文本 book，改名要逐篇改 -->
     <string name="vol_title">卷</string>
     <string name="vol_title_lit">卷帙</string>
