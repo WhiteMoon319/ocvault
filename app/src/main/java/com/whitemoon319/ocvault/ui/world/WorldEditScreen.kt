@@ -28,7 +28,7 @@ import androidx.compose.material3.FilterChip
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import top.yukonga.miuix.kmp.basic.TextField
 import androidx.compose.material3.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import androidx.compose.material3.TextButton
@@ -270,26 +270,29 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                 }
             }
             item {
-                OutlinedTextField(
+                /*
+                 * miuix 的 TextField 没有 placeholder 参数：空态文案走 label，
+                 * 由 useLabelAsPlaceholder 决定是否在空态显示为占位符。
+                 * 这跟 M3 的「浮动 label + 独立 placeholder」是两套不同的做法。
+                 */
+                TextField(
                     value = entry.title,
                     onValueChange = { draft = entry.copy(title = it) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(tr(R.string.world_entry_title)) },
-                    placeholder = { Text(tr(R.string.world_entry_title_hint)) },
+                    label = tr(R.string.world_entry_title),
+                    useLabelAsPlaceholder = true,
                     singleLine = true,
-                    shape = MaterialTheme.shapes.medium,
                 )
             }
 
             item {
-                OutlinedTextField(
+                TextField(
                     value = entry.category,
                     onValueChange = { draft = entry.copy(category = it) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(tr(R.string.world_entry_kind)) },
-                    placeholder = { Text(tr(R.string.world_entry_kind_hint)) },
+                    label = tr(R.string.world_entry_kind),
+                    useLabelAsPlaceholder = true,
                     singleLine = true,
-                    shape = MaterialTheme.shapes.medium,
                 )
                 Spacer(Modifier.height(8.dp))
                 Text(
@@ -360,15 +363,14 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
             }
 
             item {
-                OutlinedTextField(
+                TextField(
                     value = entry.content,
                     onValueChange = { draft = entry.copy(content = it) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(tr(R.string.world_entry_body)) },
-                    placeholder = { Text(tr(R.string.world_entry_body_hint)) },
+                    label = tr(R.string.world_entry_body),
+                    useLabelAsPlaceholder = true,
                     minLines = 6,
                     maxLines = 20,
-                    shape = MaterialTheme.shapes.medium,
                 )
             }
             item {
