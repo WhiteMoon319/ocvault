@@ -317,6 +317,33 @@ private fun EventCard(
                     fontWeight = FontWeight.SemiBold,
                 )
             }
+            /*
+             * 谁干了什么。
+             *
+             * 和下面的「谁变了」并列：上面是动作（这几个人做了这件事），
+             * 下面是状态（这几个字段从旧值变成新值）。两件事都记，不互相替代。
+             */
+            if (event.actorIds.isNotEmpty() || event.action.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                val who = event.actorIds.mapNotNull { id ->
+                    val oc = ocById[id] ?: return@mapNotNull null
+                    if (oc.name.isBlank()) return@mapNotNull null
+                    /* 有生日就带上年龄：一块读「他做了什么、当时多大」最省事 */
+                    val age = TimelineMath.ageAt(eras, oc.birth, oc.death, event.stamp)
+                    if (age == null) oc.name else "${oc.name}（$age）"
+                }
+                Text(
+                    buildString {
+                        if (who.isNotEmpty()) append(who.joinToString("、"))
+                        if (event.action.isNotBlank()) {
+                            if (who.isNotEmpty()) append(" · ")
+                            append(event.action)
+                        }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
             changes.take(8).forEach { ch ->
                 val who = ocById[ch.targetId]?.name?.ifBlank { null }
                     ?: worldById[ch.targetId]?.title?.ifBlank { null }

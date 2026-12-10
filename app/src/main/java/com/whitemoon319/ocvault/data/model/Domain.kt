@@ -168,6 +168,14 @@ data class Oc(
      * `null` = 没填，年龄显示成「—」而不是 0：0 岁和不知道是两件事。
      */
     val birth: Stamp? = null,
+    /**
+     * 卒年。`null` = 还活着，或者作者没打算让他死。
+     *
+     * 和 [birth] 一样不参与覆盖层 —— 「他何时死」不是「某一刻他长什么样」。
+     * 它的用途是给年龄设一个上限：没有它的话，一个去世二十年的人在看
+     * 后世的时间点时还会继续变老。
+     */
+    val death: Stamp? = null,
     /** ARGB，存 Long 是因为 Compose 的 Color 不能直接序列化。默认跟主题主色同一个绿。 */
     val colorArgb: Long = 0xFF3F6B58,
     /**
@@ -519,6 +527,22 @@ data class TimelineEvent(
     val stamp: Stamp = Stamp(),
     /** 事件名，如「玄武门之变」。留空就显示时间本身 */
     val title: String = "",
+    /**
+     * 参与这一事件的人（角色 id）。
+     *
+     * ── 和 [overrides] 的分工 ──────────────────────────────────
+     *
+     * overrides 记的是「谁**变成了**什么」—— 状态变化，旧值到新值。
+     * 但作者写时间轴时更常见的诉求是「谁**干了**什么」：一件事发生了，
+     * 某几个人在场、动了手，而他们的档案字段一个都没改。
+     *
+     * 这两件事都得能记。只留 overrides 的话，作者要么写不出动作，
+     * 要么为了记动作硬造一个假的状态变化 —— 后者会污染「这一刻谁变了」
+     * 的摘要，一条真正的变化淹在十几条假变化里。
+     */
+    val actorIds: List<String> = emptyList(),
+    /** 一句话说明他们做了什么，如「伏兵于玄武门」。空 = 只记状态变化 */
+    val action: String = "",
     val note: String = "",
     /** 目标 id（oc / world）→ 字段名 → 值 */
     val overrides: Map<String, Map<String, String>> = emptyMap(),

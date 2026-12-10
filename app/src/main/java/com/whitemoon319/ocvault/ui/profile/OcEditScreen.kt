@@ -720,6 +720,18 @@ fun OcEditScreen(
                     enabled = atStamp == null,
                     onPick = { draft = oc.copy(birth = it) },
                 )
+                /*
+                 * 卒年。和生日一样不进覆盖层 —— 「他何时死」是事实，不是
+                 * 「某一刻他长什么样」。填了之后，看后世的时间点时他的年龄
+                 * 会停在这一年，而不是继续往上长。
+                 */
+                StampField(
+                    label = tr(R.string.ed_death),
+                    stamp = oc.death,
+                    eras = timeline.eras,
+                    enabled = atStamp == null,
+                    onPick = { draft = oc.copy(death = it) },
+                )
             }
 
             /*

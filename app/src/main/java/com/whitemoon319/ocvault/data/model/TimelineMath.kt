@@ -59,6 +59,30 @@ object TimelineMath {
     }
 
     /**
+     * 某人在某一刻多大，考虑卒年。
+     *
+     * ── 为什么包一层，不直接把 [ageYears] 拿去用 ────────────────
+     *
+     * ageYears 处理的是「生日还没到就减一岁」这类精度问题，它不知道卒年。
+     * 而时间轴上报年龄必须考虑卒年：不封顶的话，看公元 900 年的事件时，
+     * 公元 626 年就死了的人会显示 274 岁。
+     *
+     * 封顶的做法是「把目标时刻截到卒年，再交给 ageYears」—— 月日那套
+     * 逻辑一行都不用重复写。
+     */
+    fun ageAt(eras: List<Era>, birth: Stamp?, death: Stamp?, at: Stamp): Int? {
+        val b = birth ?: return null
+        val target = if (death != null) {
+            val d = absoluteYear(eras, death)
+            val t = absoluteYear(eras, at)
+            if (d != null && t != null && t > d) death else at
+        } else {
+            at
+        }
+        return ageYears(eras, b, target)
+    }
+
+    /**
      * 年龄。
      *
      * 规则：

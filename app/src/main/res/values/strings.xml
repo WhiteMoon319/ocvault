@@ -691,6 +691,12 @@
     <string name="tl_event_title_lit">此际何名</string>
     <string name="tl_event_note">备注</string>
     <string name="tl_event_note_lit">附记</string>
+    <string name="tl_event_action">做了什么</string>
+    <string name="tl_event_action_lit">所为何事</string>
+    <string name="tl_event_action_hint">一句话，如「伏兵于玄武门」</string>
+    <string name="tl_event_action_hint_lit">一语，如「伏兵玄武门」</string>
+    <string name="tl_event_actors">参与者</string>
+    <string name="tl_event_actors_lit">当事者</string>
     <string name="tl_overrides">这一刻谁变了</string>
     <string name="tl_overrides_lit">此际谁变</string>
     <string name="tl_override_baseline">基线：%1$s</string>
@@ -732,11 +738,13 @@
     <string name="tl_d_ymd_lit">%1$s%2$d年%3$d月%4$d日</string>
     <!-- 时间点入口 -->
     <string name="ed_birth">生日</string>
+    <string name="ed_death">卒年</string>
     <string name="wd_founded">建立</string>
     <string name="wd_ended">灭亡</string>
     <string name="stamp_unset">未设置</string>
     <string name="stamp_clear">清除</string>
     <string name="ed_birth_lit">生辰</string>
+    <string name="ed_death_lit">卒年</string>
     <string name="wd_founded_lit">立国</string>
     <string name="wd_ended_lit">亡国</string>
     <string name="stamp_unset_lit">未详</string>

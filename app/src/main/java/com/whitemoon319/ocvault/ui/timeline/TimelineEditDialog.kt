@@ -78,6 +78,9 @@ internal fun TimelineEditDialog(
     var day by remember(initial.id) { mutableStateOf(initial.stamp.day.toString()) }
     var title by remember(initial.id) { mutableStateOf(initial.title) }
     var note by remember(initial.id) { mutableStateOf(initial.note) }
+    /* 「谁干了什么」—— 和下面的 overrides（谁变成了什么）是两件事 */
+    var actorIds by remember(initial.id) { mutableStateOf(initial.actorIds) }
+    var action by remember(initial.id) { mutableStateOf(initial.action) }
 
     /*
      * 覆盖表用普通的 MutableMap 包在 state 里，而不是 mutableStateMapOf：
@@ -169,7 +172,47 @@ internal fun TimelineEditDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                /*
+                 * ── 谁干了什么 ────────────────────────────────────────
+                 *
+                 * 这一块和下面的「覆盖」是两件事：
+                 * 这里记动作（谁在场、做了什么），覆盖记状态（谁的哪个字段
+                 * 变成了什么）。作者往往只需要前者 —— 一件事发生了，但谁的
+                 * 档案字段都没改。
+                 */
                 OutlinedTextField(
+                    value = action,
+                    onValueChange = { action = it },
+                    label = { Text(tr(R.string.tl_event_action)) },
+                    placeholder = { Text(tr(R.string.tl_event_action_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (ocs.isNotEmpty()) {
+                    Text(
+                        tr(R.string.tl_event_actors),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Column {
+                        ocs.forEach { oc ->
+                            val on = oc.id in actorIds
+                            AssistChip(
+                                onClick = {
+                                    actorIds = if (on) actorIds - oc.id else actorIds + oc.id
+                                },
+                                label = {
+                                    Text(
+                                        oc.name.ifBlank { tr(R.string.ed_untitled) } +
+                                            if (on) " ✓" else ""
+                                    )
+                                },
+                                modifier = Modifier.padding(end = 8.dp, bottom = 4.dp),
+                            )
+                        }
+                    }
+                }
+OutlinedTextField(
                     value = note,
                     onValueChange = { note = it },
                     label = { Text(tr(R.string.tl_event_note)) },
@@ -205,6 +248,8 @@ internal fun TimelineEditDialog(
                     initial.copy(
                         stamp = stamp,
                         title = title.trim(),
+                        actorIds = actorIds,
+                        action = action.trim(),
                         note = note,
                         overrides = merged,
                     )
