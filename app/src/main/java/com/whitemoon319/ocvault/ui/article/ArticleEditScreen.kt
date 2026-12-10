@@ -98,6 +98,7 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
      * 请求照样跑完、结果还在；回来点开就能接着看。
      */
     var showAi by remember { mutableStateOf(false) }
+    var showExport by remember { mutableStateOf(false) }
     /*
      * 正文用 TextFieldValue 而不是 String：@ 引用要「插在光标处」，
      * 拿不到 selection 就只能追加到末尾，那没法用。
@@ -181,19 +182,7 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 },
                 title = {},
                 actions = {
-                    val ctx = androidx.compose.ui.platform.LocalContext.current
-                    IconButton(onClick = {
-                        val ok = saveMarkdown(
-                            ctx,
-                            safeName(a.title, "article") + ".md",
-                            markdownOf(a, ocs),
-                        )
-                        android.widget.Toast.makeText(
-                            ctx,
-                            ctx.getString(if (ok) R.string.art_export_ok else R.string.art_export_fail),
-                            android.widget.Toast.LENGTH_SHORT,
-                        ).show()
-                    }) {
+                    IconButton(onClick = { showExport = true }) {
                         Icon(
                             Icons.Outlined.IosShare,
                             contentDescription = tr(R.string.art_export),
@@ -435,6 +424,37 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 showAi = false
                 vm.clearPolish()
             },
+        )
+    }
+
+    if (showExport) {
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        ExportDialog(
+            onPick = { kind ->
+                showExport = false
+                /* 标题当文件名，导的是这一篇 */
+                val base = safeName(a.title, "article")
+                val ok = when (kind) {
+                    "txt" -> saveBytes(
+                        ctx, "$base.txt", "text/plain", textOf(a).toByteArray(Charsets.UTF_8),
+                    )
+
+                    "docx" -> saveBytes(
+                        ctx,
+                        "$base.docx",
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        docxOfAll(listOf(a)),
+                    )
+
+                    else -> saveMarkdown(ctx, "$base.md", markdownOf(a, ocs))
+                }
+                android.widget.Toast.makeText(
+                    ctx,
+                    ctx.getString(if (ok) R.string.art_export_ok else R.string.art_export_fail),
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            },
+            onDismiss = { showExport = false },
         )
     }
 }

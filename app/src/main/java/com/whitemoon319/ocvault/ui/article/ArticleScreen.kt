@@ -86,6 +86,7 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
     val logs by vm.writingLogs.collectAsStateWithLifecycle()
     var showVolumes by remember { mutableStateOf(false) }
     var showStats by remember { mutableStateOf(false) }
+    var showExport by remember { mutableStateOf(false) }
     var q by remember { mutableStateOf("") }
     var cat by remember { mutableStateOf<String?>(null) }
 
@@ -168,7 +169,6 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                     )
                 },
                 actions = {
-                    val ctx = androidx.compose.ui.platform.LocalContext.current
                     /* 卷：改名、排序、新建、删除。卷名以前只能一篇篇改 */
                     IconButton(onClick = { showVolumes = true }) {
                         Icon(
@@ -176,18 +176,7 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                             contentDescription = tr(R.string.vol_title),
                         )
                     }
-                    IconButton(onClick = {
-                        val ok = saveMarkdown(
-                            ctx,
-                            "尺素寸心-文章合集-${System.currentTimeMillis()}.md",
-                            markdownOfAll(shown),
-                        )
-                        android.widget.Toast.makeText(
-                            ctx,
-                            ctx.getString(if (ok) R.string.art_export_ok else R.string.art_export_fail),
-                            android.widget.Toast.LENGTH_SHORT,
-                        ).show()
-                    }) {
+                    IconButton(onClick = { showExport = true }) {
                         Icon(
                             Icons.Outlined.IosShare,
                             contentDescription = tr(R.string.art_export_all),
@@ -393,6 +382,83 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
     if (showStats) {
         WritingStatsDialog(logs = logs, onDismiss = { showStats = false })
     }
+
+    if (showExport) {
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        ExportDialog(
+            onPick = { kind ->
+                showExport = false
+                /* 文件名带时间戳：连导两次不会互相覆盖 */
+                val base = "尺素寸心-文章合集-${System.currentTimeMillis()}"
+                val ok = when (kind) {
+                    "txt" -> saveBytes(
+                        ctx, "$base.txt", "text/plain", textOfAll(shown).toByteArray(Charsets.UTF_8),
+                    )
+
+                    "docx" -> saveBytes(
+                        ctx,
+                        "$base.docx",
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        docxOfAll(shown),
+                    )
+
+                    else -> saveMarkdown(ctx, "$base.md", markdownOfAll(shown))
+                }
+                android.widget.Toast.makeText(
+                    ctx,
+                    ctx.getString(if (ok) R.string.art_export_ok else R.string.art_export_fail),
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            },
+            onDismiss = { showExport = false },
+        )
+    }
+}
+
+/**
+ * 选导出格式。
+ *
+ * ── 为什么是三个而不是一个 ──────────────────────────────────
+ *
+ * md 只对「发到自己的博客/GitHub」有用。作者的日常是发给朋友看、贴进投稿
+ * 系统、丢进群里 —— 那些场合要 txt 或 docx。之前只有 md 一个出口，等于
+ * 成品出不去。
+ */
+@Composable
+internal fun ExportDialog(
+    onPick: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr(R.string.exp_title)) },
+        text = {
+            Column {
+                listOf(
+                    Triple("txt", R.string.exp_txt, R.string.exp_txt_hint),
+                    Triple("docx", R.string.exp_docx, R.string.exp_docx_hint),
+                    Triple("md", R.string.exp_md, R.string.exp_md_hint),
+                ).forEach { (kind, label, hint) ->
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onPick(kind) }
+                            .padding(vertical = 10.dp),
+                    ) {
+                        Text(tr(label), style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            tr(hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) }
+        },
+    )
 }
 
 @Composable
