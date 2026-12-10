@@ -133,6 +133,15 @@ internal fun forceLayout(
      * 但用户要的是他摆的那张。
      */
     pinned: Map<String, Offset> = emptyMap(),
+    /**
+     * 同组引力：
+     *
+     * 同一世界条目下的角色互相吸引，自然聚成一簇。
+     *
+     * 系数只有关系边的一半 —— 同属一个阵营不等于彼此有私交，拉得太紧会让
+     * 布局看起来像「他们有关系」，那是误导。这里只要「靠近」，不要「贴着」。
+     */
+    affinity: List<Pair<String, String>> = emptyList(),
     iterations: Int = 160,
 ): Map<String, Offset> {
     if (ids.isEmpty() || width <= 0f || height <= 0f) return emptyMap()
@@ -206,6 +215,19 @@ internal fun forceLayout(
             val d = pa - pb
             val dist = sqrt(d.x * d.x + d.y * d.y).coerceAtLeast(0.01f)
             val f = (dist * dist) / k * 0.055f
+            val ux = d.x / dist
+            val uy = d.y / dist
+            disp[a] = (disp[a] ?: Offset.Zero) - Offset(ux * f, uy * f)
+            disp[b] = (disp[b] ?: Offset.Zero) + Offset(ux * f, uy * f)
+        }
+
+        /* 同组引力：比关系边弱，只求靠近不求贴合 */
+        affinity.forEach { (a, b) ->
+            val pa = pos[a] ?: return@forEach
+            val pb = pos[b] ?: return@forEach
+            val d = pa - pb
+            val dist = sqrt(d.x * d.x + d.y * d.y).coerceAtLeast(0.01f)
+            val f = (dist * dist) / k * 0.022f
             val ux = d.x / dist
             val uy = d.y / dist
             disp[a] = (disp[a] ?: Offset.Zero) - Offset(ux * f, uy * f)

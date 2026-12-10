@@ -289,7 +289,28 @@ internal fun GraphArea(
                 if (v.size < 2) null else id to Offset(v[0] * w, v[1] * h)
             }.toMap()
         }
-        val base = remember(idKey, edgeKey, w, h, pinned) {
+        /*
+         * 聚类引力：同一个标签下的角色互相靠近。
+         *
+         * 只用**第一个**标签做归属。一个角色挂两个标签时，如果两个组
+         * 都拉它，它会被扯在中间，而且两簇都变形 —— 取第一个，规则简单、
+         * 用户也能预料（标签顺序是他自己排的）。
+         *
+         * 为什么不用世界条目：那份数据更准（阵营），但 GraphArea 拿不到
+         * worlds。标签是现成的，而且是作者自己打的，效果差不多。
+         */
+        val affinity = remember(ocs) {
+            val byTag = HashMap<String, MutableList<String>>()
+            ocs.forEach { oc ->
+                oc.tags.firstOrNull { it.isNotBlank() }?.let { t ->
+                    byTag.getOrPut(t.trim()) { ArrayList() } += oc.id
+                }
+            }
+            byTag.values.flatMap { list ->
+                list.flatMapIndexed { i, a -> list.drop(i + 1).map { b -> a to b } }
+            }
+        }
+        val base = remember(idKey, edgeKey, w, h, pinned, affinity) {
             if (w <= 0f || h <= 0f) emptyMap()
             /*
              * 快速路径：每个节点都已经有位置，就不必再跑那 160 轮迭代。
@@ -306,6 +327,7 @@ internal fun GraphArea(
                 height = h,
                 minGap = minGap,
                 pinned = pinned,
+                affinity = affinity,
             )
         }
 
