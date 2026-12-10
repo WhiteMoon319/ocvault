@@ -15,10 +15,6 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.whitemoon319.ocvault.ui.theme.design.Design
-import com.whitemoon319.ocvault.ui.theme.design.DesignLanguage
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -400,39 +396,3 @@ fun OpaqueTheme(content: @Composable () -> Unit) {
     }
 }
 
-@Composable
-fun OcTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    content: @Composable () -> Unit,
-) {
-    val colors = if (darkTheme) DarkColors else LightColors
-    val view = LocalView.current
-    if (!view.isInEditMode) {
-        SideEffect {
-            val window = (view.context as Activity).window
-            WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
-        }
-    }
-    /*
-     * 两套设计语言在这里分流，结构照 SukiSU 的 KernelSUTheme(uiMode)：
-     *
-     *   MIUI X    → MiuixOcTheme   （MiuixTheme + 由 miuix 色板映射出的 M3 色）
-     *   Material3 → MaterialTheme （项目原有的暖纸 + 松烟绿）
-     *
-     * 是 if/else，不是「miuix 套在 M3 里」。嵌套会让两套色板同时存在，
-     * 屏幕上一半颜色来自 miuix、一半来自本项目，深浅不一。
-     */
-    val design by Design.language.collectAsStateWithLifecycle()
-    CompositionLocalProvider(LocalIndication provides NoIndication) {
-        if (design == DesignLanguage.Miuix) {
-            MiuixOcTheme(darkTheme = darkTheme, content = content)
-        } else {
-            MaterialTheme(
-                colorScheme = colors,
-                typography = AppTypography,
-                shapes = AppShapes,
-                content = content,
-            )
-        }
-    }
-}
