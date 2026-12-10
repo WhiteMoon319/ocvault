@@ -33,7 +33,6 @@ object AvatarStore {
     private fun dir(ctx: Context): File = File(ctx.filesDir, DIR).apply { if (!exists()) mkdirs() }
 
     fun fileOf(ctx: Context, name: String): File = File(dir(ctx), name)
-
     /**
      * 从相册选择的结果落盘。返回文件名，失败返回 null。
      *

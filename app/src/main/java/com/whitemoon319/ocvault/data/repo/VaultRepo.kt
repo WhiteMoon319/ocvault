@@ -819,11 +819,23 @@ class VaultRepo(
      * 「谁赢」的规则全部在 [MergePolicy.decide] 里 —— 这里只负责按决定写库。
      * 原来四个 if 散在这个函数里，每个都是某次「删了又冒出来」之后补的。
      */
-    suspend fun applyRemote(rec: SyncRecord): Boolean {
+    suspend fun applyRemote(rec: SyncRecord): Boolean = db.withTransaction {
+        /*
+         * 读 + 判 + 写必须在同一个事务里。
+         *
+         * 分开做的话有时间窗：读完 prev、判定「本地不 dirty，可以覆盖」，
+         * 然后在这个判断和 upsert 之间，用户编辑触发的那次 saveArticle
+         * 抢先写进来（dirty = true）—— 紧接着这次覆盖就把它抹掉，而且不报错。
+         * 丢的是最多 800ms 的输入，用户只会觉得「刚打的字没了」。
+         *
+         * [write] 早就这么干了（墓碑检查在事务内二次确认），这里补上同一道保障。
+         * Room 的写事务是串行的，事务内 get 到的 dirty 和随后的 upsert 之间
+         * 插不进第三条写。
+         */
         val remotePayload = rec.payload.toString()
         val prev = items.get(uid, rec.id)
 
-        return when (MergePolicy.decide(prev, rec)) {
+        when (MergePolicy.decide(prev, rec)) {
             MergeDecision.Insert -> {
                 items.upsert(
                     ItemEntity(
