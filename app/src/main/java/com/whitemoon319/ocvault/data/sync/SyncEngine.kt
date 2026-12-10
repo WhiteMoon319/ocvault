@@ -100,18 +100,31 @@ class SyncEngine(
      * 和服务端「每小时清一次墓碑」对齐，而不是「跟着用户点同步」。
      */
     suspend fun syncNow(): SyncReport {
-        val session = auth.current()
-            ?: return SyncReport(error = "未登录云端账号")
+        /*
+         * 前置条件按后端分。
+         *
+         * 自建服务要登录（token 就是身份）；WebDAV 是用户自己的网盘，
+         * 用 Basic 认证，不需要「登录」这一步 —— 只要配了地址就能同步。
+         * 这里如果还无条件要求 session，WebDAV 用户会一直看到「未登录云端账号」。
+         */
+        val cfg = SyncBackendStore.config.value
+        if (cfg.type == SyncBackendType.OcService && auth.current() == null) {
+            return SyncReport(error = "未登录云端账号")
+        }
+        if (cfg.type == SyncBackendType.WebDav && !cfg.davReady) {
+            return SyncReport(error = "未配置 WebDAV 地址")
+        }
+        val transport = SyncBackendStore.transport(ctx, auth)
 
         var pushed = 0
         var conflicts = 0
         var pulled = 0
 
         try {
-            val p = push(session.token)
+            val p = push(transport)
             pushed = p.pushed
             conflicts = p.conflicts
-            pulled = pull(session.token).pulled
+            pulled = pull(transport).pulled
             return SyncReport(pushed = pushed, pulled = pulled, conflicts = conflicts)
         /*
          * 取消不算同步失败。
@@ -151,7 +164,7 @@ class SyncEngine(
      * - 其它（未知状态）：**什么都不做**，保持 dirty 下次再试。
      *   按「成功」处理会把没推上去的记录标成已同步，那才是真丢数据。
      */
-    private suspend fun push(token: String): PushOutcome {
+    private suspend fun push(transport: SyncTransport): PushOutcome {
         var pushed = 0
         var conflicts = 0
 
@@ -160,7 +173,7 @@ class SyncEngine(
             val ops = batch.mapNotNull { toOp(it) }
             if (ops.isEmpty()) continue
 
-            val resp = OcApi.syncPush(token, SyncPushRequest(deviceId, ops))
+            val resp = transport.push(deviceId, ops)
             for (r in resp.results) {
                 when (r.status) {
                     "ok" -> {
@@ -193,13 +206,13 @@ class SyncEngine(
 
     private data class PullOutcome(val pulled: Int)
 
-    private suspend fun pull(token: String): PullOutcome {
+    private suspend fun pull(transport: SyncTransport): PullOutcome {
         var pulled = 0
         var since = repo.syncCursor()
         var rounds = 0
 
         while (rounds++ < MAX_PULL_ROUNDS) {
-            val resp = OcApi.syncPull(token, since, PULL_PAGE)
+            val resp = transport.pull(since, PULL_PAGE)
             resp.changes.forEach { rec ->
                 if (repo.applyRemote(rec)) pulled++
             }

@@ -46,6 +46,8 @@ import androidx.compose.ui.res.stringResource
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.appearance.Backdrop
+import com.whitemoon319.ocvault.data.sync.SyncBackendStore
+import com.whitemoon319.ocvault.data.sync.SyncBackendType
 import kotlinx.coroutines.launch
 import com.whitemoon319.ocvault.ui.text.StylePref
 import androidx.compose.runtime.LaunchedEffect
@@ -94,6 +96,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenWallpaper: () -> Unit,
     onOpenTrash: () -> Unit,
+    onOpenSyncBackend: () -> Unit,
 ) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
@@ -159,6 +162,8 @@ fun SettingsScreen(
     }
     val conflicts by vm.openConflicts.collectAsStateWithLifecycle()
     val syncState by vm.syncState.collectAsStateWithLifecycle()
+    /* 当前同步后端。改完回到这一页要立刻显示新名字，所以订阅 StateFlow */
+    val backendCfg by SyncBackendStore.config.collectAsStateWithLifecycle()
 
     /* ── 账号（M2）── */
     val session by vm.session.collectAsStateWithLifecycle()
@@ -415,6 +420,27 @@ fun SettingsScreen(
                                         color = MaterialTheme.colorScheme.primary,
                                     )
                                 }
+                            },
+                        )
+                        ListItemDivider()
+                        /*
+                         * 同步后端。默认是自建服务；换成 WebDAV 之后，
+                         * 上面那一行的行为完全不变 —— 换的只是数据往哪儿走。
+                         */
+                        SettingRow(
+                            title = tr(R.string.set_sync_backend),
+                            description = if (backendCfg.type == SyncBackendType.WebDav) {
+                                tr(R.string.set_sync_backend_dav)
+                            } else {
+                                tr(R.string.set_sync_backend_service)
+                            },
+                            onClick = onOpenSyncBackend,
+                            trailing = {
+                                Icon(
+                                    Icons.Outlined.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             },
                         )
                         if (conflicts.isNotEmpty()) {

@@ -58,6 +58,12 @@ class MainActivity : ComponentActivity() {
          * 用户上次选的那一套；但切换本身走 StateFlow，不需要重建 Activity。
          */
         Design.attach(this)
+        /*
+         * 同步后端（自建服务 / WebDAV）。
+         *
+         * 和登录态分开读：WebDAV 用户根本不会登录，但同步要能用。
+         */
+        com.whitemoon319.ocvault.data.sync.SyncBackendStore.attach(this)
 
         setContent {
             OcTheme {

@@ -461,6 +461,7 @@ fun VaultApp(
                         onBack = { nav.popBackStack() },
                         onOpenWallpaper = { nav.navigate("settings/backdrop") },
                         onOpenTrash = { nav.navigate("settings/trash") },
+                        onOpenSyncBackend = { nav.navigate("settings/sync-backend") },
                     )
                 }
                 /*
@@ -472,6 +473,11 @@ fun VaultApp(
                     WallpaperSettingsScreen(onBack = { nav.popBackStack() })
                 }
                 /* 回收站。同样不在 TABS 里，进来就没有底栏 */
+                composable("settings/sync-backend") {
+                    com.whitemoon319.ocvault.ui.settings.SyncBackendScreen(
+                        onBack = { nav.popBackStack() },
+                    )
+                }
                 composable("settings/trash") {
                     TrashScreen(vm = vm, onBack = { nav.popBackStack() })
                 }

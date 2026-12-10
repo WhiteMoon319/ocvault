@@ -1,0 +1,194 @@
+package com.whitemoon319.ocvault.data.webdav
+
+import android.content.Context
+import com.whitemoon319.ocvault.data.model.Kind
+import com.whitemoon319.ocvault.data.net.SyncOp
+import com.whitemoon319.ocvault.data.net.SyncOpResult
+import com.whitemoon319.ocvault.data.net.SyncPullResponse
+import com.whitemoon319.ocvault.data.net.SyncPushResponse
+import com.whitemoon319.ocvault.data.net.SyncRecord
+import com.whitemoon319.ocvault.data.sync.SyncTransport
+import kotlinx.serialization.json.Json
+
+/**
+ * 用 WebDAV 当同步后端。
+ *
+ * ── 和自建后端的语义对应 ────────────────────────────────────
+ *
+ * | 自建后端 | 这里 |
+ * |---|---|
+ * | 一行数据库记录 | 一个 JSON 文件：`{kind}/{id}.json` |
+ * | 服务端递增的 rev | 文件里自带的 rev（客户端维护，写入时 +1） |
+ * | 服务端比对 baseRev | `If-Match: <ETag>`，对不上服务端回 412 |
+ * | serverSeq 游标增量 | ETag 缓存：只有 ETag 变了才下载 |
+ * | 服务端裁决冲突并回传 server 版本 | 412 后自己 GET 一份当 server 版本 |
+ *
+ * 关键点是 **ETag 承担了 serverSeq + 服务端 rev 校验两个职责**：
+ * 它由服务端在每次写入后重新生成，客户端伪造不了，等价于「这份文件现在是
+ * 第几版」。所以冲突判据仍然不依赖设备时钟 —— 这一点比什么都重要。
+ *
+ * ── 为什么不用文件 mtime 当游标 ──────────────────────────────
+ *
+ * 大多数 WebDAV 服务器的 `getlastmodified` 只精确到秒。同一秒内改两条记录，
+ * 游标推过去之后剩下的那条就永远拉不到了。ETag 没有这个问题，它是内容哈希
+ * 或版本串，粒度是「每次写入」。
+ */
+class WebDavTransport(
+    private val ctx: Context,
+    private val client: WebDavClient,
+) : SyncTransport {
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        explicitNulls = false
+        encodeDefaults = true
+    }
+
+    /**
+     * ETag 缓存：`路径 → ETag`。
+     *
+     * 存 SharedPreferences 而不是 Room：这是「上次同步时看到的样子」，
+     * 丢了最多多下载一轮，不影响正确性；放进 Room 反而要加表、加迁移。
+     */
+    private val etagPrefs by lazy {
+        ctx.getSharedPreferences("oc_webdav_etag", Context.MODE_PRIVATE)
+    }
+
+    private fun pathOf(kind: String, id: String) = "$kind/$id.json"
+
+    override suspend fun push(deviceId: String, ops: List<SyncOp>): SyncPushResponse {
+        val results = ArrayList<SyncOpResult>(ops.size)
+        var maxSeq = 0L
+
+        for (op in ops) {
+            val path = pathOf(op.kind, op.id)
+            /* 现有那份（可能没有） */
+            val existingBytes = client.get(path)
+            val existing = existingBytes?.let { parseRecord(it) }
+            val existingEtag = if (existingBytes == null) null else etagOf(path)
+
+            if (existing != null && existing.rev != op.baseRev) {
+                /*
+                 * 版本对不上。这和自建后端返回 conflict 是一样的处境：
+                 * 把云端那一份原样交回去，由引擎决定是「内容相同就收工」
+                 * 还是「记一条冲突给用户选」。
+                 */
+                results.add(
+                    SyncOpResult(
+                        id = op.id,
+                        status = "conflict",
+                        rev = existing.rev,
+                        serverSeq = existing.serverSeq,
+                        server = existing,
+                    )
+                )
+                continue
+            }
+
+            val nextRev = op.baseRev + 1
+            val record = SyncRecord(
+                id = op.id,
+                kind = op.kind,
+                rev = nextRev,
+                serverSeq = System.currentTimeMillis(),
+                deleted = op.deleted,
+                payload = op.payload,
+                clientUpdatedAt = op.clientUpdatedAt,
+                updatedAt = System.currentTimeMillis(),
+            )
+            val body = json.encodeToString(SyncRecord.serializer(), record).toByteArray()
+
+            val newEtag = try {
+                client.put(
+                    path = path,
+                    bytes = body,
+                    /*
+                     * 有旧版本时必须带 If-Match：万一在「GET 到 PUT」这个
+                     * 窗口里别的设备写了一次，服务端会回 412，我们就能
+                     * 重新按冲突处理，而不是把人家的改动盖掉。
+                     */
+                    ifMatch = if (existing != null) existingEtag else null,
+                    createOnly = existing == null,
+                )
+            } catch (e: DavException) {
+                if (e.isPreconditionFailed) {
+                    /* 窗口里被别人抢先写了，重读一次按冲突上报 */
+                    val fresh = client.get(path)?.let { parseRecord(it) }
+                    results.add(
+                        SyncOpResult(
+                            id = op.id,
+                            status = "conflict",
+                            rev = fresh?.rev ?: 0,
+                            server = fresh,
+                        )
+                    )
+                    continue
+                }
+                throw e
+            }
+
+            if (newEtag.isNotEmpty()) rememberEtag(path, newEtag)
+            maxSeq = maxOf(maxSeq, record.serverSeq)
+            results.add(
+                SyncOpResult(
+                    id = op.id,
+                    status = "ok",
+                    rev = nextRev,
+                    serverSeq = record.serverSeq,
+                )
+            )
+        }
+        return SyncPushResponse(results = results, deviceId = deviceId, serverTime = System.currentTimeMillis())
+    }
+
+    override suspend fun pull(since: Long, limit: Int): SyncPullResponse {
+        val changes = ArrayList<SyncRecord>()
+        var maxSeq = since
+
+        for (kind in Kind.entries) {
+            val entries = runCatching { client.list(kind.wire) }
+                /* 目录不存在 = 这个类型还没有任何记录，不是错误 */
+                .getOrElse { if (it is DavException && it.isNotFound) emptyList() else throw it }
+
+            for (entry in entries) {
+                if (entry.isDirectory) continue
+                if (!entry.path.endsWith(".json")) continue
+                /*
+                 * 只下载 ETag 变过的。这是「增量」的全部来源 ——
+                 * 不再需要服务端维护游标。
+                 */
+                val known = etagOf(entry.path)
+                if (known.isNotEmpty() && known == entry.etag) {
+                    maxSeq = maxOf(maxSeq, entry.lastModified)
+                    continue
+                }
+                val bytes = client.get(entry.path) ?: continue
+                val rec = parseRecord(bytes) ?: continue
+                rememberEtag(entry.path, entry.etag)
+                changes.add(rec)
+                maxSeq = maxOf(maxSeq, entry.lastModified, rec.serverSeq)
+            }
+        }
+
+        return SyncPullResponse(
+            changes = changes,
+            /*
+             * WebDAV 没有单调递增的序列号，这里给的是「见到的最新修改时间」。
+             * 引擎拿它推进游标只影响下次要不要再扫一遍，不影响正确性 ——
+             * 是否下载由 ETag 决定。所以即使两台设备的时钟不一致也没关系。
+             */
+            serverSeq = maxSeq,
+            hasMore = false,
+        )
+    }
+
+    private fun parseRecord(bytes: ByteArray): SyncRecord? = runCatching {
+        json.decodeFromString(SyncRecord.serializer(), bytes.decodeToString())
+    }.getOrNull()
+
+    private fun etagOf(path: String): String = etagPrefs.getString(path, "").orEmpty()
+
+    private fun rememberEtag(path: String, etag: String) {
+        etagPrefs.edit().putString(path, etag).apply()
+    }
+}
