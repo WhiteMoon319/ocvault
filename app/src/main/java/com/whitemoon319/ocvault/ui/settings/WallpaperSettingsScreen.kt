@@ -53,6 +53,13 @@ import com.whitemoon319.ocvault.ui.components.SettingRow
 import com.whitemoon319.ocvault.ui.components.SettingsGroup
 import com.whitemoon319.ocvault.ui.components.SliderRow
 import com.whitemoon319.ocvault.ui.text.tr
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.TextButton
+import com.whitemoon319.ocvault.ui.theme.design.Design
+import com.whitemoon319.ocvault.ui.theme.design.DesignLanguage
+import com.whitemoon319.ocvault.ui.theme.design.LiquidGlass
 import kotlinx.coroutines.launch
 
 /**
@@ -86,6 +93,15 @@ fun WallpaperSettingsScreen(onBack: () -> Unit) {
     val monetOn by Backdrop.monet.collectAsStateWithLifecycle()
     /** MAA 用 customBackgroundEnabled 决定「有没有图可操作」；这里用文件是否设过 */
     val hasImage by Backdrop.hasImage.collectAsStateWithLifecycle()
+
+    /*
+     * 设计语言。
+     *
+     * 放在这一页最前面，而不是另开一页：它和背景图同属「外观」，而且只有两个
+     * 选项 —— 为一个二选一开一个二级页，只会让用户多点一次才知道里面是什么。
+     */
+    val design by Design.language.collectAsStateWithLifecycle()
+    var designPickerOpen by remember { mutableStateOf(false) }
 
     var cropSource by remember { mutableStateOf<Bitmap?>(null) }
     val cropPathState = rememberSaveable { mutableStateOf<String?>(null) }
@@ -153,6 +169,32 @@ fun WallpaperSettingsScreen(onBack: () -> Unit) {
             modifier = Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
             contentPadding = PaddingValues(vertical = 12.dp),
         ) {
+            /*
+             * 设计语言。它决定的是「整个外壳」，比背景图更外层，所以排在最前。
+             */
+            item {
+                Column {
+                    SettingsGroup {
+                        SettingRow(
+                            title = tr(R.string.set_design_language),
+                            description = tr(R.string.set_design_language_desc),
+                            onClick = { designPickerOpen = true },
+                            trailing = {
+                                Text(
+                                    text = if (design == DesignLanguage.Miuix) {
+                                        tr(R.string.set_design_miuix)
+                                    } else {
+                                        tr(R.string.set_design_material3)
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                        )
+                    }
+                }
+            }
+
             item {
                 Column {
                     SettingsGroup {
@@ -258,6 +300,53 @@ fun WallpaperSettingsScreen(onBack: () -> Unit) {
         }
     }
 
+    /*
+     * 设计语言二选一。
+     *
+     * 用对话框而不是 SegmentedButton：这里要放一段「低于 Android 12 会退化」的
+     * 说明，分段控件塞不下，而那句话是用户选之前就该知道的 —— 不然他会以为
+     * 玻璃坏了。
+     */
+    if (designPickerOpen) {
+        AlertDialog(
+            onDismissRequest = { designPickerOpen = false },
+            title = { Text(tr(R.string.set_design_pick)) },
+            text = {
+                Column {
+                    DesignOptionRow(
+                        label = tr(R.string.set_design_material3),
+                        selected = design == DesignLanguage.Material3,
+                        onClick = {
+                            Design.setLanguage(ctx, DesignLanguage.Material3)
+                            designPickerOpen = false
+                        },
+                    )
+                    DesignOptionRow(
+                        label = tr(R.string.set_design_miuix),
+                        selected = design == DesignLanguage.Miuix,
+                        onClick = {
+                            Design.setLanguage(ctx, DesignLanguage.Miuix)
+                            designPickerOpen = false
+                        },
+                    )
+                    if (!LiquidGlass.isSupported()) {
+                        Text(
+                            text = tr(R.string.set_design_miuix_unsupported),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { designPickerOpen = false }) {
+                    Text(tr(R.string.label_close))
+                }
+            },
+        )
+    }
+
     /* 全屏裁剪页：选图后先裁剪，确认才落盘；取消则清掉缓存里的源图 */
     val cropping = cropSource
     if (cropping != null) {
@@ -277,6 +366,35 @@ fun WallpaperSettingsScreen(onBack: () -> Unit) {
                 Backdrop.clearSourceCache(ctx)
                 if (!saved) Toast.makeText(ctx, importFailed, Toast.LENGTH_SHORT).show()
             },
+        )
+    }
+}
+
+/**
+ * 对话框里的一行单选。
+ *
+ * 整行可点（不只是那个 20dp 的圆点）：对话框里的行高 56dp，手指很容易落在
+ * 文字上。RadioButton 的 onClick 给 null，点击交给整行处理 ——
+ * 否则点圆点是选中、点文字是关闭，同一行两种结果。
+ */
+@Composable
+private fun DesignOptionRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 6.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(start = 8.dp),
         )
     }
 }
