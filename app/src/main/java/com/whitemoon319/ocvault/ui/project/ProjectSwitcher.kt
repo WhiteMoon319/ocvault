@@ -5,8 +5,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDropDown
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.whitemoon319.ocvault.ui.design.OcDropdownMenu
+import com.whitemoon319.ocvault.ui.design.OcDropdownMenuItem
 import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import com.whitemoon319.ocvault.ui.design.Icon
 import androidx.compose.material3.MaterialTheme
@@ -67,16 +67,16 @@ internal fun ProjectSwitcher(
                 modifier = Modifier.size(16.dp),
             )
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        OcDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             if (projects.isEmpty()) {
-                DropdownMenuItem(
+                OcDropdownMenuItem(
                     text = { Text(tr(R.string.proj_empty)) },
                     onClick = { open = false; onManage() },
                 )
             }
             projects.forEach { p ->
                 val label = if (p.name.isBlank()) tr(R.string.ed_untitled) else p.name
-                DropdownMenuItem(
+                OcDropdownMenuItem(
                     /* 用一个字符代替勾选图标：免得为这点东西再引一个 @Composable 字面量 */
                     text = { Text(if (p.id == current?.id) "✓ $label" else label, maxLines = 1) },
                     onClick = {
@@ -86,7 +86,7 @@ internal fun ProjectSwitcher(
                 )
             }
             HorizontalDivider()
-            DropdownMenuItem(
+            OcDropdownMenuItem(
                 text = { Text(tr(R.string.proj_manage)) },
                 onClick = { open = false; onManage() },
             )

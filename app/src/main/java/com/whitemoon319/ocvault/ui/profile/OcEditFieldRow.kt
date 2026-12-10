@@ -41,8 +41,8 @@ import com.whitemoon319.ocvault.ui.design.OcDialog
 import com.whitemoon319.ocvault.ui.design.OcAssistChip
 import com.whitemoon319.ocvault.ui.design.Checkbox
 import com.whitemoon319.ocvault.ui.design.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.whitemoon319.ocvault.ui.design.OcDropdownMenu
+import com.whitemoon319.ocvault.ui.design.OcDropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import com.whitemoon319.ocvault.ui.design.Icon
@@ -223,11 +223,11 @@ internal fun FieldRow(
                     modifier = Modifier.size(18.dp),
                 )
             }
-            DropdownMenu(
+            OcDropdownMenu(
                 expanded = menuOpen,
                 onDismissRequest = { menuOpen = false },
             ) {
-                DropdownMenuItem(
+                OcDropdownMenuItem(
                     text = { Text(tr(R.string.ed_move_up)) },
                     enabled = canMoveUp,
                     onClick = {
@@ -235,7 +235,7 @@ internal fun FieldRow(
                         onMoveUp()
                     },
                 )
-                DropdownMenuItem(
+                OcDropdownMenuItem(
                     text = { Text(tr(R.string.ed_move_down)) },
                     enabled = canMoveDown,
                     onClick = {
@@ -243,7 +243,7 @@ internal fun FieldRow(
                         onMoveDown()
                     },
                 )
-                DropdownMenuItem(
+                OcDropdownMenuItem(
                     text = { Text(tr(R.string.ed_field_delete), color = MaterialTheme.colorScheme.error) },
                     onClick = {
                         menuOpen = false

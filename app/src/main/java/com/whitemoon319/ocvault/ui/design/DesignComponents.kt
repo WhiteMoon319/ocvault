@@ -719,3 +719,60 @@ fun OcExtendedFab(
         },
     )
 }
+
+
+/* ═════════════════════════════════════════════════════════════════════════
+ * 下拉菜单。
+ *
+ * miuix 没有 DropdownMenu 这个成品 —— 它的是「底层布局 + 选项渲染」两个零件：
+ *   SuperListPopup(show, onDismissRequest) { ... }  负责弹出、定位、动画
+ *   DropdownImpl(text, index, isSelected, ...)       负责画一个选项
+ *
+ * 而项目用的是 M3 的形状：DropdownMenu { DropdownMenuItem(text, onClick) }。
+ * 这里把两者拼回那个形状：OcDropdownMenu 承载 SuperListPopup，
+ * 菜单项用自绘的一行（DropdownImpl 需要 index/isSelected，跟 M3 的语义对不上）。
+ *
+ * enableWindowDim = false：下拉菜单不是弹窗，底下的内容不该变暗。
+ * ═════════════════════════════════════════════════════════════════════════ */
+
+@Composable
+fun OcDropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    top.yukonga.miuix.kmp.extra.SuperListPopup(
+        show = expanded,
+        onDismissRequest = onDismissRequest,
+        enableWindowDim = false,
+        popupModifier = modifier,
+        content = {
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(vertical = 8.dp),
+                content = content,
+            )
+        },
+    )
+}
+
+@Composable
+fun OcDropdownMenuItem(
+    text: @Composable () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        text()
+    }
+}

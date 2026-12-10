@@ -30,8 +30,8 @@ import androidx.compose.material.icons.outlined.Settings
 import com.whitemoon319.ocvault.ui.design.OcDialog
 import com.whitemoon319.ocvault.ui.design.Button
 import com.whitemoon319.ocvault.ui.design.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.whitemoon319.ocvault.ui.design.OcDropdownMenu
+import com.whitemoon319.ocvault.ui.design.OcDropdownMenuItem
 import com.whitemoon319.ocvault.ui.design.Surface
 import top.yukonga.miuix.kmp.basic.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -307,12 +307,12 @@ fun ProfileScreen(
                                 onClick = { bulkMoveMenu = true },
                                 enabled = selected.isNotEmpty(),
                             ) { Text(tr(R.string.bulk_move)) }
-                            DropdownMenu(
+                            OcDropdownMenu(
                                 expanded = bulkMoveMenu,
                                 onDismissRequest = { bulkMoveMenu = false },
                             ) {
                                 projects.forEach { p ->
-                                    DropdownMenuItem(
+                                    OcDropdownMenuItem(
                                         text = { Text(p.name.ifBlank { tr(R.string.proj_unnamed) }) },
                                         onClick = {
                                             vm.moveOcsTo(selected.toList(), p.id)
@@ -436,9 +436,9 @@ fun ProfileScreen(
                         onClick = { sortMenu = true },
                         label = { Text(tr(sort.labelRes)) },
                     )
-                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
+                    OcDropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
                         OcSort.entries.forEach { s ->
-                            DropdownMenuItem(
+                            OcDropdownMenuItem(
                                 text = { Text(tr(s.labelRes)) },
                                 onClick = {
                                     sort = s
@@ -454,8 +454,8 @@ fun ProfileScreen(
                         onClick = { roleMenu = true },
                         label = { Text(roleFilter ?: tr(R.string.filter_role)) },
                     )
-                    DropdownMenu(expanded = roleMenu, onDismissRequest = { roleMenu = false }) {
-                        DropdownMenuItem(
+                    OcDropdownMenu(expanded = roleMenu, onDismissRequest = { roleMenu = false }) {
+                        OcDropdownMenuItem(
                             text = { Text(tr(R.string.filter_all)) },
                             onClick = {
                                 roleFilter = null
@@ -463,7 +463,7 @@ fun ProfileScreen(
                             },
                         )
                         Oc.ROLES.forEach { r ->
-                            DropdownMenuItem(
+                            OcDropdownMenuItem(
                                 text = { Text(r) },
                                 onClick = {
                                     roleFilter = r

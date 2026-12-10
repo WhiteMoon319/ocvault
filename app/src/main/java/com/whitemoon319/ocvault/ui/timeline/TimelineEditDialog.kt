@@ -18,8 +18,8 @@ import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Close
 import com.whitemoon319.ocvault.ui.design.OcDialog
 import com.whitemoon319.ocvault.ui.design.OcAssistChip
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.whitemoon319.ocvault.ui.design.OcDropdownMenu
+import com.whitemoon319.ocvault.ui.design.OcDropdownMenuItem
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -135,9 +135,9 @@ internal fun TimelineEditDialog(
                                 modifier = Modifier.size(18.dp),
                             )
                         }
-                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        OcDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                             eras.forEach { era ->
-                                DropdownMenuItem(
+                                OcDropdownMenuItem(
                                     text = { Text(era.name) },
                                     onClick = { eraId = era.id; expanded = false },
                                 )
