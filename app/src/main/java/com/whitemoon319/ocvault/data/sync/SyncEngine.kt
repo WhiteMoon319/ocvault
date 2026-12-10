@@ -260,7 +260,16 @@ class SyncEngine(
         var cur = ArrayList<ItemEntity>()
         var bytes = 0L
         for (e in items) {
-            val size = e.payload.length.toLong()
+            /*
+             * 按 UTF-8 字节数算，不是 String.length。
+             *
+             * `length` 是 UTF-16 码元数，一个汉字只算 1；而服务端量的是
+             * 字节（readBody 里 size 就是 Buffer 长度），汉字 3 字节。
+             *
+             * 用字符数当字节，4MB 的客户端预算在纯中文内容下实际是 12MB ——
+             * 服务端 MAX_PUSH_BODY 8MB 直接 413，而且整批回滚。
+             */
+            val size = e.payload.toByteArray(Charsets.UTF_8).size.toLong()
             val full = cur.size >= MAX_OPS_PER_PUSH || bytes + size > MAX_PUSH_BYTES
             if (cur.isNotEmpty() && full) {
                 out += cur

@@ -56,6 +56,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -765,9 +766,24 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         searchJob = scope.launch {
+            /*
+             * 防抖。
+             *
+             * `searchAll` 要读全表、把每份 payload 解析成对象。打「李世民」
+             * 三个字就是三次全表解码，而前两次的结果根本没机会显示 —— 用户
+             * 停手之前看到的东西都会被下一次覆盖。
+             *
+             * cancel 只能防「慢查询后到盖掉新结果」（那是它原来的用途），
+             * 防不住「每个字符都真跑一遍」。
+             */
+            delay(SEARCH_DEBOUNCE_MS)
             _searching.value = true
-            _searchHits.value = repo.searchAll(q)
-            _searching.value = false
+            try {
+                _searchHits.value = repo.searchAll(q)
+            } finally {
+                /* 取消时也要落回去，否则转圈永远不停 */
+                _searching.value = false
+            }
         }
     }
 
@@ -1748,6 +1764,9 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
          * 这个值不需要精确 —— 同步本来就只是把本地推上去，晚 5 秒没有代价。
          */
         const val AUTO_SYNC_MIN_GAP_MS = 5_000L
+
+        /** 搜索防抖。250ms 是「打字停顿」的下限，再短就起不到合并作用 */
+        const val SEARCH_DEBOUNCE_MS = 250L
     }
 
     fun clearSyncNote() {
