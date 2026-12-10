@@ -237,9 +237,6 @@ fun TimelineScreen(vm: VaultViewModel, onOpenArticle: (String) -> Unit = {}) {
  * 提前算成字符串再拼，比在 lambda 里赌编译器宽容可靠。
  */
 @Composable
-private fun spanPart(years: Long): String = tr(R.string.tl_span, years)
-
-@Composable
 private fun EventCard(
     event: TimelineEvent,
     prev: TimelineEvent?,

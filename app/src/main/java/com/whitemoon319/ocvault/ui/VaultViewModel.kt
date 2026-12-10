@@ -1075,9 +1075,6 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    suspend fun loadProject(id: String): Project? =
-        repo.listProjects().firstOrNull { it.id == id }
-
     /**
      * 删企划会连带删掉它下面的角色、世界、关系。
      * UI 必须二次确认，这里只负责执行。
@@ -1248,11 +1245,6 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun loadWorld(id: String): WorldEntry? = repo.getWorld(id)
 
-    fun deleteWorld(id: String) {
-        deletedIds += id
-        scope.launch { repo.delete(id) }
-    }
-
     /**
      * 删一个世界条目时，它下面的子孙也要一起打墓碑。
      *
@@ -1402,12 +1394,6 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     /* -------------------------- 设置 -------------------------- */
 
-    fun setAiEnabled(enabled: Boolean) = scope.launch {
-        val next = _settings.value.copy(aiEnabled = enabled)
-        repo.saveSettings(next)
-        _settings.value = next
-    }
-
     fun setDailyReminder(enabled: Boolean) = scope.launch {
         val next = _settings.value.copy(dailyReminder = enabled)
         repo.saveSettings(next)
@@ -1492,11 +1478,6 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      * 一份，改动全部从 VM 自己的函数进来（没有别的地方会写它）。做成 Flow 只会
      * 多一层「库里变了但界面不知道」的复杂度。
      */
-    fun reloadTimeline() = scope.launch {
-        val pid = _currentProjectId.value
-        _timeline.value = if (pid.isBlank()) Timeline() else repo.loadTimeline(pid)
-    }
-
     private fun commitTimeline(next: Timeline) {
         val stamped = next.copy(updatedAt = nowMs())
         _timeline.value = stamped
