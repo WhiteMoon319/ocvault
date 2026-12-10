@@ -7,6 +7,7 @@ import com.whitemoon319.ocvault.data.db.SyncStateEntity
 import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Kind
 import com.whitemoon319.ocvault.data.model.Article
+import com.whitemoon319.ocvault.data.model.allTags
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Project
 import com.whitemoon319.ocvault.data.model.Question
@@ -581,7 +582,7 @@ class VaultRepo(
                 .filter {
                     it.title.contains(q, true) ||
                         it.body.contains(q, true) ||
-                        it.tags.any { t -> t.contains(q, true) }
+                        it.allTags.any { t -> t.contains(q, true) }
                 }
                 .map { a ->
                     SearchHit(

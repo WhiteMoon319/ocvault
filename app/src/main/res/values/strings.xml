@@ -1003,7 +1003,9 @@
     <string name="art_tag_hint">加个标签</string>
     <string name="art_tag_hint_lit">添一签</string>
     <string name="art_tag_add">加</string>
+    <string name="art_tags_inline">正文里写的：%1$s</string>
     <string name="art_tag_add_lit">添之</string>
+    <string name="art_tags_inline_lit">文中自识：%1$s</string>
     <string name="world_articles">写到它的文章</string>
     <string name="world_articles_lit">述其之文</string>
     <string name="world_articles_none">还没有文章提到它</string>

@@ -66,6 +66,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.horizontalScroll
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.Article
+import com.whitemoon319.ocvault.data.model.inlineTagsOf
 import com.whitemoon319.ocvault.data.model.Era
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Stamp
@@ -897,6 +898,8 @@ private fun ArticleInfoDialog(
     /* 标签：输入框里的临时值和已确认的列表分开存，避免「边打边存」 */
     var tags by remember(article.id) { mutableStateOf(article.tags) }
     var tagInput by remember { mutableStateOf("") }
+    /* 正文里写的 #标签：只读，不存库（理由见 Tags.kt） */
+    val inline = remember(article.body) { inlineTagsOf(article.body) }
     var showMoment by remember { mutableStateOf(false) }
     val linked = remember(article.linkedOcIds, ocs) {
         article.linkedOcIds.mapNotNull { lid -> ocs.firstOrNull { it.id == lid }?.name }
@@ -974,6 +977,19 @@ private fun ArticleInfoDialog(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
+                /*
+                 * 正文里写的 #标签 单独列一行、不可点。
+                 *
+                 * 它们不存进 tags（存了删不掉），所以这里只能看不能删 ——
+                 * 要改就去正文改那几个字。不说清楚的话，用户会以为这里是坏的。
+                 */
+                if (inline.isNotEmpty()) {
+                    Text(
+                        tr(R.string.art_tags_inline, inline.joinToString(" ") { "#$it" }),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.outline,
+                    )
+                }
                 if (tags.isNotEmpty()) {
                     Column {
                         tags.forEach { t ->

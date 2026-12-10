@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.Article
+import com.whitemoon319.ocvault.data.model.allTags
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Volume
 import com.whitemoon319.ocvault.data.model.WritingLog
@@ -105,7 +106,7 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
      * 的问题，而现抓天然没有这个问题 —— 没有文章用的标签根本不存在。
      */
     val allTags = remember(articles) {
-        articles.flatMap { it.tags }
+        articles.flatMap { it.allTags }
             .map { it.trim() }
             .filter { it.isNotBlank() }
             .distinct()
@@ -118,7 +119,7 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
     val shown = remember(articles, q, cat, tag) {
         articles.filter { a ->
             (cat == null || a.category.trim() == cat) &&
-                (tag == null || tag in a.tags) &&
+                (tag == null || tag in a.allTags) &&
                 (q.isBlank() || a.title.contains(q, true) || a.body.contains(q, true))
         }
     }
@@ -526,9 +527,9 @@ private fun ArticleRow(a: Article, dragging: Boolean, onClick: () -> Unit) {
         Text(
             buildString {
                 append(tr(R.string.art_meta, a.category, a.wordCount))
-                if (a.tags.isNotEmpty()) {
+                if (a.allTags.isNotEmpty()) {
                     append("  ·  ")
-                    append(a.tags.joinToString(" ") { "#$it" })
+                    append(a.allTags.joinToString(" ") { "#$it" })
                 }
             },
             style = MaterialTheme.typography.labelSmall,

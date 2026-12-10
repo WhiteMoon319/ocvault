@@ -987,7 +987,9 @@
     <string name="art_tag_hint">Add a tag</string>
     <string name="art_tag_hint_lit">Add a tag</string>
     <string name="art_tag_add">Add</string>
+    <string name="art_tags_inline">Found in the text: %1$s</string>
     <string name="art_tag_add_lit">Add</string>
+    <string name="art_tags_inline_lit">Found in the text: %1$s</string>
     <string name="world_articles">Articles that mention it</string>
     <string name="world_articles_lit">Articles that mention it</string>
     <string name="world_articles_none">No article mentions it yet</string>
