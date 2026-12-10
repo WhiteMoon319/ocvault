@@ -100,7 +100,12 @@ private const val SOFT_LIMIT = 15_000
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
+fun ArticleEditScreen(
+    vm: VaultViewModel,
+    id: String,
+    onBack: () -> Unit,
+    onOpenOc: (String) -> Unit = {},
+) {
     var draft by remember(id) { mutableStateOf<Article?>(null) }
     var loaded by remember(id) { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -114,6 +119,7 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     var showExport by remember { mutableStateOf(false) }
     var showFind by remember { mutableStateOf(false) }
     var showOutline by remember { mutableStateOf(false) }
+    var showCast by remember { mutableStateOf(false) }
     var findQ by remember { mutableStateOf("") }
     var replaceQ by remember { mutableStateOf("") }
     var findIndex by remember { mutableStateOf(0) }
@@ -497,6 +503,17 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 TextButton(onClick = { showAi = true }) {
                     Text(tr(R.string.art_ai), style = MaterialTheme.typography.labelMedium)
                 }
+                /*
+                 * 设定速查。
+                 *
+                 * 移动端做不了「正文里悬停看卡片」—— BasicTextField 不支持点击
+                 * 文本内的某个词。所以退一步：把本篇涉及的角色和世界列出来，
+                 * 点一下跳过去看。写作时忘设定是真实痛点，但解决它不必推翻
+                 * 纯文本架构。
+                 */
+                TextButton(onClick = { showCast = true }) {
+                    Text(tr(R.string.art_cast), style = MaterialTheme.typography.labelMedium)
+                }
                 Text(
                     tr(R.string.art_words_n, a.wordCount),
                     style = MaterialTheme.typography.labelSmall,
@@ -657,6 +674,17 @@ fun ArticleEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 ).show()
             },
             onDismiss = { showExport = false },
+        )
+    }
+
+    if (showCast) {
+        CastDialog(
+            article = a,
+            ocs = ocs,
+            worlds = worlds,
+            eras = timeline.eras,
+            onOpenOc = onOpenOc,
+            onDismiss = { showCast = false },
         )
     }
 
@@ -1313,6 +1341,115 @@ private fun MentionDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text(tr(R.string.cancel)) }
+        },
+    )
+}
+
+/**
+ * 本篇涉及的设定速查。
+ *
+ * ── 为什么不是「正文里悬停看卡片」 ──────────────────────────
+ * 那个形态在移动端做不了：正文是 BasicTextField，它不支持点击文本内的某个词。
+ * 要做得换成自绘文本或富文本，等于推翻「一条记录一篇正文」的存储基础 ——
+ * 而那套基础（可 diff、可同步、可回滚）比一个悬浮卡值钱得多。
+ *
+ * 退一步的做法：把本篇关联的角色和世界列出来，点一下跳过去。
+ * 「写作时忘了设定」这个痛点是真的，但解法不必是富文本。
+ */
+@Composable
+private fun CastDialog(
+    article: Article,
+    ocs: List<Oc>,
+    worlds: List<WorldEntry>,
+    eras: List<Era>,
+    onOpenOc: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val cast = remember(article.linkedOcIds, ocs) {
+        article.linkedOcIds.mapNotNull { id -> ocs.firstOrNull { it.id == id } }
+    }
+    val places = remember(article.linkedWorldIds, worlds) {
+        article.linkedWorldIds.mapNotNull { id -> worlds.firstOrNull { it.id == id } }
+    }
+    /* 文章挂了时刻，年龄按那一刻算 —— 不然 618 年这一篇会显示他今天的岁数 */
+    val atLabel = article.stamp?.let { TimelineMath.timelineStampLabel(eras, it) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr(R.string.art_cast_title)) },
+        text = {
+            Column(
+                Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+            ) {
+                if (atLabel != null) {
+                    Text(
+                        tr(R.string.art_cast_at, atLabel),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
+                if (cast.isEmpty() && places.isEmpty()) {
+                    Text(
+                        tr(R.string.art_cast_empty),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    cast.forEach { oc ->
+                        val age = article.stamp?.let {
+                            TimelineMath.ageAt(eras, oc.birth, oc.death, it)
+                        }
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onOpenOc(oc.id)
+                                    onDismiss()
+                                }
+                                .padding(vertical = 8.dp),
+                        ) {
+                            Text(
+                                oc.name.ifBlank { tr(R.string.ed_untitled) },
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            val bits = listOfNotNull(
+                                oc.subtitle.takeIf { it.isNotBlank() },
+                                age?.let { tr(R.string.art_cast_age, it) },
+                            )
+                            if (bits.isNotEmpty()) {
+                                Text(
+                                    bits.joinToString(" · "),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    if (places.isNotEmpty()) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            tr(R.string.art_cast_worlds),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        places.forEach { w ->
+                            Text(
+                                w.title.ifBlank { tr(R.string.ed_untitled) } +
+                                    w.category.takeIf { it.isNotBlank() }
+                                        ?.let { c -> "（$c）" }.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(tr(R.string.label_close)) }
         },
     )
 }

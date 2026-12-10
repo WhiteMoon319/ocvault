@@ -490,6 +490,8 @@ fun VaultApp(
                         vm = vm,
                         id = back.arguments?.getString("id").orEmpty(),
                         onBack = { nav.popBackStack() },
+                        /* 设定速查里点角色：直接进他的编辑页 */
+                        onOpenOc = { nav.navigate("oc/$it") },
                     )
                 }
             }
