@@ -243,20 +243,39 @@ fun RelationScreen(
      * 都只留端点 —— 线没了，人也不该留。
      */
     val anyFilter = typeFilter.isNotEmpty() || worldFilter != null || atStamp != null
-    val graphOcs = remember(ocs, shownByType, anyFilter) {
+    /*
+     * 选了时刻，节点也要变成那一刻的样子。
+     *
+     * 线其实一直是按时刻过滤的（relationActiveAt），但节点用的是「现在」的
+     * 形态 —— 于是看 618 年的关系网，人的身份显示的是今天那个。角色页的
+     * 时刻模式早就会 applyOverrides，这里一直漏着。
+     *
+     * 时刻为 null 时完全不碰 ocs：正常浏览不该多做一遍覆盖展开。
+     */
+    val posedOcs = remember(ocs, atStamp, timeline) {
+        val st = atStamp ?: return@remember ocs
+        ocs.map { oc ->
+            TimelineMath.applyOverrides(
+                oc,
+                TimelineMath.overridesAt(timeline.eras, timeline.events, st, oc.id),
+            )
+        }
+    }
+    val graphOcs = remember(posedOcs, shownByType, anyFilter) {
         if (!anyFilter) {
-            ocs
+            posedOcs
         } else {
             val keep = HashSet<String>()
             shownByType.forEach {
                 keep.add(it.fromId)
                 keep.add(it.toId)
             }
-            ocs.filter { it.id in keep }
+            posedOcs.filter { it.id in keep }
         }
     }
 
-    val ocById = remember(ocs) { ocs.associateBy { it.id } }
+    /* 用变换后的：关系列表里的名字、定位也该是那一刻的 */
+    val ocById = remember(posedOcs) { posedOcs.associateBy { it.id } }
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
