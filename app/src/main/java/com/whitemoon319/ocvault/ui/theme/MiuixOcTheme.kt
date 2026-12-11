@@ -195,5 +195,49 @@ private fun ColorScheme.toMiuixColors(dark: Boolean): Colors {
         dividerLine = outlineVariant,
         error = error,
         onError = onError,
+
+        /*
+         * 下面这些之前没映射，靠 base.copy 保留 miuix 默认值 ——
+         * 也就是不跟随主题种子色，换色之后这些控件颜色不变。
+         */
+
+        /* miuix 的「普通按钮」默认背景就是 secondaryVariant */
+        secondaryVariant = secondaryContainer,
+        onSecondaryVariant = onSecondaryContainer,
+        secondaryContainerVariant = surfaceContainerHigh,
+        onSecondaryContainerVariant = onSurfaceVariant,
+
+        primaryVariant = primaryContainer,
+        onPrimaryVariant = onPrimaryContainer,
+
+        errorContainer = errorContainer,
+        onErrorContainer = onErrorContainer,
+        tertiaryContainer = tertiaryContainer,
+        onTertiaryContainer = onTertiaryContainer,
+        tertiaryContainerVariant = tertiaryContainer,
+
+        surfaceVariant = surfaceVariant,
+        onSurfaceSecondary = onSurfaceVariant,
+        onSurfaceVariantSummary = onSurfaceVariant,
+        onSurfaceVariantActions = onSurfaceVariant,
+        onSurfaceContainer = onSurface,
+        onSurfaceContainerVariant = onSurfaceVariant,
+        onSurfaceContainerHigh = onSurface,
+        onSurfaceContainerHighest = onSurface,
+
+        /* 禁用态：M3 没有独立 token，按 Material 惯例用 38% 透明度 */
+        disabledPrimary = primary.copy(alpha = 0.38f),
+        disabledOnPrimary = onPrimary.copy(alpha = 0.38f),
+        disabledPrimaryButton = primary.copy(alpha = 0.38f),
+        disabledOnPrimaryButton = onPrimary.copy(alpha = 0.38f),
+        disabledPrimarySlider = primary.copy(alpha = 0.38f),
+        disabledSecondary = secondary.copy(alpha = 0.38f),
+        disabledOnSecondary = onSecondary.copy(alpha = 0.38f),
+        disabledSecondaryVariant = secondaryContainer.copy(alpha = 0.38f),
+        disabledOnSecondaryVariant = onSecondaryContainer.copy(alpha = 0.38f),
+        disabledOnSurface = onSurface.copy(alpha = 0.38f),
+
+        /* 弹窗压暗层，取 M3 的 scrim */
+        windowDimming = scrim.copy(alpha = 0.32f),
     )
 }
