@@ -656,6 +656,13 @@
     <string name="ed_qa_count_lit">都 %1$s 条，出于日课</string>
     <string name="set_appearance">外观</string>
     <string name="set_appearance_lit">观感</string>
+    <string name="set_color_mode">深色模式</string>
+    <string name="set_color_mode_system">跟随系统</string>
+    <string name="set_color_mode_light">浅色</string>
+    <string name="set_color_mode_dark">深色</string>
+    <string name="set_theme_color">主题色</string>
+    <string name="set_palette_style">调色风格</string>
+    <string name="set_color_spec">色彩规范</string>
     <string name="set_design_language">设计语言</string>
     <string name="set_design_language_lit">形制</string>
     <string name="set_design_language_desc">Material 3 是贴底的实色导航栏；MIUI X 是悬浮胶囊加液态玻璃</string>
@@ -929,6 +936,13 @@
     <string name="proj_switch_none_lit">未择</string>
     <string name="proj_manage">管理企划</string>
     <string name="proj_manage_lit">理企划</string>
+    <string name="proj_current">当前</string>
+    <string name="proj_current_lit">在此</string>
+    <string name="proj_set_current">设为当前</string>
+    <string name="proj_set_current_lit">移至此</string>
+    <string name="proj_delete_menu">删除企划</string>
+    <string name="proj_delete_menu_lit">除企划</string>
+    <string name="proj_more_cd">更多操作</string>
     <!-- 档案：按时刻统一显示 -->
     <string name="prof_at_all">全部时刻</string>
     <string name="prof_at_all_lit">通时</string>
