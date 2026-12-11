@@ -15,7 +15,12 @@ cd ocvault
 ```
 
 - JDK 17+，Gradle 由 wrapper 提供（9.3.1 已入库，不需要另装）
-- AGP 9.1.1 / Kotlin 2.4.21（AGP 9 起内置 Kotlin）/ compileSdk 34 / minSdk 26 / build-tools 36.0.0
+- AGP 9.1.1 / Kotlin 2.4.21（AGP 9 起内置 Kotlin）/ compileSdk 37 / minSdk 26 /
+  targetSdk 36 / build-tools 36.0.0
+- **`compileSdk` 与 `targetSdk` 故意不相等，别顺手把它们改成一样：**
+  `compileSdk 37` 是 miuix-blur 的 AAR 元数据顶上去的（AGP 拒绝更低值），不代表
+  已经适配 Android 17；`targetSdk 36` 才是主动选的运行时行为目标。改之前先读
+  `app/build.gradle.kts` 里那段注释。
 - 用 Android Studio 直接 `Open` 也行，等 Gradle 同步完按运行
 
 不登录就是本地模式：所有数据在 `ocvault.db`，不联网、不需要账号。

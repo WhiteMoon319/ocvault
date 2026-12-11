@@ -196,6 +196,10 @@ miuix 官方 `TextStyles`：`Main` = 17sp（正文档）、`Button` = 17sp。项
 - 字号已经对齐，但**控件尺寸没对齐**：miuix 的按钮最小高度是 60dp、M3 是 40dp，
   同一排按钮在两种设计语言下高度不同。统一到哪个值需要先想清楚要不要牺牲
   可点区域（40dp 对小屏偏紧）
+- `compileSdk` 是 37、`targetSdk` 是 36，**两者故意不等**：37 是 miuix-blur 的 AAR
+  元数据顶上来的（AGP 拒绝更低值），不代表已经适配 Android 17；36 才是主动选的运行
+  目标。提到 36 之后只验证了「启动正常、edge-to-edge 不破、chip 不溢出」，15 / 16 的
+  行为变更（通知渠道细化、后台启动限制、精确闹钟策略）还没逐项过一遍
 - 没有本地编译验证：一切以 CI 为准。改 Compose API 时凭印象写会连错三轮
   （`TextStyle` 就是个例子：1.7 里段落属性叫 `textIndent`，`(spanStyle, paragraphStyle)`
   那个构造是 `internal`）

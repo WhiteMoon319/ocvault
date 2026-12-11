@@ -11,8 +11,9 @@
   （`git rev-list --count HEAD`），单调递增、不会撒谎：「第 53 个构建」就是第 53 次提交。
 - 这几个早期版本没有 tag，版本区间按 `versionName` 被修改的那次提交划分。
 - **本文所有 `versionCode` 都是用 `git rev-list --count <sha>` 实测的**，不是估的。
-- 构建环境：AGP 9.1.1 / Gradle 9.3.1（wrapper 已入库）/ Kotlin 2.4.21 / JDK 17+ /
-  build-tools 36.0.0 / compileSdk 34 / minSdk 26 / targetSdk 34。
+- 构建环境（**0.3.0 当时的值**，当前看 [DEVELOPING.md](docs/DEVELOPING.md)）：AGP 9.1.1 /
+  Gradle 9.3.1（wrapper 已入库）/ Kotlin 2.4.21 / JDK 17+ / build-tools 36.0.0 /
+  compileSdk 34 / minSdk 26 / targetSdk 34。
 
 ---
 
