@@ -26,7 +26,7 @@ import androidx.compose.foundation.layout.statusBars
 import com.whitemoon319.ocvault.ui.design.Button
 import com.whitemoon319.ocvault.ui.design.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import com.whitemoon319.ocvault.ui.design.OutlinedButton
 import com.whitemoon319.ocvault.ui.design.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,6 +59,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.createBitmap
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.text.tr
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -402,7 +403,7 @@ private fun WallpaperCropContent(
                 .fillMaxWidth()
                 .onSizeChanged { topBarHeight = it.height }
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
             horizontalArrangement = Arrangement.Start,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -427,12 +428,12 @@ private fun WallpaperCropContent(
                     )
                 )
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = 24.dp, vertical = 28.dp),
+                .padding(horizontal = Spacing.xxl, vertical = 28.dp),
             contentAlignment = Alignment.Center,
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(Spacing.snug),
             ) {
                 /* 窄屏（分屏 / 折叠屏 / 大字）下按钮自动换行，不会被裁掉 */
                 FlowRow(
@@ -440,7 +441,7 @@ private fun WallpaperCropContent(
                         10.dp,
                         Alignment.CenterHorizontally,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.snug),
                 ) {
                     OutlinedButton(
                         enabled = !isSaving,

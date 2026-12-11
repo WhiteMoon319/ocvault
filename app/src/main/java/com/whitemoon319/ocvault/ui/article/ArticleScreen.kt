@@ -21,15 +21,15 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.MenuBook
 import com.whitemoon319.ocvault.ui.design.OcDialog
-import top.yukonga.miuix.kmp.basic.TextButton
+import com.whitemoon319.ocvault.ui.design.TextButton
 import com.whitemoon319.ocvault.ui.design.OcExtendedFab
 import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import top.yukonga.miuix.kmp.basic.Scaffold
+import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.whitemoon319.ocvault.ui.design.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -39,7 +39,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
-import top.yukonga.miuix.kmp.basic.TextField
+import com.whitemoon319.ocvault.ui.design.TextField
 import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.allTags
@@ -211,7 +212,7 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
             OcExtendedFab(
                 onClick = { vm.createArticle { onOpen(it) } },
                 icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = { Text(tr(R.string.art_new)) },
+                text = { Text(tr(R.string.art_new), style = MaterialTheme.typography.titleSmall) },
             )
         },
     ) { pad ->
@@ -234,7 +235,7 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
 
                     useLabelAsPlaceholder = true,
                     singleLine = true,
-                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.padding(start = Spacing.lg, end = Spacing.sm)) },
                     trailingIcon = {
                         if (q.isNotEmpty()) {
                             IconButton(onClick = { q = "" }) {
@@ -244,16 +245,16 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = Spacing.lg),
                 )
                 if (cats.size > 1) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
+                            .padding(horizontal = Spacing.lg)
                             .horizontalScroll(rememberScrollState())
-                            .padding(vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(vertical = Spacing.tight),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                     ) {
                         OcFilterChip(
                             selected = cat == null,
@@ -294,7 +295,7 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                             tr(R.string.art_empty),
                             style = MaterialTheme.typography.titleMedium,
                         )
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(Spacing.tight))
                         Text(
                             tr(R.string.art_empty_hint),
                             style = MaterialTheme.typography.bodySmall,
@@ -317,7 +318,10 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                 else -> LazyColumn(
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(
-                        start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp,
+                        start = Spacing.lg,
+                        end = Spacing.lg,
+                        top = Spacing.xs,
+                        bottom = Spacing.fabClearance,
                     ),
                     verticalArrangement = Arrangement.spacedBy(0.dp),
                 ) {
@@ -327,7 +331,7 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                                 book.ifBlank { tr(R.string.art_uncategorized) },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(top = 18.dp, bottom = 4.dp),
+                                modifier = Modifier.padding(top = 18.dp, bottom = Spacing.xs),
                             )
                         }
                         items(list, key = { it.id }) { a ->
@@ -390,7 +394,7 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                             tr(R.string.art_drag_hint),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.padding(top = 16.dp),
+                            modifier = Modifier.padding(top = Spacing.lg),
                         )
                     }
                 }
@@ -485,7 +489,7 @@ internal fun ExportDialog(
                         Modifier
                             .fillMaxWidth()
                             .clickable { onPick(kind) }
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = Spacing.snug),
                     ) {
                         Text(tr(label), style = MaterialTheme.typography.bodyMedium)
                         Text(
@@ -514,7 +518,7 @@ private fun ArticleRow(a: Article, dragging: Boolean, onClick: () -> Unit) {
                 else Color.Transparent
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 12.dp),
+            .padding(horizontal = Spacing.sm, vertical = Spacing.md),
     ) {
         Text(
             a.title.ifBlank { tr(R.string.art_untitled) },
@@ -535,7 +539,7 @@ private fun ArticleRow(a: Article, dragging: Boolean, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(Spacing.xs))
         Text(
             buildString {
                 append(tr(R.string.art_meta, a.category, a.wordCount))
@@ -584,7 +588,7 @@ private fun VolumeDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.vol_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 if (volumes.isEmpty()) {
                     Text(
                         tr(R.string.vol_empty),
@@ -660,7 +664,7 @@ private fun VolumeRow(
     onRemove: () -> Unit,
 ) {
     var draft by remember(name) { mutableStateOf(name) }
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextField(
                 value = draft,
@@ -714,7 +718,7 @@ private fun WritingSummary(logs: List<WritingLog>, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(horizontal = Spacing.xl, vertical = Spacing.snug),
     )
 }
 
@@ -759,7 +763,7 @@ private fun WritingStatsDialog(logs: List<WritingLog>, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.stat_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.tight)) {
                 Text(
                     tr(R.string.stat_total, logs.sumOf { it.words }),
                     style = MaterialTheme.typography.labelLarge,

@@ -20,12 +20,12 @@ import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.Scaffold
+import com.whitemoon319.ocvault.ui.design.TextField
+import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Slider
 import com.whitemoon319.ocvault.ui.design.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.whitemoon319.ocvault.ui.design.TextButton
+import com.whitemoon319.ocvault.ui.design.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +46,7 @@ import com.whitemoon319.ocvault.ui.VaultViewModel
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.ui.text.tr
 import androidx.compose.material.icons.outlined.History
@@ -172,7 +173,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.outline,
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(Spacing.tight))
             }
             item {
                 /*
@@ -181,9 +182,9 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                  * 显示成「一个都没选」，作者一碰就把它清空了。
                  */
                 val pickedTypes = rel.typeList
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.tight)) {
                     typeOptions.chunked(4).forEach { rowTypes ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             rowTypes.forEach { type ->
                                 OcFilterChip(
                                     selected = type in pickedTypes,
@@ -209,7 +210,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                     OcTextButtonEx(tr(R.string.rel_type_add), onClick = { showAddType = true })
                 }
                 if (pickedTypes.isEmpty()) {
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(Spacing.xs))
                     Text(
                         tr(R.string.red_kinds_empty),
                         style = MaterialTheme.typography.labelSmall,
@@ -300,7 +301,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             }
 
             item {
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Spacing.sm))
                 Text(
                     tr(R.string.world_autosave_hint),
                     style = MaterialTheme.typography.labelSmall,
@@ -334,7 +335,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                      * 用户再也选不到它，也改不回去。
                      */
                     if (settings.relTypes.isNotEmpty()) {
-                        Spacer(Modifier.height(12.dp))
+                        Spacer(Modifier.height(Spacing.md))
                         Text(
                             tr(R.string.rel_type_custom),
                             style = MaterialTheme.typography.labelSmall,

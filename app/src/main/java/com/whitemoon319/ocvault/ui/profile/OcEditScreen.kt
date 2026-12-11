@@ -48,13 +48,11 @@ import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import top.yukonga.miuix.kmp.basic.Scaffold
+import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.whitemoon319.ocvault.ui.design.TextButton
+import com.whitemoon319.ocvault.ui.design.TextField
+import com.whitemoon319.ocvault.ui.design.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -97,6 +95,7 @@ import com.whitemoon319.ocvault.data.net.LintIssue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.timeline.StampField
@@ -259,14 +258,6 @@ fun OcEditScreen(
      * 也没有 label 的描边避让计算。这里用很淡的 surfaceVariant 当底、
      * 去掉底部指示线，看上去是一块浅色输入块，比描边更贴合内容型页面。
      */
-    val fieldColors = TextFieldDefaults.colors(
-        focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-        disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
-        focusedIndicatorColor = Color.Transparent,
-        unfocusedIndicatorColor = Color.Transparent,
-        disabledIndicatorColor = Color.Transparent,
-    )
     /*
      * 系统相册选择器（SAF / Photo Picker）。不需要任何存储权限 ——
      * 系统把选中的那一张以 URI 授权给本应用，我们只读一次就落盘。
@@ -564,9 +555,9 @@ fun OcEditScreen(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 start = 16.dp, end = 16.dp, bottom = 40.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
-            item { Spacer(Modifier.height(4.dp)) }
+            item { Spacer(Modifier.height(Spacing.xs)) }
 
             /*
              * 时间点选择器。
@@ -581,7 +572,7 @@ fun OcEditScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         OcFilterChip(
@@ -618,7 +609,7 @@ fun OcEditScreen(
                         )
                     }
                     if (atStamp != null) {
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(Spacing.xs))
                         Row(
                             Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -651,14 +642,14 @@ fun OcEditScreen(
                             .clip(CircleShape)
                             .clickable { pickAvatar.launch("image/*") },
                     )
-                    Spacer(Modifier.width(16.dp))
+                    Spacer(Modifier.width(Spacing.lg))
                     Column(Modifier.weight(1f)) {
                         Text(
                             tr(R.string.ed_avatar),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(Spacing.xs))
                         Text(
                             tr(R.string.ed_avatar_hint),
                             style = MaterialTheme.typography.bodySmall,
@@ -680,10 +671,9 @@ fun OcEditScreen(
                     value = oc.name,
                     onValueChange = { draft = oc.copy(name = it) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(tr(R.string.ed_name)) },
+                    label = tr(R.string.ed_name),
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
-                    colors = fieldColors,
                 )
             }
 
@@ -692,11 +682,10 @@ fun OcEditScreen(
                     value = oc.subtitle,
                     onValueChange = { draft = oc.copy(subtitle = it) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(tr(R.string.ed_subtitle)) },
-                    placeholder = { Text(tr(R.string.ed_subtitle_hint)) },
+                    label = tr(R.string.ed_subtitle),
+                    placeholder = tr(R.string.ed_subtitle_hint),
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
-                    colors = fieldColors,
                 )
             }
             item {
@@ -755,7 +744,7 @@ fun OcEditScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(Spacing.sm))
                         Text(
                             if (oc.gallery.size >= GalleryStore.MAX_COUNT) {
                                 tr(R.string.ed_gallery_full)
@@ -766,12 +755,12 @@ fun OcEditScreen(
                             color = MaterialTheme.colorScheme.outline,
                         )
                     }
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(Spacing.tight))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         oc.gallery.forEach { b64 ->
@@ -784,12 +773,12 @@ fun OcEditScreen(
                             OcAssistChip(
                                 onClick = { pickGallery.launch("image/*") },
                                 label = { Text(tr(R.string.ed_gallery_add)) },
-                                leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                                leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.padding(start = Spacing.lg, end = Spacing.sm)) },
                             )
                         }
                     }
                     if (galleryFailed) {
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(Spacing.xs))
                         Text(
                             tr(R.string.ed_gallery_failed),
                             style = MaterialTheme.typography.labelSmall,
@@ -834,7 +823,7 @@ fun OcEditScreen(
                         }
                     }
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         OcAssistChip(
@@ -910,8 +899,8 @@ fun OcEditScreen(
             item {
                 Text(tr(R.string.ed_identity), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(Modifier.height(Spacing.tight))
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     Oc.ROLES.forEach { role ->
                         OcFilterChip(
                             selected = oc.role == role,
@@ -925,8 +914,8 @@ fun OcEditScreen(
             item {
                 Text(tr(R.string.ed_color), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Spacer(Modifier.height(Spacing.sm))
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.snug)) {
                     PRESET_COLORS.forEach { argb ->
                         val picked = oc.colorArgb.normalizedAccent() == argb
                         Box(
@@ -951,7 +940,7 @@ fun OcEditScreen(
             }
 
             item {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(Spacing.xs))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(tr(R.string.ed_fields), style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -978,8 +967,7 @@ fun OcEditScreen(
                     val idx = oc.fields.indexOfFirst { it.id == field.id }
                     FieldRow(
                         field = field,
-                        colors = fieldColors,
-                        dragging = draggingFieldId == field.id,
+                            dragging = draggingFieldId == field.id,
                         onDragStart = {
                             draggingFieldId = field.id
                             dragAccum = 0f
@@ -1049,7 +1037,7 @@ fun OcEditScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.outline,
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(Spacing.tight))
                 // tr 是 @Composable，只能在组合期取；onClick 是普通 lambda
                 val newFieldName = tr(R.string.ed_field_new)
                 OcAssistChip(
@@ -1057,7 +1045,7 @@ fun OcEditScreen(
                         draft = oc.copy(fields = oc.fields + OcField(name = newFieldName, value = ""))
                     },
                     label = { Text(tr(R.string.ed_field_add)) },
-                    leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.padding(start = Spacing.lg, end = Spacing.sm)) },
                 )
             }
 
@@ -1068,13 +1056,13 @@ fun OcEditScreen(
              */
             if (qaLogs.isNotEmpty()) {
                 item {
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(Spacing.xl))
                     Text(
                         tr(R.string.ed_qa_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(Spacing.xs))
                     Text(
                         tr(R.string.ed_qa_count, qaLogs.size),
                         style = MaterialTheme.typography.labelSmall,
@@ -1085,16 +1073,16 @@ fun OcEditScreen(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .padding(top = 12.dp, bottom = 4.dp),
+                            .padding(top = Spacing.md, bottom = Spacing.xs),
                     ) {
                         Text(
                             log.questionText,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(Spacing.xs))
                         Text(log.answer, style = MaterialTheme.typography.bodyMedium)
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(Spacing.xs))
                         Text(
                             log.date,
                             style = MaterialTheme.typography.labelSmall,
@@ -1106,7 +1094,7 @@ fun OcEditScreen(
 
             if (relatedArticles.isNotEmpty()) {
                 item {
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(Spacing.xl))
                     Text(
                         tr(R.string.art_related_n, relatedArticles.size),
                         style = MaterialTheme.typography.labelLarge,
@@ -1118,7 +1106,7 @@ fun OcEditScreen(
                         Modifier
                             .fillMaxWidth()
                             .clickable { onOpenArticle(a.id) }
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = Spacing.snug),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
@@ -1150,7 +1138,7 @@ fun OcEditScreen(
              */
             if (myRelations.isNotEmpty()) {
                 item {
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(Spacing.xl))
                     Text(
                         tr(R.string.ed_relation_n, myRelations.size),
                         style = MaterialTheme.typography.labelLarge,
@@ -1165,7 +1153,7 @@ fun OcEditScreen(
                         Modifier
                             .fillMaxWidth()
                             .clickable { onOpenRelation(r.id) }
-                            .padding(vertical = 10.dp),
+                            .padding(vertical = Spacing.snug),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
@@ -1203,7 +1191,7 @@ fun OcEditScreen(
             }
 
             item {
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(Spacing.xxl))
                 Text(
                     tr(R.string.ed_autosave_hint),
                     style = MaterialTheme.typography.labelSmall,

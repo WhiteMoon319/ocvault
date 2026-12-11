@@ -29,7 +29,7 @@ import com.whitemoon319.ocvault.ui.design.OcExtendedFab
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import top.yukonga.miuix.kmp.basic.Scaffold
+import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import com.whitemoon319.ocvault.ui.design.OcTopAppBar
 import androidx.compose.runtime.Composable
@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.text.tr
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -112,7 +113,7 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                     }
                 },
                 icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = { Text(tr(R.string.world_new)) },
+                text = { Text(tr(R.string.world_new), style = MaterialTheme.typography.titleSmall) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             )
@@ -129,7 +130,7 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Spacer(Modifier.height(64.dp))
                     Text(tr(R.string.world_empty), style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(Spacing.tight))
                     Text(
                         tr(R.string.world_empty_hint),
                         style = MaterialTheme.typography.bodySmall,
@@ -146,7 +147,11 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                 end = pad.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
             )
             .fillMaxSize(),
-                contentPadding = PaddingValues(start = 12.dp, end = 16.dp, bottom = 96.dp),
+                contentPadding = PaddingValues(
+                    start = Spacing.lg,
+                    end = Spacing.lg,
+                    bottom = Spacing.fabClearance,
+                ),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 items(rows, key = { it.entry.id }) { row ->
@@ -226,7 +231,7 @@ private fun WorldRow(
             .padding(start = (depth * 16).dp)
             .clip(MaterialTheme.shapes.small)
             .clickable { onClick() }
-            .padding(vertical = 8.dp, horizontal = 6.dp),
+            .padding(vertical = Spacing.sm, horizontal = Spacing.tight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // 展开箭头 / 占位，保证同一层的文字左边缘对齐
@@ -250,7 +255,7 @@ private fun WorldRow(
             }
         }
 
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(Spacing.xs))
 
         Text(
             entry.category,
@@ -262,7 +267,7 @@ private fun WorldRow(
                 .padding(horizontal = 5.dp, vertical = 1.dp),
         )
 
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(Spacing.sm))
 
         Text(
             text = entry.title.ifBlank { tr(R.string.ed_untitled) },
@@ -279,7 +284,7 @@ private fun WorldRow(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.outline,
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(Spacing.tight))
         }
 
         IconButton(onClick = onMove, modifier = Modifier.size(32.dp)) {

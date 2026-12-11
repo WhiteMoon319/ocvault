@@ -47,10 +47,10 @@ import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.Scaffold
+import com.whitemoon319.ocvault.ui.design.TextField
+import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.whitemoon319.ocvault.ui.design.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -93,6 +93,7 @@ import com.whitemoon319.ocvault.data.net.LintIssue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.timeline.StampField
 import com.whitemoon319.ocvault.ui.timeline.StampDialog
@@ -128,7 +129,7 @@ internal fun TagEditor(tags: List<String>, onChange: (List<String>) -> Unit) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(Spacing.tight))
         if (tags.isEmpty()) {
             Text(
                 tr(R.string.tag_empty),
@@ -147,7 +148,7 @@ internal fun TagEditor(tags: List<String>, onChange: (List<String>) -> Unit) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.tight),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 tags.forEach { t ->
@@ -165,7 +166,7 @@ internal fun TagEditor(tags: List<String>, onChange: (List<String>) -> Unit) {
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(Spacing.tight))
         TextField(
             value = input,
             onValueChange = { input = it },

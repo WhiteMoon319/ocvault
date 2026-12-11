@@ -53,10 +53,10 @@ import com.whitemoon319.ocvault.ui.design.OcExtendedFab
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import top.yukonga.miuix.kmp.basic.Scaffold
+import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Surface
 import com.whitemoon319.ocvault.ui.design.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.whitemoon319.ocvault.ui.design.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -104,6 +104,8 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.Radius
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.text.tr
 
 /*
@@ -143,19 +145,19 @@ internal fun SlotBox(
                 shape = shape,
             )
             .clickable { onTap() }
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = Spacing.sm, vertical = Spacing.tight),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (oc != null) {
             OcAvatar(oc = oc, size = 22.dp, modifier = Modifier.clip(CircleShape))
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(Spacing.tight))
         } else {
             Text(
                 if (index == 1) "①" else "②",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(Spacing.xs))
         }
         Text(
             oc?.name?.ifBlank { tr(R.string.ed_untitled) }
@@ -520,7 +522,7 @@ internal fun GraphArea(
                         size = if (isSel) 56.dp else 48.dp,
                         ring = true,
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(Spacing.xs))
                     Text(
                         text = oc.name.ifBlank { tr(R.string.ed_untitled) },
                         style = MaterialTheme.typography.labelSmall,
@@ -534,7 +536,6 @@ internal fun GraphArea(
                         text = oc.role,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.outline,
-                        fontSize = 9.sp,
                         maxLines = 1,
                     )
                 }
@@ -572,9 +573,9 @@ internal fun RelationScopeButton(
             .clickable { onClick() },
     ) {
         Row(
-            Modifier.padding(start = 18.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+            Modifier.padding(start = 18.dp, end = 14.dp, top = Spacing.snug, bottom = Spacing.snug),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
         ) {
             Text(
                 if (selectedName != null) {
@@ -639,14 +640,14 @@ internal fun RelationSheet(
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 /* 四角圆角：它是一张浮起来的卡片，不是贴底的抽屉 */
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(Radius.card),
                 tonalElevation = 3.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     /* 整张卡片停在胶囊上方 —— 白色底面不能铺到屏幕底，
                        否则底栏会像一张贴纸粘在抽屉下沿 */
-                    .padding(start = 12.dp, end = 12.dp, bottom = barInset)
-                    .shadow(16.dp, RoundedCornerShape(24.dp)),
+                    .padding(start = Spacing.md, end = Spacing.md, bottom = barInset)
+                    .shadow(16.dp, RoundedCornerShape(Radius.card)),
             ) {
                 Column(
                     Modifier
@@ -655,7 +656,7 @@ internal fun RelationSheet(
                     /* 抓手：告诉用户这块能往下拖/关 */
                     Box(
                         Modifier
-                            .padding(top = 10.dp)
+                            .padding(top = Spacing.snug)
                             .align(Alignment.CenterHorizontally)
                             .width(36.dp)
                             .height(4.dp)
@@ -665,7 +666,7 @@ internal fun RelationSheet(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 6.dp),
+                            .padding(start = Spacing.xl, end = Spacing.sm, top = Spacing.snug, bottom = Spacing.tight),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -700,8 +701,12 @@ internal fun RelationSheet(
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(
+                                start = Spacing.lg,
+                                end = Spacing.lg,
+                                bottom = Spacing.lg,
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                         ) {
                             items(relations, key = { it.id }) { rel ->
                                 RelationRow(
@@ -727,11 +732,11 @@ internal fun RelationRow(rel: Relation, from: Oc?, to: Oc?, onClick: () -> Unit)
         shape = MaterialTheme.shapes.medium,
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(10.dp),
+            Modifier.fillMaxWidth().padding(Spacing.snug),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (from != null) OcAvatar(from, size = 28.dp)
-            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            Column(Modifier.weight(1f).padding(horizontal = Spacing.snug)) {
                 Text(
                     "${from?.name?.ifBlank { "?" } ?: "?"} → ${to?.name?.ifBlank { "?" } ?: "?"}",
                     style = MaterialTheme.typography.bodyMedium,

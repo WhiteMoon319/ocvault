@@ -47,12 +47,11 @@ import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import top.yukonga.miuix.kmp.basic.Scaffold
+import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldColors
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.whitemoon319.ocvault.ui.design.TextButton
+import com.whitemoon319.ocvault.ui.design.TextField
+import com.whitemoon319.ocvault.ui.design.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -95,6 +94,7 @@ import com.whitemoon319.ocvault.data.net.LintIssue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.timeline.StampField
@@ -111,7 +111,6 @@ import com.whitemoon319.ocvault.ui.timeline.stampText
 @Composable
 internal fun FieldRow(
     field: OcField,
-    colors: TextFieldColors,
     dragging: Boolean,
     canMoveUp: Boolean,
     canMoveDown: Boolean,
@@ -163,20 +162,18 @@ internal fun FieldRow(
                 textStyle = MaterialTheme.typography.labelSmall,
                 singleLine = true,
                 shape = MaterialTheme.shapes.small,
-                colors = colors,
             )
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(Spacing.sm))
         TextField(
             value = field.value,
             onValueChange = { onChange(field.copy(value = it)) },
             modifier = Modifier.weight(1f),
-            placeholder = { Text("…", style = MaterialTheme.typography.bodySmall) },
+            placeholder = "…",
             textStyle = MaterialTheme.typography.bodyMedium,
             minLines = 1,
             maxLines = 8,
             shape = MaterialTheme.shapes.small,
-            colors = colors,
         )
         /*
          * 一行只放一个「⋮」，不塞三个图标。
@@ -190,7 +187,7 @@ internal fun FieldRow(
             IconButton(
                 onClick = { menuOpen = true },
                 modifier = Modifier
-                    .padding(top = 4.dp)
+                    .padding(top = Spacing.xs)
                     /*
                      * 长按 = 拖动排序。
                      *

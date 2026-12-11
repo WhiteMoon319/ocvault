@@ -23,9 +23,9 @@ import com.whitemoon319.ocvault.ui.design.OcDropdownMenuItem
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import top.yukonga.miuix.kmp.basic.TextField
+import com.whitemoon319.ocvault.ui.design.TextField
 import com.whitemoon319.ocvault.ui.design.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import com.whitemoon319.ocvault.ui.design.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.data.model.Era
 import com.whitemoon319.ocvault.data.model.Oc
@@ -115,7 +116,7 @@ internal fun TimelineEditDialog(
         text = {
             Column(
                 Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
                 Text(
                     stampText(eras, stamp),
@@ -145,7 +146,7 @@ internal fun TimelineEditDialog(
                         singleLine = true,
                         modifier = Modifier.width(96.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(Spacing.tight))
                     TextField(
                         value = month,
                         onValueChange = { month = it.filter(Char::isDigit).take(2) },
@@ -153,7 +154,7 @@ internal fun TimelineEditDialog(
                         singleLine = true,
                         modifier = Modifier.width(76.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(Spacing.tight))
                     TextField(
                         value = day,
                         onValueChange = { day = it.filter(Char::isDigit).take(2) },
@@ -205,7 +206,7 @@ internal fun TimelineEditDialog(
                                             if (on) " ✓" else ""
                                     )
                                 },
-                                modifier = Modifier.padding(end = 8.dp, bottom = 4.dp),
+                                modifier = Modifier.padding(end = Spacing.sm, bottom = Spacing.xs),
                             )
                         }
                     }
@@ -241,7 +242,7 @@ internal fun TimelineEditDialog(
                                         } + if (on) " ✓" else ""
                                     )
                                 },
-                                modifier = Modifier.padding(end = 8.dp, bottom = 4.dp),
+                                modifier = Modifier.padding(end = Spacing.sm, bottom = Spacing.xs),
                             )
                         }
                     }

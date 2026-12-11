@@ -27,11 +27,11 @@ import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.Scaffold
+import com.whitemoon319.ocvault.ui.design.TextField
+import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.whitemoon319.ocvault.ui.design.TextButton
+import com.whitemoon319.ocvault.ui.design.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -53,6 +53,7 @@ import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import kotlinx.coroutines.delay
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.timeline.StampField
@@ -197,7 +198,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 start = 16.dp, end = 16.dp, bottom = 40.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
             /*
              * 时间点选择器。和角色页一致：基线 + 这个条目出现过的每个时刻 + 新增。
@@ -209,7 +210,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         OcFilterChip(
@@ -239,7 +240,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                         )
                     }
                     if (atStamp != null) {
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(Spacing.xs))
                         Row(
                             Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -287,14 +288,14 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                     useLabelAsPlaceholder = true,
                     singleLine = true,
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Spacing.sm))
                 Text(
                     tr(R.string.world_entry_kind_note),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(6.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Spacer(Modifier.height(Spacing.tight))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.tight)) {
                     items(WorldEntry.SUGGESTED) { word ->
                         OcAssistChip(
                             onClick = { draft = entry.copy(category = word) },
@@ -324,7 +325,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                         .clip(MaterialTheme.shapes.medium)
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
                         .clickable { picking = true }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .padding(horizontal = 14.dp, vertical = Spacing.md),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -347,7 +348,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                         tint = MaterialTheme.colorScheme.outline,
                     )
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(Spacing.tight))
                 Text(
                     tr(R.string.world_parent_note),
                     style = MaterialTheme.typography.labelSmall,
@@ -395,7 +396,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                             tr(R.string.tl_span, span),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(start = 72.dp, bottom = 8.dp),
+                            modifier = Modifier.padding(start = 72.dp, bottom = Spacing.sm),
                         )
                     }
                 }
@@ -403,16 +404,16 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
 
             if (ocs.isNotEmpty()) {
                 item {
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(Spacing.xs))
                     Text(tr(R.string.world_entry_links), style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(Spacing.xs))
                     Text(
                         tr(R.string.world_entry_links_note),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(Spacing.sm))
                 }
                 item {
                     Column {
@@ -428,7 +429,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                                 label = {
                                     Text(oc.name.ifBlank { tr(R.string.ed_untitled) } + if (on) " ✓" else "")
                                 },
-                                modifier = Modifier.padding(end = 8.dp, bottom = 4.dp),
+                                modifier = Modifier.padding(end = Spacing.sm, bottom = Spacing.xs),
                             )
                         }
                     }
@@ -443,13 +444,13 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                  * 只在文章那边能看等于只能单向找。
                  */
                 val related = articles.filter { entry.id in it.linkedWorldIds }
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(Spacing.lg))
                 Text(
                     tr(R.string.world_articles),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(Spacing.tight))
                 if (related.isEmpty()) {
                     Text(
                         tr(R.string.world_articles_none),
@@ -463,7 +464,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                                 Modifier
                                     .fillMaxWidth()
                                     .clickable { onOpenArticle(a.id) }
-                                    .padding(vertical = 6.dp),
+                                    .padding(vertical = Spacing.tight),
                             ) {
                                 Text(
                                     a.title.ifBlank { tr(R.string.art_untitled) },
@@ -480,7 +481,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                 }
             }
             item {
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(Spacing.xxl))
                 Text(
                     tr(R.string.world_autosave_hint),
                     style = MaterialTheme.typography.labelSmall,

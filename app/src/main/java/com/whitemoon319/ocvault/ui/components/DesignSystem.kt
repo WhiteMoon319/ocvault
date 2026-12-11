@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.whitemoon319.ocvault.ui.theme.Radius
 import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.design.LocalMiuixUi
 
@@ -103,7 +104,7 @@ fun SectionHeader(
         text = text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(start = 4.dp, bottom = Spacing.sm),
+        modifier = modifier.padding(start = Spacing.xs, bottom = Spacing.sm),
     )
 }
 
@@ -330,9 +331,9 @@ fun Tag(
         color = contentColor,
         maxLines = 1,
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(Radius.inner))
             .background(containerColor)
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .padding(horizontal = Spacing.tight, vertical = 2.dp),
     )
 }
 
@@ -361,7 +362,7 @@ fun SliderRow(
     Column(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .padding(horizontal = Spacing.lg, vertical = Spacing.tight)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(

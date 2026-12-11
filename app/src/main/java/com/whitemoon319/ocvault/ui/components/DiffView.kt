@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.ui.components
 
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,7 +61,7 @@ fun DiffLineRow(r: DiffRow, modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .background(bg, RoundedCornerShape(3.dp))
-            .padding(horizontal = 6.dp, vertical = 3.dp),
+            .padding(horizontal = Spacing.tight, vertical = 3.dp),
         verticalAlignment = Alignment.Top,
     ) {
         /*
@@ -100,7 +101,7 @@ fun DiffLineRow(r: DiffRow, modifier: Modifier = Modifier) {
 @Composable
 fun FoldHint(hidden: Int) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.tight, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(

@@ -47,11 +47,11 @@ import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.Scaffold
+import com.whitemoon319.ocvault.ui.design.TextField
+import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.whitemoon319.ocvault.ui.design.TextButton
+import com.whitemoon319.ocvault.ui.design.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -94,6 +94,7 @@ import com.whitemoon319.ocvault.data.net.LintIssue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.timeline.StampField
 import com.whitemoon319.ocvault.ui.timeline.StampDialog
@@ -186,7 +187,7 @@ internal fun StructureDialog(
                     modifier = Modifier
                         .verticalScroll(rememberScrollState())
                         .imePadding(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.snug),
                 ) {
                     when {
                         busy -> {
@@ -195,7 +196,7 @@ internal fun StructureDialog(
                                     modifier = Modifier.size(18.dp),
                                     strokeWidth = 2.dp,
                                 )
-                                Spacer(Modifier.width(10.dp))
+                                Spacer(Modifier.width(Spacing.snug))
                                 Text(
                                     tr(R.string.ed_bg_sent),
                                     style = MaterialTheme.typography.bodySmall,
@@ -241,14 +242,14 @@ internal fun StructureDialog(
                                                 style = MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.SemiBold,
                                             )
-                                            Spacer(Modifier.width(6.dp))
+                                            Spacer(Modifier.width(Spacing.tight))
                                             Text(
                                                 "${(f.confidence * 100).toInt()}%",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.outline,
                                             )
                                             if (dup) {
-                                                Spacer(Modifier.width(6.dp))
+                                                Spacer(Modifier.width(Spacing.tight))
                                                 Text(
                                                     if (dupValue.isNullOrBlank()) tr(R.string.ed_dup_fill) else tr(R.string.ed_dup_overwrite),
                                                     style = MaterialTheme.typography.labelSmall,
@@ -364,7 +365,7 @@ internal fun LintDialog(
                     modifier = Modifier
                         .verticalScroll(rememberScrollState())
                         .imePadding(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md),
                 ) {
                     when {
                         stage?.busy == true -> Row(verticalAlignment = Alignment.CenterVertically) {
@@ -372,7 +373,7 @@ internal fun LintDialog(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
                             )
-                            Spacer(Modifier.width(10.dp))
+                            Spacer(Modifier.width(Spacing.snug))
                             Text(
                                 tr(R.string.ed_lint_running),
                                 style = MaterialTheme.typography.bodySmall,
@@ -394,10 +395,10 @@ internal fun LintDialog(
 
                         else -> {
                             issues.forEach { issue ->
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                                     Box(
                                         Modifier
-                                            .padding(top = 6.dp)
+                                            .padding(top = Spacing.tight)
                                             .size(8.dp)
                                             .clip(CircleShape)
                                             .background(levelColor(issue.level)),
@@ -407,7 +408,7 @@ internal fun LintDialog(
                                             issue.message,
                                             style = MaterialTheme.typography.bodyMedium,
                                         )
-                                        Spacer(Modifier.height(4.dp))
+                                        Spacer(Modifier.height(Spacing.xs))
                                         if (issue.evidence.isNotBlank()) {
                                             Text(
                                                 tr(R.string.ed_lint_evidence, issue.evidence),

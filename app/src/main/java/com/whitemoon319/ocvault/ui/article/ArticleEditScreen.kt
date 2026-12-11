@@ -35,10 +35,10 @@ import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.Scaffold
+import com.whitemoon319.ocvault.ui.design.TextField
+import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import com.whitemoon319.ocvault.ui.design.TextButton
 import com.whitemoon319.ocvault.ui.design.OcTopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.horizontalScroll
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.inlineTagsOf
@@ -320,7 +321,7 @@ fun ArticleEditScreen(
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = Spacing.lg, vertical = Spacing.snug),
                 decorationBox = { inner ->
                     Box {
                         if (a.title.isEmpty()) {
@@ -339,7 +340,7 @@ fun ArticleEditScreen(
             /* ── 查找替换 ── */
             if (showFind) {
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.xs),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -368,7 +369,7 @@ fun ArticleEditScreen(
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.padding(horizontal = 6.dp),
+                            modifier = Modifier.padding(horizontal = Spacing.tight),
                         )
                         IconButton(
                             onClick = { gotoMatch(findIndex - 1) },
@@ -429,7 +430,7 @@ fun ArticleEditScreen(
                 Modifier
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = Spacing.lg, vertical = Spacing.md),
             ) {
                 BasicTextField(
                     value = field,
@@ -477,9 +478,9 @@ fun ArticleEditScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                    .padding(horizontal = Spacing.sm, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
                 OcTextButtonEx(tr(R.string.art_mention), onClick = { showMention = true })
                 /*
@@ -513,7 +514,7 @@ fun ArticleEditScreen(
                         tr(R.string.art_too_long),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(end = 8.dp),
+                        modifier = Modifier.padding(end = Spacing.sm),
                     )
                 }
             }
@@ -694,7 +695,7 @@ fun ArticleEditScreen(
                                         field = field.copy(selection = TextRange(item.offset))
                                         showOutline = false
                                     }
-                                    .padding(vertical = 8.dp),
+                                    .padding(vertical = Spacing.sm),
                             )
                         }
                     }
@@ -753,11 +754,11 @@ private fun ArticleAiDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(tr(R.string.art_ai_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 when {
                     busy -> Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.size(10.dp))
+                        Spacer(Modifier.size(Spacing.snug))
                         Text(
                             tr(R.string.art_ai_running),
                             style = MaterialTheme.typography.bodyMedium,
@@ -810,7 +811,7 @@ private fun ArticleAiDialog(
                                 } else {
                                     LazyColumn(Modifier.heightIn(max = 260.dp)) {
                                         items(diff.changes) { h ->
-                                            Column(Modifier.padding(vertical = 4.dp)) {
+                                            Column(Modifier.padding(vertical = Spacing.xs)) {
                                                 val before = h.before.joinToString("").trim()
                                                 val after = h.after.joinToString("").trim()
                                                 if (before.isNotBlank()) {
@@ -852,7 +853,7 @@ private fun ArticleAiDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.size(4.dp))
+                        Spacer(Modifier.size(Spacing.xs))
                         OcFilterChip(
                             selected = mode == "polish",
                             onClick = { mode = "polish" },
@@ -863,7 +864,7 @@ private fun ArticleAiDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.size(4.dp))
+                        Spacer(Modifier.size(Spacing.xs))
                         Text(
                             tr(R.string.art_ai_limit),
                             style = MaterialTheme.typography.labelSmall,
@@ -933,7 +934,7 @@ private fun ArticleInfoDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.art_info)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 /*
                  * 从属：能点就别让人手打。
                  *
@@ -946,7 +947,7 @@ private fun ArticleInfoDialog(
                         Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.tight),
                     ) {
                         books.forEach { b ->
                             OcFilterChip(
@@ -970,7 +971,7 @@ private fun ArticleInfoDialog(
                         Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.tight),
                     ) {
                         cats.forEach { c ->
                             OcFilterChip(
@@ -1021,7 +1022,7 @@ private fun ArticleInfoDialog(
                             OcAssistChip(
                                 onClick = { tags = tags - t },
                                 label = { Text("$t ×") },
-                                modifier = Modifier.padding(end = 8.dp, bottom = 4.dp),
+                                modifier = Modifier.padding(end = Spacing.sm, bottom = Spacing.xs),
                             )
                         }
                     }
@@ -1060,7 +1061,7 @@ private fun ArticleInfoDialog(
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 ) {
                     Text(
                         tr(R.string.art_font),
@@ -1104,7 +1105,7 @@ private fun ArticleInfoDialog(
                                 label = {
                                     Text(oc.name.ifBlank { tr(R.string.ed_untitled) } + " ×")
                                 },
-                                modifier = Modifier.padding(end = 8.dp, bottom = 4.dp),
+                                modifier = Modifier.padding(end = Spacing.sm, bottom = Spacing.xs),
                             )
                         }
                     }
@@ -1134,7 +1135,7 @@ private fun ArticleInfoDialog(
                                         if (on) " ✓" else ""
                                 )
                             },
-                            modifier = Modifier.padding(end = 8.dp, bottom = 4.dp),
+                            modifier = Modifier.padding(end = Spacing.sm, bottom = Spacing.xs),
                         )
                     }
                 }
@@ -1214,7 +1215,7 @@ private fun ArticleInfoDialog(
                                         onStamp(ev.stamp)
                                         showMoment = false
                                     }
-                                    .padding(vertical = 8.dp),
+                                    .padding(vertical = Spacing.sm),
                             ) {
                                 Text(
                                     ev.title.ifBlank { tr(R.string.art_moment_untitled) },
@@ -1264,7 +1265,7 @@ private fun MentionDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Spacing.sm))
                 if (hits.isEmpty()) {
                     Text(
                         tr(R.string.art_mention_none),
@@ -1278,7 +1279,7 @@ private fun MentionDialog(
                                 Modifier
                                     .fillMaxWidth()
                                     .clickable { onPick(oc.name) }
-                                    .padding(vertical = 8.dp),
+                                    .padding(vertical = Spacing.sm),
                             ) {
                                 Text(
                                     oc.name.ifBlank { tr(R.string.art_untitled) },
@@ -1347,7 +1348,7 @@ private fun CastDialog(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(Spacing.tight))
                 }
                 if (cast.isEmpty() && places.isEmpty()) {
                     Text(
@@ -1367,7 +1368,7 @@ private fun CastDialog(
                                     onOpenOc(oc.id)
                                     onDismiss()
                                 }
-                                .padding(vertical = 8.dp),
+                                .padding(vertical = Spacing.sm),
                         ) {
                             Text(
                                 oc.name.ifBlank { tr(R.string.ed_untitled) },
@@ -1388,7 +1389,7 @@ private fun CastDialog(
                     }
                     if (places.isNotEmpty()) {
                         HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(Spacing.tight))
                         Text(
                             tr(R.string.art_cast_worlds),
                             style = MaterialTheme.typography.labelMedium,
@@ -1401,7 +1402,7 @@ private fun CastDialog(
                                         ?.let { c -> "（$c）" }.orEmpty(),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 4.dp),
+                                modifier = Modifier.padding(vertical = Spacing.xs),
                             )
                         }
                     }

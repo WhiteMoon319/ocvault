@@ -31,8 +31,8 @@ import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.Scaffold
+import com.whitemoon319.ocvault.ui.design.TextField
+import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import com.whitemoon319.ocvault.ui.design.OcTopAppBar
 import androidx.compose.runtime.Composable
@@ -42,7 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import com.whitemoon319.ocvault.ui.design.OcDialog
-import top.yukonga.miuix.kmp.basic.TextButton
+import com.whitemoon319.ocvault.ui.design.TextButton
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -60,6 +60,7 @@ import com.whitemoon319.ocvault.data.model.todayKey
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.ListItemDivider
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.ui.text.tr
 
@@ -138,7 +139,7 @@ fun QuizScreen(vm: VaultViewModel) {
                 start = 16.dp, end = 16.dp,
                 bottom = 40.dp + com.whitemoon319.ocvault.ui.components.LocalFloatingBarInset.current,
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
             /* ------------------------ 今天的问题 ------------------------ */
             if (q != null) {
@@ -155,7 +156,7 @@ fun QuizScreen(vm: VaultViewModel) {
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
                             )
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(Spacing.sm))
                             Text(
                                 prompt,
                                 style = MaterialTheme.typography.titleMedium,
@@ -169,7 +170,7 @@ fun QuizScreen(vm: VaultViewModel) {
                 /* ─────────────────── AI 出题（手动触发） ─────────────────── */
                 item {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.snug),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         OcAssistChip(
@@ -241,13 +242,13 @@ fun QuizScreen(vm: VaultViewModel) {
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(Spacing.tight))
                         /*
                          * 横向滚动而不是 take(4)：角色多一点就选不到后面的人，
                          * 而「问谁」恰恰是这个功能的核心 —— 问十个人得到十个答案，
                          * 才是档案真正的价值。
                          */
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             item {
                                 OcFilterChip(
                                     selected = pickedOcId == null,
@@ -289,7 +290,7 @@ fun QuizScreen(vm: VaultViewModel) {
                 }
 
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.snug)) {
                         OcAssistChip(
                             onClick = {
                                 if (answerText.isBlank()) return@OcAssistChip
@@ -315,12 +316,12 @@ fun QuizScreen(vm: VaultViewModel) {
                                 aiPicked = null
                             },
                             label = { Text(tr(R.string.quiz_save)) },
-                            leadingIcon = { Icon(Icons.Outlined.Check, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.padding(start = Spacing.lg, end = Spacing.sm)) },
                         )
                         OcAssistChip(
                             onClick = { showAddQuestion = !showAddQuestion },
                             label = { Text(if (showAddQuestion) tr(R.string.quiz_collapse) else tr(R.string.quiz_own)) },
-                            leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                            leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.padding(start = Spacing.lg, end = Spacing.sm)) },
                         )
                         /*
                          * 换一题。
@@ -362,7 +363,7 @@ fun QuizScreen(vm: VaultViewModel) {
                                 useLabelAsPlaceholder = true,
                                 minLines = 2,
                             )
-                            Spacer(Modifier.height(8.dp))
+                            Spacer(Modifier.height(Spacing.sm))
                             OcAssistChip(
                                 onClick = {
                                     if (newQuestionText.isBlank()) return@OcAssistChip
@@ -380,7 +381,7 @@ fun QuizScreen(vm: VaultViewModel) {
             /* ------------------------ 今天已答 ------------------------ */
             if (todayAnswered.isNotEmpty()) {
                 item {
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(Spacing.sm))
                     Text(
                         tr(R.string.quiz_today_n, todayAnswered.size),
                         style = MaterialTheme.typography.titleMedium,
@@ -398,9 +399,9 @@ fun QuizScreen(vm: VaultViewModel) {
             /* ------------------------- 年轮回看 ------------------------- */
             if (grouped.isNotEmpty()) {
                 item {
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(Spacing.lg))
                     HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(Spacing.lg))
                     Text(
                         tr(R.string.quiz_review),
                         style = MaterialTheme.typography.titleMedium,
@@ -416,7 +417,7 @@ fun QuizScreen(vm: VaultViewModel) {
 
                 grouped.forEach { (date, logs) ->
                     item(key = "d-$date") {
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(Spacing.snug))
                         Text(
                             date,
                             style = MaterialTheme.typography.labelSmall,
@@ -483,12 +484,12 @@ private fun AiQuestionRow(
                 if (selected) MaterialTheme.colorScheme.surfaceContainerLow
                 else Color.Transparent
             )
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = Spacing.lg, vertical = Spacing.md)
     ) {
         Text(qa.text, style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(5.dp))
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.snug),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -529,17 +530,17 @@ private fun AnswerRow(log: AnswerLog, highlighted: Boolean, onClick: () -> Unit)
                 }
             )
             .clickable { onClick() }
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(horizontal = Spacing.lg, vertical = Spacing.md)
     ) {
         Text(
             log.questionText,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(Spacing.tight))
         Text(log.answer, style = MaterialTheme.typography.bodyMedium)
         if (log.ocName.isNotBlank()) {
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Spacing.tight))
             Text(
                 "— ${log.ocName}",
                 style = MaterialTheme.typography.labelSmall,
@@ -574,7 +575,7 @@ private fun AnswerEditDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(Spacing.sm))
                 TextField(
                     value = text,
                     onValueChange = { text = it },
@@ -583,7 +584,7 @@ private fun AnswerEditDialog(
                     maxLines = 12,
                 )
                 if (confirming) {
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(Spacing.tight))
                     Text(
                         tr(R.string.ans_delete_confirm),
                         style = MaterialTheme.typography.labelSmall,

@@ -30,15 +30,17 @@ import com.whitemoon319.ocvault.ui.design.OcExtendedFab
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.Scaffold
+import com.whitemoon319.ocvault.ui.design.TextField
+import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import com.whitemoon319.ocvault.ui.design.TextButton
 import com.whitemoon319.ocvault.ui.design.OcTopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.Radius
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.ui.text.tr
 import androidx.compose.runtime.getValue
@@ -148,7 +150,7 @@ fun ProjectScreen(
                     showCreate = true
                 },
                 icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = { Text(tr(R.string.proj_new)) },
+                text = { Text(tr(R.string.proj_new), style = MaterialTheme.typography.titleSmall) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             )
@@ -162,7 +164,7 @@ fun ProjectScreen(
                 end = pad.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
             )
             .fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 100.dp),
+            contentPadding = PaddingValues(bottom = Spacing.fabClearance),
         ) {
             items(projects, key = { it.id }) { p ->
                 ProjectCard(
@@ -188,7 +190,7 @@ fun ProjectScreen(
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(tr(R.string.proj_empty), style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(Spacing.tight))
                             Text(
                                 tr(R.string.proj_empty_hint),
                                 style = MaterialTheme.typography.bodySmall,
@@ -284,15 +286,15 @@ private fun ProjectCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(18.dp),
+            .padding(horizontal = Spacing.lg, vertical = Spacing.tight),
+        shape = RoundedCornerShape(Radius.card),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
-                .padding(start = 16.dp, top = 14.dp, end = 4.dp, bottom = 14.dp),
+                .padding(start = Spacing.lg, top = 14.dp, end = Spacing.xs, bottom = 14.dp),
             verticalAlignment = Alignment.Top,
         ) {
             /*
@@ -315,7 +317,7 @@ private fun ProjectCard(
                     fontWeight = FontWeight.SemiBold,
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(Spacing.md))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -326,20 +328,20 @@ private fun ProjectCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (isCurrent) {
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(Spacing.sm))
                         Text(
                             tr(R.string.proj_current),
                             style = MaterialTheme.typography.labelSmall,
                             color = accent,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(RoundedCornerShape(Radius.inner))
                                 .background(accent.copy(alpha = 0.12f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                                .padding(horizontal = Spacing.tight, vertical = 2.dp),
                         )
                     }
                 }
                 if (project.summary.isNotBlank()) {
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(Spacing.xs))
                     Text(
                         project.summary,
                         style = MaterialTheme.typography.bodySmall,
@@ -348,8 +350,8 @@ private fun ProjectCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Spacer(Modifier.height(Spacing.md))
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     StatPill(tr(R.string.label_character), ocCount)
                     StatPill(tr(R.string.label_lore), worldCount)
                     StatPill(tr(R.string.label_relation), relationCount)
@@ -397,9 +399,9 @@ private fun StatPill(label: String, value: Int) {
      */
     Row(
         Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(Radius.inner))
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = Spacing.sm, vertical = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -407,7 +409,7 @@ private fun StatPill(label: String, value: Int) {
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
         )
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(Spacing.xs))
         Text(
             label,
             style = MaterialTheme.typography.labelSmall,

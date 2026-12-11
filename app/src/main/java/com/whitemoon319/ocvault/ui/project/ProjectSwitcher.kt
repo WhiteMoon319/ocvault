@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.ui.project
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
@@ -13,7 +14,7 @@ import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import com.whitemoon319.ocvault.ui.design.Icon
 import androidx.compose.material3.MaterialTheme
 import com.whitemoon319.ocvault.ui.design.Text
-import androidx.compose.material3.TextButton
+import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.text.tr
 
@@ -51,24 +53,28 @@ internal fun ProjectSwitcher(
         ?: tr(R.string.proj_switch_none)
 
     Box(modifier) {
-        TextButton(
+        /*
+         * 项目名 + 下拉箭头。
+         *
+         * 原来是 M3 的 TextButton（content 槽 + contentPadding + 自定义字号），
+         * 在 MIUI X 模式下也是 M3 观感。改走 OcTextButtonEx —— 它已按设计语言
+         * 分叉，并且支持自定义字号与尾部图标。
+         */
+        OcTextButtonEx(
+            text = currentName,
             onClick = { open = true },
             /* 贴着标题左边，不留默认的内边距 —— 它要看起来像是标题的一部分 */
             contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
-        ) {
-            Text(
-                currentName,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Icon(
-                Icons.Outlined.ArrowDropDown,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-            )
-        }
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            textStyle = MaterialTheme.typography.bodySmall,
+            trailingIcon = {
+                Icon(
+                    Icons.Outlined.ArrowDropDown,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+            },
+        )
         OcDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             if (projects.isEmpty()) {
                 OcDropdownMenuItem(
@@ -102,7 +108,7 @@ internal fun ProjectSwitcher(
             }
             HorizontalDivider()
             OcDropdownMenuItem(
-                leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null) },
+                leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.padding(start = Spacing.lg, end = Spacing.sm)) },
                 text = { Text(tr(R.string.proj_manage)) },
                 onClick = { open = false; onManage() },
             )

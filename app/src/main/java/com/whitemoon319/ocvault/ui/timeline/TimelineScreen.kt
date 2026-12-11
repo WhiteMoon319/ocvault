@@ -38,10 +38,10 @@ import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.Scaffold
+import com.whitemoon319.ocvault.ui.design.TextField
+import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import com.whitemoon319.ocvault.ui.design.TextButton
 import com.whitemoon319.ocvault.ui.design.OcTopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -66,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.Era
 import com.whitemoon319.ocvault.data.model.Oc
@@ -192,7 +193,7 @@ fun TimelineScreen(vm: VaultViewModel, onOpenArticle: (String) -> Unit = {}) {
                     start = 20.dp, end = 20.dp, top = 8.dp,
                     bottom = 32.dp + com.whitemoon319.ocvault.ui.components.LocalFloatingBarInset.current,
                 ),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
                 items(blocks, key = { it.key }) { block ->
                     when (block) {
@@ -334,7 +335,7 @@ private fun EventCard(
         Column(
             Modifier
                 .weight(1f)
-                .padding(start = 4.dp, top = 2.dp, bottom = 10.dp),
+                .padding(start = Spacing.xs, top = 2.dp, bottom = Spacing.snug),
         ) {
             if (gap != null && gap > 0) {
                 Text(
@@ -460,14 +461,14 @@ private fun EventCard(
             if (articles.isNotEmpty()) {
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.surfaceVariant,
-                    modifier = Modifier.padding(vertical = 6.dp),
+                    modifier = Modifier.padding(vertical = Spacing.tight),
                 )
                 articles.forEach { a ->
                     Column(
                         Modifier
                             .fillMaxWidth()
                             .clickable { onOpenArticle(a.id) }
-                            .padding(vertical = 4.dp),
+                            .padding(vertical = Spacing.xs),
                     ) {
                         Text(
                             a.title.ifBlank { tr(R.string.art_untitled) },
@@ -504,7 +505,7 @@ private fun EraDialog(
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 eras.forEach { era ->
                     Row(
-                        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        Modifier.fillMaxWidth().padding(vertical = Spacing.tight),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
@@ -530,7 +531,7 @@ private fun EraDialog(
                 if (editing == null) {
                     androidx.compose.material3.TextButton(onClick = { editing = Era(id = newId()) }) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(Spacing.tight))
                         Text(tr(R.string.tl_eras))
                     }
                 } else {
@@ -545,7 +546,7 @@ private fun EraDialog(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(Spacing.sm))
                         TextField(
                             value = start,
                             onValueChange = { start = it.filter { c -> c.isDigit() || c == '-' } },
@@ -558,7 +559,7 @@ private fun EraDialog(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             TextButton(tr(R.string.tl_cancel), onClick = { editing = null })
                             TextButton(tr(R.string.tl_save), onClick = {
                                 val year = start.toLongOrNull() ?: 1L
@@ -660,7 +661,7 @@ private fun GroupCard(name: String, count: Int, expanded: Boolean, onToggle: () 
         ),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.md),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -668,7 +669,7 @@ private fun GroupCard(name: String, count: Int, expanded: Boolean, onToggle: () 
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(Spacing.sm))
             Text(
                 tr(R.string.tl_group_n, name, count),
                 style = MaterialTheme.typography.titleSmall,

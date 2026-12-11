@@ -14,7 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import com.whitemoon319.ocvault.ui.design.OcDialog
 import androidx.compose.material3.MaterialTheme
 import com.whitemoon319.ocvault.ui.design.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import com.whitemoon319.ocvault.ui.design.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.ui.text.tr
 
@@ -130,7 +131,7 @@ private fun MoveTargetRow(
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.small)
             .clickable { onClick() }
-            .padding(start = 4.dp + (depth * 14).dp, end = 8.dp, top = 9.dp, bottom = 9.dp),
+            .padding(start = Spacing.xs + (depth * 14).dp, end = Spacing.sm, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (hint != null) {
@@ -143,7 +144,7 @@ private fun MoveTargetRow(
                     .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
                     .padding(horizontal = 5.dp, vertical = 1.dp),
             )
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(Spacing.sm))
         }
         Text(
             label,
