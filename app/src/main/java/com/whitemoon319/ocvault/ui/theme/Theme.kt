@@ -229,10 +229,10 @@ internal val AppTypography = Typography(
 
     titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Medium),
     titleMedium = TextStyle(fontSize = 17.sp, lineHeight = 24.sp, fontWeight = FontWeight.Medium),
-    titleSmall = TextStyle(fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium),
+    titleSmall = TextStyle(fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium),
 
-    bodyLarge = TextStyle(fontSize = 17.sp, lineHeight = 24.sp),
-    bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 22.sp),
+    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 22.sp),
+    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
     bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 19.sp),
 
     labelLarge = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
@@ -259,9 +259,9 @@ internal val MiuixTypography = Typography(
     headlineSmall = TextStyle(fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold),
     titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.Medium),
     titleMedium = TextStyle(fontSize = 17.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium),
-    titleSmall = TextStyle(fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Medium),
-    bodyLarge = TextStyle(fontSize = 17.sp, lineHeight = 21.sp),
-    bodyMedium = TextStyle(fontSize = 15.sp, lineHeight = 19.sp),
+    titleSmall = TextStyle(fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium),
+    bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 20.sp),
+    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 18.sp),
     bodySmall = TextStyle(fontSize = 13.sp, lineHeight = 16.sp),
     labelLarge = TextStyle(fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
     labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium),
@@ -272,7 +272,21 @@ internal val MiuixTypography = Typography(
 
 object Spacing {
     val xs: Dp = 4.dp
+    /**
+     * 半档：图标与文字之间、标签内部的小间隙。
+     *
+     * 比 [xs] 松、比 [sm] 紧。这一档不能并到 4 或 8 —— 并到 4 图标会贴住
+     * 文字，并到 8 又显得松散。之前这个值在全项目手写了 34 次。
+     */
+    val tight: Dp = 6.dp
     val sm: Dp = 8.dp
+    /**
+     * 半档：紧凑列表行的上下留白。
+     *
+     * 比 [sm] 松、比 [md] 紧。之前手写了 27 次，和 [listItemVertical]
+     * 数值相同但语义更宽（listItemVertical 专指列表项之间）。
+     */
+    val snug: Dp = 10.dp
     val md: Dp = 12.dp
     val lg: Dp = 16.dp
     val xl: Dp = 20.dp
@@ -284,13 +298,33 @@ object Spacing {
     val listItemVertical: Dp = 10.dp
     /** 分区之间 */
     val sectionGap: Dp = 20.dp
+    /**
+     * 列表底部给悬浮按钮让出的高度。
+     *
+     * 96 和 100 都出现过，都是「别让 FAB 盖住最后一行」，没有理由差 4dp。
+     */
+    val fabClearance: Dp = 96.dp
 }
 
+/**
+ * 圆角档位。
+ *
+ * 与 [MaterialTheme.shapes] 是**同一套**，不是两套：
+ *     inner  = 8dp  = Shapes.extraSmall（小标签、色块）
+ *     button = 10dp = Shapes.small     （输入框、按钮）
+ *     card   = 14dp = Shapes.medium    （卡片）
+ *     pill   = 20dp = 胶囊，比 extraLarge(22) 略紧，用于 chip / 标签条
+ *     menu   = 16dp = 下拉浮层，比 card 大一圈以拉开层级
+ *
+ * 之前这些值散在各处手写（2/3/6/8/10/12/14/16/18/22/24 一共 13 种），
+ * 同一个 App 里没有两块圆角是一样的。改组件时请一律引用这里。
+ */
 object Radius {
     val card: Dp = 14.dp
     val button: Dp = 10.dp
     val pill: Dp = 20.dp
     val inner: Dp = 8.dp
+    val menu: Dp = 16.dp
 }
 
 object Separator {
