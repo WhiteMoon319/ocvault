@@ -1,5 +1,11 @@
 package com.whitemoon319.ocvault.ui.design
 
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import com.whitemoon319.ocvault.ui.theme.Alphas
+import com.whitemoon319.ocvault.ui.theme.Spacing
+import com.whitemoon319.ocvault.ui.theme.Radius
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -7,9 +13,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.background
@@ -17,8 +31,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.MaterialTheme
+import top.yukonga.miuix.kmp.basic.ListPopupColumn
+import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -439,7 +457,7 @@ private fun Shape.cornerRadiusDp(fallback: Dp = 16.dp): Dp = fallback
 @Composable
 fun Card(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(12.dp),
+    shape: Shape = RoundedCornerShape(Radius.card),
     colors: androidx.compose.material3.CardColors = androidx.compose.material3.CardDefaults.cardColors(),
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -503,6 +521,82 @@ fun Button(
         )
     } else {
         androidx.compose.material3.Button(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            shape = shape,
+            content = content,
+        )
+    }
+}
+
+/**
+ * 文字按钮。
+ *
+ * 这一层存在的唯一理由是设计语言分叉：M3 的实现是一个 content 槽
+ * （里面可以是任意 Composable），miuix 的实现只收一个字符串。
+ * 屏幕侧只该关心「文字 + 点击」，具体长什么样由 LocalMiuixUi 决定。
+ *
+ * 之前 19 个文件直接 import 了 miuix 的 TextButton —— 也就是不管设计语言
+ * 怎么切，这些按钮永远是 miuix 样式。这是最大的一处分叉遗漏。
+ */
+@Composable
+fun TextButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    if (LocalMiuixUi.current) {
+        top.yukonga.miuix.kmp.basic.TextButton(
+            text = text,
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+        )
+    } else {
+        androidx.compose.material3.TextButton(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+        ) {
+            androidx.compose.material3.Text(text = text)
+        }
+    }
+}
+
+/**
+ * 描边按钮。
+ *
+ * miuix 没有 OutlinedButton，只有带 colors 的 Button。所以 MIUI X 分支用
+ * 「透明填充 + 主色文字」近似 —— miuix 的按钮体系里没有描边这一档，
+ * 透明底是观感上最接近的等价物，也保住了「次要动作」的视觉层级。
+ */
+@Composable
+fun OutlinedButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shape: Shape = RoundedCornerShape(50),
+    content: @Composable RowScope.() -> Unit,
+) {
+    if (LocalMiuixUi.current) {
+        top.yukonga.miuix.kmp.basic.Button(
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            cornerRadius = shape.cornerRadiusDp(fallback = 24.dp),
+            colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(
+                color = Color.Transparent,
+                disabledColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.primary,
+                disabledContentColor = MaterialTheme.colorScheme.primary
+                    .copy(alpha = Alphas.DISABLED),
+            ),
+            content = { content() },
+        )
+    } else {
+        androidx.compose.material3.OutlinedButton(
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
@@ -679,13 +773,13 @@ private fun ChipSurface(
                  * 于是渲染出来是个完整胶囊。M3 的 chip（ShapeKeyTokens.CornerSmall）
                  * 是 8dp 小圆角，边界是「方中带圆」，更像标签而不是药丸。
                  */
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(Radius.inner))
                 .background(bg)
                 .clickable(enabled = enabled, onClick = onClick)
                 .heightIn(min = 32.dp)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = Spacing.tight),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.tight),
         ) {
             leadingIcon?.invoke()
             label()
@@ -702,6 +796,20 @@ private fun ChipSurface(
  * ExtendedFloatingActionButton。这里把 icon + text 排成一行塞进它的 content，
  * 外形与尺寸仍由 miuix 的 FAB 决定（胶囊形、主色底、投影）。
  *
+ * ── 为什么比 miuix 规范矮 ──
+ *
+ * miuix 的 `FloatingActionButtonDefaults.MinHeight` 是 **60dp**（M3 是 56dp，
+ * miuix 特意又放大了一档）。60dp 的本意是「单独一个圆形 FAB 时不显得小」。
+ *
+ * 但本 App 的 FAB 和悬浮底栏同屏：底栏高 64dp，FAB 高 60dp —— 两者几乎等高，
+ * FAB 又是整屏最亮的实色块，视觉上会和底栏抢分量，显得笨重。
+ *
+ * 所以这里显式传 `minHeight = 52.dp`（低于 miuix 60 与 M3 56），并同步收紧
+ * 内外边距：纵向 16dp→12dp、横向 20dp→18dp。这是一处**有意偏离规范**的
+ * 本地覆盖，不影响 miuix 组件本身。
+ *
+ * 想恢复规范值：`minHeight = FloatingActionButtonDefaults.MinHeight`。
+ *
  * onClick 里的 `return@OcExtendedFab` 能正常工作 —— 这是个普通函数，
  * 不是 inline，标签指向它自己。
  */
@@ -713,6 +821,7 @@ fun OcExtendedFab(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.primary,
     contentColor: Color = MaterialTheme.colorScheme.onPrimary,
+    minHeight: Dp = 52.dp,
 ) {
     /*
      * 让开悬浮底栏。
@@ -732,6 +841,7 @@ fun OcExtendedFab(
         onClick = onClick,
         modifier = modifier,
         containerColor = containerColor,
+        minHeight = minHeight,
         content = {
             CompositionLocalProvider(
                 top.yukonga.miuix.kmp.theme.LocalContentColor provides contentColor,
@@ -739,7 +849,7 @@ fun OcExtendedFab(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
                 ) {
                     icon()
                     text()
@@ -771,21 +881,49 @@ fun OcDropdownMenu(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    top.yukonga.miuix.kmp.overlay.OverlayListPopup(
-        show = expanded,
-        onDismissRequest = onDismissRequest,
-        enableWindowDim = false,
-        popupModifier = modifier,
-        content = {
-            Column(
+    /*
+     * 结构照抄 miuix 官方 demo（docs/demo/.../OverlayListPopupDemo.kt）：
+     *
+     *     OverlayListPopup(show, alignment = TopStart, onDismissRequest) {
+     *         ListPopupColumn { ...items... }
+     *     }
+     *
+     * 关键在 ListPopupColumn，不是裸 Column —— 见 ListPopup.kt：
+     *   listWidth = maxIntrinsicWidth.coerceIn(200.dp, 288.dp)
+     *   外层 .height(IntrinsicSize.Min).verticalScroll(...)
+     * 也就是「宽度按最宽一项自适应、夹在 200~288dp、超长自动滚动」。
+     * 用裸 Column 会把这套测量整个绕过去，内容拿到弹窗的可用宽度，
+     * 菜单项的 fillMaxWidth() 一撑就是横贯全屏的一条色带，且无法滚动。
+     *
+     * demo 之外只多做两件事：
+     *   1. 画背景 / 圆角 / 阴影（ListPopupColumn 只测量和滚动，不画底）；
+     *   2. OpaqueTheme 换回不透明配色（玻璃模式下 surface 族是 0.82 透明度，
+     *      菜单会透出底下的内容，和页面糊成一片）。
+     */
+    val menuShape = RoundedCornerShape(Radius.menu)
+    OpaqueTheme {
+        top.yukonga.miuix.kmp.overlay.OverlayListPopup(
+            show = expanded,
+            alignment = top.yukonga.miuix.kmp.basic.PopupPositionProvider.Align.TopStart,
+            onDismissRequest = onDismissRequest,
+            enableWindowDim = false,
+            popupModifier = modifier,
+        ) {
+            Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .padding(vertical = 8.dp),
-                content = content,
-            )
-        },
-    )
+                    .shadow(elevation = 12.dp, shape = menuShape, clip = false)
+                    .clip(menuShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            ) {
+                ListPopupColumn {
+                    Column(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        content = content,
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -840,29 +978,289 @@ fun OcTextButtonEx(
     contentColor: Color = Color.Unspecified,
     contentPadding: androidx.compose.foundation.layout.PaddingValues =
         androidx.compose.foundation.layout.PaddingValues(horizontal = 15.dp, vertical = 8.dp),
+    /**
+     * 尾部图标。用来提示「这一下会展开菜单」这类非直接执行的动作。
+     *
+     * 空值时完全不占位，所以现有调用点不受影响。
+     */
+    trailingIcon: (@Composable () -> Unit)? = null,
+    /** 文字样式。默认 labelLarge；标题旁那种小字要传 bodySmall */
+    textStyle: TextStyle = MaterialTheme.typography.labelLarge,
 ) {
     val color = if (contentColor == Color.Unspecified) {
         MaterialTheme.colorScheme.primary
     } else {
         contentColor
     }
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled, onClick = onClick)
-            .heightIn(min = 40.dp)
-            .padding(contentPadding),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        top.yukonga.miuix.kmp.basic.Text(
-            text = text,
-            color = color,
-            style = MaterialTheme.typography.labelLarge,
+    if (LocalMiuixUi.current) {
+        /*
+         * MIUI X 分支：交给 miuix 自己的 TextButton。
+         *
+         * 圆角、最小尺寸、内边距、文字样式全部映射到 miuix 的参数，
+         * 而不是拿 M3 的数值去手绘 —— 后者在 MIUI X 下就是这个函数
+         * 之前的老毛病：所有文字按钮看着都不是 miuix。
+         *
+         * 容器色设成透明、只染文字，保持「文字按钮」的语义；
+         * 危险动作仍然靠 error 色区分，不靠底色。
+         */
+        Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            top.yukonga.miuix.kmp.basic.TextButton(
+                text = text,
+                onClick = onClick,
+                enabled = enabled,
+                cornerRadius = Radius.button,
+                minWidth = 0.dp,
+                minHeight = 40.dp,
+                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColors(
+                    color = Color.Transparent,
+                    disabledColor = Color.Transparent,
+                    textColor = color,
+                    disabledTextColor = color.copy(alpha = Alphas.DISABLED),
+                ),
+                insideMargin = contentPadding,
+                textStyle = textStyle,
+            )
+            /* miuix TextButton 没有 content 槽，图标只能排在它右边 */
+            if (trailingIcon != null) {
+                trailingIcon()
+            }
+        }
+    } else {
+        Row(
+            modifier = modifier
+                .clip(RoundedCornerShape(Radius.button))
+                .clickable(enabled = enabled, onClick = onClick)
+                .heightIn(min = 40.dp)
+                .padding(contentPadding),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            top.yukonga.miuix.kmp.basic.Text(
+                text = text,
+                color = color,
+                style = textStyle,
+            )
+            if (trailingIcon != null) {
+                Spacer(Modifier.size(Spacing.tight))
+                trailingIcon()
+            }
+        }
+    }
+}
+
+
+/**
+ * 输入框。
+ *
+ * 两个实现的参数模型不一样，这里做一次归一：
+ *
+ *   · 占位文字：miuix 用 `label` + `useLabelAsPlaceholder`（标签在空值时
+ *     就当占位符显示），M3 用独立的 `placeholder` 槽。统一签名保留
+ *     `placeholder: String?`，miuix 分支把它翻译成 `label` + `useLabelAsPlaceholder`。
+ *
+ *   · 圆角：miuix 收 `cornerRadius: Dp`，M3 收 `shape: Shape`。统一用 `shape`，
+ *     miuix 分支只从中取半径。
+ *
+ *   · 下划线：M3 的 TextField 默认带一条下划线，miuix 的本来就是填充框。
+ *     本项目要的是后者，所以 M3 分支把 indicator 全部设成透明，
+ *     容器色用半透明 surfaceVariant —— 和原来 OcEditScreen 里手写的
+ *     fieldColors 完全一致，因此调用点不必再传 colors。
+ */
+@Composable
+fun TextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = "",
+    placeholder: String? = null,
+    useLabelAsPlaceholder: Boolean = false,
+    enabled: Boolean = true,
+    singleLine: Boolean = false,
+    minLines: Int = 1,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    textStyle: TextStyle? = null,
+    shape: Shape? = null,
+) {
+    /*
+     * miuix 的占位符是「标签在空值时下移当占位符」，
+     * 所以只有 placeholder 而没有 label 时，把它折成 label + useLabelAsPlaceholder。
+     */
+    val miuixLabel = if (label.isNotEmpty()) label else placeholder.orEmpty()
+    val miuixUsePlaceholder = useLabelAsPlaceholder ||
+        (label.isEmpty() && !placeholder.isNullOrEmpty())
+
+    if (LocalMiuixUi.current) {
+        top.yukonga.miuix.kmp.basic.TextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = modifier,
+            label = miuixLabel,
+            useLabelAsPlaceholder = miuixUsePlaceholder,
+            enabled = enabled,
+            textStyle = textStyle ?: MiuixTheme.textStyles.main,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            singleLine = singleLine,
+            maxLines = maxLines,
+            minLines = minLines,
+            visualTransformation = visualTransformation,
+            /*
+             * 圆角不映射 shape：RoundedCornerShape 里存的是 CornerSize（可能是
+             * 百分比），取不回 Dp。而原来传 shape 的两个调用点都是 M3 专用代码，
+             * miuix 分支从来没收到过 shape —— 所以这里固定用规范档即可。
+             */
+            cornerRadius = Radius.button,
+        )
+    } else {
+        androidx.compose.material3.TextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = modifier,
+            /* useLabelAsPlaceholder 时不在顶上加标签，让它当占位符 */
+            label = if (label.isNotEmpty() && !miuixUsePlaceholder) {
+                { androidx.compose.material3.Text(text = label) }
+            } else {
+                null
+            },
+            placeholder = {
+                val hint = placeholder ?: if (miuixUsePlaceholder) label else null
+                if (hint != null) androidx.compose.material3.Text(text = hint)
+            },
+            enabled = enabled,
+            singleLine = singleLine,
+            minLines = minLines,
+            maxLines = maxLines,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            visualTransformation = visualTransformation,
+            textStyle = textStyle ?: MaterialTheme.typography.bodyLarge,
+            shape = shape ?: MaterialTheme.shapes.small,
+            /* 去掉 M3 的下划线，用半透明填充 —— 和 miuix 的填充框对齐 */
+            colors = androidx.compose.material3.TextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.2f),
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent,
+            ),
         )
     }
 }
 
+/**
+ * 页面骨架。
+ *
+ * 两个实现的差异有两处需要处理：
+ *
+ *   1. miuix 版有一个 `popupHost`（默认 `{ MiuixPopupHost() }`）——它是
+ *      miuix 弹出层的宿主，M3 没有对应物。只在 MIUI X 分支保留，
+ *      M3 分支不传，否则 M3 模式下会多挂一个空的 miuix 宿主。
+ *
+ *   2. 两者的 contentWindowInsets 默认值不一样：miuix 是
+ *      `systemBars ∪ displayCutout`，M3 是 `ScaffoldDefaults.contentWindowInsets`。
+ *      这里统一采用 miuix 的默认值 —— 项目里 10 处调用没显式传参，
+ *      保持它们现在的行为不变。
+ */
+@Composable
+fun Scaffold(
+    modifier: Modifier = Modifier,
+    topBar: @Composable () -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
+    floatingActionButton: @Composable () -> Unit = {},
+    containerColor: Color = Color.Unspecified,
+    contentWindowInsets: WindowInsets = WindowInsets.systemBars
+        .union(WindowInsets.displayCutout),
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    if (LocalMiuixUi.current) {
+        top.yukonga.miuix.kmp.basic.Scaffold(
+            modifier = modifier,
+            topBar = topBar,
+            bottomBar = bottomBar,
+            floatingActionButton = floatingActionButton,
+            containerColor = if (containerColor == Color.Unspecified) {
+                MaterialTheme.colorScheme.surface
+            } else {
+                containerColor
+            },
+            contentWindowInsets = contentWindowInsets,
+            content = content,
+        )
+    } else {
+        androidx.compose.material3.Scaffold(
+            modifier = modifier,
+            topBar = topBar,
+            bottomBar = bottomBar,
+            floatingActionButton = { floatingActionButton() },
+            containerColor = if (containerColor == Color.Unspecified) {
+                MaterialTheme.colorScheme.background
+            } else {
+                containerColor
+            },
+            contentWindowInsets = contentWindowInsets,
+            content = content,
+        )
+    }
+}
+
+/**
+ * 顶栏。
+ *
+ * 和 [OcTopAppBar] 的分工：
+ *   · 这个：普通顶栏，只有一行标题，两种设计语言各自的原生实现；
+ *   · [OcTopAppBar]：需要「标题 + 一行统计」的副标题时才用（miuix 的
+ *     TopAppBar 到 0.9.5 才有 subtitle 槽，这里不等它）。
+ *
+ * 之前 15 处直接 import miuix 的 TopAppBar —— 设计语言切到 M3 之后，
+ * 顶栏还是 miuix 的 56dp + miuix 字重，全 App 只有它不跟着变。
+ */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+fun TopAppBar(
+    title: String,
+    modifier: Modifier = Modifier,
+    navigationIcon: @Composable () -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {},
+    color: Color = Color.Unspecified,
+) {
+    if (LocalMiuixUi.current) {
+        top.yukonga.miuix.kmp.basic.TopAppBar(
+            title = title,
+            modifier = modifier,
+            navigationIcon = navigationIcon,
+            actions = actions,
+            color = color,
+        )
+    } else {
+        androidx.compose.material3.TopAppBar(
+            modifier = modifier,
+            title = { androidx.compose.material3.Text(text = title) },
+            navigationIcon = navigationIcon,
+            actions = actions,
+            colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
+                /* color 没传时取 surface，和 M3 顶栏默认一致 */
+                containerColor = if (color == Color.Unspecified) {
+                    MaterialTheme.colorScheme.surface
+                } else {
+                    color
+                },
+            ),
+        )
+    }
+}
 
 /**
  * 带副标题的顶栏。
