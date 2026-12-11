@@ -34,10 +34,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.CenterFocusStrong
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Save
 import com.whitemoon319.ocvault.ui.design.OcDialog
+import com.whitemoon319.ocvault.ui.design.OcDropdownMenu
+import com.whitemoon319.ocvault.ui.design.OcDropdownMenuItem
 import com.whitemoon319.ocvault.ui.design.Card
 import com.whitemoon319.ocvault.ui.design.OcAssistChip
 import com.whitemoon319.ocvault.ui.design.OcFilterChip
@@ -45,11 +48,11 @@ import com.whitemoon319.ocvault.ui.design.OcExtendedFab
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.Scaffold
+import com.whitemoon319.ocvault.ui.design.TextField
+import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Surface
 import com.whitemoon319.ocvault.ui.design.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import com.whitemoon319.ocvault.ui.design.TextButton
 import com.whitemoon319.ocvault.ui.design.OcTopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -97,6 +100,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.text.tr
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -200,6 +204,10 @@ fun RelationScreen(
     }
 
     var worldFilter by remember { mutableStateOf<String?>(null) }
+    /* 三个筛选菜单的展开状态 */
+    var worldMenu by remember { mutableStateOf(false) }
+    var typeMenu by remember { mutableStateOf(false) }
+    var stampMenu by remember { mutableStateOf(false) }
     /* 只列真的关联了角色的世界 —— 选了必然是空图的世界不该占一个 chip */
     val worldOptions = remember(worlds) { worlds.filter { it.linkedOcIds.isNotEmpty() } }
     val shownByWorld = remember(shownByTime, worldFilter, worldOptions) {
@@ -336,7 +344,7 @@ fun RelationScreen(
              */
             Column(
                 horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
                 if (ocs.isNotEmpty()) {
                     RelationScopeButton(
@@ -349,7 +357,7 @@ fun RelationScreen(
                     OcExtendedFab(
                         onClick = { showCreate = true },
                         icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                        text = { Text(tr(R.string.rel_link)) },
+                        text = { Text(tr(R.string.rel_link), style = MaterialTheme.typography.titleSmall) },
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                     )
@@ -371,7 +379,7 @@ fun RelationScreen(
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Spacer(Modifier.height(64.dp))
                         Text(tr(R.string.rel_no_oc), style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(Spacing.tight))
                         Text(
                             tr(R.string.rel_need_two),
                             style = MaterialTheme.typography.bodySmall,
@@ -381,107 +389,198 @@ fun RelationScreen(
                 }
             } else {
                 /*
-                 * 世界过滤条。
+                 * 筛选条：一个按钮 = 一个维度，点开是下拉菜单。
                  *
-                 * 和类型条分开成两行，因为它们是**与**关系、维度不同：
-                 * 「唐这个国家里的人」+「宿敌」= 唐朝内部的敌对关系。
-                 * 塞进同一行会让人以为是单选（选了这个就不能选那个）。
+                 * 原来是三排横向滚动的 chip（世界 / 类型 / 时刻），三个问题：
+                 *   - 垂直吃掉约 150dp，关系图被挤得很小；
+                 *   - chip 行是 horizontalScroll，值一多最后一个就被屏幕右缘硬切；
+                 *   - 三排等宽并排，看起来像三套并列控件，实际是三个不同维度。
+                 *
+                 * 现在默认只占一行（约 40dp），选中的值直接写在按钮上，
+                 * 不点开也知道当前筛的是什么；菜单是纵向列表，长名字不会被截断。
+                 *
+                 * 世界和类型是**与**关系（「唐这个国家里的人」∩「宿敌」），
+                 * 所以必须是两个独立按钮，不能合成一个多选菜单。
                  */
-                if (worldOptions.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        OcFilterChip(
-                            selected = worldFilter == null,
-                            onClick = { worldFilter = null },
-                            label = { Text(tr(R.string.rel_world_all)) },
-                        )
-                        worldOptions.forEach { w ->
-                            OcFilterChip(
-                                selected = worldFilter == w.id,
-                                onClick = {
-                                    worldFilter = if (worldFilter == w.id) null else w.id
-                                },
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Spacing.lg),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    /* ── 世界（单选） ── */
+                    if (worldOptions.isNotEmpty()) {
+                        Box {
+                            OcAssistChip(
+                                onClick = { worldMenu = true },
                                 label = {
+                                    val w = worldOptions.firstOrNull { it.id == worldFilter }
                                     Text(
-                                        w.title.ifBlank { tr(R.string.ed_untitled) },
+                                        w?.title?.ifBlank { tr(R.string.ed_untitled) }
+                                            ?: tr(R.string.rel_world_all),
                                         maxLines = 1,
                                     )
                                 },
+                                trailingIcon = {
+                                    Icon(Icons.Outlined.ExpandMore, contentDescription = null)
+                                },
+                            )
+                            OcDropdownMenu(
+                                expanded = worldMenu,
+                                onDismissRequest = { worldMenu = false },
+                            ) {
+                                OcDropdownMenuItem(
+                                    text = { Text(tr(R.string.rel_world_all)) },
+                                    onClick = {
+                                        worldFilter = null
+                                        worldMenu = false
+                                    },
+                                    leadingIcon = if (worldFilter == null) {
+                                        { Icon(Icons.Outlined.Check, contentDescription = null) }
+                                    } else {
+                                        null
+                                    },
+                                    reserveIconSpace = true,
+                                )
+                                worldOptions.forEach { w ->
+                                    OcDropdownMenuItem(
+                                        text = {
+                                            Text(w.title.ifBlank { tr(R.string.ed_untitled) })
+                                        },
+                                        onClick = {
+                                            worldFilter = if (worldFilter == w.id) null else w.id
+                                            worldMenu = false
+                                        },
+                                        leadingIcon = if (worldFilter == w.id) {
+                                            { Icon(Icons.Outlined.Check, contentDescription = null) }
+                                        } else {
+                                            null
+                                        },
+                                        reserveIconSpace = true,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    /* ── 类型（多选；菜单不自动关，可以连着点几个） ── */
+                    Box {
+                        OcAssistChip(
+                            onClick = { typeMenu = true },
+                            label = {
+                                val txt = when {
+                                    typeFilter.isEmpty() -> tr(R.string.filter_all)
+                                    typeFilter.size == 1 -> typeFilter.first()
+                                    else -> tr(R.string.filter_all) + " " + typeFilter.size
+                                }
+                                Text(txt, maxLines = 1)
+                            },
+                            trailingIcon = {
+                                Icon(Icons.Outlined.ExpandMore, contentDescription = null)
+                            },
+                        )
+                        OcDropdownMenu(
+                            expanded = typeMenu,
+                            onDismissRequest = { typeMenu = false },
+                        ) {
+                            OcDropdownMenuItem(
+                                text = { Text(tr(R.string.filter_all)) },
+                                onClick = {
+                                    typeFilter = emptySet()
+                                    typeMenu = false
+                                },
+                                leadingIcon = if (typeFilter.isEmpty()) {
+                                    { Icon(Icons.Outlined.Check, contentDescription = null) }
+                                } else {
+                                    null
+                                },
+                                reserveIconSpace = true,
+                            )
+                            relationTypeOptions(
+                                settings.relTypes,
+                                relations.flatMap { it.typeList },
+                            ).forEach { t ->
+                                OcDropdownMenuItem(
+                                    text = { Text(t) },
+                                    onClick = {
+                                        typeFilter = if (t in typeFilter) {
+                                            typeFilter - t
+                                        } else {
+                                            typeFilter + t
+                                        }
+                                    },
+                                    leadingIcon = if (t in typeFilter) {
+                                        { Icon(Icons.Outlined.Check, contentDescription = null) }
+                                    } else {
+                                        null
+                                    },
+                                    reserveIconSpace = true,
+                                )
+                            }
+                        }
+                    }
+
+                    /* ── 时刻（全部 / 选时刻） ── */
+                    Box {
+                        OcAssistChip(
+                            onClick = { stampMenu = true },
+                            label = {
+                                val st = atStamp
+                                Text(
+                                    if (st == null) {
+                                        tr(R.string.rel_at_all)
+                                    } else {
+                                        stampText(timeline.eras, st)
+                                    },
+                                    maxLines = 1,
+                                )
+                            },
+                            trailingIcon = {
+                                Icon(Icons.Outlined.ExpandMore, contentDescription = null)
+                            },
+                        )
+                        OcDropdownMenu(
+                            expanded = stampMenu,
+                            onDismissRequest = { stampMenu = false },
+                        ) {
+                            OcDropdownMenuItem(
+                                text = { Text(tr(R.string.rel_at_all)) },
+                                onClick = {
+                                    atStamp = null
+                                    stampMenu = false
+                                },
+                                leadingIcon = if (atStamp == null) {
+                                    { Icon(Icons.Outlined.Check, contentDescription = null) }
+                                } else {
+                                    null
+                                },
+                                reserveIconSpace = true,
+                            )
+                            OcDropdownMenuItem(
+                                text = { Text(tr(R.string.rel_at_pick)) },
+                                onClick = {
+                                    stampMenu = false
+                                    showStampPicker = true
+                                },
+                                reserveIconSpace = true,
                             )
                         }
                     }
-                }
 
-                /*
-                 * 类型过滤条。
-                 *
-                 * 放在图上方而不是塞进顶栏：12 个类型横着滑，塞进顶栏会把标题挤没。
-                 * 「全部」是一个显式 chip —— 点空白处取消过滤这件事不能靠猜。
-                 */
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OcFilterChip(
-                        selected = typeFilter.isEmpty(),
-                        onClick = { typeFilter = emptySet() },
-                        label = { Text(tr(R.string.filter_all)) },
-                    )
-                    /* 候选同样要带上自定义与「数据里用过的」，否则筛不到旧数据里的类型 */
-                    relationTypeOptions(
-                        settings.relTypes,
-                        relations.flatMap { it.typeList },
-                    ).forEach { t ->
-                        OcFilterChip(
-                            selected = t in typeFilter,
+                    /* ── 一键清除（有任何筛选时才出现） ── */
+                    if (anyFilter) {
+                        OcAssistChip(
                             onClick = {
-                                typeFilter = if (t in typeFilter) typeFilter - t else typeFilter + t
+                                worldFilter = null
+                                typeFilter = emptySet()
+                                atStamp = null
                             },
-                            label = { Text(t) },
+                            label = { Text(tr(R.string.filter_clear), maxLines = 1) },
                         )
                     }
                 }
-                /*
-                 * 时刻条。单独一行而不是塞进类型条：它和类型、世界都不是一个维度，
-                 * 混在一起会让人以为「选了时刻就不能筛类型」。
-                 */
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OcFilterChip(
-                        selected = atStamp == null,
-                        onClick = { atStamp = null },
-                        label = { Text(tr(R.string.rel_at_all)) },
-                    )
-                    OcAssistChip(
-                        onClick = { showStampPicker = true },
-                        label = {
-                            val st = atStamp
-                            val text = if (st == null) {
-                                tr(R.string.rel_at_pick)
-                            } else {
-                                stampText(timeline.eras, st)
-                            }
-                            Text(text)
-                        },
-                    )
-                }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(Spacing.tight))
 
                 /*
                  * 筛选后一个端点都不剩时，别留一块空白 —— 那看起来像卡了。
@@ -616,7 +715,7 @@ fun RelationScreen(
                                 Icons.Outlined.ArrowForward,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.outline,
-                                modifier = Modifier.padding(horizontal = 6.dp).size(16.dp),
+                                modifier = Modifier.padding(horizontal = Spacing.tight).size(16.dp),
                             )
                             SlotBox(
                                 index = 2,
@@ -626,13 +725,13 @@ fun RelationScreen(
                                 onTap = { activeSlot = 2 },
                             )
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(Spacing.sm))
                         Text(
                             tr(R.string.rel_pick_hint),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(Spacing.sm))
                         TextField(
                             value = query,
                             onValueChange = { query = it },
@@ -642,7 +741,7 @@ fun RelationScreen(
                             useLabelAsPlaceholder = true,
                             singleLine = true,
                         )
-                        Spacer(Modifier.height(6.dp))
+                        Spacer(Modifier.height(Spacing.tight))
                         LazyColumn(Modifier.heightIn(max = 260.dp)) {
                             items(matched, key = { it.id }) { oc ->
                                 val slot = when (oc.id) {
@@ -659,11 +758,11 @@ fun RelationScreen(
                                             else Color.Transparent
                                         )
                                         .clickable { assign(oc.id) }
-                                        .padding(horizontal = 6.dp, vertical = 7.dp),
+                                        .padding(horizontal = Spacing.tight, vertical = 7.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     OcAvatar(oc = oc, size = 28.dp, modifier = Modifier.clip(CircleShape))
-                                    Spacer(Modifier.width(10.dp))
+                                    Spacer(Modifier.width(Spacing.snug))
                                     Column(Modifier.weight(1f)) {
                                         Text(
                                             oc.name.ifBlank { tr(R.string.ed_untitled) },
@@ -696,7 +795,7 @@ fun RelationScreen(
                                         tr(R.string.rel_search_empty),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(vertical = 12.dp),
+                                        modifier = Modifier.padding(vertical = Spacing.md),
                                     )
                                 }
                             }

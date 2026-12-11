@@ -2,8 +2,6 @@ package com.whitemoon319.ocvault.ui.profile
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Settings
 import com.whitemoon319.ocvault.ui.design.OcDialog
@@ -33,21 +32,23 @@ import com.whitemoon319.ocvault.ui.design.Checkbox
 import com.whitemoon319.ocvault.ui.design.OcDropdownMenu
 import com.whitemoon319.ocvault.ui.design.OcDropdownMenuItem
 import com.whitemoon319.ocvault.ui.design.Surface
-import top.yukonga.miuix.kmp.basic.TextButton
+import com.whitemoon319.ocvault.ui.design.TextButton
 import com.whitemoon319.ocvault.ui.design.OcExtendedFab
 import com.whitemoon319.ocvault.ui.design.OcAssistChip
 import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.Scaffold
+import com.whitemoon319.ocvault.ui.design.TextField
+import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import com.whitemoon319.ocvault.ui.design.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.res.stringResource
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.design.OcTopAppBar
 import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.data.model.Stamp
@@ -88,6 +89,14 @@ fun ProfileScreen(
     onSearch: () -> Unit,
     onManageProjects: () -> Unit,
     onOpenSettings: () -> Unit,
+    /**
+     * 多选状态上报。
+     *
+     * 多选时这一页会占住 Scaffold.bottomBar 放操作条，而外层 VaultApp 还画着
+     * 全局悬浮底栏 —— 那条栏只看当前路由，不知道里面在选东西，会把操作条
+     * 盖住。所以把状态报上去，让底栏让位。
+     */
+    onSelectionChange: (Boolean) -> Unit = {},
 ) {
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val projects by vm.projects.collectAsStateWithLifecycle()
@@ -110,8 +119,19 @@ fun ProfileScreen(
     var showStampPicker by remember { mutableStateOf(false) }
     val timeline by vm.timeline.collectAsStateWithLifecycle()
     var roleMenu by remember { mutableStateOf(false) }
+    /* 时刻 / 标签两个新下拉的展开状态 */
+    var stampMenu by remember { mutableStateOf(false) }
+    var tagMenu by remember { mutableStateOf(false) }
     /* 多选：进入后每行前面出现勾选框，顶栏换成「已选 N 项」 */
     var selecting by remember { mutableStateOf(false) }
+    /*
+     * 告诉外层（VaultApp）现在是不是多选模式。
+     *
+     * onDispose 里复位是必须的：从档案页导航走之后这个 Composable 会被销毁，
+     * 如果不复位，selectionMode 会一直停在 true，别的页面底栏就再也不出现了。
+     */
+    LaunchedEffect(selecting) { onSelectionChange(selecting) }
+    DisposableEffect(Unit) { onDispose { onSelectionChange(false) } }
     val selected = remember { mutableStateListOf<String>() }
     var bulkMoveMenu by remember { mutableStateOf(false) }
     var confirmBulkDelete by remember { mutableStateOf(false) }
@@ -293,7 +313,7 @@ fun ProfileScreen(
                         }
                     },
                     icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                    text = { Text(tr(R.string.prof_new)) },
+                    text = { Text(tr(R.string.prof_new), style = MaterialTheme.typography.titleSmall) },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 )
@@ -307,21 +327,42 @@ fun ProfileScreen(
          */
         bottomBar = {
             if (selecting) {
-                Surface(color = MaterialTheme.colorScheme.surface) {
+                /*
+                 * 选择模式下的操作条。
+                 *
+                 * 层级用 surfaceContainerHigh 而不是 surface：M3 里 surface 与
+                 * background 同值（98% 白），这条条会和列表底完全糊在一起；
+                 * 玻璃模式下 surface 族还是 0.82 透明度，会透出底下的内容。
+                 * OpaqueTheme 负责在玻璃模式换回不透明配色。
+                 *
+                 * 两个动作都用文字按钮：它们并列、没有主次，重量必须一致。
+                 * 只用颜色区分危险度 —— 删除是 error 色。
+                 */
+                OpaqueTheme {
+                    Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .navigationBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                            .padding(horizontal = Spacing.lg, vertical = Spacing.sm),
 
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box {
-                            Button(
+                            OcTextButtonEx(
+                                text = tr(R.string.bulk_move),
                                 onClick = { bulkMoveMenu = true },
                                 enabled = selected.isNotEmpty(),
-                            ) { Text(tr(R.string.bulk_move)) }
+                                /* 提示「这一下是展开菜单」，不是直接移动 */
+                                trailingIcon = {
+                                    Icon(
+                                        Icons.Outlined.ExpandMore,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                },
+                            )
                             OcDropdownMenu(
                                 expanded = bulkMoveMenu,
                                 onDismissRequest = { bulkMoveMenu = false },
@@ -340,8 +381,13 @@ fun ProfileScreen(
                             }
                         }
                         Spacer(Modifier.weight(1f))
-                        OcTextButtonEx(tr(R.string.bulk_delete), onClick = { confirmBulkDelete = true },
-                            enabled = selected.isNotEmpty(), contentColor = MaterialTheme.colorScheme.error)
+                        OcTextButtonEx(
+                            text = tr(R.string.bulk_delete),
+                            onClick = { confirmBulkDelete = true },
+                            enabled = selected.isNotEmpty(),
+                            contentColor = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     }
                 }
             }
@@ -374,15 +420,15 @@ fun ProfileScreen(
             TextField(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.lg),
                 label = tr(R.string.prof_search_hint),
 
                 useLabelAsPlaceholder = true,
-                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.padding(start = Spacing.lg, end = Spacing.sm)) },
                 singleLine = true,
             )
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(Spacing.md))
 
             /*
              * 时刻条。
@@ -390,64 +436,101 @@ fun ProfileScreen(
              * 和搜索框并排会把它挤窄，所以单独一行。一个企划里的人少则几个、
              * 多则几十，用 chip 横着排比下拉菜单快 —— 换时刻是浏览动作。
              */
+            /*
+             * 筛选条：一行四个下拉。
+             *
+             * 原来是三块各占一行：
+             *   1. 「全部时刻」+「选时刻」两个 chip —— 两段式，清空还得再点一次；
+             *   2. 标签横向滚动条 —— 标签一多，最后一个被屏幕右缘硬切；
+             *   3. 排序 + 定位 —— 这两个本来就是下拉。
+             *
+             * 现在统一成「一个维度一个按钮，点开是菜单」，和关系页一致：
+             * 默认只占一行，当前值直接写在按钮上，不点开也知道筛的是什么。
+             */
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = Spacing.lg),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                OcFilterChip(
-                    selected = atStamp == null,
-                    onClick = { atStamp = null },
-                    label = { Text(tr(R.string.prof_at_all)) },
-                )
-                OcAssistChip(
-                    onClick = { showStampPicker = true },
-                    label = {
-                        val at = atStamp
-                        val text = if (at == null) {
-                            tr(R.string.prof_at_pick)
-                        } else {
-                            stampText(timeline.eras, at)
+                /* ── 时刻 ── */
+                Box {
+                    OcAssistChip(
+                        onClick = { stampMenu = true },
+                        label = {
+                            val at = atStamp
+                            Text(
+                                if (at == null) {
+                                    tr(R.string.prof_at_all)
+                                } else {
+                                    stampText(timeline.eras, at)
+                                },
+                                maxLines = 1,
+                            )
+                        },
+                        trailingIcon = {
+                            Icon(Icons.Outlined.ExpandMore, contentDescription = null)
+                        },
+                    )
+                    OcDropdownMenu(
+                        expanded = stampMenu,
+                        onDismissRequest = { stampMenu = false },
+                    ) {
+                        OcDropdownMenuItem(
+                            text = { Text(tr(R.string.prof_at_all)) },
+                            onClick = {
+                                atStamp = null
+                                stampMenu = false
+                            },
+                        )
+                        OcDropdownMenuItem(
+                            text = { Text(tr(R.string.prof_at_pick)) },
+                            onClick = {
+                                stampMenu = false
+                                showStampPicker = true
+                            },
+                        )
+                    }
+                }
+
+                /* ── 标签（一个标签都没有时整块不出现）── */
+                if (allTags.isNotEmpty()) {
+                    Box {
+                        OcAssistChip(
+                            onClick = { tagMenu = true },
+                            label = {
+                                Text(activeTag ?: tr(R.string.label_tags), maxLines = 1)
+                            },
+                            trailingIcon = {
+                                Icon(Icons.Outlined.ExpandMore, contentDescription = null)
+                            },
+                        )
+                        OcDropdownMenu(
+                            expanded = tagMenu,
+                            onDismissRequest = { tagMenu = false },
+                        ) {
+                            OcDropdownMenuItem(
+                                text = { Text(tr(R.string.filter_all)) },
+                                onClick = {
+                                    activeTag = null
+                                    tagMenu = false
+                                },
+                            )
+                            allTags.forEach { t ->
+                                OcDropdownMenuItem(
+                                    text = { Text(t) },
+                                    onClick = {
+                                        activeTag = if (activeTag == t) null else t
+                                        tagMenu = false
+                                    },
+                                )
+                            }
                         }
-                        Text(text, maxLines = 1)
-                    },
-                )
-            }
-            Spacer(Modifier.height(8.dp))
+                    }
+                }
 
-            /*
-             * 标签筛选条。
-             *
-             * 一个标签都没有时整条不渲染 —— 否则「全部」这个 chip 单独杵在那里，
-             * 点它什么也不变，用户会以为筛选坏了。
-             */
-            if (allTags.isNotEmpty()) {
-                TagFilterRow(
-                    tags = allTags,
-                    active = activeTag,
-                    onPick = { activeTag = if (activeTag == it) null else it },
-                )
-                Spacer(Modifier.height(4.dp))
-            }
-
-            /*
-             * 排序 / 定位。
-             *
-             * 两个 chip 都是「点开菜单」，不是「点一下切下一个值」：
-             * 排序三个值、定位六个，循环切换会点到手酸。
-             *
-             * chip 的选中态表示「偏离默认」——排序不是「最近更新」、定位不是
-             * 「全部」时才高亮。这样一眼能看出列表现在是不是被筛选过。
-             */
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+                /* ── 排序 ── */
                 Box {
                     OcFilterChip(
                         selected = sort != OcSort.Recent,
@@ -466,6 +549,8 @@ fun ProfileScreen(
                         }
                     }
                 }
+
+                /* ── 定位 ── */
                 Box {
                     OcFilterChip(
                         selected = roleFilter != null,
@@ -492,7 +577,7 @@ fun ProfileScreen(
                     }
                 }
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(Spacing.xs))
 
             if (shown.isEmpty()) {
                 EmptyHint(hasAny = ocs.isNotEmpty())
@@ -505,7 +590,7 @@ fun ProfileScreen(
                  * 现在整块连续，只有 0.5dp 的分隔线，滚动时也不会每帧重算
                  * 十几张卡片的圆角与裁剪。
                  */
-                LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+                LazyColumn(contentPadding = PaddingValues(bottom = Spacing.fabClearance)) {
                     itemsIndexed(view, key = { _, oc -> oc.id }) { index, oc ->
                         OcRow(
                             oc = oc,
@@ -572,15 +657,15 @@ private fun OcRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = Spacing.lg, vertical = Spacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (selecting) {
             Checkbox(checked = checked, onCheckedChange = { onClick() })
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(Spacing.xs))
         }
         OcAvatar(oc = oc, size = 44.dp)
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(Spacing.md))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -591,7 +676,7 @@ private fun OcRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(Spacing.sm))
                 RolePill(oc.role)
             }
             /*
@@ -656,7 +741,7 @@ private fun OcRow(
                             .background(accent)
                     )
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(Spacing.sm))
                 Text(
                     "$filled/$total",
                     style = MaterialTheme.typography.labelSmall,
@@ -673,7 +758,7 @@ private fun RolePill(role: String) {
         Modifier
             .clip(MaterialTheme.shapes.extraSmall)
             .background(MaterialTheme.colorScheme.primaryContainer)
-            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .padding(horizontal = Spacing.tight, vertical = 2.dp)
     ) {
         Text(
             role,
@@ -692,7 +777,7 @@ private fun EmptyHint(hasAny: Boolean) {
                 if (hasAny) tr(R.string.prof_not_found) else tr(R.string.prof_empty),
                 style = MaterialTheme.typography.titleMedium,
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(Spacing.tight))
             Text(
                 if (hasAny) tr(R.string.prof_not_found_hint)
                 else tr(R.string.prof_empty_hint),
@@ -713,42 +798,4 @@ private enum class OcSort(val labelRes: Int) {
     Recent(R.string.sort_recent),
     Name(R.string.sort_name),
     Filled(R.string.sort_filled),
-}
-
-/**
- * 标签筛选条。
- *
- * 「全部」是一个**显式**的 chip，而不是「再点一次已选中的标签来取消」——
- * 后者要靠猜：用户不知道再点一次会发生什么，也不知道当前是不是已经全选。
- *
- * 横向滚动而不折行：标签一多，折行会把列表整体往下推，滚动位置跟着跳，
- * 想找一个人得先滑过两排 chip。
- */
-@Composable
-private fun TagFilterRow(
-    tags: List<String>,
-    active: String?,
-    onPick: (String?) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        OcFilterChip(
-            selected = active == null,
-            onClick = { onPick(null) },
-            label = { Text(tr(R.string.filter_all)) },
-        )
-        tags.forEach { t ->
-            OcFilterChip(
-                selected = active == t,
-                onClick = { onPick(t) },
-                label = { Text(t) },
-            )
-        }
-    }
 }
