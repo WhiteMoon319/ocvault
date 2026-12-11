@@ -1,6 +1,13 @@
 package com.whitemoon319.ocvault.ui.relation
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -61,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.boundsInWindow
@@ -535,68 +543,174 @@ internal fun GraphArea(
     }
 }
 
-/* ---------------------------- 底部关系面板 ---------------------------- */
+/* ------------------------- 关系抽屉：触发按钮 + 面板 ------------------------- */
 
+/**
+ * 「全部关系 (N)」的触发胶囊。
+ *
+ * 原来是常驻在页面最底部的贴底面板 —— 它和悬浮底栏上下直接相接，
+ * 两块毛玻璃挤成一条，看起来像同一个控件被切成了两半，谁也不像悬浮的。
+ *
+ * 改成「一颗浮起来的胶囊 + 点开才有抽屉」之后：
+ *   · 平时只占一行高度，图区（关系网）完整露出来；
+ *   · 真正要看清单时才有面板，而且面板盖在底栏之上、自带圆角与阴影，
+ *     层次是「内容 < 胶囊 < 抽屉 < 底栏」里最清楚的一种。
+ */
 @Composable
-internal fun RelationPanel(
+internal fun RelationScopeButton(
+    relations: List<Relation>,
+    selectedName: String?,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 3.dp,
+        modifier = modifier
+            .shadow(6.dp, CircleShape)
+            .clickable { onClick() },
+    ) {
+        Row(
+            Modifier.padding(start = 18.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                if (selectedName != null) {
+                    tr(R.string.rel_scope_one, selectedName.ifBlank { tr(R.string.ed_untitled) }, relations.size)
+                } else {
+                    tr(R.string.rel_scope_all, relations.size)
+                },
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Icon(
+                imageVector = Icons.Outlined.ExpandLess,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+/**
+ * 从底部升起的「全部关系」抽屉。
+ *
+ * 底部留 `barInset` 让给悬浮底栏：抽屉自己的底边停在胶囊上沿以上，
+ * 于是两块玻璃之间有明确的间隔，不再互相压。
+ */
+@Composable
+internal fun RelationSheet(
+    visible: Boolean,
     relations: List<Relation>,
     ocById: Map<String, Oc>,
     selectedName: String?,
-    expanded: Boolean,
-    onToggle: () -> Unit,
+    barInset: androidx.compose.ui.unit.Dp,
+    onDismiss: () -> Unit,
     onOpen: (String) -> Unit,
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-        tonalElevation = 3.dp,
-    ) {
-        Column(Modifier.fillMaxWidth()) {
-            Row(
+    Box(Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(180)),
+        ) {
+            Box(
                 Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.32f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismiss,
+                    ),
+            )
+        }
+        AnimatedVisibility(
+            visible = visible,
+            enter = slideInVertically(tween(260)) { it } + fadeIn(tween(160)),
+            exit = slideOutVertically(tween(220)) { it } + fadeOut(tween(160)),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                /* 四角圆角：它是一张浮起来的卡片，不是贴底的抽屉 */
+                shape = RoundedCornerShape(24.dp),
+                tonalElevation = 3.dp,
+                modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onToggle() }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    /* 整张卡片停在胶囊上方 —— 白色底面不能铺到屏幕底，
+                       否则底栏会像一张贴纸粘在抽屉下沿 */
+                    .padding(start = 12.dp, end = 12.dp, bottom = barInset)
+                    .shadow(16.dp, RoundedCornerShape(24.dp)),
             ) {
-                Text(
-                    if (selectedName != null) tr(R.string.rel_scope_one, selectedName.ifBlank { tr(R.string.ed_untitled) }, relations.size)
-                    else tr(R.string.rel_scope_all, relations.size),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f),
-                )
-                Icon(
-                    if (expanded) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            if (expanded) {
-                if (relations.isEmpty()) {
+                Column(
+                    Modifier
+                        .fillMaxWidth(),
+                ) {
+                    /* 抓手：告诉用户这块能往下拖/关 */
                     Box(
-                        Modifier.fillMaxWidth().height(96.dp),
-                        contentAlignment = Alignment.Center,
+                        Modifier
+                            .padding(top = 10.dp)
+                            .align(Alignment.CenterHorizontally)
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+                    )
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            tr(R.string.rel_scope_empty),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            if (selectedName != null) {
+                                tr(R.string.rel_scope_one, selectedName.ifBlank { tr(R.string.ed_untitled) }, relations.size)
+                            } else {
+                                tr(R.string.rel_scope_all, relations.size)
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f),
                         )
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth().height(200.dp),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(relations, key = { it.id }) { rel ->
-                            RelationRow(
-                                rel = rel,
-                                from = ocById[rel.fromId],
-                                to = ocById[rel.toId],
-                                onClick = { onOpen(rel.id) },
+                        IconButton(onClick = onDismiss) {
+                            Icon(
+                                Icons.Outlined.ExpandMore,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                        }
+                    }
+
+                    if (relations.isEmpty()) {
+                        Box(
+                            Modifier.fillMaxWidth().height(96.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                tr(R.string.rel_scope_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(relations, key = { it.id }) { rel ->
+                                RelationRow(
+                                    rel = rel,
+                                    from = ocById[rel.fromId],
+                                    to = ocById[rel.toId],
+                                    onClick = { onOpen(rel.id) },
+                                )
+                            }
                         }
                     }
                 }
