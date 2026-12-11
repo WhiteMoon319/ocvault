@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +15,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.draw.clip
@@ -37,6 +39,10 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 
 /**
  * 当前是不是 MIUI X。
@@ -224,8 +230,9 @@ fun Checkbox(
 ) {
     if (LocalMiuixUi.current) {
         top.yukonga.miuix.kmp.basic.Checkbox(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
+            state = if (checked) androidx.compose.ui.state.ToggleableState.On
+            else androidx.compose.ui.state.ToggleableState.Off,
+            onClick = { onCheckedChange?.invoke(!checked) },
             modifier = modifier,
             enabled = enabled,
         )
@@ -560,7 +567,7 @@ fun OcDialog(
     properties: DialogProperties = DialogProperties(),
 ) {
     if (LocalMiuixUi.current) {
-        top.yukonga.miuix.kmp.extra.SuperDialog(
+        top.yukonga.miuix.kmp.overlay.OverlayDialog(
             show = true,
             modifier = modifier,
             onDismissRequest = onDismissRequest,
@@ -665,7 +672,14 @@ private fun ChipSurface(
     CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides fg) {
         Row(
             modifier = modifier
-                .clip(RoundedCornerShape(16.dp))
+                /*
+                 * 8dp 圆角，不是全圆胶囊。
+                 *
+                 * 原来是 16dp —— 而 chip 的最小高度就是 32dp，16 正好是它的一半，
+                 * 于是渲染出来是个完整胶囊。M3 的 chip（ShapeKeyTokens.CornerSmall）
+                 * 是 8dp 小圆角，边界是「方中带圆」，更像标签而不是药丸。
+                 */
+                .clip(RoundedCornerShape(8.dp))
                 .background(bg)
                 .clickable(enabled = enabled, onClick = onClick)
                 .heightIn(min = 32.dp)
@@ -700,6 +714,20 @@ fun OcExtendedFab(
     containerColor: Color = MaterialTheme.colorScheme.primary,
     contentColor: Color = MaterialTheme.colorScheme.onPrimary,
 ) {
+    /*
+     * 让开悬浮底栏。
+     *
+     * miuix 的 Scaffold 把 FAB 贴在「内容区底部」——而本 App 的内容区底部必须
+     * 就是屏幕底（列表要铺满，底栏玻璃才有东西可透）。两个要求直接冲突：FAB
+     * 一定压住底栏右端，盖掉最后两个图标。
+     *
+     * FAB 槽又不认外层 Modifier.padding（试过，位置纹丝不动），所以用 offset
+     * 把绘制位置整体抬起来。offset 只挪位置、不改布局尺寸，不会反过来干扰
+     * content 的铺满。
+     *
+     * 高度取自 LocalFloatingBarInset：只有带悬浮底栏的页面才非 0，
+     * 企划、设置这些没有底栏的页面自动保持原位。
+     */
     top.yukonga.miuix.kmp.basic.FloatingActionButton(
         onClick = onClick,
         modifier = modifier,
@@ -743,7 +771,7 @@ fun OcDropdownMenu(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    top.yukonga.miuix.kmp.extra.SuperListPopup(
+    top.yukonga.miuix.kmp.overlay.OverlayListPopup(
         show = expanded,
         onDismissRequest = onDismissRequest,
         enableWindowDim = false,
@@ -766,6 +794,15 @@ fun OcDropdownMenuItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    /*
+     * 强制留出图标位。
+     *
+     * 给「同一个菜单里其它项有图标、这一项没有」的情况用 —— 不留位的话，
+     * 这一行的文字会比邻居左出去一个图标的宽度，整个菜单看着像两套排版。
+     * 默认 false：没有图标的普通菜单不受影响，不会平白多缩进一截。
+     */
+    reserveIconSpace: Boolean = false,
 ) {
     Row(
         modifier = modifier
@@ -774,6 +811,12 @@ fun OcDropdownMenuItem(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (leadingIcon != null || reserveIconSpace) {
+            Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                leadingIcon?.invoke()
+            }
+            Spacer(Modifier.width(12.dp))
+        }
         text()
     }
 }
@@ -844,13 +887,32 @@ fun OcTopAppBar(
         modifier = modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            /*
+             * 再让 12dp。
+             *
+             * statusBarsPadding 只把标题推到状态栏下沿，标题字的上缘还是紧贴
+             * 着状态栏那排图标，看着像「被压住」。小米的设置页在状态栏与标题之
+             * 间还留了一段空白，所以标题是「居中于一段留白」，不是「顶着状态栏」。
+             */
+            .padding(top = 12.dp),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
-                .padding(start = 4.dp, end = 8.dp),
+                /*
+                 * 标题左侧 26dp。
+                 *
+                 * 原来是 4dp —— 那是给「行首图标」让位用的，但没有图标的页面标题
+                 * 就直接贴着屏幕左边，而页面里的列表、卡片、chip 全是 16dp 起步，
+                 * 标题成了唯一贴边的元素。
+                 *
+                 * 26dp 不是随手取的：miuix 自己的 TopAppBar 默认就是
+                 * TopAppBarDefaults.TitlePadding = 26.dp。设置、搜索、文章这些
+                 * 走 miuix 原生 TopAppBar 的页面本来就是 26dp，两个顶栏现在对齐了。
+                 */
+                .padding(start = 26.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             navigationIcon()
@@ -896,13 +958,32 @@ fun OcTopAppBar(
         modifier = modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            /*
+             * 再让 12dp。
+             *
+             * statusBarsPadding 只把标题推到状态栏下沿，标题字的上缘还是紧贴
+             * 着状态栏那排图标，看着像「被压住」。小米的设置页在状态栏与标题之
+             * 间还留了一段空白，所以标题是「居中于一段留白」，不是「顶着状态栏」。
+             */
+            .padding(top = 12.dp),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
-                .padding(start = 4.dp, end = 8.dp),
+                /*
+                 * 标题左侧 26dp。
+                 *
+                 * 原来是 4dp —— 那是给「行首图标」让位用的，但没有图标的页面标题
+                 * 就直接贴着屏幕左边，而页面里的列表、卡片、chip 全是 16dp 起步，
+                 * 标题成了唯一贴边的元素。
+                 *
+                 * 26dp 不是随手取的：miuix 自己的 TopAppBar 默认就是
+                 * TopAppBarDefaults.TitlePadding = 26.dp。设置、搜索、文章这些
+                 * 走 miuix 原生 TopAppBar 的页面本来就是 26dp，两个顶栏现在对齐了。
+                 */
+                .padding(start = 26.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             navigationIcon()

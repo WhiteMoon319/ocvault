@@ -12,6 +12,7 @@ import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.BuildConfig
 import com.whitemoon319.ocvault.data.net.OcApi
 import com.whitemoon319.ocvault.notify.Reminder
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -72,6 +73,16 @@ import com.whitemoon319.ocvault.ui.components.SectionHeader
 import com.whitemoon319.ocvault.ui.components.SettingRow
 import com.whitemoon319.ocvault.ui.components.SettingsGroup
 import com.whitemoon319.ocvault.ui.theme.Spacing
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import com.whitemoon319.ocvault.ui.design.OcDropdownMenu
+import com.whitemoon319.ocvault.ui.design.OcDropdownMenuItem
+import com.whitemoon319.ocvault.ui.theme.design.Appearance
+import com.whitemoon319.ocvault.ui.theme.design.ColorMode
+import com.whitemoon319.ocvault.ui.theme.design.ColorSpec
+import com.whitemoon319.ocvault.ui.theme.design.KeyColorOptions
+import com.whitemoon319.ocvault.ui.theme.design.PaletteStyle
 
 /**
  * 设置 —— 全局的，不属于任何企划。
@@ -126,6 +137,14 @@ fun SettingsScreen(
     val projects by vm.projects.collectAsStateWithLifecycle()
     val dirty by vm.dirtyCount.collectAsStateWithLifecycle()
     val syncBusy by vm.syncBusy.collectAsStateWithLifecycle()
+
+    /*
+     * 外观设置。照搬 SukiSU 的四件套：深浅 / 种子色 / 调色风格 / 色彩规范。
+     * 四项一起决定那 52 个 token，改任意一项整盘配色立刻重算。
+     */
+    val appearance by Appearance.state.collectAsStateWithLifecycle()
+    /* 当前展开的是哪个外观菜单；null = 都收起。四个菜单共用一个状态，天然互斥 */
+    var themeMenu by remember { mutableStateOf<String?>(null) }
 
     /* 文采开关：雅言 / 白话。和语言（locale）正交，见 ui/text/Words.kt */
     val literary by StylePref.literary.collectAsStateWithLifecycle()
@@ -340,6 +359,160 @@ fun SettingsScreen(
                 Column {
                     SectionHeader(tr(R.string.set_appearance))
                     SettingsGroup {
+                        /*
+                         * 深色模式。
+                         *
+                         * 这是 SukiSU ColorMode 的前三档（不含 Monet —— 本项目
+                         * 不取系统壁纸色）。选它之后整盘 token 重算，不是简单地
+                         * 把颜色反相。
+                         */
+                        Box {
+                            SettingRow(
+                                title = tr(R.string.set_color_mode),
+                                description = when (appearance.colorMode) {
+                                    ColorMode.System -> tr(R.string.set_color_mode_system)
+                                    ColorMode.Light -> tr(R.string.set_color_mode_light)
+                                    ColorMode.Dark -> tr(R.string.set_color_mode_dark)
+                                },
+                                onClick = { themeMenu = "mode" },
+                            )
+                            OcDropdownMenu(
+                                expanded = themeMenu == "mode",
+                                onDismissRequest = { themeMenu = null },
+                            ) {
+                                ColorMode.entries.forEach { m ->
+                                    OcDropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                when (m) {
+                                                    ColorMode.System -> tr(R.string.set_color_mode_system)
+                                                    ColorMode.Light -> tr(R.string.set_color_mode_light)
+                                                    ColorMode.Dark -> tr(R.string.set_color_mode_dark)
+                                                },
+                                            )
+                                        },
+                                        onClick = {
+                                            Appearance.setColorMode(ctx, m)
+                                            themeMenu = null
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        ListItemDivider()
+
+                        /*
+                         * 主题色。
+                         *
+                         * 只选一颗种子，其余 51 个 token 由 material-color-utilities
+                         * 推导。所以这里改一个色，卡片、文字、分隔线、底栏玻璃的
+                         * 底色会一起变 —— 这就是「主题是一个种子」的意思。
+                         */
+                        Box {
+                            SettingRow(
+                                title = tr(R.string.set_theme_color),
+                                description = "#%06X".format(
+                                    (if (appearance.keyColor == 0) 0xFF3F6B58.toInt()
+                                    else appearance.keyColor) and 0xFFFFFF,
+                                ),
+                                trailing = {
+                                    Box(
+                                        Modifier
+                                            .size(18.dp)
+                                            .clip(androidx.compose.foundation.shape.CircleShape)
+                                            .background(
+                                                Color(
+                                                    if (appearance.keyColor == 0) 0xFF3F6B58.toInt()
+                                                    else appearance.keyColor,
+                                                ),
+                                            ),
+                                    )
+                                },
+                                onClick = { themeMenu = "seed" },
+                            )
+                            OcDropdownMenu(
+                                expanded = themeMenu == "seed",
+                                onDismissRequest = { themeMenu = null },
+                            ) {
+                                KeyColorOptions.forEach { c ->
+                                    OcDropdownMenuItem(
+                                        text = {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Box(
+                                                    Modifier
+                                                        .size(16.dp)
+                                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                                        .background(Color(c)),
+                                                )
+                                                Spacer(Modifier.size(10.dp))
+                                                Text("#%06X".format(c and 0xFFFFFF))
+                                            }
+                                        },
+                                        onClick = {
+                                            Appearance.setKeyColor(ctx, c)
+                                            themeMenu = null
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        ListItemDivider()
+
+                        /*
+                         * 调色风格。同一颗种子，九种取色算法给出九种气质：
+                         * TonalSpot 低饱和有层次（MIUI 默认），Vibrant 高饱和，
+                         * Monochrome 全灰。名字直接用枚举名 —— 这是行业术语，
+                         * 翻译成中文反而没人认。
+                         */
+                        Box {
+                            SettingRow(
+                                title = tr(R.string.set_palette_style),
+                                description = appearance.paletteStyle.name,
+                                onClick = { themeMenu = "style" },
+                            )
+                            OcDropdownMenu(
+                                expanded = themeMenu == "style",
+                                onDismissRequest = { themeMenu = null },
+                            ) {
+                                PaletteStyle.entries.forEach { s ->
+                                    OcDropdownMenuItem(
+                                        text = { Text(s.name) },
+                                        onClick = {
+                                            Appearance.setPaletteStyle(ctx, s)
+                                            themeMenu = null
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        ListItemDivider()
+
+                        /*
+                         * 色彩规范。2025 比 2021 更亮、更有气，也更少「灰扑扑」。
+                         * 这一项之前漏了，整盘 token 停在 2021，是观感不对的主因。
+                         */
+                        Box {
+                            SettingRow(
+                                title = tr(R.string.set_color_spec),
+                                description = appearance.colorSpec.name,
+                                onClick = { themeMenu = "spec" },
+                            )
+                            OcDropdownMenu(
+                                expanded = themeMenu == "spec",
+                                onDismissRequest = { themeMenu = null },
+                            ) {
+                                ColorSpec.entries.forEach { s ->
+                                    OcDropdownMenuItem(
+                                        text = { Text(s.name) },
+                                        onClick = {
+                                            Appearance.setColorSpec(ctx, s)
+                                            themeMenu = null
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                        ListItemDivider()
                         /*
                          * 只留一个入口，六个外观项都在二级页（同 MAA-Meow 的
                          * WallpaperSettingsView）。三个滑杆摆在首页会把「账号」「同步」

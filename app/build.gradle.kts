@@ -144,6 +144,7 @@ android {
     }
 
     buildTypes {
+        debug { applicationIdSuffix = ".dbg" }
         /*
          * 有 keystore.properties 就用正式证书签，没有就退回 debug 证书。
          *
@@ -231,7 +232,7 @@ dependencies {
      * compileSdk 35 即可，API 与 0.9.4 一致（drawBackdrop / blur /
      * colorControls / runtimeShaderEffect 签名相同）。
      */
-    implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.2")
+    implementation("top.yukonga.miuix.kmp:miuix-blur-android:0.9.4")
     /*
      * MIUI X 的组件与主题本体。
      *
@@ -245,7 +246,10 @@ dependencies {
      * Kotlin 2.5，本项目是 1.11.3 / 2.4.21，上不去）。
      * 0.8.8 要 Compose 1.10.3，低于本项目，取高版本，安全。
      */
-    implementation("top.yukonga.miuix.kmp:miuix-android:0.8.8")
+    implementation("top.yukonga.miuix.kmp:miuix-ui-android:0.9.4")
+    /* materialkolor：SukiSU 用的同一个取色库，一颗种子出整套 M3 色板 */
+    implementation("com.materialkolor:material-kolor:5.0.1")
+    implementation("top.yukonga.miuix.kmp:miuix-icons-android:0.9.4")
 
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.4")

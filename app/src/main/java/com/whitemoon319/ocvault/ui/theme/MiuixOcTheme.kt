@@ -8,163 +8,140 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.materialkolor.dynamiccolor.ColorSpec
+import com.materialkolor.rememberDynamicColorScheme
 import com.whitemoon319.ocvault.ui.design.LocalMiuixUi
+import com.whitemoon319.ocvault.ui.theme.design.Appearance
+import com.whitemoon319.ocvault.ui.theme.design.ColorMode
+import com.whitemoon319.ocvault.ui.theme.design.ColorSpec as OcColorSpec
 import com.whitemoon319.ocvault.ui.theme.design.Design
 import com.whitemoon319.ocvault.ui.theme.design.DesignLanguage
-import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.Colors
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.theme.ThemeController
-import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 import top.yukonga.miuix.kmp.theme.darkColorScheme as miuixDark
 import top.yukonga.miuix.kmp.theme.lightColorScheme as miuixLight
 
 /**
+ * 当前是不是深色。
+ *
+ * 玻璃组件（底栏、抽屉、卡片）靠它决定投影与高光的强度。必须读这个而不是
+ * `isSystemInDarkTheme()`：后者跟的是系统设置，而主题可以由用户强制浅/深。
+ */
+val LocalDarkTheme = staticCompositionLocalOf { false }
+
+/**
  * 全 App 的唯一主题入口。
  *
- * ── 结构（照 SukiSU-Nova 的 KernelSUTheme） ──────────────────
+ * ── 一颗种子，整套色板 ────────────────────────────────────────
  *
- * 无论选哪套设计语言，**组件永远是 miuix 的**；设计语言只决定色板从哪来：
+ * 和 SukiSU 一样：用户能调的四件事是「深浅 / 种子色 / 调色风格 / 色彩规范」，
+ * 其余五十多个 token 全部由算法推导，代码里没有一处手写色值。
  *
- *   MIUI X   → ThemeController 用松烟绿做种子推导（MIUI 自己的取色管线）
- *   Material → 项目原有的暖纸 + 松烟绿，映射进 miuix 的 token
+ * ── 为什么不用 miuix 的 ThemeController ────────────────────────
  *
- * ── 为什么最后定成这个样子 ──────────────────────────────────
+ * 那本来是 MIUI X 的取色管线，但实测（0.8.8 与 0.9.4 都一样）：
  *
- * 最初做的是「组件也分两套」：M3 组件给 Material 用、miuix 组件给 MIUI X 用，
- * 中间垫一层同名适配。这条路走不通 —— miuix 的 TextButton / SuperDialog /
- * TopAppBar 全部要传字符串，而项目传的是 composable，等于要改三百处调用点，
- * 或者维护两份 UI。两条都不可交付。
+ *     ThemeController(keyColor = 0xFF3F6B58, paletteStyle = Monochrome, …)
+ *     → MiuixTheme.colorScheme.primary = #3482FF（默认品牌蓝）
  *
- * 同一套组件 + 两套色板，是唯一能走通的形态。代价是：Material 3 模式保住的是
- * 它那套颜色与字号，组件形态变成 miuix 的。这是明确接受的取舍 —— 要的是
- * 「两套配色可选」，不是「两份 UI 代码」。
+ * 种子色、调色风格、色彩规范三项全部不响应，只有 isDark 生效。把种子换成
+ * 纯红、把风格换成 Monochrome，读回来的 primary 都是同一个蓝。也就是说
+ * 这条管线在本项目里是死的。
+ *
+ * SukiSU 自己的 Material 分支用的是 materialkolor（5.0.1），MIUI X 分支用
+ * miuix 的 ThemeController。既然前者在这个依赖组合下可用、后者不可用，
+ * 就统一走 materialkolor：它产出标准 M3 ColorScheme，再由 [toMiuixColors]
+ * 映射成 miuix 的 token。两边（M3 组件 / miuix 组件）因此共用同一套算法色板，
+ * 不会出现「卡片是绿的、按钮是蓝的」。
  */
 @Composable
 fun OcTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    systemDark: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
     val design by Design.language.collectAsStateWithLifecycle()
+    val appearance by Appearance.state.collectAsStateWithLifecycle()
 
-    if (design == DesignLanguage.Miuix) {
-        /*
-         * MIUI X：种子色交给 miuix 内部的 material-color-utilities，
-         * 推导出完整的 52 个 token。TonalSpot 是 MIUI 自己的默认调色风格。
-         */
-        val controller = ThemeController(
-            colorSchemeMode = if (darkTheme) ColorSchemeMode.Dark else ColorSchemeMode.Light,
-            keyColor = OcSeedColor,
-            paletteStyle = ThemePaletteStyle.TonalSpot,
-            isDark = darkTheme,
-        )
-        MiuixTheme(controller = controller) {
-            ThemeBody(MiuixTheme.colorScheme, darkTheme, MiuixTypography, content)
+    /* 深浅：跟随系统 / 强制浅 / 强制深 */
+    val darkTheme = when (appearance.colorMode) {
+        ColorMode.System -> systemDark
+        ColorMode.Light -> false
+        ColorMode.Dark -> true
+    }
+
+    /* 种子色：用户选的优先，否则品牌松烟绿 */
+    val seed = if (appearance.keyColor != 0) Color(appearance.keyColor) else OcSeedColor
+
+    /*
+     * 调色风格与色彩规范取自外观设置。名字一一对应 materialkolor 的枚举，
+     * 认不出来（改过枚举名 / 数据损坏）就退回 TonalSpot / Spec2025。
+     */
+    val style = remember(appearance.paletteStyle) {
+        runCatching {
+            com.materialkolor.PaletteStyle.valueOf(appearance.paletteStyle.name)
+        }.getOrDefault(com.materialkolor.PaletteStyle.TonalSpot)
+    }
+    val spec = remember(appearance.colorSpec) {
+        when (appearance.colorSpec) {
+            OcColorSpec.Spec2025 -> ColorSpec.SpecVersion.SPEC_2025
+            OcColorSpec.Spec2021 -> ColorSpec.SpecVersion.SPEC_2021
         }
-    } else {
-        /*
-         * Material：项目原有的暖纸配色，逐项映射进 miuix 的 token。
-         */
-        MiuixTheme(colors = projectMiuixColors(darkTheme)) {
-            ThemeBody(MiuixTheme.colorScheme, darkTheme, AppTypography, content)
+    }
+
+    /* 整套 M3 色板：30 个角色，全部由 seed 推导 */
+    val scheme = rememberDynamicColorScheme(
+        seedColor = seed,
+        isDark = darkTheme,
+        style = style,
+        specVersion = spec,
+    )
+
+    /* 同一套色板映射到 miuix 的 token，供 MIUI X 组件使用 */
+    val miuixColors = remember(scheme, darkTheme) { scheme.toMiuixColors(darkTheme) }
+
+    MiuixTheme(colors = miuixColors) {
+        CompositionLocalProvider(LocalDarkTheme provides darkTheme) {
+            MaterialTheme(
+                colorScheme = scheme,
+                typography = if (design == DesignLanguage.Miuix) MiuixTypography else AppTypography,
+                shapes = AppShapes,
+            ) {
+                CompositionLocalProvider(
+                    LocalContentColor provides miuixColors.onBackground,
+                    LocalMiuixUi provides true,
+                ) {
+                    content()
+                }
+            }
         }
     }
 }
 
 /**
- * 两个分支共用的收尾：内容色、M3 色板（由 miuix 色板映射）、miuix 标记。
+ * 品牌种子色：松烟绿。
  *
- * miuix 有自己的 `LocalContentColor`，不提供的话它内部的 Text/Icon 拿不到
- * 当前内容色，深色容器里会出现黑字。
+ * 全 App 唯一的色值。改这一个，52 个 token 与两套配色语言一起变。
  */
-@Composable
-private fun ThemeBody(
-    miuixColors: Colors,
-    darkTheme: Boolean,
-    typography: androidx.compose.material3.Typography,
-    content: @Composable () -> Unit,
-) {
-    CompositionLocalProvider(
-        LocalContentColor provides miuixColors.onBackground,
-        LocalMiuixUi provides true,
-    ) {
-        MaterialTheme(
-            colorScheme = miuixColors.toMaterial3(darkTheme),
-            typography = typography,
-            shapes = AppShapes,
-            content = content,
-        )
-    }
-}
-
-/** 品牌种子色：松烟绿。两套配色共用同一个品牌色 */
 internal val OcSeedColor = Color(0xFF3F6B58)
 
 /**
- * 项目原有的暖纸配色 → miuix 的 token。
+ * M3 色板 → miuix 色板。
  *
- * 只填「本项目实际用到」的那一批，其余留 miuix 默认。填的是语义位
- * （背景 / 表面 / 次要文字 / 分隔线），不是逐字段对齐 —— miuix 的 token
- * 与 M3 并非一一对应，硬对齐会让深色下发灰。
- */
-private fun projectMiuixColors(dark: Boolean): Colors {
-    return if (dark) {
-        miuixDark(
-            primary = Color(0xFF8FCFAF),
-            onPrimary = Color(0xFF10301F),
-            primaryContainer = Color(0xFF2A4A3B),
-            onPrimaryContainer = Color(0xFFD8E8DE),
-            secondary = Color(0xFFD9B68E),
-            onSecondary = Color(0xFF3A2612),
-            background = Color(0xFF131211),
-            onBackground = Color(0xFFF2F0EC),
-            onBackgroundVariant = Color(0xFFA19B95),
-            surface = Color(0xFF1D1B19),
-            onSurface = Color(0xFFF2F0EC),
-            surfaceContainer = Color(0xFF232120),
-            surfaceContainerHigh = Color(0xFF292725),
-            surfaceContainerHighest = Color(0xFF2C2926),
-            outline = Color(0xFF3B3834),
-            dividerLine = Color(0xFF3B3834),
-            error = Color(0xFFF2B8B5),
-            onError = Color(0xFF601410),
-        )
-    } else {
-        miuixLight(
-            primary = Color(0xFF3F6B58),
-            onPrimary = Color.White,
-            primaryContainer = Color(0xFFD8E8DE),
-            onPrimaryContainer = Color(0xFF10301F),
-            secondary = Color(0xFF9C6B3F),
-            onSecondary = Color.White,
-            background = Color(0xFFF7F5F1),
-            onBackground = Color(0xFF1A1917),
-            onBackgroundVariant = Color(0xFF7A756F),
-            surface = Color(0xFFFCFAF7),
-            onSurface = Color(0xFF1A1917),
-            surfaceContainer = Color(0xFFF3F0EB),
-            surfaceContainerHigh = Color(0xFFEEEBE5),
-            surfaceContainerHighest = Color(0xFFE9E5DF),
-            outline = Color(0xFFC8C3BC),
-            dividerLine = Color(0xFFE0DCD6),
-            error = Color(0xFFB3261E),
-            onError = Color.White,
-        )
-    }
-}
-
-/**
- * miuix 色板 → M3 色板。
+ * 语义对语义地搬，不掺任何手写色值：
+ *   miuix 的 surface 对应 M3 的 surface，onBackgroundVariant 对应 onSurfaceVariant，
+ *   dividerLine 对应 outlineVariant（M3 的 outline 用在列表分隔线上太重）。
  *
- * 只映射被用到的 token，原则是「语义对语义」：
- * miuix 的 surface 对应 M3 的 surface，onBackgroundVariant 对应
- * onSurfaceVariant，dividerLine 对应 outlineVariant（M3 的 outline 在列表里太重）。
+ * 其余 token 保留 miuix 默认值 —— 那些是本项目没用到的（比如 tertiary 系列），
+ * 硬造一个对应关系只会引入不一致。
  */
-private fun Colors.toMaterial3(dark: Boolean): ColorScheme {
-    val base = if (dark) darkColorScheme() else lightColorScheme()
+private fun ColorScheme.toMiuixColors(dark: Boolean): Colors {
+    val base = if (dark) miuixDark() else miuixLight()
     return base.copy(
         primary = primary,
         onPrimary = onPrimary,
@@ -174,23 +151,17 @@ private fun Colors.toMaterial3(dark: Boolean): ColorScheme {
         onSecondary = onSecondary,
         secondaryContainer = secondaryContainer,
         onSecondaryContainer = onSecondaryContainer,
-        error = error,
-        onError = onError,
-        errorContainer = errorContainer,
-        onErrorContainer = onErrorContainer,
         background = background,
         onBackground = onBackground,
+        onBackgroundVariant = onSurfaceVariant,
         surface = surface,
         onSurface = onSurface,
-        surfaceVariant = surfaceVariant,
-        onSurfaceVariant = onBackgroundVariant,
-        surfaceContainerLowest = surface,
-        surfaceContainerLow = surfaceContainer,
         surfaceContainer = surfaceContainer,
         surfaceContainerHigh = surfaceContainerHigh,
         surfaceContainerHighest = surfaceContainerHighest,
         outline = outline,
-        outlineVariant = dividerLine,
-        surfaceTint = surface,
+        dividerLine = outlineVariant,
+        error = error,
+        onError = onError,
     )
 }
