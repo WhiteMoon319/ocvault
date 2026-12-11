@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -290,7 +291,21 @@ fun QuizScreen(vm: VaultViewModel) {
                 }
 
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.snug)) {
+                    /*
+                     * 三个操作横向排开，放不下就换行。
+                     *
+                     * 原来用的是 Row：中文标签（「记下来」「自己出一题」「换一题」）
+                     * 加上前置图标后，三者宽度和在窄屏上必然超出一行。Row 不会换行，
+                     * 第三枚被压到只剩图标宽度 —— 文字逐字折成竖排三行，
+                     * 还会溢出到屏幕外被裁掉半截。
+                     *
+                     * FlowRow 会在放不下时把「换一题」整体挪到第二行，
+                     * 每个 chip 保持自己的自然宽度。
+                     */
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.snug),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    ) {
                         OcAssistChip(
                             onClick = {
                                 if (answerText.isBlank()) return@OcAssistChip
@@ -316,12 +331,12 @@ fun QuizScreen(vm: VaultViewModel) {
                                 aiPicked = null
                             },
                             label = { Text(tr(R.string.quiz_save)) },
-                            leadingIcon = { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.padding(start = Spacing.lg, end = Spacing.sm)) },
+                            leadingIcon = { Icon(Icons.Outlined.Check, contentDescription = null) },
                         )
                         OcAssistChip(
                             onClick = { showAddQuestion = !showAddQuestion },
                             label = { Text(if (showAddQuestion) tr(R.string.quiz_collapse) else tr(R.string.quiz_own)) },
-                            leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.padding(start = Spacing.lg, end = Spacing.sm)) },
+                            leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null) },
                         )
                         /*
                          * 换一题。

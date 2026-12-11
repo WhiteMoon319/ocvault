@@ -108,7 +108,7 @@ internal fun ProjectSwitcher(
             }
             HorizontalDivider()
             OcDropdownMenuItem(
-                leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.padding(start = Spacing.lg, end = Spacing.sm)) },
+                leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null) },
                 text = { Text(tr(R.string.proj_manage)) },
                 onClick = { open = false; onManage() },
             )

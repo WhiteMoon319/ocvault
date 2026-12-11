@@ -773,7 +773,7 @@ fun OcEditScreen(
                             OcAssistChip(
                                 onClick = { pickGallery.launch("image/*") },
                                 label = { Text(tr(R.string.ed_gallery_add)) },
-                                leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.padding(start = Spacing.lg, end = Spacing.sm)) },
+                                leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null) },
                             )
                         }
                     }
@@ -1045,7 +1045,7 @@ fun OcEditScreen(
                         draft = oc.copy(fields = oc.fields + OcField(name = newFieldName, value = ""))
                     },
                     label = { Text(tr(R.string.ed_field_add)) },
-                    leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.padding(start = Spacing.lg, end = Spacing.sm)) },
+                    leadingIcon = { Icon(Icons.Outlined.Add, contentDescription = null) },
                 )
             }
 
