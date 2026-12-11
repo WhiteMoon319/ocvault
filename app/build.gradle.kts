@@ -105,6 +105,20 @@ val keystoreProps = Properties().apply {
 
 android {
     namespace = "com.whitemoon319.ocvault"
+    /*
+     * compileSdk 37 不是主动选择：miuix-blur 的 AAR 元数据要求它，AGP 直接拒绝更低的值。
+     * 也就是说这个数字是被依赖顶上去的，不附带「已适配 Android 17 行为变更」的承诺。
+     *
+     * targetSdk 跟到 36（Android 16）。34 停在 Android 14，等于 15 / 16 的所有行为变更
+     * 都靠系统兼容开关兜着走 —— edge-to-edge 强制、可预测返回强制、前台服务类型校验、
+     * 16KB page size，一项都没有主动表态。
+     *
+     * 已知适配状态：
+     *   · edge-to-edge：MainActivity 已调 enableEdgeToEdge()，15 起的强制全面屏不再需要额外开关
+     *   · 可预测返回：Manifest 已开 enableOnBackInvokedCallback；36 起该属性失效（强制开）
+     *   · 前台服务类型：本项目没有 Service，提醒走 AlarmManager + Notification，不涉及
+     *   · 16KB page size：没有 native 库，不涉及
+     */
     compileSdk = 37
 
     // AGP 9 要求 build-tools >= 36.0.0；本机只装了 35.0.0 和 36.0.0，钉在 36.0.0
@@ -113,7 +127,8 @@ android {
     defaultConfig {
         applicationId = "com.whitemoon319.ocvault"
         minSdk = 26
-        targetSdk = 34
+        /* Android 16。从 34 提到 36 是有意的：停在 34 等于对 15 / 16 的行为变更不表态 */
+        targetSdk = 36
         /*
          * versionCode 走 git 提交数，可以用 -PversionCode=N 手工覆盖
          * （打 zip 分发包、.git 缺失时用得上）。
