@@ -91,6 +91,21 @@ val LocalMiuixUi = staticCompositionLocalOf { false }
  * ═════════════════════════════════════════════════════════════════════════ */
 
 /**
+ * 按钮 / 标签类容器内部约定的文字样式。
+ *
+ * 项目自绘的 [Text] 在没有 style 时，MIUI X 分支默认取
+ * `MiuixTheme.textStyles.main`（正文档 17sp）。按钮里的文字按正文档渲染
+ * 就偏大了 —— 全项目 29 处 chip label、各页 Button 里的 Text 都没传 style。
+ *
+ * M3 分支本来没这个问题：M3 的 Button / TextButton 内部会
+ * `provideTextStyle(labelLarge)`，[Text] 读 `LocalTextStyle` 就能拿到。
+ * miuix 的对应组件没有这个机制，所以这里自己补一层。
+ *
+ * null 表示「不在按钮里」，[Text] 按正文默认走。
+ */
+val LocalButtonTextStyle = staticCompositionLocalOf<TextStyle?> { null }
+
+/**
  * 文字。
  *
  * 签名与 M3 的 `Text` 完全一致，所以屏幕只需要把 import 换过来。
@@ -140,8 +155,11 @@ fun Text(
             maxLines = maxLines,
             minLines = minLines,
             onTextLayout = onTextLayout,
-            /* miuix 的默认正文样式。传 null 它不接，所以这里给主字号 */
-            style = style ?: MiuixTheme.textStyles.main,
+            /*
+             * 三级回退：显式 style → 按钮容器声明的样式 → miuix 正文档。
+             * 中间那层让按钮里的 Text 不必逐个传 style。
+             */
+            style = style ?: LocalButtonTextStyle.current ?: MiuixTheme.textStyles.main,
         )
     } else {
         androidx.compose.material3.Text(
@@ -161,7 +179,8 @@ fun Text(
             maxLines = maxLines,
             minLines = minLines,
             onTextLayout = onTextLayout,
-            style = style ?: androidx.compose.material3.LocalTextStyle.current,
+            style = style ?: LocalButtonTextStyle.current
+                ?: androidx.compose.material3.LocalTextStyle.current,
         )
     }
 }
@@ -511,22 +530,27 @@ fun Button(
     shape: Shape = RoundedCornerShape(50),
     content: @Composable RowScope.() -> Unit,
 ) {
+    val buttonTextStyle = MaterialTheme.typography.titleSmall
     if (LocalMiuixUi.current) {
-        top.yukonga.miuix.kmp.basic.Button(
-            onClick = onClick,
-            modifier = modifier,
-            enabled = enabled,
-            cornerRadius = shape.cornerRadiusDp(fallback = 24.dp),
-            content = { content() },
-        )
+        CompositionLocalProvider(LocalButtonTextStyle provides buttonTextStyle) {
+            top.yukonga.miuix.kmp.basic.Button(
+                onClick = onClick,
+                modifier = modifier,
+                enabled = enabled,
+                cornerRadius = shape.cornerRadiusDp(fallback = 24.dp),
+                content = { content() },
+            )
+        }
     } else {
-        androidx.compose.material3.Button(
-            onClick = onClick,
-            modifier = modifier,
-            enabled = enabled,
-            shape = shape,
-            content = content,
-        )
+        CompositionLocalProvider(LocalButtonTextStyle provides buttonTextStyle) {
+            androidx.compose.material3.Button(
+                onClick = onClick,
+                modifier = modifier,
+                enabled = enabled,
+                shape = shape,
+                content = content,
+            )
+        }
     }
 }
 
@@ -553,6 +577,8 @@ fun TextButton(
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
+            /* miuix 默认取 textStyles.button，那是 17sp —— 显式压到按钮档 */
+            textStyle = MaterialTheme.typography.titleSmall,
         )
     } else {
         androidx.compose.material3.TextButton(
@@ -581,20 +607,24 @@ fun OutlinedButton(
     content: @Composable RowScope.() -> Unit,
 ) {
     if (LocalMiuixUi.current) {
-        top.yukonga.miuix.kmp.basic.Button(
-            onClick = onClick,
-            modifier = modifier,
-            enabled = enabled,
-            cornerRadius = shape.cornerRadiusDp(fallback = 24.dp),
-            colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(
-                color = Color.Transparent,
-                disabledColor = Color.Transparent,
-                contentColor = MaterialTheme.colorScheme.primary,
-                disabledContentColor = MaterialTheme.colorScheme.primary
-                    .copy(alpha = Alphas.DISABLED),
-            ),
-            content = { content() },
-        )
+        CompositionLocalProvider(
+            LocalButtonTextStyle provides MaterialTheme.typography.titleSmall,
+        ) {
+            top.yukonga.miuix.kmp.basic.Button(
+                onClick = onClick,
+                modifier = modifier,
+                enabled = enabled,
+                cornerRadius = shape.cornerRadiusDp(fallback = 24.dp),
+                colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.buttonColors(
+                    color = Color.Transparent,
+                    disabledColor = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.primary,
+                    disabledContentColor = MaterialTheme.colorScheme.primary
+                        .copy(alpha = Alphas.DISABLED),
+                ),
+                content = { content() },
+            )
+        }
     } else {
         androidx.compose.material3.OutlinedButton(
             onClick = onClick,
@@ -763,7 +793,11 @@ private fun ChipSurface(
     val scheme = MaterialTheme.colorScheme
     val bg = if (selected) scheme.primaryContainer else scheme.surfaceVariant.copy(alpha = 0.6f)
     val fg = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant
-    CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides fg) {
+    CompositionLocalProvider(
+        androidx.compose.material3.LocalContentColor provides fg,
+        /* chip 的文字走按钮档，不是正文档 */
+        LocalButtonTextStyle provides MaterialTheme.typography.titleSmall,
+    ) {
         Row(
             modifier = modifier
                 /*
@@ -845,6 +879,8 @@ fun OcExtendedFab(
         content = {
             CompositionLocalProvider(
                 top.yukonga.miuix.kmp.theme.LocalContentColor provides contentColor,
+                /* text 槽走按钮档，不再吃 17sp 正文档 */
+                LocalButtonTextStyle provides MaterialTheme.typography.titleSmall,
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -942,20 +978,25 @@ fun OcDropdownMenuItem(
      */
     reserveIconSpace: Boolean = false,
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    CompositionLocalProvider(
+        /* 菜单项的文字走按钮档：它和按钮一样是「一个可点的短标签」 */
+        LocalButtonTextStyle provides MaterialTheme.typography.titleSmall,
     ) {
-        if (leadingIcon != null || reserveIconSpace) {
-            Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
-                leadingIcon?.invoke()
+        Row(
+            modifier = modifier
+                .fillMaxWidth()
+                .clickable(enabled = enabled, onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (leadingIcon != null || reserveIconSpace) {
+                Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                    leadingIcon?.invoke()
+                }
+                Spacer(Modifier.width(12.dp))
             }
-            Spacer(Modifier.width(12.dp))
+            text()
         }
-        text()
     }
 }
 
@@ -984,8 +1025,8 @@ fun OcTextButtonEx(
      * 空值时完全不占位，所以现有调用点不受影响。
      */
     trailingIcon: (@Composable () -> Unit)? = null,
-    /** 文字样式。默认 labelLarge；标题旁那种小字要传 bodySmall */
-    textStyle: TextStyle = MaterialTheme.typography.labelLarge,
+    /** 文字样式。默认和别的按钮同为 titleSmall；标题旁那种小字要传 bodySmall */
+    textStyle: TextStyle = MaterialTheme.typography.titleSmall,
 ) {
     val color = if (contentColor == Color.Unspecified) {
         MaterialTheme.colorScheme.primary
