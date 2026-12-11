@@ -1,5 +1,7 @@
 package com.whitemoon319.ocvault.ui.theme
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +28,36 @@ import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.darkColorScheme as miuixDark
 import top.yukonga.miuix.kmp.theme.lightColorScheme as miuixLight
+
+/**
+ * miuix 自己的文字档位。
+ *
+ * 不传的话用的是 miuix 官方默认，其中 `Main` = 17sp、`Button` = 17sp ——
+ * 那是拉丁字母下的取值。中文方块字的视觉面积约为同字号英文的 1.6~1.8 倍，
+ * 17sp 的中文正文明显偏大，和 M3 侧 bodyLarge 16sp 也对不上。
+ *
+ * 这里按 AppTypography 逐档对齐，行高统一取 1.25（中文舒适下沿，
+ * 西文的 1.5 会让中文行间过松，控件也会被行高顶高）。
+ */
+private val AppMiuixTextStyles = top.yukonga.miuix.kmp.theme.TextStyles(
+    /* 正文主档：与 AppTypography.bodyLarge(16sp) 对齐 */
+    main = TextStyle(fontSize = 16.sp, lineHeight = 20.sp),
+    /* 长正文：同样 16sp，行高略松一点便于阅读 */
+    paragraph = TextStyle(fontSize = 16.sp, lineHeight = 22.sp),
+    body1 = TextStyle(fontSize = 16.sp, lineHeight = 20.sp),
+    body2 = TextStyle(fontSize = 14.sp, lineHeight = 18.sp),
+    /* 按钮档：与 titleSmall(14sp) 对齐，不再是 17sp */
+    button = TextStyle(fontSize = 14.sp, lineHeight = 18.sp),
+    footnote1 = TextStyle(fontSize = 13.sp, lineHeight = 16.sp),
+    footnote2 = TextStyle(fontSize = 11.sp, lineHeight = 14.sp),
+    headline1 = TextStyle(fontSize = 17.sp, lineHeight = 21.sp),
+    headline2 = TextStyle(fontSize = 16.sp, lineHeight = 20.sp),
+    subtitle = TextStyle(fontSize = 14.sp, lineHeight = 18.sp),
+    title1 = TextStyle(fontSize = 32.sp, lineHeight = 38.sp),
+    title2 = TextStyle(fontSize = 24.sp, lineHeight = 29.sp),
+    title3 = TextStyle(fontSize = 20.sp, lineHeight = 24.sp),
+    title4 = TextStyle(fontSize = 18.sp, lineHeight = 22.sp),
+)
 
 /**
  * 当前是不是深色。
@@ -105,7 +137,7 @@ fun OcTheme(
     /* 同一套色板映射到 miuix 的 token，供 MIUI X 组件使用 */
     val miuixColors = remember(scheme, darkTheme) { scheme.toMiuixColors(darkTheme) }
 
-    MiuixTheme(colors = miuixColors) {
+    MiuixTheme(colors = miuixColors, textStyles = AppMiuixTextStyles) {
         CompositionLocalProvider(LocalDarkTheme provides darkTheme) {
             MaterialTheme(
                 colorScheme = scheme,

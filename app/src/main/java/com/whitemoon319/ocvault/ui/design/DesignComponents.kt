@@ -586,7 +586,15 @@ fun TextButton(
             modifier = modifier,
             enabled = enabled,
         ) {
-            androidx.compose.material3.Text(text = text)
+            /*
+             * M3 的 TextButton 内部会 provideTextStyle(labelLarge)，
+             * 而项目的 labelLarge 是 13sp；MIUI X 分支那边显式用了 14sp。
+             * 这里也压到同一档，两种设计语言下按钮文字才一致。
+             */
+            androidx.compose.material3.Text(
+                text = text,
+                style = MaterialTheme.typography.titleSmall,
+            )
         }
     }
 }
