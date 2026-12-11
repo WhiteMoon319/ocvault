@@ -4,9 +4,12 @@
 
 ## 怎么读这份日志
 
+- **本文只写到 `0.3.0-alpha.1`。** 之后的版本改为打 tag 发布，更新说明由 CI 按提交标题
+  自动生成，见 [Releases](https://github.com/WhiteMoon319/ocvault/releases)。这里保留早期
+  几个版本是因为那几版没有 tag，只能按提交区间回溯。
 - `versionName` 给人看，`versionCode` 给系统判断新旧。这里的 `versionCode` **等于 git 提交数**
   （`git rev-list --count HEAD`），单调递增、不会撒谎：「第 53 个构建」就是第 53 次提交。
-- 仓库没打 tag，版本区间以 `versionName` 被修改的那次提交为界。
+- 这几个早期版本没有 tag，版本区间按 `versionName` 被修改的那次提交划分。
 - **本文所有 `versionCode` 都是用 `git rev-list --count <sha>` 实测的**，不是估的。
 - 构建环境：AGP 9.1.1 / Gradle 9.3.1（wrapper 已入库）/ Kotlin 2.4.21 / JDK 17+ /
   build-tools 36.0.0 / compileSdk 34 / minSdk 26 / targetSdk 34。
