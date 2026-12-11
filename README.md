@@ -88,6 +88,7 @@
 |---|---|
 | 怎么编译、签名、发版、目录结构 | [docs/DEVELOPING.md](docs/DEVELOPING.md) |
 | 数据为什么这么设计、有哪些已知取舍和技术债 | [docs/DESIGN.md](docs/DESIGN.md) |
+| 界面该用哪个间距 / 圆角 / 字号，怎么加新组件 | [docs/UI.md](docs/UI.md) |
 | 每个版本改了什么 | [Releases](https://github.com/WhiteMoon319/ocvault/releases) 的更新说明（由提交自动生成） |
 
 发现 bug、想要某个功能，开 issue 就行。说明「你在哪个页面、点了什么、期望什么、实际什么」

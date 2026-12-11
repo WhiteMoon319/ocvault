@@ -50,6 +50,7 @@ app/src/main/java/com/whitemoon319/ocvault/
    ├─ VaultViewModel.kt       六屏共用一个 VM（含 AI 状态机）
    ├─ text/Words.kt           StylePref / LocalLiterary / tr()
    ├─ text/LiteraryMap.kt     白话 key → 雅言 key（脚本生成，别手改）
+   ├─ design/                 设计语言分叉层：27 个同名适配组件（见 UI.md）
    ├─ components/             DesignSystem / OcAvatar / DiffView
    ├─ theme/                  Theme / Monet（随图取色）/ AppBackgroundHost
    ├─ appearance/             背景图裁剪、EXIF、裁剪数学（有单测）
