@@ -23,7 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import top.yukonga.miuix.kmp.basic.Scaffold
+import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -79,6 +79,7 @@ import com.whitemoon319.ocvault.ui.timeline.TimelineScreen
 import com.whitemoon319.ocvault.ui.settings.WallpaperSettingsScreen
 import com.whitemoon319.ocvault.ui.world.WorldEditScreen
 import com.whitemoon319.ocvault.ui.world.WorldScreen
+import com.whitemoon319.ocvault.ui.theme.LocalOpaqueColorScheme
 
 private data class Tab(
     val route: String,
@@ -169,8 +170,16 @@ fun VaultApp(
             vm.autoSync()
         }
     }
+    /*
+     * 多选模式。
+     *
+     * 由 ProfileScreen 上报：多选时那一页会在 Scaffold.bottomBar 放「移动 /
+     * 删除」操作条，而这里的全局底栏会把它整个盖住。两者只能留一个，
+     * 留操作条 —— 那时候用户是在挑东西，导航栏没有用。
+     */
+    var selectionMode by remember { mutableStateOf(false) }
     // 编辑页全屏，不显示底栏 —— 写东西的时候底部那排图标只是噪音
-    val showBar = TABS.any { it.route == route }
+    val showBar = TABS.any { it.route == route } && !selectionMode
 
     /* 设计语言：Material 3 还是 MIUI X。切换即时生效，不重启 */
     val designLanguage by Design.language.collectAsStateWithLifecycle()
@@ -207,7 +216,20 @@ fun VaultApp(
      *
      * 垫上底色之后，采到的就是「背景 + 内容」，和屏幕上真正在栏下方的像素一致。
      */
-    val sceneBg = MaterialTheme.colorScheme.background
+    /*
+     * 垫底用的颜色必须是**不透明**的。
+     *
+     * 之前这里取的是 MaterialTheme.colorScheme.background，而玻璃模式下
+     * toGlass() 已经把它改成了 Color.Transparent —— drawRect(透明) 等于什么都
+     * 没画，backdrop 底部那块仍是空的。底栏采样回来就是黑，0.4 的表面色叠在
+     * 黑上，整条栏算出来 RGB(94,96,93)，比内容区的 200 暗了 106 级。这正是
+     * 「一启用背景图底栏就被压暗」真正的根因，和底栏自己的参数无关。
+     *
+     * LocalOpaqueColorScheme 是 toGlass() 之前那一份（AppBackgroundHost 提供），
+     * 没有背景图时它是 null，回落到当前 scheme 即可。
+     */
+    val sceneBg = LocalOpaqueColorScheme.current?.background
+        ?: MaterialTheme.colorScheme.background
     val glassBackdrop = if (LiquidGlass.isSupported()) {
         rememberLayerBackdrop {
             drawRect(sceneBg)
@@ -354,7 +376,26 @@ fun VaultApp(
                                 onTabClick(tab.route)
                             },
                             icon = { Icon(tab.icon, contentDescription = tr(tab.labelRes)) },
-                            label = { Text(tr(tab.labelRes)) },
+                            /*
+                             * label 必须显式给 style + 单行。
+                             *
+                             * 不传 style 时项目自绘的 Text 取 LocalTextStyle（M3 的
+                             * NavigationBarItem 会提供 labelMedium = 12sp）。6 个 tab
+                             * 平分 400dp 宽度是每项 66dp，扣掉 NavigationBarItem 的
+                             * 水平留白只剩约 40dp；4 个汉字 × 12sp = 48dp，装不下就
+                             * 折成两行，底栏被从 80dp 撑到 85dp，文字还会溢出色带。
+                             *
+                             * labelSmall = 11sp，4 字 = 44dp，单行放得下。
+                             */
+                            label = {
+                                Text(
+                                    text = tr(tab.labelRes),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                            },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = MaterialTheme.colorScheme.primary,
                                 selectedTextColor = MaterialTheme.colorScheme.primary,
@@ -501,6 +542,7 @@ fun VaultApp(
                         vm = vm,
                         onBack = { nav.popBackStack() },
                         onOpenWallpaper = { nav.navigate("settings/backdrop") },
+                        onOpenColor = { nav.navigate("settings/color") },
                         onOpenTrash = { nav.navigate("settings/trash") },
                         onOpenSyncBackend = { nav.navigate("settings/sync-backend") },
                     )
@@ -512,6 +554,12 @@ fun VaultApp(
                  */
                 composable("settings/backdrop") {
                     WallpaperSettingsScreen(onBack = { nav.popBackStack() })
+                }
+                /* 配色二级页：主题色 / 调色风格 / 色彩规范，从外观组收进来 */
+                composable("settings/color") {
+                    com.whitemoon319.ocvault.ui.settings.ColorSettingsScreen(
+                        onBack = { nav.popBackStack() },
+                    )
                 }
                 /* 回收站。同样不在 TABS 里，进来就没有底栏 */
                 composable("settings/sync-backend") {
@@ -531,6 +579,7 @@ fun VaultApp(
                         /* 企划管理页不在底栏了，入口在标题下面那个下拉里 */
                         onManageProjects = { nav.navigate("projects") },
                         onOpenSettings = { nav.navigate("settings") },
+                        onSelectionChange = { selectionMode = it },
                     )
                 }
                 /*
@@ -684,9 +733,18 @@ fun VaultApp(
                     selectedRoute = route.orEmpty(),
                     onSelect = { onTabClick(it.route) },
                     backdrop = glassBackdrop,
-                    modifier = Modifier
-                        .align(androidx.compose.ui.Alignment.BottomCenter)
-                        .padding(bottom = navBarInsetDp.dp + 8.dp),
+                    /*
+                     * 这里**不能再加底部 padding**。
+                     *
+                     * 上游 IosLiquidGlassNavigationBar 内部已经写死了
+                     *     bottomPaddingValue = 8.dp + navigationBars 下边距
+                     * 并把它当作 Box 的 padding(bottom=...)。外面再加一份
+                     * 同样的量，栏就会被顶高一倍 —— 表现是「底栏太靠上，
+                     * 而且 FAB 让位算出来的位置正好落进栏里」。
+                     *
+                     * 只留 align。底栏离屏幕底的距离完全由上游决定。
+                     */
+                    modifier = Modifier.align(androidx.compose.ui.Alignment.BottomCenter),
                 )
             }
         }

@@ -48,6 +48,8 @@
     <string name="tag_remove_lit">去此识</string>
     <string name="filter_all">全部</string>
     <string name="filter_all_lit">尽数</string>
+    <string name="filter_clear">清除筛选</string>
+    <string name="filter_clear_lit">尽去其筛</string>
     <string name="filter_tag_clear">清除筛选</string>
     <string name="filter_tag_clear_lit">撤去所择</string>
     <string name="trash_title">回收站</string>
@@ -213,8 +215,8 @@
     <string name="prof_empty_hint_lit">点右下角新添一位。所写皆先存于此机，飞行之时亦可书。</string>
     <string name="set_title">设置</string>
     <string name="set_title_lit">案牍</string>
-    <string name="set_features">功能</string>
-    <string name="set_features_lit">能事</string>
+    <string name="set_features">阅读与提醒</string>
+    <string name="set_features_lit">读诵与提醒</string>
     <string name="set_ai">AI 辅助</string>
     <string name="set_ai_lit">AI 襄助</string>
     <string name="set_ai_need_login">需先登录账号</string>
@@ -227,8 +229,8 @@
     <string name="set_ai_off_lit">远端已闭</string>
     <string name="set_reminder">每日提醒</string>
     <string name="set_reminder_lit">每日一唤</string>
-    <string name="set_content">内容</string>
-    <string name="set_content_lit">所有</string>
+    <string name="set_content">同步与数据</string>
+    <string name="set_content_lit">同步与簿籍</string>
     <string name="set_chars_all">角色 / 设定 / 关系</string>
     <string name="set_chars_all_lit">人物 / 世设 / 交谊</string>
     <string name="set_answers">回答</string>
@@ -663,6 +665,10 @@
     <string name="set_theme_color">主题色</string>
     <string name="set_palette_style">调色风格</string>
     <string name="set_color_spec">色彩规范</string>
+    <string name="set_color_palette">配色方案</string>
+    <string name="set_color_palette_lit">设色</string>
+    <string name="set_color_palette_desc">主题色、调色风格与色彩规范</string>
+    <string name="set_color_palette_desc_lit">主色、调色之法与色彩之规</string>
     <string name="set_design_language">设计语言</string>
     <string name="set_design_language_lit">形制</string>
     <string name="set_design_language_desc">Material 3 是贴底的实色导航栏；MIUI X 是悬浮胶囊加液态玻璃</string>

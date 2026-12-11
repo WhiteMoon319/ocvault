@@ -14,6 +14,7 @@ internal object LiteraryMap {
     private val map: Map<Int, Int> = mapOf(
         R.string.about_quote to R.string.about_quote_lit,
         R.string.filter_all to R.string.filter_all_lit,
+        R.string.filter_clear to R.string.filter_clear_lit,
         R.string.filter_tag_clear to R.string.filter_tag_clear_lit,
         R.string.label_tags to R.string.label_tags_lit,
         R.string.tag_add_hint to R.string.tag_add_hint_lit,
@@ -558,6 +559,8 @@ internal object LiteraryMap {
         R.string.set_sync_backend_service to R.string.set_sync_backend_service_lit,
         R.string.set_sync_backend_service_desc to R.string.set_sync_backend_service_desc_lit,
         R.string.dav_account_note to R.string.dav_account_note_lit,
+        R.string.set_color_palette to R.string.set_color_palette_lit,
+        R.string.set_color_palette_desc to R.string.set_color_palette_desc_lit,
         R.string.set_backdrop to R.string.set_backdrop_lit,
         R.string.set_backdrop_none to R.string.set_backdrop_none_lit,
         R.string.set_backdrop_set to R.string.set_backdrop_set_lit,

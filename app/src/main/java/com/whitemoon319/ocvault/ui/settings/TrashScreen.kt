@@ -19,10 +19,10 @@ import androidx.compose.material.icons.outlined.ArrowBack
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import top.yukonga.miuix.kmp.basic.Scaffold
+import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.whitemoon319.ocvault.ui.design.TextButton
+import com.whitemoon319.ocvault.ui.design.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.data.repo.TrashItem
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.ListItemDivider
@@ -59,66 +60,59 @@ import java.util.Date
 fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
     val rows by vm.trash.collectAsStateWithLifecycle()
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Outlined.ArrowBack, contentDescription = tr(R.string.label_close))
-                    }
-                },
-                title = tr(R.string.trash_title),
-                color = MaterialTheme.colorScheme.background,
-            )
-        },
-    ) { pad ->
+    SettingsPageScaffold(
+        title = tr(R.string.trash_title),
+        onBack = onBack,
+    ) {
         if (rows.isEmpty()) {
-            Box(
-                Modifier.padding(pad).fillMaxSize(),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(top = 96.dp, start = 40.dp, end = 40.dp),
+            /*
+             * 空状态。
+             *
+             * 原来是一个撑满屏幕、垂直居中的 Box —— 那时没有统一的滚动容器，
+             * 只能自己铺满。现在放进列表的第一项，用上边距把它压到视觉中心
+             * 附近，和列表非空时的起点保持一致。
+             */
+            item {
+                Box(
+                    Modifier.fillMaxWidth().padding(top = Spacing.fabClearance),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        tr(R.string.trash_empty),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        tr(R.string.trash_empty_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = 40.dp),
+                    ) {
+                        Text(
+                            tr(R.string.trash_empty),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        Spacer(Modifier.height(Spacing.tight))
+                        Text(
+                            tr(R.string.trash_empty_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
         } else {
-            LazyColumn(
-                modifier = Modifier.padding(pad).fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 40.dp),
-            ) {
-                /*
-                 * 列表非空时也要说清保留期。
-                 *
-                 * 只在空状态显示这句，等于「东西真在里面的时候反而看不到」——
-                 * 而恰恰是这时候用户才会想「这些会一直留着吗」。
-                 */
-                item {
-                    Text(
-                        tr(R.string.trash_empty_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                    )
-                }
-                items(rows, key = { it.id }) { row ->
-                    TrashRow(row = row, onRestore = { vm.restoreFromTrash(row.id) })
-                    ListItemDivider()
-                }
+            /*
+             * 列表非空时也要说清保留期。
+             *
+             * 只在空状态显示这句，等于「东西真在里面的时候反而看不到」——
+             * 而恰恰是这时候用户才会想「这些会一直留着吗」。
+             */
+            item {
+                Text(
+                    tr(R.string.trash_empty_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.md),
+                )
+            }
+            items(rows, key = { it.id }) { row ->
+                TrashRow(row = row, onRestore = { vm.restoreFromTrash(row.id) })
+                ListItemDivider()
             }
         }
     }
@@ -129,13 +123,13 @@ private fun TrashRow(row: TrashItem, onRestore: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+            .padding(start = Spacing.lg, end = Spacing.sm, top = Spacing.snug, bottom = Spacing.snug),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
                 /*
                  * 类型用「小标签」而不是一个新列：回收站里一眼要看的是
@@ -166,7 +160,7 @@ private fun TrashRow(row: TrashItem, onRestore: () -> Unit) {
                 color = MaterialTheme.colorScheme.outline,
             )
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(Spacing.sm))
         TextButton(tr(R.string.trash_restore), onClick = onRestore)
     }
 }

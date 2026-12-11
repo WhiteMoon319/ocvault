@@ -31,17 +31,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ChevronRight
 import com.whitemoon319.ocvault.ui.design.OcDialog
+import com.whitemoon319.ocvault.ui.design.RadioButton
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.CircularProgressIndicator
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.Scaffold
+import com.whitemoon319.ocvault.ui.design.TextField
+import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Slider
 import com.whitemoon319.ocvault.ui.design.Switch
 import com.whitemoon319.ocvault.ui.design.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TopAppBar
+import com.whitemoon319.ocvault.ui.design.TextButton
+import com.whitemoon319.ocvault.ui.design.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.whitemoon319.ocvault.R
@@ -74,11 +75,15 @@ import com.whitemoon319.ocvault.ui.components.SettingRow
 import com.whitemoon319.ocvault.ui.components.SettingsGroup
 import com.whitemoon319.ocvault.ui.theme.Spacing
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import com.whitemoon319.ocvault.ui.design.OcDropdownMenu
 import com.whitemoon319.ocvault.ui.design.OcDropdownMenuItem
 import com.whitemoon319.ocvault.ui.theme.design.Appearance
+import com.whitemoon319.ocvault.ui.theme.design.Design
+import com.whitemoon319.ocvault.ui.theme.design.DesignLanguage
+import com.whitemoon319.ocvault.ui.theme.design.LiquidGlass
 import com.whitemoon319.ocvault.ui.theme.design.ColorMode
 import com.whitemoon319.ocvault.ui.theme.design.ColorSpec
 import com.whitemoon319.ocvault.ui.theme.design.KeyColorOptions
@@ -106,11 +111,22 @@ fun SettingsScreen(
     vm: VaultViewModel,
     onBack: () -> Unit,
     onOpenWallpaper: () -> Unit,
+    onOpenColor: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenSyncBackend: () -> Unit,
 ) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
+    /*
+     * 设计语言（UI 风格）。
+     *
+     * 它决定的是整个外壳 —— 底栏、按钮、圆角、玻璃材质全都跟着换，
+     * 比背景图更外层，所以放在「外观」组的第一项。
+     *
+     * 之前它藏在「背景图」这个二级页里：想换 UI 风格得先猜它在那儿。
+     */
+    val design by Design.language.collectAsStateWithLifecycle()
+    var designPickerOpen by remember { mutableStateOf(false) }
 
     /*
      * 通知权限请求。
@@ -360,6 +376,25 @@ fun SettingsScreen(
                     SectionHeader(tr(R.string.set_appearance))
                     SettingsGroup {
                         /*
+                         * 设计语言。决定整个外壳，故排在外观组第一项。
+                         */
+                        SettingRow(
+                            title = tr(R.string.set_design_language),
+                            description = tr(R.string.set_design_language_desc),
+                            onClick = { designPickerOpen = true },
+                            trailing = {
+                                Text(
+                                    text = if (design == DesignLanguage.Miuix) {
+                                        tr(R.string.set_design_miuix)
+                                    } else {
+                                        tr(R.string.set_design_material3)
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                        )
+                        /*
                          * 深色模式。
                          *
                          * 这是 SukiSU ColorMode 的前三档（不含 Monet —— 本项目
@@ -402,121 +437,29 @@ fun SettingsScreen(
                         ListItemDivider()
 
                         /*
-                         * 主题色。
+                         * 配色方案。主题色 / 调色风格 / 色彩规范，三项都在二级页。
                          *
-                         * 只选一颗种子，其余 51 个 token 由 material-color-utilities
-                         * 推导。所以这里改一个色，卡片、文字、分隔线、底栏玻璃的
-                         * 底色会一起变 —— 这就是「主题是一个种子」的意思。
+                         * 它们每改一次都要整屏重算 51 个 token，属于「盯着看效果」
+                         * 的选项，不是「顺手切一下」的选项 —— 摊在首页会占掉三行，
+                         * 把账号和同步挤到很下面。
                          */
-                        Box {
-                            SettingRow(
-                                title = tr(R.string.set_theme_color),
-                                description = "#%06X".format(
-                                    (if (appearance.keyColor == 0) 0xFF3F6B58.toInt()
-                                    else appearance.keyColor) and 0xFFFFFF,
-                                ),
-                                trailing = {
-                                    Box(
-                                        Modifier
-                                            .size(18.dp)
-                                            .clip(androidx.compose.foundation.shape.CircleShape)
-                                            .background(
-                                                Color(
-                                                    if (appearance.keyColor == 0) 0xFF3F6B58.toInt()
-                                                    else appearance.keyColor,
-                                                ),
-                                            ),
-                                    )
-                                },
-                                onClick = { themeMenu = "seed" },
-                            )
-                            OcDropdownMenu(
-                                expanded = themeMenu == "seed",
-                                onDismissRequest = { themeMenu = null },
-                            ) {
-                                KeyColorOptions.forEach { c ->
-                                    OcDropdownMenuItem(
-                                        text = {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Box(
-                                                    Modifier
-                                                        .size(16.dp)
-                                                        .clip(androidx.compose.foundation.shape.CircleShape)
-                                                        .background(Color(c)),
-                                                )
-                                                Spacer(Modifier.size(10.dp))
-                                                Text("#%06X".format(c and 0xFFFFFF))
-                                            }
-                                        },
-                                        onClick = {
-                                            Appearance.setKeyColor(ctx, c)
-                                            themeMenu = null
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                        ListItemDivider()
-
-                        /*
-                         * 调色风格。同一颗种子，九种取色算法给出九种气质：
-                         * TonalSpot 低饱和有层次（MIUI 默认），Vibrant 高饱和，
-                         * Monochrome 全灰。名字直接用枚举名 —— 这是行业术语，
-                         * 翻译成中文反而没人认。
-                         */
-                        Box {
-                            SettingRow(
-                                title = tr(R.string.set_palette_style),
-                                description = appearance.paletteStyle.name,
-                                onClick = { themeMenu = "style" },
-                            )
-                            OcDropdownMenu(
-                                expanded = themeMenu == "style",
-                                onDismissRequest = { themeMenu = null },
-                            ) {
-                                PaletteStyle.entries.forEach { s ->
-                                    OcDropdownMenuItem(
-                                        text = { Text(s.name) },
-                                        onClick = {
-                                            Appearance.setPaletteStyle(ctx, s)
-                                            themeMenu = null
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                        ListItemDivider()
-
-                        /*
-                         * 色彩规范。2025 比 2021 更亮、更有气，也更少「灰扑扑」。
-                         * 这一项之前漏了，整盘 token 停在 2021，是观感不对的主因。
-                         */
-                        Box {
-                            SettingRow(
-                                title = tr(R.string.set_color_spec),
-                                description = appearance.colorSpec.name,
-                                onClick = { themeMenu = "spec" },
-                            )
-                            OcDropdownMenu(
-                                expanded = themeMenu == "spec",
-                                onDismissRequest = { themeMenu = null },
-                            ) {
-                                ColorSpec.entries.forEach { s ->
-                                    OcDropdownMenuItem(
-                                        text = { Text(s.name) },
-                                        onClick = {
-                                            Appearance.setColorSpec(ctx, s)
-                                            themeMenu = null
-                                        },
-                                    )
-                                }
-                            }
-                        }
+                        SettingRow(
+                            title = tr(R.string.set_color_palette),
+                            description = tr(R.string.set_color_palette_desc),
+                            onClick = onOpenColor,
+                            trailing = {
+                                Icon(
+                                    Icons.Outlined.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                        )
                         ListItemDivider()
                         /*
-                         * 只留一个入口，六个外观项都在二级页（同 MAA-Meow 的
-                         * WallpaperSettingsView）。三个滑杆摆在首页会把「账号」「同步」
-                         * 这些高频项挤到很下面，而换壁纸是低频动作。
+                         * 背景图入口。总开关、预览、选图、三个滑杆都在二级页
+                         * （同 MAA-Meow 的 WallpaperSettingsView）—— 换壁纸是
+                         * 低频动作，不值得占首页。
                          */
                         SettingRow(
                             title = tr(R.string.set_backdrop),
@@ -526,28 +469,6 @@ fun SettingsScreen(
                                 tr(R.string.set_backdrop_none)
                             },
                             onClick = onOpenWallpaper,
-                        )
-                        SettingRow(
-                            title = tr(R.string.trash_title),
-                            description = tr(R.string.trash_empty_hint),
-                            onClick = onOpenTrash,
-                        )
-                        ListItemDivider()
-                        SettingRow(
-                            title = tr(R.string.set_export),
-                            /*
-                             * 平时是说明；点过之后换成结果。
-                             *
-                             * 成功后一直留着「已导出」也没关系 —— 用户要的正是这个
-                             * 确认；失败同理，他至少知道备份没做成。
-                             */
-                            description = exportNote?.let { tr(it) }
-                                ?: tr(R.string.set_export_hint),
-                            onClick = {
-                                exportLauncher.launch(
-                                    "ocvault-${java.time.LocalDate.now()}.json"
-                                )
-                            },
                         )
                     }
                 }
@@ -645,6 +566,29 @@ fun SettingsScreen(
                                 },
                             )
                         }
+                        ListItemDivider()
+                        SettingRow(
+                            title = tr(R.string.trash_title),
+                            description = tr(R.string.trash_empty_hint),
+                            onClick = onOpenTrash,
+                        )
+                        ListItemDivider()
+                        SettingRow(
+                            title = tr(R.string.set_export),
+                            /*
+                             * 平时是说明；点过之后换成结果。
+                             *
+                             * 成功后一直留着「已导出」也没关系 —— 用户要的正是这个
+                             * 确认；失败同理，他至少知道备份没做成。
+                             */
+                            description = exportNote?.let { tr(it) }
+                                ?: tr(R.string.set_export_hint),
+                            onClick = {
+                                exportLauncher.launch(
+                                    "ocvault-${java.time.LocalDate.now()}.json"
+                                )
+                            },
+                        )
                     }
                 }
             }
@@ -738,6 +682,50 @@ fun SettingsScreen(
             },
             onSubmit = { u, p ->
                 vm.login(u, p) { ok -> if (ok) showLogin = false }
+            },
+        )
+    }
+
+    /*
+     * 设计语言二选一。
+     *
+     * 用对话框而不是分段控件：这里要放一段「低于 Android 12 会退化」的说明，
+     * 分段控件塞不下，而这句话是用户选之前就该知道的 —— 不然他会以为玻璃坏了。
+     */
+    if (designPickerOpen) {
+        OcDialog(
+            onDismissRequest = { designPickerOpen = false },
+            title = { Text(tr(R.string.set_design_pick)) },
+            text = {
+                Column {
+                    DesignOptionRow(
+                        label = tr(R.string.set_design_material3),
+                        selected = design == DesignLanguage.Material3,
+                        onClick = {
+                            Design.setLanguage(ctx, DesignLanguage.Material3)
+                            designPickerOpen = false
+                        },
+                    )
+                    DesignOptionRow(
+                        label = tr(R.string.set_design_miuix),
+                        selected = design == DesignLanguage.Miuix,
+                        onClick = {
+                            Design.setLanguage(ctx, DesignLanguage.Miuix)
+                            designPickerOpen = false
+                        },
+                    )
+                    if (!LiquidGlass.isSupported()) {
+                        Text(
+                            text = tr(R.string.set_design_miuix_unsupported),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = Spacing.sm),
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(tr(R.string.label_close), onClick = { designPickerOpen = false })
             },
         )
     }
@@ -894,5 +882,35 @@ private fun agoText(at: Long): String {
         minutes < 60L -> tr(R.string.sync_min_ago, minutes)
         minutes < 60L * 24L -> tr(R.string.sync_hour_ago, minutes / 60L)
         else -> tr(R.string.sync_day_ago, minutes / (60L * 24L))
+    }
+}
+
+
+/**
+ * 对话框里的一行单选。
+ *
+ * 整行可点（不只是那个 20dp 的圆点）：对话框里的行高 56dp，手指很容易落在
+ * 文字上。RadioButton 的 onClick 给 null，点击交给整行处理 ——
+ * 否则点圆点是选中、点文字是关闭，同一行两种结果。
+ */
+@Composable
+private fun DesignOptionRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = Spacing.tight),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.padding(start = Spacing.sm),
+        )
     }
 }

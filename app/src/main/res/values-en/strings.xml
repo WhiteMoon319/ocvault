@@ -41,6 +41,8 @@
     <string name="tag_remove_lit">Remove this tag</string>
     <string name="filter_all">All</string>
     <string name="filter_all_lit">All</string>
+    <string name="filter_clear">Clear filters</string>
+    <string name="filter_clear_lit">Clear filters</string>
     <string name="filter_tag_clear">Clear filter</string>
     <string name="filter_tag_clear_lit">Clear filter</string>
     <string name="trash_title">Trash</string>
@@ -205,7 +207,7 @@
     <string name="prof_empty_hint_lit">Tap the button to create one. Everything is stored on this phone first — it works in airplane mode.</string>
     <string name="set_title">Settings</string>
     <string name="set_title_lit">Settings</string>
-    <string name="set_features">Features</string>
+    <string name="set_features">Reading &amp; reminders</string>
     <string name="set_features_lit">Features</string>
     <string name="set_ai">AI assist</string>
     <string name="set_ai_lit">AI assist</string>
@@ -219,7 +221,7 @@
     <string name="set_ai_off_lit">Disabled by the server</string>
     <string name="set_reminder">Daily reminder</string>
     <string name="set_reminder_lit">Daily reminder</string>
-    <string name="set_content">Content</string>
+    <string name="set_content">Sync &amp; data</string>
     <string name="set_content_lit">Content</string>
     <string name="set_chars_all">Characters / lore / relations</string>
     <string name="set_chars_all_lit">Characters / lore / relations</string>
@@ -655,6 +657,10 @@
     <string name="set_theme_color">Theme colour</string>
     <string name="set_palette_style">Palette style</string>
     <string name="set_color_spec">Colour spec</string>
+    <string name="set_color_palette">Colour scheme</string>
+    <string name="set_color_palette_desc">Seed colour, palette style and colour spec</string>
+    <string name="set_color_palette_lit">Colour scheme</string>
+    <string name="set_color_palette_desc_lit">Seed colour, palette style and colour spec</string>
     <string name="set_design_language">Design language</string>
     <string name="set_design_language_lit">Design language</string>
     <string name="set_design_language_desc">Material 3 uses a solid bar docked to the bottom; MIUI X uses a floating capsule with liquid glass</string>

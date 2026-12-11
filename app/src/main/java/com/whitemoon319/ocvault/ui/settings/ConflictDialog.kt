@@ -15,11 +15,12 @@ import com.whitemoon319.ocvault.ui.design.OcDialog
 import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import com.whitemoon319.ocvault.ui.design.Text
-import top.yukonga.miuix.kmp.basic.TextButton
+import com.whitemoon319.ocvault.ui.design.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.ui.text.tr
 import androidx.compose.runtime.getValue
@@ -103,7 +104,7 @@ private fun ConflictBlock(
     val shown = remember(c.id) { foldContext(rows) }
     val changed = remember(c.id) { PayloadDiff.changedCount(rows) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.snug)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 title,
@@ -113,7 +114,7 @@ private fun ConflictBlock(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(Spacing.tight))
             Text(
                 kindLabel(c.kind),
                 style = MaterialTheme.typography.labelSmall,
@@ -157,7 +158,7 @@ private fun ConflictBlock(
             MergePicks(c, choices, onMerge)
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             ActionButton(tr(R.string.conf_keep_local)) { onKeepLocal(c) }
             ActionButton(tr(R.string.conf_keep_server)) { onKeepServer(c) }
             ActionButton(tr(R.string.conf_keep_both)) { onKeepBoth(c) }
@@ -241,7 +242,7 @@ private fun MergePicks(
                         picks = picks - ch.key
                     },
                 )
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(Spacing.xs))
                 SideValue(
                     text = ch.localValue,
                     selected = localOn,

@@ -3,6 +3,7 @@ package com.whitemoon319.ocvault.ui.settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,7 +38,7 @@ import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import com.whitemoon319.ocvault.ui.design.OcTopAppBar
 import com.whitemoon319.ocvault.ui.design.Text
-import top.yukonga.miuix.kmp.basic.TextField
+import com.whitemoon319.ocvault.ui.design.TextField
 import com.whitemoon319.ocvault.ui.text.tr
 import kotlinx.coroutines.launch
 
@@ -79,24 +80,10 @@ fun SyncBackendScreen(onBack: () -> Unit) {
     val needUrlText = tr(R.string.dav_need_url)
     val savedText = tr(R.string.action_save)
 
-    androidx.compose.material3.Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            OcTopAppBar(
-                title = tr(R.string.set_sync_backend),
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Outlined.ArrowBack, contentDescription = tr(R.string.label_back))
-                    }
-                },
-            )
-        },
-    ) { pad ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(top = pad.calculateTopPadding()),
-            contentPadding = PaddingValues(vertical = 12.dp),
-        ) {
+    SettingsPageScaffold(
+        title = tr(R.string.set_sync_backend),
+        onBack = onBack,
+    ) {
             /* ── 后端类型 ── */
             item {
                 SettingsGroup {
@@ -128,7 +115,7 @@ fun SyncBackendScreen(onBack: () -> Unit) {
             if (type == SyncBackendType.WebDav) {
                 item {
                     SettingsGroup {
-                        Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.snug)) {
                             TextField(
                                 value = url,
                                 onValueChange = { url = it; note = "" },
@@ -140,7 +127,7 @@ fun SyncBackendScreen(onBack: () -> Unit) {
                             TextField(
                                 value = user,
                                 onValueChange = { user = it; note = "" },
-                                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                                modifier = Modifier.fillMaxWidth().padding(top = Spacing.snug),
                                 label = tr(R.string.dav_user),
                                 useLabelAsPlaceholder = true,
                                 singleLine = true,
@@ -148,7 +135,7 @@ fun SyncBackendScreen(onBack: () -> Unit) {
                             TextField(
                                 value = pass,
                                 onValueChange = { pass = it; note = "" },
-                                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                                modifier = Modifier.fillMaxWidth().padding(top = Spacing.snug),
                                 label = tr(R.string.dav_pass),
                                 useLabelAsPlaceholder = true,
                                 singleLine = true,
@@ -160,7 +147,7 @@ fun SyncBackendScreen(onBack: () -> Unit) {
                 item {
                     Text(
                         text = tr(R.string.dav_note),
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.sm),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -172,7 +159,7 @@ fun SyncBackendScreen(onBack: () -> Unit) {
                 item {
                     Text(
                         text = note,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.tight),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -184,8 +171,8 @@ fun SyncBackendScreen(onBack: () -> Unit) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        .padding(horizontal = Spacing.lg, vertical = Spacing.md),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.snug),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Button(
@@ -235,6 +222,5 @@ fun SyncBackendScreen(onBack: () -> Unit) {
                     }
                 }
             }
-        }
     }
 }
