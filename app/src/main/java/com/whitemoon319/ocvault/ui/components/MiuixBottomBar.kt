@@ -74,6 +74,14 @@ fun MiuixFloatingBar(
         isBlurEnabled = glassed,
         accentColor = MaterialTheme.colorScheme.primary,
         tabContentColor = MaterialTheme.colorScheme.onSurface,
+        /*
+         * 照搬 SukiSU：玻璃底色就用 surfaceContainerHigh。
+         *
+         * 上一版本我把它换成了 surface「去灰」，那是**治标** —— 真正的病因是
+         * 主题漏了 colorSpec，整盘 token 停在 Spec2021 的旧色域里，
+         * surfaceContainerHigh 才会是那种带紫调的灰。主题修好之后这里必须
+         * 回到 SukiSU 的原值，否则玻璃会比设计意图更透明、界限感更弱。
+         */
         surfaceContainer = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) { activateTab ->
         items.forEachIndexed { index, item ->

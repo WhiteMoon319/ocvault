@@ -26,6 +26,8 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import top.yukonga.miuix.kmp.basic.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import com.whitemoon319.ocvault.ui.components.LocalFloatingBarInset
 import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableFloatStateOf
@@ -364,27 +366,31 @@ fun VaultApp(
         },
     ) { padding ->
         /*
+         * 底部让位。
+         *
+         * Material 3 的底栏由 Scaffold 自己占位，padding.calculateBottomPadding()
+         * 就是它的高度，NavHost 直接让开。
+         *
+         * MIUI X 的胶囊是**叠**在内容上的 —— 这里恰恰**不能**给 NavHost 加底部
+         * padding：一加，内容就在胶囊上沿被截断，胶囊下面永远是一条死色带，
+         * 玻璃也就永远只能采到自己。让位改由各页面在滚动容器上做
+         * （`LocalFloatingBarInset`），这样列表背景一路铺到屏幕底、卡片能滑到
+         * 胶囊底下，玻璃才有东西可透。
+         */
+        val miuixBar = showBar && !wide && designLanguage == DesignLanguage.Miuix
+        val barReserve = if (miuixBar) 64.dp + 8.dp + navBarInsetDp.dp else 0.dp
+        val navHostBottom = if (miuixBar) 0.dp else padding.calculateBottomPadding()
+        /*
+         * 把这个高度发给页面：页面里任何「浮在底栏上方」的东西
+         * （关系页的抽屉、列表的底部留白）都要靠它避让。
+         */
+        CompositionLocalProvider(LocalFloatingBarInset provides barReserve) {
+        /*
          * 这一层 Box 不只是排版用的。预测性返回的 handler 必须注册在
          * NavHost **之后** —— 理由见下面那段长注释，一句话是「后注册的
          * 回调先被调用」，而「之后」在 Compose 里只能是同一层的后一个子节点。
          */
         Box(Modifier.fillMaxSize()) {
-            /*
-             * 内容底部留白。
-             *
-             * Material 3 的底栏由 Scaffold 自己占位，padding.calculateBottomPadding()
-             * 就是它的高度。MIUI X 的胶囊是「叠」上去的 —— Scaffold 根本不知道
-             * 它存在，也就不会替它让出位置，所以这里自己算：
-             *   栏高 64dp + 离屏幕底 8dp + 系统手势条
-             *
-             * 不留这段，列表最后一项会被胶囊压住，而且滚到底也翻不出来。
-             */
-            val contentBottomPadding =
-                if (showBar && !wide && designLanguage == DesignLanguage.Miuix) {
-                    64.dp + 8.dp + navBarInsetDp.dp
-                } else {
-                    padding.calculateBottomPadding()
-                }
             /*
              * 宽屏侧栏。
              *
@@ -465,7 +471,7 @@ fun VaultApp(
                     .padding(
                         /* 宽屏时让出侧栏的 80dp —— NavigationRail 的默认宽度 */
                         start = if (wide && showBar) 80.dp else 0.dp,
-                        bottom = contentBottomPadding,
+                        bottom = navHostBottom,
                     )
                     /* 返回手势进行中，整块内容按进度缩小，松手再弹回 */
                     .graphicsLayer {
@@ -683,6 +689,7 @@ fun VaultApp(
                         .padding(bottom = navBarInsetDp.dp + 8.dp),
                 )
             }
+        }
         }
     }
 }

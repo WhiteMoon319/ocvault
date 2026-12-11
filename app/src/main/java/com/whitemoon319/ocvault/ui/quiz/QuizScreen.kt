@@ -135,7 +135,8 @@ fun QuizScreen(vm: VaultViewModel) {
         LazyColumn(
             modifier = Modifier.padding(pad).fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 16.dp, end = 16.dp, bottom = 40.dp,
+                start = 16.dp, end = 16.dp,
+                bottom = 40.dp + com.whitemoon319.ocvault.ui.components.LocalFloatingBarInset.current,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

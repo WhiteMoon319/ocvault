@@ -189,7 +189,8 @@ fun TimelineScreen(vm: VaultViewModel, onOpenArticle: (String) -> Unit = {}) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    start = 20.dp, end = 20.dp, top = 8.dp, bottom = 32.dp,
+                    start = 20.dp, end = 20.dp, top = 8.dp,
+                    bottom = 32.dp + com.whitemoon319.ocvault.ui.components.LocalFloatingBarInset.current,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {

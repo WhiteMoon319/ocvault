@@ -48,6 +48,8 @@ import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.text.tr
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.calculateEndPadding
 
 /**
  * 世界观 —— 树形，不是平铺分类。
@@ -77,8 +79,18 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
 
     val rows = remember(worlds, openSet) { flattenTree(worlds, openSet) }
 
+    /*
+     * 悬浮底栏压在内容上的高度，交给 Scaffold 的 contentWindowInsets。
+     *
+     * FAB 的位置是按「内容区底部」算的，content 不让位，FAB 就会贴到屏幕底、
+     * 直接压在胶囊上（盖住右侧两个图标）。而 content 自身**不消费**这个 bottom
+     * —— 列表要一路铺到屏幕底，玻璃才有东西可透。
+     */
+    val barInset = com.whitemoon319.ocvault.ui.components.LocalFloatingBarInset.current
+    val barInsetPx = with(androidx.compose.ui.platform.LocalDensity.current) { barInset.roundToPx() }
+
     Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        contentWindowInsets = WindowInsets(0, 0, 0, barInsetPx),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             OcTopAppBar(
@@ -107,7 +119,13 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
         },
     ) { pad ->
         if (worlds.isEmpty()) {
-            Box(Modifier.padding(pad).fillMaxSize().padding(32.dp), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier
+            .padding(
+                start = pad.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
+                top = pad.calculateTopPadding(),
+                end = pad.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
+            )
+            .fillMaxSize().padding(32.dp), contentAlignment = Alignment.TopCenter) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Spacer(Modifier.height(64.dp))
                     Text(tr(R.string.world_empty), style = MaterialTheme.typography.titleMedium)
@@ -121,7 +139,13 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
             }
         } else {
             LazyColumn(
-                modifier = Modifier.padding(pad).fillMaxSize(),
+                modifier = Modifier
+            .padding(
+                start = pad.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
+                top = pad.calculateTopPadding(),
+                end = pad.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
+            )
+            .fillMaxSize(),
                 contentPadding = PaddingValues(start = 12.dp, end = 16.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {

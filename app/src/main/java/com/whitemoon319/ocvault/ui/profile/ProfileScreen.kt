@@ -78,6 +78,8 @@ import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.ListItemDivider
 import com.whitemoon319.ocvault.ui.components.OcAvatar
 import com.whitemoon319.ocvault.ui.components.Tag
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.calculateEndPadding
 
 @Composable
 fun ProfileScreen(
@@ -181,8 +183,21 @@ fun ProfileScreen(
         )
     }
 
+    /*
+     * 悬浮底栏压在内容上的高度。
+     *
+     * 它要交给 Scaffold 的 contentWindowInsets：FAB 的位置是按「内容区底部」
+     * 算的，content 不让位，FAB 就会贴到屏幕底、直接压在胶囊上（盖住右侧
+     * 两个图标）。content 自己**不消费**这个 bottom —— 列表要一路铺到屏幕底，
+     * 玻璃才有东西可透。
+     */
+    val barInset = com.whitemoon319.ocvault.ui.components.LocalFloatingBarInset.current
+    val barInsetPx = with(androidx.compose.ui.platform.LocalDensity.current) {
+        barInset.roundToPx()
+    }
+
     Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        contentWindowInsets = WindowInsets(0, 0, 0, barInsetPx),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             if (selecting) {
@@ -298,6 +313,7 @@ fun ProfileScreen(
                             .fillMaxWidth()
                             .navigationBarsPadding()
                             .padding(horizontal = 16.dp, vertical = 8.dp),
+
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -331,7 +347,15 @@ fun ProfileScreen(
             }
         },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize()) {
+        Column(
+            Modifier
+                .padding(
+                    start = pad.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
+                    top = pad.calculateTopPadding(),
+                    end = pad.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
+                )
+                .fillMaxSize(),
+        ) {
             /*
              * 按时刻还原成「那一刻的每人」。
              *
@@ -370,6 +394,7 @@ fun ProfileScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
+
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -419,6 +444,7 @@ fun ProfileScreen(
              */
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -602,6 +628,7 @@ private fun OcRow(
                 Spacer(Modifier.height(5.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
+
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -706,8 +733,8 @@ private fun TagFilterRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp)
+            .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

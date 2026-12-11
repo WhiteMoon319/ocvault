@@ -62,6 +62,8 @@ import com.whitemoon319.ocvault.data.model.WritingLog
 import java.time.LocalDate
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.text.tr
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.calculateEndPadding
 
 /**
  * 文章列表。
@@ -171,8 +173,18 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
             )
     }
 
+    /*
+     * 悬浮底栏压在内容上的高度，交给 Scaffold 的 contentWindowInsets。
+     *
+     * FAB 的位置是按「内容区底部」算的，content 不让位，FAB 就会贴到屏幕底、
+     * 直接压在胶囊上（盖住右侧两个图标）。而 content 自身**不消费**这个 bottom
+     * —— 列表要一路铺到屏幕底，玻璃才有东西可透。
+     */
+    val barInset = com.whitemoon319.ocvault.ui.components.LocalFloatingBarInset.current
+    val barInsetPx = with(androidx.compose.ui.platform.LocalDensity.current) { barInset.roundToPx() }
+
     Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        contentWindowInsets = WindowInsets(0, 0, 0, barInsetPx),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
@@ -203,7 +215,13 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
             )
         },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize()) {
+        Column(Modifier
+            .padding(
+                start = pad.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
+                top = pad.calculateTopPadding(),
+                end = pad.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
+            )
+            .fillMaxSize()) {
             /* 今日与连续天数：写作软件里这一行是「每天都想打开」的东西 */
             if (logs.isNotEmpty()) {
                 WritingSummary(logs = logs, onClick = { showStats = true })
@@ -232,8 +250,9 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
                             .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                            .padding(vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         OcFilterChip(

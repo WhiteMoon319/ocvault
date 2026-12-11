@@ -80,6 +80,7 @@ import com.whitemoon319.ocvault.ui.component.liquid.vibrancy
 import com.whitemoon319.ocvault.ui.component.miuix.animation.DampedDragAnimation
 import com.whitemoon319.ocvault.ui.component.miuix.animation.InteractiveHighlight
 import androidx.compose.foundation.isSystemInDarkTheme
+import com.whitemoon319.ocvault.ui.theme.LocalDarkTheme
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.blur
 import top.yukonga.miuix.kmp.blur.drawBackdrop
@@ -224,7 +225,11 @@ fun FloatingBottomBar(
     surfaceContainer: Color = MiuixTheme.colorScheme.surfaceContainer,
     content: @Composable RowScope.((Int) -> Unit) -> Unit
 ) {
-    val isInDark = isSystemInDarkTheme()
+    /*
+     * 深色判断跟主题走，不跟系统走 —— 主题可以被强制浅/深，
+     * 系统亮着但 App 是深色时，投影/高光必须按深色算。
+     */
+    val isInDark = LocalDarkTheme.current
     val pillShape = remember { CircleShape }
     val containerColor = if (isBlurEnabled) {
         surfaceContainer.copy(0.4f)

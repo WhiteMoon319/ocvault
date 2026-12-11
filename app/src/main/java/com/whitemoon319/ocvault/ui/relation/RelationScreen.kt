@@ -98,6 +98,8 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.text.tr
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.calculateEndPadding
 
 /** 节点占位尺寸。布局按它算最小间距，必须和实际渲染一致 */
 internal val NODE_W = 88.dp
@@ -119,7 +121,8 @@ fun RelationScreen(
     val settings by vm.settings.collectAsStateWithLifecycle()
 
     var selectedId by remember { mutableStateOf<String?>(null) }
-    var listExpanded by remember { mutableStateOf(false) }
+    /* 「全部关系」抽屉是否打开。原来是常驻贴底的面板，现在只在点开时才有 */
+    var sheetOpen by remember { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
     var newFrom by remember { mutableStateOf<String?>(null) }
     var newTo by remember { mutableStateOf<String?>(null) }
@@ -273,8 +276,34 @@ fun RelationScreen(
     /* 用变换后的：关系列表里的名字、定位也该是那一刻的 */
     val ocById = remember(posedOcs) { posedOcs.associateBy { it.id } }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+    /* 悬浮底栏压在内容上的高度；触发胶囊和抽屉都要让开它 */
+    val barInset = com.whitemoon319.ocvault.ui.components.LocalFloatingBarInset.current
+
+    /* 点了图中某个角色 → 直接把他相关的关系摊开，不用再点一次按钮 */
+    LaunchedEffect(selectedId) {
+        if (selectedId != null) sheetOpen = true
+    }
+
+    /*
+     * 外层再包一个 Box：抽屉和触发胶囊要盖在 Scaffold 的内容之上，
+     * 而 Scaffold 的 content 槽里塞不下「浮在它自己外面」的东西。
+     */
+    Box(Modifier.fillMaxSize()) {
+    /*
+     * 悬浮底栏压在内容上的高度。
+     *
+     * 它要交给 Scaffold 的 contentWindowInsets：FAB 的位置是按「内容区底部」
+     * 算的，content 不让位，FAB 就会贴到屏幕底、直接压在胶囊上（盖住右侧
+     * 两个图标）。content 自己**不消费**这个 bottom —— 列表要一路铺到屏幕底，
+     * 玻璃才有东西可透。
+     */
+    val barInset = com.whitemoon319.ocvault.ui.components.LocalFloatingBarInset.current
+    val barInsetPx = with(androidx.compose.ui.platform.LocalDensity.current) {
+        barInset.roundToPx()
+    }
+
+        Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, barInsetPx),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             OcTopAppBar(
@@ -295,18 +324,48 @@ fun RelationScreen(
             )
         },
         floatingActionButton = {
-            if (ocs.size >= 2) {
-                OcExtendedFab(
-                    onClick = { showCreate = true },
-                    icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                    text = { Text(tr(R.string.rel_link)) },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                )
+            /*
+             * 右下角一列：上面是「尽数交谊」，下面是「连之」。
+             *
+             * 原来「尽数交谊」是页面底部一块贴底的面板 —— 它和悬浮底栏上下
+             * 相接，两块毛玻璃挤成一条，看着像同一个控件被切成两半。
+             *
+             * 挪进 FAB 槽而不是自己 align 到 BottomStart，是为了**底边对齐**：
+             * FAB 槽的位置由 Scaffold 统一算（含 16dp 边距），手写 padding
+             * 永远差那么几像素，两颗胶囊就会一高一低，看着就不齐。
+             */
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (ocs.isNotEmpty()) {
+                    RelationScopeButton(
+                        relations = shown,
+                        selectedName = selectedOc?.name,
+                        onClick = { sheetOpen = true },
+                    )
+                }
+                if (ocs.size >= 2) {
+                    OcExtendedFab(
+                        onClick = { showCreate = true },
+                        icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
+                        text = { Text(tr(R.string.rel_link)) },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    )
+                }
             }
         },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize()) {
+        Column(
+            Modifier
+                .padding(
+                    start = pad.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
+                    top = pad.calculateTopPadding(),
+                    end = pad.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
+                )
+                .fillMaxSize(),
+        ) {
             if (ocs.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.TopCenter) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -332,8 +391,8 @@ fun RelationScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp),
+                            .padding(horizontal = 16.dp)
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -368,8 +427,8 @@ fun RelationScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 16.dp)
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -400,6 +459,7 @@ fun RelationScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
+
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -456,16 +516,28 @@ fun RelationScreen(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 )
                 }
-                RelationPanel(
-                    relations = shown,
-                    ocById = ocById,
-                    selectedName = selectedOc?.name,
-                    expanded = listExpanded || selectedId != null,
-                    onToggle = { listExpanded = !listExpanded },
-                    onOpen = onOpen,
-                )
+                /*
+                 * 「全部关系」不再贴在页面底部 —— 它和悬浮底栏上下相接，
+                 * 两块毛玻璃挤成一条，看着像同一个控件被切成了两半。
+                 * 现在只留一颗悬浮胶囊，点开才有抽屉（见下面 RelationSheet）。
+                 */
             }
         }
+        }
+
+        /*
+         * 触发胶囊已经挪进 Scaffold 的 FAB 槽（见上），和「连之」竖排对齐。
+         * 这里只剩抽屉本身。
+         */
+        RelationSheet(
+            visible = sheetOpen,
+            relations = shown,
+            ocById = ocById,
+            selectedName = selectedOc?.name,
+            barInset = barInset,
+            onDismiss = { sheetOpen = false },
+            onOpen = onOpen,
+        )
     }
 
     if (showStampPicker) {
