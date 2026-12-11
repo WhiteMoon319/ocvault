@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -56,7 +55,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.data.model.Project
 import com.whitemoon319.ocvault.data.model.normalizedAccent
 import com.whitemoon319.ocvault.ui.VaultViewModel
-import com.whitemoon319.ocvault.ui.components.ListItemDivider
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.outlined.MoreVert
+import com.whitemoon319.ocvault.ui.design.OcDropdownMenu
+import com.whitemoon319.ocvault.ui.design.OcDropdownMenuItem
+import com.whitemoon319.ocvault.ui.design.Surface
+import androidx.compose.ui.draw.clip
 
 /**
  * 企划列表 —— 整个 App 的第一屏。
@@ -79,6 +85,8 @@ fun ProjectScreen(
     onBack: (() -> Unit)? = null,
 ) {
     val projects by vm.projects.collectAsStateWithLifecycle()
+    /* 卡片上要标「当前」—— 从下拉切进来的时候，得能一眼看出自己在哪个企划里 */
+    val current by vm.currentProject.collectAsStateWithLifecycle()
     val allOcs by vm.allOcs.collectAsStateWithLifecycle()
     val allWorlds by vm.allWorlds.collectAsStateWithLifecycle()
     val allRelations by vm.allRelations.collectAsStateWithLifecycle()
@@ -98,8 +106,18 @@ fun ProjectScreen(
     val worldCount = remember(allWorlds) { allWorlds.groupingBy { it.projectId }.eachCount() }
     val relationCount = remember(allRelations) { allRelations.groupingBy { it.projectId }.eachCount() }
 
+    /*
+     * 悬浮底栏压在内容上的高度，交给 Scaffold 的 contentWindowInsets。
+     *
+     * FAB 的位置是按「内容区底部」算的，content 不让位，FAB 就会贴到屏幕底、
+     * 直接压在胶囊上（盖住右侧两个图标）。而 content 自身**不消费**这个 bottom
+     * —— 列表要一路铺到屏幕底，玻璃才有东西可透。
+     */
+    val barInset = com.whitemoon319.ocvault.ui.components.LocalFloatingBarInset.current
+    val barInsetPx = with(androidx.compose.ui.platform.LocalDensity.current) { barInset.roundToPx() }
+
     Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        contentWindowInsets = WindowInsets(0, 0, 0, barInsetPx),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             OcTopAppBar(
@@ -137,12 +155,19 @@ fun ProjectScreen(
         },
     ) { pad ->
         LazyColumn(
-            modifier = Modifier.padding(pad).fillMaxSize(),
+            modifier = Modifier
+            .padding(
+                start = pad.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
+                top = pad.calculateTopPadding(),
+                end = pad.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
+            )
+            .fillMaxSize(),
             contentPadding = PaddingValues(bottom = 100.dp),
         ) {
-            itemsIndexed(projects, key = { _, p -> p.id }) { index, p ->
-                ProjectRow(
+            items(projects, key = { it.id }) { p ->
+                ProjectCard(
                     project = p,
+                    isCurrent = p.id == current?.id,
                     ocCount = ocCount[p.id] ?: 0,
                     worldCount = worldCount[p.id] ?: 0,
                     relationCount = relationCount[p.id] ?: 0,
@@ -150,11 +175,9 @@ fun ProjectScreen(
                         vm.setCurrentProject(p.id)
                         onOpenProject()
                     },
+                    onSetCurrent = { vm.setCurrentProject(p.id) },
                     onDelete = { pendingDelete = p },
                 )
-                if (index != projects.lastIndex) {
-                    ListItemDivider(startInset = 16.dp)
-                }
             }
 
             if (projects.isEmpty()) {
@@ -234,85 +257,157 @@ fun ProjectScreen(
 }
 
 @Composable
-private fun ProjectRow(
+private fun ProjectCard(
     project: Project,
+    isCurrent: Boolean,
     ocCount: Int,
     worldCount: Int,
     relationCount: Int,
     onClick: () -> Unit,
+    onSetCurrent: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val accent = Color(project.colorArgb.normalizedAccent().toInt())
+    val name = project.name.ifBlank { tr(R.string.proj_unnamed) }
+    var menu by remember { mutableStateOf(false) }
 
-    Row(
-        Modifier
+    /*
+     * 一个企划是一张卡片，不是一行字。
+     *
+     * 企划是**容器**级别的对象（它装角色、世界、关系），而原来的渲染是
+     * 「10dp 色点 + 标题 + 三组小字 + 常驻删除图标 + 一条细分隔线」，
+     * 跟设置页里的开关项长得一样 —— 一个装东西的盒子被画成了一个开关。
+     *
+     * 卡片化之后：占据整块面积、有圆角有底色、统计各自成胶囊、破坏性操作
+     * 收进右上角菜单，不再每行挂一个垃圾篓。
+     */
+    Surface(
+        modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(start = 16.dp, end = 4.dp, top = 14.dp, bottom = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                /*
-                 * 企划识色做成标题前的小圆点。
-                 *
-                 * 原来是左侧一条 width(8.dp).height(84.dp) 的色带 ——
-                 * 高度写死，有 summary 时和没 summary 时对不上，
-                 * 要么色带比内容短一截，要么行被撑高留白。
-                 * 圆点只在标题行占位，跟行高完全解耦。
-                 */
-                Box(
-                    Modifier
-                        .size(10.dp)
-                        .background(accent, CircleShape)
-                )
-                Spacer(Modifier.width(10.dp))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(start = 16.dp, top = 14.dp, end = 4.dp, bottom = 14.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            /*
+             * 企划识色的位置。
+             *
+             * 原来是一个 10dp 小点 —— 在卡片里太轻，撑不住标题。改成 36dp
+             * 圆底 + 名字首字，颜色仍是企划色，和档案页那种「圆形身份标记」
+             * 是同一套语言。
+             */
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .background(accent.copy(alpha = 0.13f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
-                    project.name.ifBlank { tr(R.string.proj_unnamed) },
-                    style = MaterialTheme.typography.titleLarge,
+                    name.take(1),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = accent,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (project.summary.isNotBlank()) {
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    project.summary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        name,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (isCurrent) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            tr(R.string.proj_current),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accent,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(accent.copy(alpha = 0.12f))
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+                if (project.summary.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        project.summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatPill(tr(R.string.label_character), ocCount)
+                    StatPill(tr(R.string.label_lore), worldCount)
+                    StatPill(tr(R.string.label_relation), relationCount)
+                }
             }
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                MiniStat(tr(R.string.label_character), ocCount)
-                MiniStat(tr(R.string.label_lore), worldCount)
-                MiniStat(tr(R.string.label_relation), relationCount)
+            Box {
+                IconButton(onClick = { menu = true }) {
+                    Icon(
+                        Icons.Outlined.MoreVert,
+                        contentDescription = tr(R.string.proj_more_cd),
+                        tint = MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                OcDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (!isCurrent) {
+                        OcDropdownMenuItem(
+                            text = { Text(tr(R.string.proj_set_current)) },
+                            onClick = {
+                                menu = false
+                                onSetCurrent()
+                            },
+                        )
+                    }
+                    OcDropdownMenuItem(
+                        text = { Text(tr(R.string.proj_delete_menu)) },
+                        onClick = {
+                            menu = false
+                            onDelete()
+                        },
+                    )
+                }
             }
-        }
-        IconButton(onClick = onDelete) {
-            Icon(
-                Icons.Outlined.DeleteOutline,
-                contentDescription = tr(R.string.proj_delete_cd),
-                tint = MaterialTheme.colorScheme.outline,
-                modifier = Modifier.size(20.dp),
-            )
         }
     }
 }
 
 @Composable
-private fun MiniStat(label: String, value: Int) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun StatPill(label: String, value: Int) {
+    /*
+     * 统计做成小胶囊。
+     *
+     * 原来是 `角色 3   设定 2   关系 5` 三组小字用 14dp 横排，读起来是一坨数字。
+     * 拆成三个各自带底的胶囊之后，数字比标签重，扫一眼就能拿走数量。
+     */
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(8.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Text(
             value.toString(),
-            style = MaterialTheme.typography.labelSmall,
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
         )
-        Spacer(Modifier.width(3.dp))
+        Spacer(Modifier.width(4.dp))
         Text(
             label,
             style = MaterialTheme.typography.labelSmall,
@@ -320,6 +415,7 @@ private fun MiniStat(label: String, value: Int) {
         )
     }
 }
+
 /** 企划名。空的时候给一个本地化的「未命名」—— 不能在里面直接调 stringResource，所以包成函数 */
 @Composable
 private fun displayName(p: Project): String = p.name.ifBlank { tr(R.string.label_untitled) }

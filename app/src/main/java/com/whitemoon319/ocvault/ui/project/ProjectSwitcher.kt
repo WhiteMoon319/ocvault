@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDropDown
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Tune
 import com.whitemoon319.ocvault.ui.design.OcDropdownMenu
 import com.whitemoon319.ocvault.ui.design.OcDropdownMenuItem
 import com.whitemoon319.ocvault.ui.design.HorizontalDivider
@@ -76,9 +78,22 @@ internal fun ProjectSwitcher(
             }
             projects.forEach { p ->
                 val label = if (p.name.isBlank()) tr(R.string.ed_untitled) else p.name
+                val isCurrent = p.id == current?.id
                 OcDropdownMenuItem(
-                    /* 用一个字符代替勾选图标：免得为这点东西再引一个 @Composable 字面量 */
-                    text = { Text(if (p.id == current?.id) "✓ $label" else label, maxLines = 1) },
+                    /*
+                     * 勾选态用图标，不再拼字符。
+                     *
+                     * 原来写成 "✓ $label" —— 勾是字符，宽度跟字体走，于是「选了的那
+                     * 一行」文字被推后一格，没选的行不动，整个菜单左右参差。图标放进
+                     * 固定槽位后，有没有勾文字都在同一条竖线上。
+                     */
+                    leadingIcon = if (isCurrent) {
+                        { Icon(Icons.Outlined.Check, contentDescription = null) }
+                    } else {
+                        null
+                    },
+                    reserveIconSpace = true,
+                    text = { Text(label, maxLines = 1) },
                     onClick = {
                         open = false
                         vm.setCurrentProject(p.id)
@@ -87,6 +102,7 @@ internal fun ProjectSwitcher(
             }
             HorizontalDivider()
             OcDropdownMenuItem(
+                leadingIcon = { Icon(Icons.Outlined.Tune, contentDescription = null) },
                 text = { Text(tr(R.string.proj_manage)) },
                 onClick = { open = false; onManage() },
             )
