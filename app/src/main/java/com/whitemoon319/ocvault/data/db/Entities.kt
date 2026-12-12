@@ -132,3 +132,12 @@ data class ItemVersionEntity(
         const val MAX_VERSIONS_PER_ITEM = 30
     }
 }
+
+/** 首次离线编辑时保存的服务端原文。独立存放，避免加倍占用 oc_item 查询窗口。 */
+@Entity(tableName = "oc_sync_base", primaryKeys = ["ownerUid", "id"])
+data class SyncBaseEntity(
+    val ownerUid: String,
+    val id: String,
+    val rev: Int,
+    val payload: String,
+)

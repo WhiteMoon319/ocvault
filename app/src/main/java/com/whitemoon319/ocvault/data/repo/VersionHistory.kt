@@ -7,7 +7,11 @@ import com.whitemoon319.ocvault.data.sync.PayloadDelta
 import kotlinx.coroutines.flow.map
 import androidx.room.withTransaction
 
-class VersionHistory internal constructor(private val db: AppDb, private val uid: String) {
+class VersionHistory internal constructor(
+    private val db: AppDb,
+    private val uid: String,
+    private val syncStore: SyncStore,
+) {
     private val versions = db.versions()
     private val items = db.items()
 
@@ -60,6 +64,7 @@ class VersionHistory internal constructor(private val db: AppDb, private val uid
         if (!prev.canRestoreFromPreview(expectedPayload)) return@withTransaction false
         if (prev.payload == target) return@withTransaction true
 
+        syncStore.rememberBeforeEdit(prev)
         recordVersion(itemId, prev.rev, prev.payload, target)
         items.upsert(
             prev.copy(

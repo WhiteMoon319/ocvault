@@ -5,13 +5,11 @@ import com.whitemoon319.ocvault.data.auth.HttpAuthProvider
 import com.whitemoon319.ocvault.data.db.ItemEntity
 import com.whitemoon319.ocvault.data.model.nowMs
 import com.whitemoon319.ocvault.data.net.ApiException
-import com.whitemoon319.ocvault.data.net.OcApi
 import com.whitemoon319.ocvault.data.net.SyncOp
-import com.whitemoon319.ocvault.data.net.SyncPushRequest
 import com.whitemoon319.ocvault.data.net.friendlyMessage
 import com.whitemoon319.ocvault.data.repo.VaultRepo
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /**
@@ -65,18 +63,6 @@ class SyncEngine(
     private val auth: HttpAuthProvider,
 ) {
 
-    private val json = Json {
-        ignoreUnknownKeys = true
-        explicitNulls = false
-    }
-
-    /**
-     * 设备 ID。
-     *
-     * 只用于服务端日志/审计，不参与冲突判据 —— 判据只有 rev。
-     * 存 SharedPreferences 而不是 Room：这是设备属性，不是用户数据，
-     * 不该跟着账号走、也不该被同步。
-     */
     private val deviceId: String by lazy {
         val p = ctx.getSharedPreferences("oc_device", Context.MODE_PRIVATE)
         p.getString("device_id", null) ?: UUID.randomUUID().toString().also {
@@ -178,23 +164,33 @@ class SyncEngine(
         var conflicts = 0
 
         val dirty = repo.dirtyItems()
-        for (batch in batches(dirty)) {
-            val ops = batch.map { checkNotNull(toOp(it)) { "记录格式错误，无法上传：${it.id}" } }
-            if (ops.isEmpty()) continue
+        if (dirty.isEmpty()) return PushOutcome(0, 0)
+        val stat = transport.capabilities()
+        val v2 = stat.pushProtocol() == 2
+        val limit = stat.maxPushOps.coerceIn(1, MAX_OPS_PER_PUSH)
+        val batch = mutableListOf<ItemEntity>()
+        val ops = mutableListOf<SyncOp>()
 
-            val resp = transport.push(deviceId, ops)
+        suspend fun flush() {
+            if (ops.isEmpty()) return
+
+            val resp = transport.push(deviceId, ops.toList())
             check(resp.results.size == ops.size && resp.results.map { it.id }.toSet() == ops.map { it.id }.toSet()) {
                 "同步服务返回的确认记录不完整"
             }
             for (r in resp.results) {
+                val index = batch.indexOfFirst { it.id == r.id }
                 when (r.status) {
                     "ok" -> {
-                        repo.syncStore.markPushed(batch.first { it.id == r.id }, r.rev, r.serverSeq)
-                        pushed++
+                        require(!r.merged || ops[index].merge) { "服务端返回了未请求的合并" }
+                        if (repo.syncStore.markPushed(batch[index], r, ops[index].payload.toString())) {
+                            pushed++
+                        } else conflicts++
                     }
 
                     "conflict" -> {
                         val srv = checkNotNull(r.server) { "缺少冲突版本，请重试" }
+                        require(srv.id == r.id && srv.kind == batch[index].kind) { "冲突记录与提交不匹配" }
                         val local = repo.rawItem(r.id)
                         if (local != null) {
                             if (repo.syncStore.adoptIfSameContent(local, srv)) {
@@ -209,8 +205,27 @@ class SyncEngine(
                     else -> error("同步服务未确认记录：${r.id}")
                 }
             }
+            batch.clear()
+            ops.clear()
         }
-        if (dirty.isNotEmpty()) repo.syncStore.savePushed(nowMs())
+
+        withContext(Dispatchers.Default) {
+            var bytes = 0L
+            for (row in dirty) {
+                val base = if (v2) repo.syncStore.baseFor(row) else null
+                val op = row.toSyncOp(base)
+                val size = op.encodedBytes()
+                if (batch.size >= limit || bytes + size > MAX_PUSH_BYTES) {
+                    flush()
+                    bytes = 0
+                }
+                batch += row
+                ops += op
+                bytes += size
+            }
+            flush()
+        }
+        repo.syncStore.savePushed(nowMs())
         return PushOutcome(pushed, conflicts)
     }
 
@@ -254,71 +269,6 @@ class SyncEngine(
             .onFailure { android.util.Log.w(TAG, "清理假冲突失败", it) }
         runCatching { repo.purgeOldTombstones() }
             .onFailure { android.util.Log.w(TAG, "清理过期墓碑失败", it) }
-    }
-
-    /**
-     * 按「条数」和「字节」双上限切批。
-     *
-     * ── 为什么不能只按条数 ──────────────────────────────────────
-     *
-     * 原来只有 `chunked(MAX_OPS_PER_PUSH)` = 每次 200 条，完全不看大小。
-     * 而一条角色的 payload 是可能接近 1MB 的（图集 6 张 base64，单张
-     * 约 160KB —— 见 GalleryStore）。200 条满载就是上百 MB，服务端
-     * `MAX_PUSH_BODY` 8MB 直接返回 413。
-     *
-     * 更难受的是**整批失败**：一条大记录会拖着同批 199 条小记录一起推不上去，
-     * 而且每次重试都一模一样，永远过不去。
-     *
-     * 单条超过预算时仍然让它单独成批：宁可那一条自己去撞 413（错误能落到
-     * 具体是哪条），也不要它把别人的记录一起拖住。
-     */
-    private fun batches(items: List<ItemEntity>): List<List<ItemEntity>> {
-        val out = ArrayList<List<ItemEntity>>()
-        var cur = ArrayList<ItemEntity>()
-        var bytes = 0L
-        for (e in items) {
-            /*
-             * 按 UTF-8 字节数算，不是 String.length。
-             *
-             * `length` 是 UTF-16 码元数，一个汉字只算 1；而服务端量的是
-             * 字节（readBody 里 size 就是 Buffer 长度），汉字 3 字节。
-             *
-             * 用字符数当字节，4MB 的客户端预算在纯中文内容下实际是 12MB ——
-             * 服务端 MAX_PUSH_BODY 8MB 直接 413，而且整批回滚。
-             */
-            val size = e.payload.toByteArray(Charsets.UTF_8).size.toLong()
-            val full = cur.size >= MAX_OPS_PER_PUSH || bytes + size > MAX_PUSH_BYTES
-            if (cur.isNotEmpty() && full) {
-                out += cur
-                cur = ArrayList()
-                bytes = 0L
-            }
-            cur += e
-            bytes += size
-        }
-        if (cur.isNotEmpty()) out += cur
-        return out
-    }
-
-    /**
-     * 本地行 → 推送操作。
-     *
-     * payload 解析失败就返回 null 跳过：推一个空对象上去会覆盖服务端那份
-     * 好的数据，比不推伤害大得多。这条会保持 dirty，等下次同步再试。
-     */
-    private fun toOp(e: ItemEntity): SyncOp? {
-        val payload = runCatching {
-            json.parseToJsonElement(e.payload) as? JsonObject
-        }.getOrNull() ?: return null
-
-        return SyncOp(
-            id = e.id,
-            kind = e.kind,
-            baseRev = e.rev,
-            deleted = e.deleted,
-            payload = payload,
-            clientUpdatedAt = e.clientUpdatedAt,
-        )
     }
 
     private companion object {

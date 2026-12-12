@@ -52,7 +52,7 @@ class VaultRepo(
     private val conflicts = db.conflicts()
     private val syncState = db.syncState()
     internal val syncStore = SyncStore(db, uid)
-    val versionStore = VersionHistory(db, uid)
+    val versionStore = VersionHistory(db, uid, syncStore)
 
     private val json = Json {
         ignoreUnknownKeys = true   // 远端加了新字段，旧版本客户端不能崩
@@ -311,7 +311,7 @@ class VaultRepo(
     /** 墓碑列表。解出的是标题，不是整份 payload */
     fun observeTrash(): Flow<List<TrashItem>> =
         items.observeDeleted(uid)
-            .map { rows -> rows.map { trashOf(it) } }
+            .map { rows -> rows.filterNot { it.payload == "{}" }.map { trashOf(it) } }
             .flowOn(Dispatchers.Default)
 
     /*
@@ -423,6 +423,7 @@ class VaultRepo(
     suspend fun restoreItem(id: String): Boolean = db.withTransaction {
         val cur = items.get(uid, id) ?: return@withTransaction false
         if (!cur.deleted) return@withTransaction true
+        if (cur.payload == "{}") return@withTransaction false
         val ts = nowMs()
         items.upsert(cur.copy(deleted = false, dirty = true, clientUpdatedAt = ts, updatedAt = ts))
         true
@@ -867,6 +868,7 @@ class VaultRepo(
     ): Boolean = db.withTransaction {
         val prev = items.get(uid, id)
         if (prev?.deleted == true) return@withTransaction false
+        if (prev != null) syncStore.rememberBeforeEdit(prev)
         val ts = nowMs()
         items.upsert(
             ItemEntity(
@@ -902,16 +904,17 @@ class VaultRepo(
         _unreadable.value = "${e.kind} / ${e.id}"
     }
 
+    // v2 合并时 payload.updatedAt 保持基准值，展示排序应读取外层时间。
     private fun decodeOc(e: ItemEntity): Oc? =
-        runCatching { json.decodeFromString(Oc.serializer(), e.payload) }
+        runCatching { json.decodeFromString(Oc.serializer(), e.payload).copy(updatedAt = e.clientUpdatedAt) }
             .onFailure { reportUnreadable(e) }.getOrNull()
 
     private fun decodeProject(e: ItemEntity): Project? =
-        runCatching { json.decodeFromString(Project.serializer(), e.payload) }
+        runCatching { json.decodeFromString(Project.serializer(), e.payload).copy(updatedAt = e.clientUpdatedAt) }
             .onFailure { reportUnreadable(e) }.getOrNull()
 
     private fun decodeArticle(e: ItemEntity): Article? =
-        runCatching { json.decodeFromString(Article.serializer(), e.payload) }
+        runCatching { json.decodeFromString(Article.serializer(), e.payload).copy(updatedAt = e.clientUpdatedAt) }
             .onFailure { reportUnreadable(e) }.getOrNull()
 
     private fun decodeWritingLog(e: ItemEntity): WritingLog? =
@@ -919,11 +922,11 @@ class VaultRepo(
             .onFailure { reportUnreadable(e) }.getOrNull()
 
     private fun decodeWorld(e: ItemEntity): WorldEntry? =
-        runCatching { json.decodeFromString(WorldEntry.serializer(), e.payload) }
+        runCatching { json.decodeFromString(WorldEntry.serializer(), e.payload).copy(updatedAt = e.clientUpdatedAt) }
             .onFailure { reportUnreadable(e) }.getOrNull()
 
     private fun decodeRelation(e: ItemEntity): Relation? =
-        runCatching { json.decodeFromString(Relation.serializer(), e.payload) }
+        runCatching { json.decodeFromString(Relation.serializer(), e.payload).copy(updatedAt = e.clientUpdatedAt) }
             .onFailure { reportUnreadable(e) }.getOrNull()
 
     private fun decodeQuestion(e: ItemEntity): Question? =

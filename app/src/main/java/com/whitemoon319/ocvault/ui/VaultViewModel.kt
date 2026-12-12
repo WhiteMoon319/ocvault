@@ -311,7 +311,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     val timelineEditor = TimelineEditor(repo, scope, _timeline)
-    val sync = SyncController(app as OcApp, scope, currentProjectId, _timeline, timelineEditor)
+    val sync = SyncController(app as OcApp, scope, currentProjectId, _timeline, timelineEditor, ::reloadSyncedSettings)
     val ai = AiController(app as OcApp, scope, currentProjectId, timeline, ocs, answers)
 
     init {
@@ -354,6 +354,17 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     /* --------------------------- 企划 --------------------------- */
 
     private val settingsWrites = kotlinx.coroutines.sync.Mutex()
+
+    private suspend fun reloadSyncedSettings() {
+        val before = _settings.value
+        settingsWrites.withLock {
+            val synced = repo.loadSettings()
+            // 同步期间不切走正在编辑的企划，也不覆盖等待写入的新设置。
+            if (_settings.value === before && _currentProjectId.value.isNotBlank()) {
+                _settings.value = synced.copy(currentProjectId = _currentProjectId.value)
+            }
+        }
+    }
 
     // All callers run on Main. Publish each edit before the next UI event reads it.
     private fun commitSettings(next: Settings) {

@@ -7,6 +7,8 @@ import com.whitemoon319.ocvault.data.net.OcApi
 import com.whitemoon319.ocvault.data.net.SyncOp
 import com.whitemoon319.ocvault.data.net.SyncPullResponse
 import com.whitemoon319.ocvault.data.net.SyncPushRequest
+import com.whitemoon319.ocvault.data.net.SyncStatResponse
+import com.whitemoon319.ocvault.data.net.ApiException
 import com.whitemoon319.ocvault.data.net.SyncPushResponse
 import com.whitemoon319.ocvault.data.auth.Session
 import com.whitemoon319.ocvault.data.webdav.WebDavClient
@@ -115,16 +117,24 @@ object SyncBackendStore {
     }
 }
 
-/**
- * 自建服务后端。就是原来直接写在 [SyncEngine] 里的那两个调用，原样搬过来。
- *
- * token 在每次调用时现取：会话可能在这期间被刷新或被清掉（401），
- * 拿旧 token 会得到一次没必要的 401。
- */
+/** 每轮同步独立协商，缺少能力声明的旧服务沿用 v1。 */
 class HttpSyncTransport(private val token: String) : SyncTransport {
 
+    private var protocol = 1
+
+    override suspend fun capabilities(): SyncStatResponse {
+        val stat = try {
+            OcApi.syncStat(token)
+        } catch (e: ApiException) {
+            if (e.status != 404 && e.status != 405) throw e
+            SyncStatResponse()
+        }
+        protocol = stat.pushProtocol()
+        return stat
+    }
+
     override suspend fun push(deviceId: String, ops: List<SyncOp>): SyncPushResponse {
-        return OcApi.syncPush(token, SyncPushRequest(deviceId, ops))
+        return OcApi.syncPush(token, SyncPushRequest(deviceId, ops, protocol))
     }
 
     override suspend fun pull(since: Long, limit: Int): SyncPullResponse {

@@ -7,8 +7,10 @@ import com.whitemoon319.ocvault.data.model.nowMs
 import com.whitemoon319.ocvault.data.net.SyncRecord
 import com.whitemoon319.ocvault.data.sync.MergeDecision
 import com.whitemoon319.ocvault.data.sync.MergePolicy
-import com.whitemoon319.ocvault.data.sync.PayloadDelta
-import kotlinx.coroutines.flow.map
+import com.whitemoon319.ocvault.data.db.SyncBaseEntity
+import com.whitemoon319.ocvault.data.net.SyncOpResult
+import com.whitemoon319.ocvault.data.sync.mergedItem
+import kotlinx.serialization.json.Json
 import androidx.room.withTransaction
 
 internal class SyncStore(private val db: AppDb, private val uid: String) {
@@ -16,49 +18,32 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
     private val conflicts = db.conflicts()
     private val syncState = db.syncState()
 
-    /**
-     * 推送被判冲突，但两边内容其实一样 —— 直接对齐 rev，不当冲突记。
-     *
-     * ── 这种「假冲突」怎么来的 ────────────────────────────────
-     *
-     * 服务端判冲突只看 `baseRev !== 当前 rev`，不看内容。而请求可能**已经送达
-     * 服务端并被处理、只是响应在回程丢了**（超时、切网、进程被杀）：
-     *
-     *   push(baseRev=1, 内容X) → 服务端 rev 变 2、存下 X → 响应丢失
-     *   重试 push(baseRev=1, 内容X) → 服务端 rev=2 ≠ 1 → 判冲突
-     *
-     * 此时服务端存的就是客户端这份内容。用户打开冲突列表，看到两个一模一样的
-     * 版本互相「冲突」，还得点一次「保留哪份」——选哪个结果都一样。
-     *
-     * 判据用扁平 map 而不是字符串：同一份数据在不同次序列化里键序可能不同，
-     * 字符串比会漏掉真正相同的两份。
-     */
-    suspend fun adoptIfSameContent(local: ItemEntity, server: SyncRecord): Boolean = db.withTransaction {
-        if (items.get(uid, local.id) != local || local.deleted != server.deleted) return@withTransaction false
-        val a = PayloadDelta.flat(local.payload)
-        val b = PayloadDelta.flat(server.payload.toString())
-        if (a.isEmpty() && b.isEmpty()) return@withTransaction false
-        if (a != b) return@withTransaction false
-        items.upsert(
-            local.copy(rev = server.rev, serverSeq = server.serverSeq, dirty = false)
-        )
-        return@withTransaction true
+    suspend fun rememberBeforeEdit(item: ItemEntity) {
+        if (!item.dirty && !item.deleted && item.rev > 0 && !conflicts.hasOpen(item.id)) {
+            items.saveBase(SyncBaseEntity(uid, item.id, item.rev, item.payload))
+        }
     }
 
-    /**
-     * 清掉「两边内容其实一样」的历史冲突。
-     *
-     * 修复之前，服务端只看 rev 判冲突，客户端也不复查内容 —— 一批假冲突已经
-     * 记在用户库里了。用户升级后如果还得手动逐条点「保留哪份」，等于没修好。
-     *
-     * 同步开始时跑一次，幂等。
-     */
+    suspend fun baseFor(item: ItemEntity): String? =
+        if (item.deleted || item.rev == 0) null else items.basePayload(uid, item.id, item.rev)
+
+    private fun identical(a: String, b: String): Boolean = runCatching {
+        Json.parseToJsonElement(a) == Json.parseToJsonElement(b)
+    }.getOrDefault(false)
+
+    suspend fun adoptIfSameContent(local: ItemEntity, server: SyncRecord): Boolean = db.withTransaction {
+        if (items.get(uid, local.id) != local || local.deleted != server.deleted ||
+            local.kind != server.kind || !identical(local.payload, server.payload.toString())
+        ) return@withTransaction false
+        items.clearBase(uid, local.id)
+        items.upsert(local.copy(rev = server.rev, serverSeq = server.serverSeq, dirty = false))
+        true
+    }
+
     suspend fun purgeIdenticalConflicts(): Int {
         var n = 0
         conflicts.listOpen().forEach { c ->
-            val a = PayloadDelta.flat(c.localPayload)
-            val b = PayloadDelta.flat(c.serverPayload)
-            if (c.localDeleted == c.serverDeleted && a.isNotEmpty() && a == b) {
+            if (c.localDeleted == c.serverDeleted && identical(c.localPayload, c.serverPayload)) {
                 conflicts.markResolved(c.id)
                 n++
             }
@@ -67,33 +52,28 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
     }
 
     /** 推送成功：回填服务端分配的 rev / serverSeq，并退出 dirty 队列 */
-    suspend fun markPushed(sent: ItemEntity, rev: Int, serverSeq: Long) = db.withTransaction {
-        val current = items.get(uid, sent.id) ?: return@withTransaction
-        if (current.rev == sent.rev) {
-            items.upsert(MergePolicy.acknowledge(sent, current, rev, serverSeq))
+    suspend fun markPushed(sent: ItemEntity, result: SyncOpResult, wire: String): Boolean =
+        db.withTransaction {
+            val current = items.get(uid, sent.id) ?: return@withTransaction false
+            if (current.rev != sent.rev) return@withTransaction false
+            val accepted = if (result.merged) {
+                mergedItem(sent, current, result) ?: run {
+                    recordConflict(current, requireNotNull(result.server))
+                    return@withTransaction false
+                }
+            } else {
+                val ack = MergePolicy.acknowledge(sent, current, result.rev, result.serverSeq)
+                if (ack.dirty) ack else ack.copy(payload = wire)
+            }
+            if (accepted.dirty && !sent.deleted && !accepted.deleted) {
+                val base = if (result.merged) requireNotNull(result.server).payload.toString() else wire
+                items.saveBase(SyncBaseEntity(uid, sent.id, accepted.rev, base))
+            } else items.clearBase(uid, sent.id)
+            items.upsert(accepted)
+            true
         }
-    }
 
-    /**
-     * 把服务端的一条变更落到本地。返回 true 表示本地数据真的变了。
-     *
-     * 三种情况刻意不覆盖：
-     *
-     * 1. **本地有未推改动（dirty）** —— 覆盖会把作者刚写的东西吃掉。
-     *    留着，等推送时由服务端判冲突，两份都能被看见。
-     * 2. **服务端 rev 不比本地大** —— 说明这条已经在本地了（多半是自己
-     *    刚推上去的回音），只推进 serverSeq 让游标能往前走。
-     * 3. 本地没有 → 直接落，dirty = false。
-     *
-     * 注意情形 1 和 2 也要推进 serverSeq：游标不前进，下次 pull 又会拿到
-     * 同一条，同步会卡在原地反复空转。
-     */
-    /**
-     * 把一条远端记录落到本地。
-     *
-     * 「谁赢」的规则全部在 [MergePolicy.decide] 里 —— 这里只负责按决定写库。
-     * 原来四个 if 散在这个函数里，每个都是某次「删了又冒出来」之后补的。
-     */
+    /** 与本地写入共用事务边界，未处理冲突保持原样。 */
     suspend fun applyRemote(rec: SyncRecord): Boolean = db.withTransaction {
         /*
          * 读 + 判 + 写必须在同一个事务里。
@@ -176,6 +156,7 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
      */
     suspend fun recordConflict(local: ItemEntity, server: SyncRecord) = db.withTransaction {
         if (items.get(uid, local.id) != local) return@withTransaction
+        items.clearBase(uid, local.id)
         conflicts.insert(
             ConflictEntity(
                 id = "${local.id}@${server.rev}",
@@ -200,6 +181,7 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
         if (state.target != null || state.lastPullAt > 0 || state.lastPushAt > 0) {
             if (!confirmed) return@withTransaction false
             check(conflicts.listOpen().isEmpty()) { "请先回到原同步服务处理冲突" }
+            items.clearBases(uid)
             items.rebaseForNewTarget(uid)
         }
         // Legacy cursors could contain WebDAV timestamps even for HTTP accounts.

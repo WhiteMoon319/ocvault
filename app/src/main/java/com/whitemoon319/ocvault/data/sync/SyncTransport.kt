@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.data.sync
 
+import com.whitemoon319.ocvault.data.net.SyncStatResponse
 import com.whitemoon319.ocvault.data.net.SyncOp
 import com.whitemoon319.ocvault.data.net.SyncPullResponse
 import com.whitemoon319.ocvault.data.net.SyncPushResponse
@@ -21,6 +22,7 @@ import com.whitemoon319.ocvault.data.net.SyncPushResponse
  * 与 repo 都按这套形状工作。WebDAV 实现负责把「文件 + ETag」翻译成它。
  */
 interface SyncTransport {
+    suspend fun capabilities() = SyncStatResponse()
     fun confirmPull() {}
 
 

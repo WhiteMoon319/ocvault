@@ -1,0 +1,60 @@
+package com.whitemoon319.ocvault.data.sync
+
+import com.whitemoon319.ocvault.data.db.ItemEntity
+import com.whitemoon319.ocvault.data.net.SyncOp
+import com.whitemoon319.ocvault.data.net.SyncOpResult
+import com.whitemoon319.ocvault.data.net.SyncStatResponse
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+
+internal fun SyncStatResponse.pushProtocol(): Int = when {
+    2 in protocols -> 2
+    1 in protocols -> 1
+    else -> throw IllegalArgumentException("同步协议不兼容，请更新应用")
+}
+
+internal fun ItemEntity.toSyncOp(baseJson: String?): SyncOp {
+    val local = Json.parseToJsonElement(payload).jsonObject
+    val base = if (rev > 0 && !deleted && baseJson != null) {
+        runCatching { Json.parseToJsonElement(baseJson).jsonObject }.getOrNull()
+    } else null
+    // 两端都会自动刷新 updatedAt。让这个派生字段保持基准值，修改时间由外层传递。
+    val wire = if (base != null && "updatedAt" in local) {
+        JsonObject((local - "updatedAt") + base.filterKeys { it == "updatedAt" })
+    } else local
+    val op = SyncOp(id, kind, rev, deleted, wire, clientUpdatedAt, base != null, base)
+    // 单条带基准超出 8 MiB 时保留完整正文，退回整条冲突判定。
+    return if (base != null && op.encodedBytes() > 8 * 1024 * 1024 - 512) {
+        SyncOp(id, kind, rev, deleted, local, clientUpdatedAt)
+    } else op
+}
+
+/** 合并期间的新编辑只重放相对发出快照的差异。双方继续改同一字段时转人工冲突。 */
+internal fun mergedItem(sent: ItemEntity, current: ItemEntity, result: SyncOpResult): ItemEntity? {
+    val server = requireNotNull(result.server) { "合并响应缺少服务端记录" }
+    require(result.merged && result.status == "ok" && !sent.deleted && !server.deleted &&
+        server.id == sent.id && server.kind == sent.kind && server.rev == result.rev &&
+        server.serverSeq == result.serverSeq && server.rev > sent.rev && server.serverSeq > 0
+    ) { "合并结果与提交记录不匹配" }
+    val accepted = sent.copy(
+        payload = server.payload.toString(), rev = server.rev, serverSeq = server.serverSeq,
+        clientUpdatedAt = server.clientUpdatedAt, updatedAt = server.updatedAt, dirty = false,
+    )
+    if (sent == current) return accepted
+    if (current.deleted || current.kind != sent.kind) return null
+    val before = Json.parseToJsonElement(sent.payload).jsonObject
+    val after = Json.parseToJsonElement(current.payload).jsonObject
+    val next = server.payload.toMutableMap()
+    for (key in before.keys + after.keys) {
+        if (before[key] == after[key]) continue
+        if (key != "updatedAt" && next[key] != before[key] && next[key] != after[key]) return null
+        val value = after[key]
+        if (value == null) next.remove(key) else next[key] = value
+    }
+    return current.copy(payload = JsonObject(next).toString(), rev = server.rev,
+        serverSeq = server.serverSeq, dirty = true)
+}
+
+internal fun SyncOp.encodedBytes(): Int =
+    Json.encodeToString(SyncOp.serializer(), this).toByteArray(Charsets.UTF_8).size

@@ -15,6 +15,7 @@ class SyncController internal constructor(
     private val _currentProjectId: StateFlow<String>,
     private val _timeline: MutableStateFlow<Timeline>,
     private val editor: TimelineEditor,
+    private val reloadSettings: suspend () -> Unit,
 ) {
     private val repo = app.repo
     private val syncEngine = app.sync
@@ -53,6 +54,7 @@ class SyncController internal constructor(
             val report = syncEngine.syncNow(confirmed)
             _syncNote.value = report.summary
             if (manual) _pendingTarget.value = report.pendingTarget
+            if (report.pushed > 0 || report.pulled > 0) reloadSettings()
             val project = _currentProjectId.value
             val latest = editor.load(project)
             if (project == _currentProjectId.value && before === _timeline.value) {

@@ -13,8 +13,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ConflictEntity::class,
         SyncStateEntity::class,
         ItemVersionEntity::class,
+        SyncBaseEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class AppDb : RoomDatabase() {
@@ -77,9 +78,19 @@ abstract class AppDb : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS oc_sync_base (" +
+                        "ownerUid TEXT NOT NULL, id TEXT NOT NULL, rev INTEGER NOT NULL, " +
+                        "payload TEXT NOT NULL, PRIMARY KEY(ownerUid, id))"
+                )
+            }
+        }
+
         private fun build(context: Context): AppDb =
             Room.databaseBuilder(context, AppDb::class.java, NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 /*
                  * 刻意不写 fallbackToDestructiveMigration。
                  *

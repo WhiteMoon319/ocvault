@@ -9,6 +9,19 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ItemDao {
+    @Upsert
+    suspend fun saveBase(base: SyncBaseEntity)
+
+    @Query("SELECT payload FROM oc_sync_base WHERE ownerUid=:uid AND id=:id AND rev=:rev")
+    suspend fun basePayload(uid: String, id: String, rev: Int): String?
+
+    @Query("DELETE FROM oc_sync_base WHERE ownerUid=:uid AND id=:id")
+    suspend fun clearBase(uid: String, id: String)
+
+    @Query("DELETE FROM oc_sync_base WHERE ownerUid=:uid")
+    suspend fun clearBases(uid: String)
+
+
     @Query("UPDATE oc_item SET rev = 0, serverSeq = 0, dirty = CASE WHEN deleted = 0 THEN 1 ELSE 0 END WHERE ownerUid = :uid")
     suspend fun rebaseForNewTarget(uid: String)
 
@@ -129,7 +142,7 @@ interface ItemDao {
     )
     suspend fun countOrphans(uid: String, kind: String): Int
 
-    @Query("SELECT * FROM oc_item WHERE ownerUid = :uid AND dirty = 1 ORDER BY updatedAt ASC")
+    @Query("SELECT * FROM oc_item WHERE ownerUid = :uid AND dirty = 1 AND NOT EXISTS (SELECT 1 FROM oc_conflict WHERE itemId=oc_item.id AND resolved=0) ORDER BY updatedAt ASC")
     suspend fun dirtyOf(uid: String): List<ItemEntity>
 
     @Query("SELECT COUNT(*) FROM oc_item WHERE ownerUid = :uid AND dirty = 1")

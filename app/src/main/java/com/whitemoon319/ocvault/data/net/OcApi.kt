@@ -456,6 +456,11 @@ object OcApi {
 
     /* ───────────────────────── 同步（M3） ───────────────────────── */
 
+    suspend fun syncStat(token: String): SyncStatResponse {
+        val text = exec(authBuilder("/oc/sync/stat", token).get().build())
+        return json.decodeFromString(SyncStatResponse.serializer(), text)
+    }
+
     /**
      * 拉取增量。
      *
