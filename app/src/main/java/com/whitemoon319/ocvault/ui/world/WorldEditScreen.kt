@@ -556,15 +556,14 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
             versions = versionList,
             currentPayload = currentPayload,
             loadPayload = { seq -> vm.payloadAt(id, seq) },
-            onRestore = { seq ->
-                submitted = draft
-                val restore = vm.restoreVersion(id, seq)
-                scope.launch {
-                    restore.join()
-                    versionList = vm.loadVersions(id)
-                    vm.reloadWorld(id)?.let { resetBaseline(it) }
-                    currentPayload = vm.currentPayload(id).orEmpty()
-                }
+            onRestore = restore@{ seq ->
+                if (draft != submitted) return@restore false
+                if (!vm.restoreVersion(id, seq, currentPayload)) return@restore false
+                val restored = vm.reloadWorld(id) ?: return@restore false
+                resetBaseline(restored)
+                versionList = vm.loadVersions(id)
+                currentPayload = vm.currentPayload(id).orEmpty()
+                true
             },
             onDismiss = { showHistory = false },
         )

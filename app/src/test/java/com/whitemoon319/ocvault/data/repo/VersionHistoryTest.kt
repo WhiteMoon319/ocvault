@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.data.repo
 
+import com.whitemoon319.ocvault.data.db.ItemEntity
 import com.whitemoon319.ocvault.data.db.ItemVersionEntity
 import com.whitemoon319.ocvault.data.sync.PayloadDelta
 import org.junit.Assert.assertEquals
@@ -37,5 +38,12 @@ class VersionHistoryTest {
     @Test fun laterAnchorIsIndependent() {
         val chain = listOf(patch.copy(data = "bad"), anchor.copy(seq = 3))
         assertEquals(before, replay(chain, 3)?.second)
+    }
+
+    @Test fun rejectsDeletedOrModifiedRecordAfterPreview() {
+        val item = ItemEntity("local", "id", "oc", payload = before)
+        assertEquals(true, item.canRestoreFromPreview(before))
+        assertEquals(false, item.copy(deleted = true).canRestoreFromPreview(before))
+        assertEquals(false, item.copy(payload = after).canRestoreFromPreview(before))
     }
 }

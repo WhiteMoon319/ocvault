@@ -1179,15 +1179,14 @@ fun OcEditScreen(
             versions = versionList,
             currentPayload = currentPayload,
             loadPayload = { seq -> vm.payloadAt(ocId, seq) },
-            onRestore = { seq ->
-                submitted = draft
-                val restore = vm.restoreVersion(ocId, seq)
-                scope.launch {
-                    restore.join()
-                    versionList = vm.loadVersions(ocId)
-                    vm.reloadOc(ocId)?.let { resetBaseline(it) }
-                    currentPayload = vm.currentPayload(ocId).orEmpty()
-                }
+            onRestore = restore@{ seq ->
+                if (draft != submitted) return@restore false
+                if (!vm.restoreVersion(ocId, seq, currentPayload)) return@restore false
+                val restored = vm.reloadOc(ocId) ?: return@restore false
+                resetBaseline(restored)
+                versionList = vm.loadVersions(ocId)
+                currentPayload = vm.currentPayload(ocId).orEmpty()
+                true
             },
             onDismiss = { showHistory = false },
         )

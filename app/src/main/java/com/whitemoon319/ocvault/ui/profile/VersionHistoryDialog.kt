@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.ui.profile
 
+import kotlinx.coroutines.launch
 import com.whitemoon319.ocvault.data.repo.VersionHistory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -64,9 +65,12 @@ fun VersionHistoryDialog(
     versions: List<VersionHistory.VersionInfo>,
     currentPayload: String,
     loadPayload: suspend (Int) -> String?,
-    onRestore: (Int) -> Unit,
+    onRestore: suspend (Int) -> Boolean,
     onDismiss: () -> Unit,
 ) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var restoring by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Int?>(null) }
     var diff by remember { mutableStateOf<List<DiffRow>?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -90,13 +94,16 @@ fun VersionHistoryDialog(
 
     OpaqueTheme {
         OcDialog(
-            onDismissRequest = onDismiss,
+            onDismissRequest = { if (!restoring) onDismiss() },
             title = { Text(tr(R.string.ver_title)) },
             text = {
                 Column(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
+                    if (failed) {
+                        Text(tr(R.string.ver_restore_failed), color = MaterialTheme.colorScheme.error)
+                    }
                     if (versions.isEmpty()) {
                         Text(
                             tr(R.string.ver_empty),
@@ -109,6 +116,8 @@ fun VersionHistoryDialog(
                                 v = v,
                                 selected = selected == v.seq,
                                 onClick = {
+                                    if (restoring) return@VersionRow
+                                    failed = false
                                     loading = true
                                     diff = null
                                     selected = if (selected == v.seq) null else v.seq
@@ -116,11 +125,26 @@ fun VersionHistoryDialog(
                             )
                             if (selected == v.seq) {
                                 VersionDetail(
-                                    loading = loading,
+                                    loading = loading || restoring,
                                     diff = diff,
                                     onRestore = {
-                                        onRestore(v.seq)
-                                        selected = null
+                                        if (!restoring) {
+                                            restoring = true
+                                            failed = false
+                                            scope.launch {
+                                                try {
+                                                    failed = !onRestore(v.seq)
+                                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                                    throw e
+                                                } catch (e: Exception) {
+                                                    failed = true
+                                                    android.util.Log.w("VersionHistory", "Restore failed", e)
+                                                } finally {
+                                                    selected = null
+                                                    restoring = false
+                                                }
+                                            }
+                                        }
                                     },
                                 )
                             }
@@ -135,7 +159,7 @@ fun VersionHistoryDialog(
                 }
             },
             confirmButton = {
-                TextButton(tr(R.string.label_close), onClick = onDismiss)
+                TextButton(tr(R.string.label_close), enabled = !restoring, onClick = onDismiss)
             },
         )
     }

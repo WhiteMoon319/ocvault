@@ -1213,6 +1213,7 @@
     <string name="unreadable_record">Cannot read record %1$s. Export a backup to inspect its raw content.</string>
     <string name="moment_read_only">Edit the avatar, tags, gallery, color and field order in the baseline.</string>
     <string name="world_moment_read_only">Edit the parent and linked characters in the baseline.</string>
+    <string name="ver_restore_failed">Could not finish restoring. Check that the draft is saved, then reopen history and review the current content.</string>
     <string name="ver_unavailable">Cannot read this version. Reopen version history.</string>
     <string name="daily_channel">Daily question</string>
     <string name="daily_channel_description">A daily reminder to answer a question about your characters</string>

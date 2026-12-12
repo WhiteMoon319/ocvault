@@ -1232,6 +1232,7 @@
     <string name="unreadable_record">记录 %1$s 无法读取，请导出备份检查原始内容。</string>
     <string name="moment_read_only">头像、标签、画廊、颜色和字段顺序只能在基线修改。</string>
     <string name="world_moment_read_only">上级目录和关联角色只能在基线修改。</string>
+    <string name="ver_restore_failed">无法完成恢复。请确认草稿已保存，重新打开历史并核对当前内容。</string>
     <string name="ver_unavailable">无法读取这个版本，请重新打开版本历史。</string>
     <string name="daily_channel">每日一问</string>
     <string name="daily_channel_description">每天提醒你回答一道和档案有关的问题</string>

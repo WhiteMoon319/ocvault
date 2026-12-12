@@ -42,7 +42,7 @@
 
 `VersionHistory` 用完整锚点和字段增量保存本地历史，每条记录最多保留 30 版。裁剪时需要把新链首提升为可独立读取的锚点。远端替换可能绕过本地版本链，下一次保存会比对上一份内容，必要时重建锚点。
 
-读取指定版本从最近的可用锚点开始，检查序号连续性、锚点模板和增量格式。还原后的扁平字段必须与回放结果一致。缺行或损坏会阻止对应版本的恢复，后续独立锚点仍可使用。回归用例见 [VersionHistoryTest](../app/src/test/java/com/whitemoon319/ocvault/data/repo/VersionHistoryTest.kt)。
+读取指定版本从最近的可用锚点开始，检查序号连续性、锚点模板和增量格式。还原后的扁平字段必须与回放结果一致。缺行或损坏会阻止对应版本的恢复，后续独立锚点仍可使用。恢复时会在事务内比对预览时的内容。若条目已删除或内容已变化，用户需要重新打开历史核对。回归用例见 [VersionHistoryTest](../app/src/test/java/com/whitemoon319/ocvault/data/repo/VersionHistoryTest.kt)。
 
 `VaultRepo.exportAll` 导出当前用户未删除记录的 JSON 快照，包含格式版本、导出时间、记录数量和条目数组。它不包含整个 Room 数据库、回收站、历史版本表或独立文件，应用也没有快照导入入口。清单中 `allowBackup=false`。
 

@@ -1037,14 +1037,6 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     /** 世界条目回滚后重读。理由同上 */
     suspend fun reloadWorld(id: String): WorldEntry? = repo.getWorld(id)
 
-    /**
-     * 回滚。
-     *
-     * 回滚后重新读一次历史 —— 它是「一次新编辑」，所以列表会多一条。
-     * 这不是 bug：用户必须能看到「我滚回去这件事本身也被记录下来了」，
-     * 否则他没法再滚回来。
-     */
-    fun restoreVersion(itemId: String, seq: Int) = scope.launch {
-        repo.versionStore.restoreVersion(itemId, seq)
-    }
+    suspend fun restoreVersion(itemId: String, seq: Int, expectedPayload: String): Boolean =
+        repo.versionStore.restoreVersion(itemId, seq, expectedPayload)
 }

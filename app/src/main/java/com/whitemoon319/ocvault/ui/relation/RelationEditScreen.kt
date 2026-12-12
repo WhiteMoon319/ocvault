@@ -393,15 +393,14 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             versions = versionList,
             currentPayload = currentPayload,
             loadPayload = { seq -> vm.payloadAt(id, seq) },
-            onRestore = { seq ->
-                submitted = draft
-                val restore = vm.restoreVersion(id, seq)
-                scope.launch {
-                    restore.join()
-                    versionList = vm.loadVersions(id)
-                    vm.reloadRelation(id)?.let { submitted = it; draft = it }
-                    currentPayload = vm.currentPayload(id).orEmpty()
-                }
+            onRestore = restore@{ seq ->
+                if (draft != submitted) return@restore false
+                if (!vm.restoreVersion(id, seq, currentPayload)) return@restore false
+                val restored = vm.reloadRelation(id) ?: return@restore false
+                submitted = restored; draft = restored
+                versionList = vm.loadVersions(id)
+                currentPayload = vm.currentPayload(id).orEmpty()
+                true
             },
             onDismiss = { showHistory = false },
         )

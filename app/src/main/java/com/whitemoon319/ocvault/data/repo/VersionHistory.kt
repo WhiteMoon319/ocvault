@@ -1,6 +1,7 @@
 package com.whitemoon319.ocvault.data.repo
 import com.whitemoon319.ocvault.data.db.AppDb
 import com.whitemoon319.ocvault.data.model.nowMs
+import com.whitemoon319.ocvault.data.db.ItemEntity
 import com.whitemoon319.ocvault.data.db.ItemVersionEntity
 import com.whitemoon319.ocvault.data.sync.PayloadDelta
 import kotlinx.coroutines.flow.map
@@ -51,10 +52,12 @@ class VersionHistory internal constructor(private val db: AppDb, private val uid
      * 不做「擦掉中间历史」式的回滚 —— 历史应当只增不减，否则
      * 「我刚才到底滚到哪一版了」就永远说不清。
      */
-    suspend fun restoreVersion(itemId: String, seq: Int): Boolean = db.withTransaction {
+    suspend fun restoreVersion(itemId: String, seq: Int, expectedPayload: String): Boolean = db.withTransaction {
         val chain = versions.list(uid, itemId)
         val target = replay(chain, seq)?.second ?: return@withTransaction false
         val prev = items.get(uid, itemId) ?: return@withTransaction false
+        // 预览期间可能已经发生同步、自动保存或删除。
+        if (!prev.canRestoreFromPreview(expectedPayload)) return@withTransaction false
         if (prev.payload == target) return@withTransaction true
 
         recordVersion(itemId, prev.rev, prev.payload, target)
@@ -187,3 +190,6 @@ private fun replayFields(
         null
     }
 }
+
+internal fun ItemEntity.canRestoreFromPreview(expectedPayload: String): Boolean =
+    !deleted && payload == expectedPayload
