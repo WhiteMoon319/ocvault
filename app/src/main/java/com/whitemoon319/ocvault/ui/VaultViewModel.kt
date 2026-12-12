@@ -302,17 +302,25 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      * 题库是全局的，但「已答过哪些」也用全局视角判断 —— 换企划之后
      * 不该再问一遍同样的问题。
      */
+    internal val answerDrafts = androidx.compose.runtime.mutableStateMapOf<
+        com.whitemoon319.ocvault.ui.quiz.AnswerDraftKey, String>()
+    val quizDay = kotlinx.coroutines.flow.flow {
+        while (true) {
+            emit(todayKey())
+            kotlinx.coroutines.delay(30_000)
+        }
+    }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), todayKey())
+
     val todayQuestion: StateFlow<Question?> =
-        combine(customQuestions, answers, _settings) { customs, logs, st ->
-            val today = todayKey()
-            val answered = logs.filter { it.date == today }.map { it.questionText }.toSet()
+        combine(customQuestions, answers, _settings, quizDay) { customs, logs, st, today ->
+            val answered = QuizBank.answeredTemplates(customs, logs.filter { it.date == today })
             /* 跳过记录只在当天有效：换了日期，那份列表就不该再影响选题 */
             val skipped = if (st.skippedDate == today) st.skippedQuestions.toSet() else emptySet()
             QuizBank.pickForToday(customs, answered, today, skipped)
         }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
     val todayAnswers: StateFlow<List<AnswerLog>> =
-        combine(answers, MutableStateFlow(todayKey())) { logs, today ->
+        combine(answers, quizDay) { logs, today ->
             logs.filter { it.date == today }
         }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

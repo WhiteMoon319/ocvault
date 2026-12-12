@@ -57,7 +57,6 @@ import com.whitemoon319.ocvault.data.net.QuizQuestion
 import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Question
 import com.whitemoon319.ocvault.data.model.Oc
-import com.whitemoon319.ocvault.data.model.todayKey
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.ListItemDivider
 import com.whitemoon319.ocvault.R
@@ -74,8 +73,10 @@ fun QuizScreen(vm: VaultViewModel) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val project by vm.currentProject.collectAsStateWithLifecycle()
 
-    var answerText by remember { mutableStateOf("") }
-    var pickedOcId by remember { mutableStateOf<String?>(null) }
+    val day by vm.quizDay.collectAsStateWithLifecycle()
+    val projectId by vm.currentProjectId.collectAsStateWithLifecycle()
+    val drafts = vm.answerDrafts
+    var pickedOcId by remember(projectId) { mutableStateOf<String?>(null) }
     var showAddQuestion by remember { mutableStateOf(false) }
     var newQuestionText by remember { mutableStateOf("") }
 
@@ -85,7 +86,7 @@ fun QuizScreen(vm: VaultViewModel) {
     val aiQuestions by vm.ai.aiQuestions.collectAsStateWithLifecycle()
     val aiBusy by vm.ai.aiBusy.collectAsStateWithLifecycle()
     val aiNote by vm.ai.aiNote.collectAsStateWithLifecycle()
-    var aiPicked by remember { mutableStateOf<QuizQuestion?>(null) }
+    var aiPicked by remember(projectId) { mutableStateOf<QuizQuestion?>(null) }
     /* 正在改的那条回答（点任意一条记录打开） */
     var editingAnswer by remember { mutableStateOf<AnswerLog?>(null) }
     /*
@@ -93,11 +94,13 @@ fun QuizScreen(vm: VaultViewModel) {
      *
      * 只在 skippedDate 就是今天时才算数 —— 昨天跳过的题今天该回来。
      */
-    val skippedCount = remember(settings.skippedDate, settings.skippedQuestions) {
-        if (settings.skippedDate == todayKey()) settings.skippedQuestions.size else 0
+    val skippedCount = remember(day, settings.skippedDate, settings.skippedQuestions) {
+        if (settings.skippedDate == day) settings.skippedQuestions.size else 0
     }
 
     val q = question
+    val draftKey = AnswerDraftKey(projectId, day, if (aiPicked == null) q?.id else null, aiPicked, pickedOcId)
+    val answerText = drafts[draftKey].orEmpty()
     /*
      * AI 的题优先。
      *
@@ -115,8 +118,8 @@ fun QuizScreen(vm: VaultViewModel) {
     // 排除今天 —— 今天的已经在上面「今天记了 N 条」完整显示过了。
     // 不排除的话，同一条 AnswerLog 会在两个区块里各渲染一次，
     // 而 LazyColumn 要求 key 全局唯一，重复 key 会直接抛异常崩掉。
-    val grouped = remember(allAnswers) {
-        val today = todayKey()
+    val grouped = remember(allAnswers, day) {
+        val today = day
         allAnswers
             .filter { it.date != today }
             .groupBy { it.date }
@@ -130,7 +133,7 @@ fun QuizScreen(vm: VaultViewModel) {
         topBar = {
             OcTopAppBar(
                 title = tr(R.string.quiz_title),
-                subtitle = tr(R.string.quiz_streak, todayKey(), settings.streak),
+                subtitle = tr(R.string.quiz_streak, day, settings.streak),
             )
         },
     ) { pad ->
@@ -227,9 +230,10 @@ fun QuizScreen(vm: VaultViewModel) {
                     ) { i, qa ->
                         AiQuestionRow(
                             qa = qa,
-                            selected = aiPicked?.text == qa.text,
+                            selected = aiPicked == qa,
                             onClick = {
-                                aiPicked = if (aiPicked?.text == qa.text) null else qa
+                                aiPicked = if (aiPicked == qa) null else qa
+                                pickedOcId = aiPicked?.targetOcId?.takeIf { id -> ocs.any { it.id == id } }
                             },
                         )
                         if (i != aiQuestions.lastIndex) ListItemDivider(startInset = 16.dp)
@@ -279,7 +283,7 @@ fun QuizScreen(vm: VaultViewModel) {
                 item {
                     TextField(
                         value = answerText,
-                        onValueChange = { answerText = it },
+                        onValueChange = { drafts[draftKey] = it },
                         modifier = Modifier.fillMaxWidth(),
                         label = tr(R.string.quiz_answer_hint),
 
@@ -308,6 +312,7 @@ fun QuizScreen(vm: VaultViewModel) {
                     ) {
                         OcAssistChip(
                             onClick = {
+                                if (pickedOcId != null && pickedOc == null) return@OcAssistChip
                                 if (answerText.isBlank()) return@OcAssistChip
                                 /*
                                  * 选中的 AI 题临时包一个 Question 走同一条作答路径。
@@ -324,9 +329,8 @@ fun QuizScreen(vm: VaultViewModel) {
                                         builtin = false,
                                     )
                                 } ?: q
-                                if (target == null) return@OcAssistChip
                                 vm.answerToday(target, answerText, pickedOc)
-                                answerText = ""
+                                drafts.remove(draftKey)
                                 pickedOcId = null
                                 aiPicked = null
                             },
@@ -344,7 +348,7 @@ fun QuizScreen(vm: VaultViewModel) {
                          * 只在「系统出的那道」上出现：AI 挑的题是用户自己选的，
                          * 觉得不合适换一道 AI 的就行，不必再记一笔跳过。
                          */
-                        if (q != null && aiPicked == null) {
+                        if (aiPicked == null) {
                             OcAssistChip(
                                 onClick = { vm.skipQuestion(q) },
                                 label = { Text(tr(R.string.quiz_skip)) },
@@ -616,3 +620,11 @@ private fun AnswerEditDialog(
         },
     )
 }
+
+internal data class AnswerDraftKey(
+    val projectId: String,
+    val date: String,
+    val questionId: String?,
+    val generated: QuizQuestion?,
+    val ocId: String?,
+)

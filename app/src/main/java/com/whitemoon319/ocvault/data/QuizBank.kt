@@ -63,7 +63,19 @@ object QuizBank {
     fun render(text: String, oc: Oc?): String {
         // 没选具体的人时用「TA」，不要留一个裸的 {他} 在屏幕上
         val name = oc?.name?.takeIf { it.isNotBlank() } ?: "TA"
-        return text.replace("{他}", name).replace("{name}", name)
+        return renderName(text, name)
+    }
+
+    internal fun renderName(text: String, name: String): String =
+        text.replace("{他}", name.ifBlank { "TA" }).replace("{name}", name.ifBlank { "TA" })
+
+    fun answeredTemplates(custom: List<Question>, logs: List<com.whitemoon319.ocvault.data.model.AnswerLog>): Set<String> {
+        val byName = logs.groupBy { it.ocName }.mapValues { (_, answers) ->
+            answers.mapTo(mutableSetOf()) { it.questionText }
+        }
+        return (all + custom).mapNotNullTo(mutableSetOf()) { q ->
+            q.text.takeIf { byName.any { (name, texts) -> renderName(q.text, name) in texts } }
+        }
     }
 
     private val anyQuestions = listOf(
