@@ -39,6 +39,7 @@ import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.theme.design.Appearance
 import com.whitemoon319.ocvault.ui.theme.design.ColorSpec
+import com.whitemoon319.ocvault.ui.theme.design.DarkStyle
 import com.whitemoon319.ocvault.ui.theme.design.KeyColorOptions
 import com.whitemoon319.ocvault.ui.theme.design.PaletteStyle
 import com.whitemoon319.ocvault.ui.design.Scaffold
@@ -181,6 +182,43 @@ fun ColorSettingsScreen(onBack: () -> Unit) {
                                     text = { Text(s.name) },
                                     onClick = {
                                         Appearance.setColorSpec(ctx, s)
+                                        themeMenu = null
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    ListItemDivider()
+
+                    /*
+                     * 深色风格。浅色下不生效，但**始终显示** ——
+                     * 按条件隐藏的话，用户在浅色下找不到这个开关，会以为没有。
+                     */
+                    Box {
+                        SettingRow(
+                            title = tr(R.string.set_dark_style),
+                            description = when (appearance.darkStyle) {
+                                DarkStyle.Default -> tr(R.string.set_dark_style_default)
+                                DarkStyle.Black -> tr(R.string.set_dark_style_black)
+                            },
+                            onClick = { themeMenu = "dark" },
+                        )
+                        OcDropdownMenu(
+                            expanded = themeMenu == "dark",
+                            onDismissRequest = { themeMenu = null },
+                        ) {
+                            DarkStyle.entries.forEach { st ->
+                                OcDropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            when (st) {
+                                                DarkStyle.Default -> tr(R.string.set_dark_style_default)
+                                                DarkStyle.Black -> tr(R.string.set_dark_style_black)
+                                            },
+                                        )
+                                    },
+                                    onClick = {
+                                        Appearance.setDarkStyle(ctx, st)
                                         themeMenu = null
                                     },
                                 )

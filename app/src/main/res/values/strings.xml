@@ -669,6 +669,12 @@
     <string name="set_color_palette_lit">设色</string>
     <string name="set_color_palette_desc">主题色、调色风格与色彩规范</string>
     <string name="set_color_palette_desc_lit">主色、调色之法与色彩之规</string>
+    <string name="set_dark_style">深色风格</string>
+    <string name="set_dark_style_lit">暗色之制</string>
+    <string name="set_dark_style_default">默认</string>
+    <string name="set_dark_style_default_lit">常式</string>
+    <string name="set_dark_style_black">纯黑</string>
+    <string name="set_dark_style_black_lit">玄黑</string>
     <string name="set_design_language">设计语言</string>
     <string name="set_design_language_lit">形制</string>
     <string name="set_design_language_desc">Material 3 是贴底的实色导航栏；MIUI X 是悬浮胶囊加液态玻璃</string>

@@ -68,6 +68,25 @@ enum class PaletteStyle {
     Content,
 }
 
+/**
+ * 深色下的表面色风格。
+ *
+ * 不是「深色模式开关」，而是深色模式**再往下**的一档：材质是什么颜色。
+ * 两个取值对应两种真实的屏幕诉求：
+ *
+ *   Default —— 由种子推导的深色表面（深灰），卡片与背景之间有细微明暗差，
+ *              层级靠明度表达，更接近 MIUI / iOS 的深色观感。
+ *   Black   —— 背景与卡片压到 #000。OLED 屏上黑色像素不发光，纯黑更省电，
+ *              但代价是卡片之间的明暗差没了，层级只能靠描边和留白。
+ *
+ * 只在深色下生效。浅色下这个设置被忽略，不去改它 —— 免得用户切回浅色再切
+ * 回来时发现设置被重置了。
+ */
+enum class DarkStyle {
+    Default,
+    Black,
+}
+
 /** 色彩规范版本。2025 的动态色比 2021 更亮、更「有气」；2021 更稳、更灰。 */
 enum class ColorSpec {
     Spec2021,
@@ -81,6 +100,8 @@ data class AppearanceState(
     val keyColor: Int = 0,
     val paletteStyle: PaletteStyle = PaletteStyle.TonalSpot,
     val colorSpec: ColorSpec = ColorSpec.Spec2025,
+    /** 深色下的表面风格。浅色下不生效 */
+    val darkStyle: DarkStyle = DarkStyle.Default,
 )
 
 /**
@@ -96,6 +117,7 @@ object Appearance {
     private const val KEY_SEED = "key_color"
     private const val KEY_STYLE = "palette_style"
     private const val KEY_SPEC = "color_spec"
+    private const val KEY_DARK_STYLE = "dark_style"
 
     private val _state = MutableStateFlow(AppearanceState())
 
@@ -114,6 +136,8 @@ object Appearance {
                 ?: PaletteStyle.TonalSpot,
             colorSpec = ColorSpec.entries.firstOrNull { it.name == p.getString(KEY_SPEC, null) }
                 ?: ColorSpec.Spec2025,
+            darkStyle = DarkStyle.entries.firstOrNull { it.name == p.getString(KEY_DARK_STYLE, null) }
+                ?: DarkStyle.Default,
         )
     }
 
@@ -126,6 +150,8 @@ object Appearance {
 
     fun setColorSpec(ctx: Context, value: ColorSpec) = update(ctx) { it.copy(colorSpec = value) }
 
+    fun setDarkStyle(ctx: Context, value: DarkStyle) = update(ctx) { it.copy(darkStyle = value) }
+
     private fun update(ctx: Context, block: (AppearanceState) -> AppearanceState) {
         val next = block(_state.value)
         _state.value = next
@@ -134,6 +160,7 @@ object Appearance {
             .putInt(KEY_SEED, next.keyColor)
             .putString(KEY_STYLE, next.paletteStyle.name)
             .putString(KEY_SPEC, next.colorSpec.name)
+            .putString(KEY_DARK_STYLE, next.darkStyle.name)
             .apply()
     }
 }

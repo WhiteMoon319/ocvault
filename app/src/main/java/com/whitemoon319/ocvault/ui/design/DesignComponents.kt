@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.ui.design
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
@@ -191,7 +192,15 @@ fun Icon(
     imageVector: ImageVector,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    tint: Color = Color.Unspecified,
+    /*
+     * 默认取 LocalContentColor，而不是 Color.Unspecified。
+     *
+     * M3 的 Icon 会把 Unspecified 解释成 LocalContentColor，miuix 不会 ——
+     * 它的文档写的是「传入 Unspecified 就不染色，按矢量图原色绘制」。
+     * 我们的默认值原来正是 Unspecified，并原样转发，于是 MIUI X 下所有图标
+     * 都画成 Material 图标自带的黑色；深色模式把背景压暗之后，图标还是黑的。
+     */
+    tint: Color = LocalContentColor.current,
 ) {
     if (LocalMiuixUi.current) {
         top.yukonga.miuix.kmp.basic.Icon(

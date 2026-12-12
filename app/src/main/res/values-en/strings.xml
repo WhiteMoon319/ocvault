@@ -661,6 +661,12 @@
     <string name="set_color_palette_desc">Seed colour, palette style and colour spec</string>
     <string name="set_color_palette_lit">Colour scheme</string>
     <string name="set_color_palette_desc_lit">Seed colour, palette style and colour spec</string>
+    <string name="set_dark_style">Dark style</string>
+    <string name="set_dark_style_lit">Dark style</string>
+    <string name="set_dark_style_default">Default</string>
+    <string name="set_dark_style_default_lit">Default</string>
+    <string name="set_dark_style_black">Pure black</string>
+    <string name="set_dark_style_black_lit">Pure black</string>
     <string name="set_design_language">Design language</string>
     <string name="set_design_language_lit">Design language</string>
     <string name="set_design_language_desc">Material 3 uses a solid bar docked to the bottom; MIUI X uses a floating capsule with liquid glass</string>

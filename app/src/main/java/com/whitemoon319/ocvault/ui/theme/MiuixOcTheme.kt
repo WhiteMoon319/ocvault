@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.ui.theme
 
+import com.whitemoon319.ocvault.ui.theme.design.DarkStyle
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -127,12 +128,24 @@ fun OcTheme(
     }
 
     /* 整套 M3 色板：30 个角色，全部由 seed 推导 */
-    val scheme = rememberDynamicColorScheme(
+    val baseScheme = rememberDynamicColorScheme(
         seedColor = seed,
         isDark = darkTheme,
         style = style,
         specVersion = spec,
     )
+    /*
+     * 纯黑深色：把背景与表面一档压到 #000。
+     *
+     * 只改 background / surface 是不够的 —— 卡片用的是 surfaceContainer，
+     * chip 用的是 surfaceVariant，miuix 的浮层用的是 surfaceContainerHigh。
+     * 这几档一起压，整屏才真的是黑的；压成一档会让卡片边界消失，
+     * 所以留出 0x00 → 0x1F 的阶梯，层级仍然靠明度差表达。
+     */
+    val scheme = remember(baseScheme, darkTheme, appearance.darkStyle) {
+        if (darkTheme && appearance.darkStyle == DarkStyle.Black) baseScheme.withBlackSurfaces()
+        else baseScheme
+    }
 
     /* 同一套色板映射到 miuix 的 token，供 MIUI X 组件使用 */
     val miuixColors = remember(scheme, darkTheme) { scheme.toMiuixColors(darkTheme) }
@@ -241,3 +254,24 @@ private fun ColorScheme.toMiuixColors(dark: Boolean): Colors {
         windowDimming = scrim.copy(alpha = 0.32f),
     )
 }
+
+/**
+ * 纯黑深色下的表面阶梯。
+ *
+ * 数值不是随手取的：Material 的 surfaceContainer 系列本身是「在 surface 上
+ * 叠加不同比例的主色/中性色」得到的，明度差大约 6~8%。纯黑时上界压到 0x1F
+ * 是为了让最高一档浮层（下拉菜单、对话框）与纯黑背景仍有可见的边界，
+ * 又不至于亮到破坏「纯黑」的观感。
+ */
+private fun ColorScheme.withBlackSurfaces(): ColorScheme = copy(
+    background = Color(0xFF000000),
+    surface = Color(0xFF000000),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF0A0A0A),
+    surfaceContainer = Color(0xFF111111),
+    surfaceContainerHigh = Color(0xFF181818),
+    surfaceContainerHighest = Color(0xFF1F1F1F),
+    surfaceVariant = Color(0xFF1F1F1F),
+    surfaceDim = Color(0xFF000000),
+    surfaceBright = Color(0xFF2A2A2A),
+)
