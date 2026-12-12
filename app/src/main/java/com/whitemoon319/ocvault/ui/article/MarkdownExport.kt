@@ -25,28 +25,9 @@ import com.whitemoon319.ocvault.data.model.Oc
  * 不需要任何存储权限。代价是 Android 10 以下没这两个字段 —— 那里返回 false，
  * 上层提示一句。为两代老系统给所有新系统用户加一个授权框，不划算。
  */
-internal fun saveMarkdown(ctx: android.content.Context, name: String, text: String): Boolean {
-    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return false
-    val resolver = ctx.contentResolver
-    val values = android.content.ContentValues().apply {
-        put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
-        put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/markdown")
-        put(android.provider.MediaStore.Downloads.RELATIVE_PATH, "Download/尺素寸心")
-        put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
-    }
-    val uri = resolver.insert(
-        android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values,
-    ) ?: return false
-    val ok = runCatching {
-        resolver.openOutputStream(uri)?.use { it.write(text.toByteArray(Charsets.UTF_8)) } != null
-    }.getOrDefault(false)
-    values.clear()
-    values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
-    resolver.update(uri, values, null, null)
-    return ok
-}
+internal fun saveMarkdown(ctx: android.content.Context, name: String, text: String): Boolean =
+    saveBytes(ctx, name, "text/markdown", text.toByteArray(Charsets.UTF_8))
 
-/** 文件名里不能有的字符一律换成下划线；太长也只取前 40 个字 */
 internal fun safeName(s: String, fallback: String): String {
     val t = s.replace(Regex("[\\\\/:*?\"<>|\r\n\t]"), "_").trim().take(40)
     return t.ifBlank { fallback }
@@ -73,9 +54,7 @@ internal fun markdownOf(a: Article, ocs: List<Oc>): String {
 internal fun markdownOfAll(articles: List<Article>): String {
     val sb = StringBuilder()
     sb.append("# 尺素寸心 · 文章合集\n\n")
-    val groups = articles
-        .sortedWith(compareBy({ it.book.isBlank() }, { it.book }, { it.order }, { -it.updatedAt }))
-        .groupBy { it.book.trim() }
+    val groups = orderedForExport(articles)
     groups.forEach { (book, list) ->
         sb.append("\n# ").append(book.ifBlank { "未归类" }).append("\n")
         list.forEach { a ->

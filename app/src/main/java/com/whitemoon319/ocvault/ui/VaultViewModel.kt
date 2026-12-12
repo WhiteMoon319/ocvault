@@ -531,10 +531,11 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     fun duplicateArticle(
         id: String,
         suffix: String = "",
+        snapshot: Article? = null,
         onCreated: (String) -> Unit = {},
     ) {
         scope.launch {
-            val src = repo.getArticle(id) ?: return@launch
+            val src = snapshot?.takeIf { it.id == id } ?: repo.getArticle(id) ?: return@launch
             val copy = src.copy(
                 id = newId(),
                 title = (src.title + suffix).ifBlank { suffix },
@@ -607,12 +608,9 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      * 序号取整列的下标（跨组连续编号）：排序键是「book → order」，
      * 同组内的相对大小才是关键，跨组之间谁大谁小没人关心。
      */
-    fun reorderArticles(ordered: List<Article>) {
-        scope.launch {
-            ordered.forEachIndexed { i, a ->
-                if (a.order != i) repo.saveArticle(a.copy(order = i))
-            }
-        }
+    fun reorderArticles(orderedIds: List<String>) {
+        val projectId = _currentProjectId.value
+        scope.launch { repo.reorderArticles(projectId, orderedIds) }
     }
 
     fun deleteArticle(id: String, onDone: () -> Unit = {}) {

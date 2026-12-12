@@ -33,7 +33,6 @@ import com.whitemoon319.ocvault.ui.design.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.getValue
@@ -131,28 +130,16 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
      * 一次同步），拖过十行就是十次写。列表在 `shown` 变化时重置，而松手后
      * 写库正好会让 shown 变，所以两边不会打架。
      */
-    var localIds by remember(shown, volumes) {
-        /*
-         * 卷的顺序来自 Project.volumes；没登记的卷（老数据里只有 book 字符串的）
-         * 会被 indexOf 判成 -1，自然排到最后。未归类（book 为空）也落在那里。
-         */
-        val volOrder = volumes.map { it.name }
-        mutableStateOf(
-            shown
-                .sortedWith(
-                    compareBy(
-                        { volOrder.indexOf(it.book.trim()).let { i -> if (i < 0) Int.MAX_VALUE else i } },
-                        { it.order },
-                        { -it.updatedAt },
-                    )
-                )
-                .map { it.id }
-        )
+    val sortedIds = remember(shown, volumes) {
+        val ranks = volumes.map { it.name }.withIndex().associate { it.value to it.index }
+        shown.sortedWith(compareBy(
+            { ranks[it.book.trim()] ?: Int.MAX_VALUE }, { it.book.trim() }, { it.order }, { -it.updatedAt },
+        )).map { it.id }
     }
+    var localIds by remember(sortedIds) { mutableStateOf(sortedIds) }
     var draggingId by remember { mutableStateOf<String?>(null) }
     var dragAccum by remember { mutableStateOf(0f) }
     val byId = remember(shown) { shown.associateBy { it.id } }
-    val latestIds = rememberUpdatedState(localIds)
     /* 行高约 76dp（标题 + 预览 + 元信息行）。拖过一格的距离就换位 */
     val stepPx = with(androidx.compose.ui.platform.LocalDensity.current) { 76.dp.toPx() }
     val ordered = remember(localIds, byId) { localIds.mapNotNull { byId[it] } }
@@ -336,7 +323,7 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                         }
                         items(list, key = { it.id }) { a ->
                             Column(
-                                Modifier.pointerInput(a.id) {
+                                Modifier.pointerInput(a.id, sortedIds) {
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = {
                                             draggingId = a.id
@@ -345,7 +332,7 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                                         onDrag = { change, amount ->
                                             change.consume()
                                             dragAccum += amount.y
-                                            val ids = latestIds.value
+                                            val ids = localIds
                                             val i = ids.indexOf(a.id)
                                             if (i >= 0) {
                                                 val j = when {
@@ -359,7 +346,7 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                                                      * 跨组换等于改这本书的归属 —— 那是另一回事，
                                                      * 得有个明确的入口，不能靠拖过头。
                                                      */
-                                                    if (byId[ids[i]]?.book == byId[ids[j]]?.book) {
+                                                    if (byId[ids[i]]?.book?.trim() == byId[ids[j]]?.book?.trim()) {
                                                         localIds = ids.moved(i, j)
                                                     }
                                                     dragAccum = 0f
@@ -369,12 +356,12 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                                         onDragEnd = {
                                             draggingId = null
                                             dragAccum = 0f
-                                            vm.reorderArticles(latestIds.value.mapNotNull { byId[it] })
+                                            if (localIds != sortedIds) vm.reorderArticles(localIds)
                                         },
                                         onDragCancel = {
                                             draggingId = null
                                             dragAccum = 0f
-                                            vm.reorderArticles(latestIds.value.mapNotNull { byId[it] })
+                                            localIds = sortedIds
                                         },
                                     )
                                 }
@@ -431,6 +418,8 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
 
     if (showExport) {
         val ctx = androidx.compose.ui.platform.LocalContext.current
+        val exportOk = tr(R.string.art_export_ok)
+        val exportFail = tr(R.string.art_export_fail)
         ExportDialog(
             onPick = { kind ->
                 showExport = false
@@ -438,21 +427,21 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                 val base = "尺素寸心-文章合集-${System.currentTimeMillis()}"
                 val ok = when (kind) {
                     "txt" -> saveBytes(
-                        ctx, "$base.txt", "text/plain", textOfAll(shown).toByteArray(Charsets.UTF_8),
+                        ctx, "$base.txt", "text/plain", textOfAll(ordered).toByteArray(Charsets.UTF_8),
                     )
 
                     "docx" -> saveBytes(
                         ctx,
                         "$base.docx",
                         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                        docxOfAll(shown),
+                        docxOfAll(ordered),
                     )
 
-                    else -> saveMarkdown(ctx, "$base.md", markdownOfAll(shown))
+                    else -> saveMarkdown(ctx, "$base.md", markdownOfAll(ordered))
                 }
                 android.widget.Toast.makeText(
                     ctx,
-                    ctx.getString(if (ok) R.string.art_export_ok else R.string.art_export_fail),
+                    if (ok) exportOk else exportFail,
                     android.widget.Toast.LENGTH_SHORT,
                 ).show()
             },

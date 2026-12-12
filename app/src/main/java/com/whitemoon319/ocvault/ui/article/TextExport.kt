@@ -20,9 +20,8 @@ import com.whitemoon319.ocvault.data.model.Article
  * 不传卷表进来：导出是一次性文件，作者关心的是内容齐全、顺序可读；
  * 卷的顺序在 App 里由 `Project.volumes` 管，这个文件按卷名排就够。
  */
-private fun orderedForExport(articles: List<Article>): List<Pair<String, List<Article>>> =
+internal fun orderedForExport(articles: List<Article>): List<Pair<String, List<Article>>> =
     articles
-        .sortedWith(compareBy({ it.book.isBlank() }, { it.book }, { it.order }, { -it.updatedAt }))
         .groupBy { it.book.trim() }
         .map { it.key to it.value }
 
@@ -178,14 +177,17 @@ internal fun saveBytes(
         put(android.provider.MediaStore.Downloads.RELATIVE_PATH, "Download/尺素寸心")
         put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
     }
-    val uri = resolver.insert(
+    val uri = runCatching { resolver.insert(
         android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values,
-    ) ?: return false
+    ) }.getOrNull() ?: return false
     val ok = runCatching {
-        resolver.openOutputStream(uri)?.use { it.write(bytes) } != null
-    }.getOrDefault(false)
-    values.clear()
-    values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
-    resolver.update(uri, values, null, null)
+        check(resolver.openOutputStream(uri)?.use { it.write(bytes); true } == true)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            values.clear()
+            values.put("is_pending", 0)
+            check(resolver.update(uri, values, null, null) > 0)
+        }
+    }.isSuccess
+    if (!ok) runCatching { resolver.delete(uri, null, null) }
     return ok
 }

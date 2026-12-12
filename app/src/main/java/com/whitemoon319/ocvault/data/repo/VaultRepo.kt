@@ -150,6 +150,12 @@ class VaultRepo(
     suspend fun getArticle(id: String): Article? =
         items.get(uid, id)?.takeIf { !it.deleted }?.let { decodeArticle(it) }
 
+    suspend fun reorderArticles(projectId: String, ids: List<String>) = db.withTransaction {
+        val articles = items.listKind(uid, Kind.Article.wire).mapNotNull { decodeArticle(it) }
+            .filter { it.projectId == projectId }
+        for (article in reorderedArticles(articles, ids)) saveArticle(article, countWords = false)
+    }
+
     suspend fun deleteArticle(id: String) = items.tombstone(uid, id, nowMs())
 
     suspend fun getOc(id: String): Oc? = items.get(uid, id)?.let { decodeOc(it) }
@@ -182,7 +188,7 @@ class VaultRepo(
      * 所以文章走 `history = false`。真要留底，用「另存为」复制一篇，
      * 那是用户主动的动作，也是他能理解的语义。
      */
-    suspend fun saveArticle(a: Article, countWords: Boolean = true) {
+    suspend fun saveArticle(a: Article, countWords: Boolean = true) = db.withTransaction {
         /*
          * 先读一次旧值，只为了算「这次写了多少字」。
          *
@@ -191,6 +197,7 @@ class VaultRepo(
          * App」时算错，还得处理跨设备。
          */
         val prev = getArticle(a.id)
+        if (prev != null && a.copy(updatedAt = prev.updatedAt) == prev) return@withTransaction
         val next = a.copy(updatedAt = nowMs())
         val written = write(
             next.id,
@@ -198,9 +205,9 @@ class VaultRepo(
             json.encodeToString(Article.serializer(), next),
             history = false,
         )
-        if (!written) return
+        if (!written) return@withTransaction
         /* 只记正增长；删改不扣（理由见 WritingLog 的注释）。副本不算 */
-        if (!countWords) return
+        if (!countWords) return@withTransaction
         val delta = next.wordCount - (prev?.wordCount ?: 0)
         if (delta > 0) addWritingWords(next.projectId, delta)
     }
