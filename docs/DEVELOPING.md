@@ -7,86 +7,49 @@
 
 ## 快速开始
 
+使用 JDK 21（与 CI 一致），安装 Android SDK Platform 37 和 Build Tools 36.0.0。在 Android Studio 中打开仓库，或配置本机 SDK 路径后从仓库根目录运行以下命令。Windows PowerShell 请把 `./gradlew` 换成 `.\gradlew.bat`。
+
 ```bash
-git clone https://github.com/WhiteMoon319/ocvault.git
+git clone -b dev https://github.com/WhiteMoon319/ocvault.git
 cd ocvault
-./gradlew :app:assembleDebug        # 本地调试
-./gradlew :app:assembleRelease      # 要装到手机上看真实性能
+./gradlew :app:assembleDebug
+./gradlew :app:installDebug
 ```
 
-- JDK 17+，Gradle 由 wrapper 提供（9.3.1 已入库，不需要另装）
-- AGP 9.1.1 / Kotlin 2.4.21（AGP 9 起内置 Kotlin）/ compileSdk 37 / minSdk 26 /
-  targetSdk 36 / build-tools 36.0.0
-- **`compileSdk` 与 `targetSdk` 故意不相等，别顺手把它们改成一样：**
-  `compileSdk 37` 是 miuix-blur 的 AAR 元数据顶上去的（AGP 拒绝更低值），不代表
-  已经适配 Android 17；`targetSdk 36` 才是主动选的运行时行为目标。改之前先读
-  `app/build.gradle.kts` 里那段注释。
-- 用 Android Studio 直接 `Open` 也行，等 Gradle 同步完按运行
+安装任务需要已授权的设备或模拟器。Debug 的应用 ID 为 `com.whitemoon319.ocvault.dbg`，独立于正式包 `com.whitemoon319.ocvault`。首次打开可直接离线建档。
 
-不登录就是本地模式：所有数据在 `ocvault.db`，不联网、不需要账号。
+| 任务 | 用途 |
+| --- | --- |
+| `:app:verifyI18n` | 校验文案，已接入 `preBuild` |
+| `:app:testDebugUnitTest` | 运行本地单元测试，报告在 `app/build/reports/tests/testDebugUnitTest/index.html` |
+| `:app:lintDebug` | 检查 Android 静态问题，报告在 `app/build/reports/lint-results-debug.html` |
+| `:app:assembleDebug` | 生成 `app/build/outputs/apk/debug/app-debug.apk` |
+| `:app:assembleRelease` | 生成 `app/build/outputs/apk/release/app-release.apk`，签名规则见下文 |
 
-**装 release 再谈性能**。debug 下 Compose 无内联、无裁剪、每个 Composable 都是独立对象，
-同一份代码的滚动性能能差两三倍。不装 release 就永远分不清「卡」是代码问题还是构建类型问题。
+项目使用仓库内的 Gradle Wrapper。编译目标为 SDK 37，运行行为目标为 SDK 36，最低支持 SDK 26。版本和依赖约束见[应用构建脚本](../app/build.gradle.kts)与[根构建脚本](../build.gradle.kts)。
 
----
+## 目录导航
 
-## 目录
+下表路径相对于 [Kotlin 源码目录](../app/src/main/java/com/whitemoon319/ocvault)。测试在 [app/src/test](../app/src/test)，数据库结构快照在 [app/schemas](../app/schemas)。
 
-```
-app/src/main/java/com/whitemoon319/ocvault/
-├─ OcApp.kt                   手写依赖注入（db / repo / auth / api 单例）
-├─ MainActivity.kt            背景图层 + imePadding + 文风下发（CompositionLocal）
-├─ data/
-│  ├─ model/Domain.kt         Oc / OcField / Relation / WorldEntry / Article / Question / AnswerLog / Project
-│  ├─ db/Entities.kt          oc_item / oc_conflict / oc_sync_state
-│  ├─ db/Daos.kt              DAO 只做查询；墓碑与 rev 的算法不在这里
-│  ├─ db/AppDb.kt             version = 2，MIGRATION_1_2
-│  ├─ repo/VaultRepo.kt       唯一写入口：所有写标 dirty，所有删打墓碑
-│  ├─ sync/SyncEngine.kt      pull / push / 冲突判定
-│  ├─ sync/PayloadDelta.kt    增量存储（patch + 锚点）
-│  ├─ sync/PayloadDiff.kt     版本历史的字段级 diff
-│  ├─ net/OcApi.kt            OkHttp，不引 Retrofit
-│  ├─ auth/                   AuthProvider / HttpAuthProvider / TokenStore
-│  ├─ AvatarStore.kt          头像存沙箱
-│  └─ QuizBank.kt             46 题内置题库 + 抽题
-├─ notify/Reminder.kt         提醒通知（AlarmManager.setAndAllowWhileIdle）
-└─ ui/
-   ├─ VaultApp.kt             底栏 + NavHost + 后台任务提示
-   ├─ VaultViewModel.kt       六屏共用一个 VM（含 AI 状态机）
-   ├─ text/Words.kt           StylePref / LocalLiterary / tr()
-   ├─ text/LiteraryMap.kt     白话 key → 雅言 key（脚本生成，别手改）
-   ├─ design/                 设计语言分叉层：27 个同名适配组件（见 UI.md）
-   ├─ components/             DesignSystem / OcAvatar / DiffView
-   ├─ theme/                  Theme / Monet（随图取色）/ AppBackgroundHost
-   ├─ appearance/             背景图裁剪、EXIF、裁剪数学（有单测）
-   ├─ project/ profile/ world/ relation/ timeline/ articles/ quiz/ settings/
-   └─（14 个包，Screen 全是 Composable）
-```
+| 修改目标 | 从这里开始 |
+| --- | --- |
+| 应用启动、导航、企划切换 | `OcApp.kt`、`MainActivity.kt`、`ui/VaultApp.kt`、`ui/VaultViewModel.kt` |
+| 角色、世界、关系 | `ui/profile/`、`ui/world/`、`ui/relation/`。角色编辑的顶栏与时刻选择分别在 `OcEditorBar.kt` 和 `OcMomentSelector.kt` |
+| 文章与离页保存 | `ui/article/ArticleEditScreen.kt`、`BodyHistory.kt`、`ArticleAiDialog.kt`、`ArticleInfoDialog.kt`、`ArticleCharacterDialogs.kt`，共用保存逻辑见 `ui/SaveOnExit.kt` |
+| 时间轴 | `ui/timeline/` 负责交互，`ui/TimelineEditor.kt` 串行读写，`data/model/TimelineMath.kt` 计算时刻与覆盖 |
+| AI 与题库 | `ui/AiController.kt` 管理任务，`data/ai/` 处理模型配置、提示词和调用，`data/QuizBank.kt` 提供本地题目 |
+| 持久化 | `data/db/`、`data/repo/VaultRepo.kt`、`VersionHistory.kt`、`ArticleOrder.kt` |
+| 同步与冲突 | `ui/SyncController.kt` → `data/sync/SyncEngine.kt` → `data/repo/SyncStore.kt`。传输实现见 `data/sync/SyncBackend.kt` 和 `data/webdav/` |
+| 图片、崩溃记录、提醒 | `data/PhotoDecoder.kt`、`AvatarStore.kt`、`GalleryStore.kt`、`CrashReporter.kt`、`notify/Reminder.kt` |
+| 双主题与文案 | `ui/design/`、`ui/theme/`、`ui/text/LiteraryMap.kt`，详见[界面规范](UI.md) |
 
----
+## 文案与语言
 
-## 文案：两种语言 × 两种文风
-
-资源目录能表达「语言 / 地区 / 脚本」，表达不了「同一种语言里的两种文风」。所以文风和
-Locale 正交：
-
-```
-系统语言  → 中文 / 英文     （values/ 与 values-en/，864 条 key 一一对应）
-文风开关  → 雅言 / 白话     （每个 key 两条：X 与 X_lit，共 430 组）
-```
-
-- 界面一律 `tr(R.string.X)`，不直接用 `stringResource` —— 它按 `LocalLiterary` 择一，
-  缺 `_lit` 时静默退回白话（宁可某句显得平一点，也不要空白或崩溃）
-- `LiteraryMap` 是脚本生成的静态 `Map<Int, Int>`，刻意不用反射：反射漏一个 key
-  只会静默退回白话，永远发现不了
-- `res/xml/locales_config.xml` 让 Android 13+ 能在系统设置里单独给这个 App 选语言
-- **不翻译的数据**：预设字段名、关系类型、内置题库、世界类型建议词。它们是数据，
-  会写进 payload 参与跨设备比对，跟着界面语言变会让两台设备的档案结构对不上
-
-**`tr()` 是 `@Composable`，不能出现在 `remember { }`、`onClick = { }`、`LaunchedEffect { }`
-这类「会被存下来、以后某个时刻再执行」的 lambda 里。** 文案要在组合期先取成局部 `val`。
-
----
+1. 在 `app/src/main/res/values/strings.xml` 与 `values-en/strings.xml` 添加同名资源，保持格式化参数一致。
+2. 需要区分文风时补上 `X_lit`，并在 `LiteraryMap.kt` 注册对应关系。没有独立雅言文案时，`tr()` 回退到基础文案。
+3. 在组合阶段使用 `tr(R.string.X)`。点击回调或协程需要文字时，先在组合阶段取值，或传递资源 ID 给界面解析。
+4. 预设字段名、内置题目、关系类型等会写入档案。改动前检查已有数据的匹配与同步逻辑。
 
 ## 提交前的校验
 
@@ -105,24 +68,9 @@ python3 tools/verify.py
 | `tools/check_xml.py` | res 下 XML 语法、非法资源名、`&` `<` 等转义 —— 这几样 aapt 会直接报错 |
 | `tools/check_style_dup.py` | `X` 与 `X_lit` 是否写成了同一串字 |
 
-### `check_style_dup.py` 为什么要单独存在
+### 检查文风切换
 
-文风开关（雅言 / 白话）是**两张 key 表**，`tr()` 按 `LocalLiterary` 选一张。
-如果某个词的白话位和雅言位填了同一串中文，切到白话什么都不会变 ——
-**不报错、不缺翻译、lint 查不出来**，界面上看着完全正常，只是开关空转。
-
-`v1.1.1` 之前的五个底栏 Tab 就是这样：白话位写的也是「翰墨寄身 / 心游万仞 /
-藻思绮和 / 叩寂求音 / 瞻物思纷」，只有「时间轴」和「文章」做了区分。
-
-脚本会输出二十来条「相同」，**绝大多数是应该相同的**：`tl_year` 就是「年」、
-`art_font_small` 就是「小」、`about_quote` 是陆机原文。单位、格式串、题记没有
-文风可言。要看的是那种一眼读过去就是雅言的词。
-
-CI 里只跑 Gradle 那套（编译 + 单测 + i18n 检查），这些脚本是本地快速反馈用的。
-`tools/` 里只放只读脚本；一次性的 `patch_*` / `split_*` / `add_keys*` 改造脚本
-不进仓库 —— 它们绑的是当时的文件与行号，留着只会误导后来的人。
-
----
+`check_style_dup.py` 列出白话和雅言内容相同的资源。单位、格式串和题记可以相同；重点检查导航、页面标题和操作标签是否误用了同一组措辞。脚本只做静态检查，提交前还应运行 Gradle 校验和对应模块的测试。
 
 ## 证书
 
@@ -130,8 +78,7 @@ CI 里只跑 Gradle 那套（编译 + 单测 + i18n 检查），这些脚本是�
 `keystore.properties` 都在 `.gitignore` 里）。文件不存在时退回 debug 证书，方便做性能
 对照；文件存在就必须用正式证书。
 
-**换证书等于换 App**：Android 不认签名不同的覆盖安装，已装用户必须卸载重装，
-Room 里的数据会跟着没。
+**签名不一致时请保留旧安装**。先检查签名和安装包来源。卸载会清空本地数据库，调试时优先用独立的 Debug 包。
 
 证书通过仓库 secrets 注入（`KEYSTORE_BASE64` / `KEYSTORE_PASSWORD` / `KEY_ALIAS` /
 `KEY_PASSWORD`）。secrets 缺失时 **dev 构建回退 debug 证书，release 构建直接失败** ——
@@ -141,85 +88,28 @@ Room 里的数据会跟着没。
 
 ## R8
 
-`release` 默认开 R8 + 资源裁剪，APK 从 20.8 MB 压到 2.4 MB。
+`release` 默认开 R8 + 资源裁剪。测试滚动性能和混淆相关问题时使用 Release 包，并保留对应的 mapping 文件。
 
 ---
 
 ## 分支与发版
 
-```
-dev  ────●────●────●────●─┐        push 即构建（build-dev.yml）
-                           │
-main ──────────────────────●───●   合并后才动；打 tag 即发版（build-release.yml）
-                           v0.2.0
-```
+| 来源 | 版本与产物 |
+| --- | --- |
+| [dev 工作流](../.github/workflows/build-dev.yml) | 推送到 `dev` 后执行资源校验、单测和 Release 构建。当前显式传入 `0.2.0-dev.<run_number>`，下载产物名为 `dev-apk-<run_number>`。 |
+| [发布工作流](../.github/workflows/build-release.yml) | 准备发布时合并到 `main` 并打 `v*` 标签。工作流也支持手动指定标签。正式 APK 命名为 `chisu-<版本>.apk`，更新说明由 [cliff.toml](../cliff.toml) 控制。 |
+| 本地 Gradle | 默认从 Git 历史推导版本。可用 `-PversionCode=N -PversionName=X` 覆盖，适合无 Git 历史的构建环境。 |
 
-- **默认分支是 `main`，日常开发在 `dev`**。开始干活先 `git checkout dev`。
-- push `dev` 触发 `.github/workflows/build-dev.yml`：i18n 校验 → 单元测试 →
-  `assembleRelease` → 上传 APK 与 build 报告。dev 包的 `versionName` 是**当次提交的短哈希**
-  （或上一个 tag 之后又提交 N 次时的 `1.0.1-alpha.N`），不会和 tag 出来的包混淆。
-- **`main` 只收合并**。dev 验证通过后合并进来，打 tag，
-  `.github/workflows/build-release.yml` 会用正式证书签名、校验签名与 versionCode、
-  按 `cliff.toml` 用 **git-cliff** 生成更新说明（只逐条列 `feat` / `fix` / `perf`，
-  CI / 文档 / 构建类折叠成一行计数）、创建 GitHub Release，并附上 APK 与 R8 的 `mapping.txt`。
+开发版 CI 和本地 `assembleRelease` 使用正式应用 ID。安装到已有正式版的设备前核对签名、版本和数据备份。不要用开发版的显示版本号推断它基于哪个正式版，排查时请记录提交号与工作流运行号。
 
-  ⚠️ 用 `git-cliff --current`，不是位置参数 `HEAD` —— 后者会被当作 range 解析而失败，
-  而失败时脚本会静默退回 `git log`，页面上就变成「全部提交逐条列出」。
+## 版本规则
 
-- tag 里带 `alpha` / `beta` / `rc` 的自动标为 prerelease。
+`versionCode` 默认来自 `git rev-list --count HEAD`。浅克隆、历史改写或不同分支可能改变计数。发布前与上一版成品比较，确保可升级。
 
-**踩过的坑**：打完 tag 后仓库会停在 `main` 上。下一次在 `dev` 上开发前先
-`git checkout dev`，否则提交会直接落进 `main`（已发生过两次）。
+本地 `versionName` 由 Git 标签推导。例如 `v1.0.0` 对应 `1.0.0`，之后再提交 12 次对应 `1.0.1-alpha.12`。没有可用标签时使用短提交号，没有 Git 信息时回退到 `0.0.0-dev`。
 
----
+正式版本按 SemVer 选择。修复和文案调整递增 patch，兼容的新功能递增 minor，不兼容的数据或协议改动递增 major。修改数据库时同时提交 Room 迁移和 schema 快照。
 
-## 版本号是算出来的
+## 服务边界
 
-```kotlin
-versionCode = gitVersionCode   // git rev-list --count HEAD
-versionName = gitVersionName   // git describe --tags --always，再按 tag 形状分类
-```
-
-`versionCode` 只认提交数——它是给系统判断「谁更新」的，单调递增、不会撒谎。
-`versionName` 从 **tag** 来（照 MAA-Meow 的做法）：
-
-| HEAD 的位置 | `versionName` |
-|---|---|
-| 正好在 `v1.0.0` 上 | `1.0.0` |
-| `v1.0.0` 之后又提交了 12 次 | `1.0.1-alpha.12` |
-| 从没打过 tag（日常开发） | 7 位提交哈希，如 `e266c40` |
-| 没有 `.git`（zip 分发） | `0.0.0-dev` |
-
-第三行很重要：dev 上随手编的包，设置页显示的就是当次提交哈希，报 bug 时能对得上号，
-不会出现「大家都是 1.0.0」。打包成 zip 分发时用 `-PversionCode=N -PversionName=X` 覆盖。
-
-**版本号约定（从 `v1.0.0` 起）**：严格 SemVer，`1.x` 阶段不再发 `alpha` / `beta`。
-
-| 改了什么 | 发什么 |
-|---|---|
-| 修 bug、调文案、改样式 | `1.0.n` —— 只动 patch 位 |
-| 加功能 | `1.n.0` —— 进新的 minor |
-| 数据结构或同步协议不兼容 | `2.0.0` —— 进 major |
-
-`v1.0.0` 是个分界：**数据结构与同步协议从这版起视为稳定**。之后再动，要么是加新字段
-（向后兼容，进 minor），要么就是旧包读不了新数据（进 major）。这条线决定的是
-「一个装着旧版本的设备还能不能和服务器说话」。
-
-历史上的 `v0.3.0-alpha.1` / `v0.4.0-beta.1` / `v0.4.0-beta.2` 是**里程碑标签**，不按
-SemVer；`v0.5.0` 是第一个不标 alpha/beta 的正式发布。
-
-CI 只在需要时用 `-P` 覆盖（tag 包就是用 tag 名出包的）：
-
-```bash
-./gradlew :app:assembleRelease -PversionName=1.1.0
-```
-
----
-
-## 后端
-
-`OCService` 是独立仓库（`WhiteMoon319/oc-service`），部署在 `creat.whitemoon319.top`。
-客户端只通过 `data/net/OcApi.kt` 跟它说话。
-
-改后端时注意一件事：**服务端 `KIND_ALLOWED` 白名单漏一个 kind，就是一整批 push 400**
-（服务端一次事务处理整批，一条不合法全批回滚）。加新 kind 必须两边同时改。
+OCService 的接口定义见 `data/net/OcApi.kt`。新增记录类型时需同步核对服务端允许的 kind、WebDAV 读写、旧客户端兼容性与冲突恢复。自定义模型请求走 `data/ai/`，可以独立于同步服务配置。

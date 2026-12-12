@@ -5,7 +5,7 @@
 
 ---
 
-## 一条硬规则
+## 页面如何选择组件
 
 **界面文件只 import `com.whitemoon319.ocvault.ui.design`，不直接 import
 `androidx.compose.material3.*` 或 `top.yukonga.miuix.kmp.*` 的视觉组件。**
@@ -29,14 +29,14 @@ cd app/src/main/java/com/whitemoon319/ocvault/ui
 
 grep -rn '^import \(androidx\.compose\.material3\.\|top\.yukonga\.miuix\.kmp\.basic\.\|top\.yukonga\.miuix\.kmp\.extra\.\)' \
   --include=*.kt . \
-  | grep -v 'design/DesignComponents.kt' \
+  | grep -v 'design/' \
   | grep -v 'material3\.\(MaterialTheme\|ColorScheme\|Shapes\|Typography\|CardDefaults\|lightColorScheme\|darkColorScheme\)'
 ```
 
-预期输出只剩下面 5 个文件，每一个都有明确理由，**新出现的第 6 个就是漏网**：
+逐项确认命中位置。主题令牌、底栏和明确按主题分支的组件可能需要直接引用底层库。下面是常见情况。
 
-| 文件 | 为什么允许 |
-|---|---|
+| 文件 | 原因 |
+| --- | --- |
 | `theme/Theme.kt` | `LocalContentColor` 是令牌，不是组件 |
 | `VaultApp.kt` | `NavigationBar` 三个只在 M3 分支用，条件写在 `designLanguage != Miuix` 上 |
 | `components/DesignSystem.kt` | 自己手写了 `if (LocalMiuixUi.current)` 分支，自给自足 |
@@ -156,17 +156,20 @@ val LocalButtonTextStyle = staticCompositionLocalOf<TextStyle?> { null }
 
 ---
 
-## 已封装的分叉组件（27 个）
+## 组件放在哪里
 
-`Text` `Icon` `IconButton` `Surface` `Card` `Button` `TextButton` `OutlinedButton`
-`Switch` `Checkbox` `TriStateCheckbox` `RadioButton` `Slider` `TextField`
-`CircularProgressIndicator` `LinearProgressIndicator` `HorizontalDivider`
-`Scaffold` `TopAppBar` `OcTopAppBar` `OcDialog` `OcAssistChip` `OcFilterChip`
-`OcExtendedFab` `OcDropdownMenu` `OcDropdownMenuItem` `OcTextButtonEx`
+在 [ui/design](../app/src/main/java/com/whitemoon319/ocvault/ui/design) 下按用途选择文件。
 
-两个 CompositionLocal：`LocalMiuixUi`（当前是否 MIUI X）、`LocalButtonTextStyle`。
+| 文件 | 组件 |
+| --- | --- |
+| `DesignComponents.kt` | `Text`、`Icon`、`HorizontalDivider`、`Surface`、`TextField`、开关、勾选框、单选、滑块、进度指示器 |
+| `DesignButtons.kt` | `Card`、`Button`、`TextButton`、`OutlinedButton`、`IconButton` |
+| `DesignOverlays.kt` | `OcDialog`、`OcAssistChip`、`OcFilterChip`、`OcExtendedFab`、`OcDropdownMenu`、`OcDropdownMenuItem`、`OcTextButtonEx` |
+| `DesignScaffold.kt` | `Scaffold`、`TopAppBar`、`OcTopAppBar` |
 
----
+`LocalMiuixUi` 表示当前是否启用 MIUI X，`LocalButtonTextStyle` 传递按钮文字样式。
+
+**业务组件留在功能目录。** 例如 `OcEditorBar` 通过回调发起撤销、查看版本和删除，`OcMomentSelector` 从页面接收已计算的时刻列表。文章编辑器把 AI、作品信息和人物选择弹窗分别放在独立文件中。拆分时让页面持有草稿与提交逻辑，子组件接收当前值和回调。
 
 ## 编码时容易踩的坑
 
@@ -188,22 +191,20 @@ miuix 的 `cornerRadius` 是拿不到的，直接给固定档位。
 
 ## 改完怎么验证
 
+从仓库根目录运行以下命令。Windows PowerShell 使用 `.\gradlew.bat`。
+
 ```bash
-cd app/src/main/java/com/whitemoon319/ocvault/ui
-
-# 1. 分叉完整性 —— 命令见上面「一条硬规则」，预期只剩那 5 个已知例外
-
-# 2. 硬编码字号（预期 0；FloatingBottomBar 的 11.sp 是上游值，排除）
-grep -rnE 'fontSize = [0-9]+\.sp' --include=*.kt . \
-  | grep -v 'theme/' | grep -v FloatingBottomBar
-
-# 3. 硬编码 dp（当前 331 处，主要是组件自身尺寸；页面里的间距不应再出现）
-grep -rnoE '[0-9]+\.dp' --include=*.kt . | wc -l
+./gradlew :app:verifyI18n :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-第 3 条的数不会降到 0，也不该降到 0 —— 图标尺寸、描边、裁剪框这类属于组件构造。
-判据见 [DESIGN.md](DESIGN.md#设计令牌值要收敛但不是所有数字都该进常量)。
+静态检查之外，按改动范围完成实机检查。
 
-`./gradlew :app:assembleDebug` 必须看到 `BUILD SUCCESSFUL`，不能只 grep `^e: ` ——
-项目有 `:app:verifyI18n` 任务，新增字符串三处不同步时它会让构建失败，但 Kotlin
-编译是过的。
+| 场景 | 关注点 |
+| --- | --- |
+| Material 3 与 MIUI X，浅色与深色 | 主次按钮、禁用态、弹窗背景、文字对比度和系统栏 |
+| 简体中文白话、雅言、英文 | 长标签换行、格式化参数、图标说明、切换后文案刷新 |
+| 小屏、大字号、软键盘弹出 | 操作按钮是否可达，长段落和底部输入框是否被遮挡 |
+| 连续打开两个不同条目 | 草稿、撤销栈、AI 结果、版本列表是否串到另一条目 |
+| 快速输入后返回或切到后台 | 重新打开后核对末尾文字，删除后核对条目没有因自动保存重新出现 |
+
+更新 README 截图时，使用独立的调试包和虚构档案，检查系统栏、通知、账号与输入框中是否有私人信息。图片放在 [docs/screenshots](screenshots)，提供描述画面内容的替代文本。
