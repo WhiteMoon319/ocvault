@@ -545,6 +545,7 @@ fun VaultApp(
                         onOpenColor = { nav.navigate("settings/color") },
                         onOpenTrash = { nav.navigate("settings/trash") },
                         onOpenSyncBackend = { nav.navigate("settings/sync-backend") },
+                        onOpenAi = { nav.navigate("settings/ai") },
                     )
                 }
                 /*
@@ -554,6 +555,12 @@ fun VaultApp(
                  */
                 composable("settings/backdrop") {
                     WallpaperSettingsScreen(onBack = { nav.popBackStack() })
+                }
+                /* AI 服务：自带 key 直连 OpenAI 兼容接口，与内置后端二选一 */
+                composable("settings/ai") {
+                    com.whitemoon319.ocvault.ui.settings.AiSettingsScreen(
+                        onBack = { nav.popBackStack() },
+                    )
                 }
                 /* 配色二级页：主题色 / 调色风格 / 色彩规范，从外观组收进来 */
                 composable("settings/color") {

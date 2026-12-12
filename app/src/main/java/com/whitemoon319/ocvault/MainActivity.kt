@@ -62,6 +62,8 @@ class MainActivity : ComponentActivity() {
          */
         Design.attach(this)
         com.whitemoon319.ocvault.ui.theme.design.Appearance.attach(this)
+        /* AI 配置：自带 key 与地址，与登录态无关，进程一起就读 */
+        com.whitemoon319.ocvault.data.ai.AiConfig.attach(this)
         /*
          * 同步后端（自建服务 / WebDAV）。
          *

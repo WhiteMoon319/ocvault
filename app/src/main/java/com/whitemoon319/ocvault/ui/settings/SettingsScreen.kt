@@ -114,6 +114,7 @@ fun SettingsScreen(
     onOpenColor: () -> Unit,
     onOpenTrash: () -> Unit,
     onOpenSyncBackend: () -> Unit,
+    onOpenAi: () -> Unit,
 ) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
@@ -126,6 +127,8 @@ fun SettingsScreen(
      * 之前它藏在「背景图」这个二级页里：想换 UI 风格得先猜它在那儿。
      */
     val design by Design.language.collectAsStateWithLifecycle()
+    /* 自带 key 的开关状态，用来在入口行上显示当前走哪条路 */
+    val ai by com.whitemoon319.ocvault.data.ai.AiConfig.state.collectAsStateWithLifecycle()
     var designPickerOpen by remember { mutableStateOf(false) }
 
     /*
@@ -291,6 +294,20 @@ fun SettingsScreen(
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
+                        )
+                        ListItemDivider()
+                        /*
+                         * 入口行。上一行说的是「内置服务开没开」（服务端决定，
+                         * 客户端改不了），这一行才是用户能改的东西。
+                         */
+                        SettingRow(
+                            title = tr(R.string.set_ai_service),
+                            description = if (ai.useOwnKey && ai.hasApiKey) {
+                                tr(R.string.set_ai_own_key_on)
+                            } else {
+                                tr(R.string.set_ai_own_key_off)
+                            },
+                            onClick = onOpenAi,
                         )
                         ListItemDivider()
                         SettingRow(

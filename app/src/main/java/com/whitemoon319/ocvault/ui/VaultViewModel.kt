@@ -16,6 +16,8 @@ import com.whitemoon319.ocvault.data.net.LintRequest
 import com.whitemoon319.ocvault.data.net.LintIssue
 import com.whitemoon319.ocvault.data.net.LintResponse
 import com.whitemoon319.ocvault.data.net.MeResponse
+import com.whitemoon319.ocvault.data.ai.AiConfig
+import com.whitemoon319.ocvault.data.ai.AiGateway
 import com.whitemoon319.ocvault.data.net.OcApi
 import com.whitemoon319.ocvault.data.net.PolishRequest
 import com.whitemoon319.ocvault.data.net.PolishResponse
@@ -271,7 +273,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
              * 不是 Result，不能接 onSuccess/onFailure（那套只有 Result 才有）。
              */
             try {
-                val r = OcApi.quiz(s.token, req)
+                val r = AiGateway.quiz(getApplication(), s.token, req)
                 _aiQuestions.value = r.questions
                 /*
                  * 出题这一路早就在 viewModelScope 里跑，本来就是「后台」的；
@@ -333,7 +335,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
                 IllegalArgumentException("一次最多 8000 字，现在 ${text.length} 字")
             )
         }
-        return runCatching { OcApi.structure(s.token, text).fields }
+        return runCatching { AiGateway.structure(getApplication(), s.token, text).fields }
             .onFailure { e ->
                 if (e is ApiException && e.isUnauthorized) forgetSession()
             }
@@ -438,7 +440,8 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         }
 
         return runCatching {
-            val resp = OcApi.lint(
+            val resp = AiGateway.lint(
+                getApplication(),
                 s.token,
                 LintRequest(
                     entry = entry,
@@ -609,9 +612,20 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         emitHint(R.string.hint_polish_started)
         scope.launch {
             val r = runCatching {
+                /*
+                 * 自带 key 时不需要登录 —— 这是那条路存在的意义之一：
+                 * 没账号也能用 AI。所以这里只在「走内置后端」时才把
+                 * 没有会话当成错误。
+                 */
                 val s = auth.current()
-                    ?: throw ApiException(401, "no_session", "请先在设置里登录云端账号")
-                OcApi.polish(s.token, PolishRequest(text = text, mode = mode))
+                if (s == null && !AiConfig.isActive()) {
+                    throw ApiException(401, "no_session", "请先在设置里登录云端账号")
+                }
+                AiGateway.polish(
+                    getApplication(),
+                    s?.token,
+                    PolishRequest(text = text, mode = mode),
+                )
             }.onFailure { e ->
                 if (e is ApiException && e.isUnauthorized) forgetSession()
             }
