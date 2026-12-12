@@ -324,6 +324,12 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             logs.filter { it.date == today }
         }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    private companion object {
+        const val SEARCH_DEBOUNCE_MS = 250L
+    }
+
+    val timelineEditor = TimelineEditor(repo, scope, _timeline)
+    val sync = SyncController(app as OcApp, scope, currentProjectId, _timeline, timelineEditor)
     val ai = AiController(app as OcApp, scope, currentProjectId, timeline, ocs, answers)
 
     init {
@@ -941,142 +947,6 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /* ═══════════════════ 时间轴 ═══════════════════ */
-    /*
-     * 状态（_timeline / timeline）声明在类的前面，和 _settings 放在一起 ——
-     * 原因见那里的注释：init 会读它，而属性初始化按源码顺序执行。
-     */
-
-    /**
-     * 重新读当前企划的时间轴。
-     *
-     * `timeline` 不做成 Flow<List<...>> 那样的响应式订阅：时间轴一条记录、一个企划
-     * 一份，改动全部从 VM 自己的函数进来（没有别的地方会写它）。做成 Flow 只会
-     * 多一层「库里变了但界面不知道」的复杂度。
-     */
-    private fun commitTimeline(next: Timeline) {
-        val stamped = next.copy(updatedAt = nowMs())
-        _timeline.value = stamped
-        scope.launch { repo.saveTimeline(stamped) }
-    }
-
-    /** 新增或改一条事件。按 id 找，找不到就是新增 */
-    fun upsertTimelineEvent(event: TimelineEvent) {
-        val cur = _timeline.value
-        val list = cur.events.toMutableList()
-        val i = list.indexOfFirst { it.id == event.id }
-        if (i >= 0) list[i] = event.copy(updatedAt = nowMs()) else list.add(event)
-        commitTimeline(cur.copy(events = list))
-    }
-
-    /**
-     * 把某个条目在某一时刻的覆盖层写进去。
-     *
-     * 时间点模式下角色页的每一次自动保存都走这里。
-     *
-     * ── 为什么先比一次 ──────────────────────────────────────────
-     * 「切到某个时间点」这个动作本身会让草稿重建一次，触发一次自动保存；
-     * 如果无脑写，来回切两下时间点就产生一串无意义的版本记录。内容一样就原样返回。
-     *
-     * 空 overlay + 该时刻没有事件 = 什么都不做：不建一个空事件污染时间轴。
-     */
-    fun setOverlayAt(targetId: String, stamp: Stamp, overlay: Map<String, String>) {
-        val cur = _timeline.value
-        val k = TimelineMath.orderKey(cur.eras, stamp) ?: return
-        val i = cur.events.indexOfFirst { TimelineMath.orderKey(cur.eras, it.stamp) == k }
-        val existing = if (i >= 0) cur.events[i].overrides[targetId].orEmpty() else emptyMap()
-        if (existing == overlay) return
-        val list = cur.events.toMutableList()
-        if (i >= 0) {
-            val ev = list[i]
-            val m = ev.overrides.toMutableMap()
-            if (overlay.isEmpty()) m.remove(targetId) else m[targetId] = overlay
-            list[i] = ev.copy(overrides = m, updatedAt = nowMs())
-        } else {
-            if (overlay.isEmpty()) return
-            list.add(TimelineEvent(stamp = stamp, overrides = mapOf(targetId to overlay)))
-        }
-        commitTimeline(cur.copy(events = list))
-    }
-
-    /**
-     * 确保某一时刻存在一个条目（哪怕它还什么都没写）。
-     *
-     * 「新增时间点」按钮走这条：用户先声明「我要写 620 年的他」，再往里填。
-     * 不建这个空壳的话，选择器里不会出现这一格，用户点了按钮看不到任何反应。
-     */
-    fun ensureMoment(stamp: Stamp) {
-        val cur = _timeline.value
-        val k = TimelineMath.orderKey(cur.eras, stamp) ?: return
-        if (cur.events.any { TimelineMath.orderKey(cur.eras, it.stamp) == k }) return
-        commitTimeline(cur.copy(events = cur.events + TimelineEvent(stamp = stamp)))
-    }
-
-    fun deleteTimelineEvent(id: String) {
-        val cur = _timeline.value
-        commitTimeline(cur.copy(events = cur.events.filterNot { it.id == id }))
-    }
-
-    /**
-     * 删掉某个条目在某一时刻的覆盖 ——「这个时刻算了吧」。
-     *
-     * ── 为什么不直接 `deleteTimelineEvent` ──────────────────────
-     *
-     * 一条事件是「这一刻所有条目的变化」，`overrides` 里可能同时挂着三个角色
-     * 和两个世界条目。在角色页点删除，本意只是「这个人这一刻的样子不写了」，
-     * 删整条事件会把别人的那一刻一起抹掉，而且他们的数据不会出现在这个页面上，
-     * 用户没有机会发现自己误伤。
-     *
-     * 所以只摘掉 `targetId` 那一份。摘完如果这条事件什么都不剩（没有覆盖、
-     * 没有标题、没有备注），再整条去掉 —— 留一个空事件在时间轴上，除了多一格
-     * 没有任何意义。
-     */
-    fun clearMoment(targetId: String, stamp: Stamp) {
-        val cur = _timeline.value
-        val k = TimelineMath.orderKey(cur.eras, stamp) ?: return
-        val i = cur.events.indexOfFirst { TimelineMath.orderKey(cur.eras, it.stamp) == k }
-        if (i < 0) return
-        val ev = cur.events[i]
-        val rest = ev.overrides - targetId
-        val list = cur.events.toMutableList()
-        if (rest.isEmpty() && ev.title.isBlank() && ev.note.isBlank()) {
-            list.removeAt(i)
-        } else {
-            list[i] = ev.copy(overrides = rest, updatedAt = nowMs())
-        }
-        commitTimeline(cur.copy(events = list))
-    }
-
-    fun upsertTimelineEra(era: Era) {
-        val cur = _timeline.value
-        val list = cur.eras.toMutableList()
-        val i = list.indexOfFirst { it.id == era.id }
-        if (i >= 0) list[i] = era else list.add(era)
-        commitTimeline(cur.copy(eras = list))
-    }
-
-    /**
-     * 删一个纪元。**至少留一个**，且把引用它的事件挪到剩下的第一个纪元上。
-     *
-     * 不挪的话，那些事件的时间点会指向一个不存在的纪元 —— `eraOf` 会回退到第一个，
-     * 表面上还能显示，但用户改纪元起点后这些事件的年份含义就悄悄变了。
-     * 显式改写、当场可见，比悄悄回退强。
-     */
-    fun deleteTimelineEra(id: String) {
-        val cur = _timeline.value
-        if (cur.eras.size <= 1) return
-        val rest = cur.eras.filterNot { it.id == id }
-        val fallback = rest.firstOrNull()?.id ?: return
-        commitTimeline(
-            cur.copy(
-                eras = rest,
-                events = cur.events.map { e ->
-                    if (e.stamp.eraId == id) e.copy(stamp = e.stamp.copy(eraId = fallback)) else e
-                },
-            )
-        )
-    }
-
     /* ═══════════════════ 关系类型 ═══════════════════ */
 
     /**
@@ -1139,101 +1009,6 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     /* -------------------------- 冲突 -------------------------- */
 
-    /* ═══════════════════ M3：同步 ═══════════════════ */
-
-    private val _syncBusy = MutableStateFlow(false)
-    val syncBusy: StateFlow<Boolean> = _syncBusy.asStateFlow()
-
-    /**
-     * 上一次同步的一句话结果。null = 还没同步过。
-     *
-     * 不做成弹窗/toast：同步是后台行为，成功不需要打断用户。
-     * 失败时这行字会留在设置页，他什么时候看都行。
-     */
-    private val _syncNote = MutableStateFlow<String?>(null)
-    val syncNote: StateFlow<String?> = _syncNote.asStateFlow()
-    /**
-     * 同步状态：上次成功的时间、上次失败的原因。
-     *
-     * 这个字段（`SyncStateEntity`）从建表起就在写，但**从来没有被读过** ——
-     * 界面上只能看到「已同步 / N 条待同步」，看不到「上次是什么时候」
-     * 和「上次为什么失败」。同步悄悄失败了，用户只会觉得数据没上去。
-     */
-    val syncState: StateFlow<SyncStateEntity?> = repo.observeSyncState()
-        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
-
-    fun syncNow() = scope.launch {
-        if (_syncBusy.value) return@launch
-        _syncBusy.value = true
-        _syncNote.value = null
-        val report = syncEngine.syncNow()
-        _syncNote.value = report.summary
-        _syncBusy.value = false
-    }
-
-    /**
-     * 自动同步。
-     *
-     * 触发点：应用启动、离开编辑页。
-     *
-     * 和 [syncNow] 的区别：
-     *
-     * 1. **静默** —— 失败不弹任何东西。离线是常态，出门就没网，
-     *    每次退出编辑都弹一个「同步失败」等于天天报假警。
-     * 2. **节流 5 秒** —— 连着开关几个编辑页不该发几次请求。
-     * 3. **未登录直接跳过** —— 没账号的人本来就没有同步这件事。
-     *
-     * 真正的内容安全由本地库保证：所有编辑都先落本地，同步只是把本地
-     * 推上去的附加动作。同步失败不会丢一个字。
-     */
-    fun autoSync() {
-        if (_syncBusy.value) return
-        /*
-         * 能不能自动同步，取决于当前后端「准备好了没有」，而不是「登没登录」。
-         *
-         * 原来这里写的是 `auth.current() == null` 就 return —— 换成 WebDAV 之后
-         * 那条判断会让整个自动同步永久失效：WebDAV 用户根本不登录，
-         * 于是应用启动、离开编辑页都不再触发同步，而他不会看到任何报错。
-         */
-        val cfg = com.whitemoon319.ocvault.data.sync.SyncBackendStore.config.value
-        val ready = when (cfg.type) {
-            com.whitemoon319.ocvault.data.sync.SyncBackendType.OcService -> auth.current() != null
-            com.whitemoon319.ocvault.data.sync.SyncBackendType.WebDav -> cfg.davReady
-        }
-        if (!ready) return
-
-        val now = System.currentTimeMillis()
-        if (now - lastAutoSyncAt < AUTO_SYNC_MIN_GAP_MS) return
-        lastAutoSyncAt = now
-
-        scope.launch {
-            _syncBusy.value = true
-            val report = syncEngine.syncNow()
-            // 失败也写进 note —— 用户下次进设置页能看见，但不打断他
-            _syncNote.value = report.summary
-            _syncBusy.value = false
-        }
-    }
-
-    private var lastAutoSyncAt = 0L
-
-    private companion object {
-        /**
-         * 自动同步最小间隔。
-         *
-         * 5 秒足够挡住「连续退出几个编辑页」这种抖动，又不会让用户等太久。
-         * 这个值不需要精确 —— 同步本来就只是把本地推上去，晚 5 秒没有代价。
-         */
-        const val AUTO_SYNC_MIN_GAP_MS = 5_000L
-
-        /** 搜索防抖。250ms 是「打字停顿」的下限，再短就起不到合并作用 */
-        const val SEARCH_DEBOUNCE_MS = 250L
-    }
-
-    fun clearSyncNote() {
-        _syncNote.value = null
-    }
-
     fun resolveConflict(conflict: ConflictEntity, keepLocal: Boolean) = scope.launch {
         repo.resolveConflict(conflict, keepLocal)
     }
@@ -1278,15 +1053,8 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     /* ═══════════════════ M3：版本历史 ═══════════════════ */
 
-    private val _versionList = MutableStateFlow<List<com.whitemoon319.ocvault.data.repo.VersionHistory.VersionInfo>>(emptyList())
-    val versionList: StateFlow<List<com.whitemoon319.ocvault.data.repo.VersionHistory.VersionInfo>> = _versionList.asStateFlow()
+    suspend fun loadVersions(itemId: String) = repo.versionStore.versionHistory(itemId)
 
-    /** 打开历史面板时拉一次。历史不在后台变，不需要 Flow */
-    suspend fun loadVersions(itemId: String) {
-        _versionList.value = repo.versionStore.versionHistory(itemId)
-    }
-
-    /** 某一版的完整 payload。diff 面板用它和当前版本比 */
     suspend fun payloadAt(itemId: String, seq: Int): String? = repo.versionStore.payloadAt(itemId, seq)
 
     /** 当前内容的原始 payload，作为 diff 的「-」侧 */
@@ -1315,6 +1083,5 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun restoreVersion(itemId: String, seq: Int) = scope.launch {
         repo.versionStore.restoreVersion(itemId, seq)
-        _versionList.value = repo.versionStore.versionHistory(itemId)
     }
 }

@@ -194,7 +194,8 @@ internal fun FieldRow(
                      * 手势挂在按钮自己身上，不挂整行：值输入框要能上下滑着
                      * 看长文本，drag 挂到行上，手指在框里滑动就会变成拖行。
                      */
-                    .pointerInput(field.id) {
+                    .pointerInput(field.id, canMoveUp || canMoveDown) {
+                        if (!canMoveUp && !canMoveDown) return@pointerInput
                         detectDragGesturesAfterLongPress(
                             onDragStart = { onDragStart() },
                             onDrag = { change, amount ->

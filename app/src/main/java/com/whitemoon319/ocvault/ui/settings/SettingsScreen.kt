@@ -155,7 +155,7 @@ fun SettingsScreen(
     val answers by vm.answers.collectAsStateWithLifecycle()
     val projects by vm.projects.collectAsStateWithLifecycle()
     val dirty by vm.dirtyCount.collectAsStateWithLifecycle()
-    val syncBusy by vm.syncBusy.collectAsStateWithLifecycle()
+    val syncBusy by vm.sync.syncBusy.collectAsStateWithLifecycle()
 
     /*
      * 外观设置。照搬 SukiSU 的四件套：深浅 / 种子色 / 调色风格 / 色彩规范。
@@ -170,7 +170,7 @@ fun SettingsScreen(
 
     /* 外观偏好都在二级页（settings/backdrop）；这里只需要知道「设过没有」 */
     val hasBackdrop by Backdrop.hasImage.collectAsStateWithLifecycle()
-    val syncNote by vm.syncNote.collectAsStateWithLifecycle()
+    val syncNote by vm.sync.syncNote.collectAsStateWithLifecycle()
 
     /*
      * ── 整档导出 ──────────────────────────────────────────────────
@@ -199,7 +199,7 @@ fun SettingsScreen(
         }
     }
     val conflicts by vm.openConflicts.collectAsStateWithLifecycle()
-    val syncState by vm.syncState.collectAsStateWithLifecycle()
+    val syncState by vm.sync.syncState.collectAsStateWithLifecycle()
     /* 当前同步后端。改完回到这一页要立刻显示新名字，所以订阅 StateFlow */
     val backendCfg by SyncBackendStore.config.collectAsStateWithLifecycle()
 
@@ -527,7 +527,7 @@ fun SettingsScreen(
                                     tr(R.string.set_sync_at, agoText(syncState?.lastPushAt ?: 0L))
                                 else -> tr(R.string.set_synced)
                             },
-                            onClick = { if (!syncBusy) vm.syncNow() },
+                            onClick = { if (!syncBusy) vm.sync.syncNow() },
                             trailing = {
                                 if (syncBusy) {
                                     CircularProgressIndicator(
@@ -709,6 +709,21 @@ fun SettingsScreen(
      * 用对话框而不是分段控件：这里要放一段「低于 Android 12 会退化」的说明，
      * 分段控件塞不下，而这句话是用户选之前就该知道的 —— 不然他会以为玻璃坏了。
      */
+    val pendingTarget by vm.sync.pendingTarget.collectAsStateWithLifecycle()
+    pendingTarget?.let { target ->
+        OcDialog(
+            onDismissRequest = vm.sync::dismissTarget,
+            title = { Text(tr(R.string.sync_target_title)) },
+            text = { Text(tr(R.string.sync_target_detail) + "\n" + target) },
+            confirmButton = {
+                TextButton(tr(R.string.label_sync), onClick = {
+                    vm.sync.dismissTarget()
+                    vm.sync.syncNow(target)
+                })
+            },
+            dismissButton = { TextButton(tr(R.string.label_cancel), onClick = vm.sync::dismissTarget) },
+        )
+    }
     if (designPickerOpen) {
         OcDialog(
             onDismissRequest = { designPickerOpen = false },

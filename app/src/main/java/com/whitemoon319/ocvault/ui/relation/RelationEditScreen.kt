@@ -27,7 +27,6 @@ import com.whitemoon319.ocvault.ui.design.Text
 import com.whitemoon319.ocvault.ui.design.TextButton
 import com.whitemoon319.ocvault.ui.design.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +55,7 @@ import com.whitemoon319.ocvault.ui.profile.VersionHistoryDialog
 
 @Composable
 fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
+    var submitted by remember(id) { mutableStateOf<Relation?>(null) }
     var draft by remember(id) { mutableStateOf<Relation?>(null) }
     var loaded by remember(id) { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -68,7 +68,9 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     var typeBlockedBy by remember { mutableStateOf<Int?>(null) }
     var newTypeName by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    val versionList by vm.versionList.collectAsStateWithLifecycle()
+    var versionList by remember(id) {
+        mutableStateOf(emptyList<com.whitemoon319.ocvault.data.repo.VersionHistory.VersionInfo>())
+    }
     val settings by vm.settings.collectAsStateWithLifecycle()
     /* 生效区间要用当前企划的纪元表换算 */
     val timeline by vm.timeline.collectAsStateWithLifecycle()
@@ -86,13 +88,16 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
 
     LaunchedEffect(id) {
         draft = vm.loadRelation(id)
+        submitted = draft
         loaded = true
     }
 
     LaunchedEffect(draft) {
         val d = draft
-        if (!loaded || d == null) return@LaunchedEffect
+        if (!loaded || d == null || d == submitted) return@LaunchedEffect
         delay(500)
+        if (draft != d || submitted == d) return@LaunchedEffect
+        submitted = d
         vm.saveRelation(d)
     }
 
@@ -103,8 +108,8 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
      */
     val deletedNow = remember { mutableStateOf(false) }
 
-    DisposableEffect(id) {
-        onDispose { if (!deletedNow.value) draft?.let { vm.saveRelation(it) } }
+    com.whitemoon319.ocvault.ui.SaveOnExit(id) {
+        if (!deletedNow.value) draft?.takeIf { it != submitted }?.let { submitted = it; vm.saveRelation(it) }
     }
 
     val rel = draft
@@ -139,7 +144,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                      */
                     IconButton(onClick = {
                         scope.launch {
-                            vm.loadVersions(id)
+                            versionList = vm.loadVersions(id)
                             currentPayload = vm.currentPayload(id).orEmpty()
                             showHistory = true
                         }
@@ -389,9 +394,12 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             currentPayload = currentPayload,
             loadPayload = { seq -> vm.payloadAt(id, seq) },
             onRestore = { seq ->
-                vm.restoreVersion(id, seq)
+                submitted = draft
+                val restore = vm.restoreVersion(id, seq)
                 scope.launch {
-                    vm.reloadRelation(id)?.let { draft = it }
+                    restore.join()
+                    versionList = vm.loadVersions(id)
+                    vm.reloadRelation(id)?.let { submitted = it; draft = it }
                     currentPayload = vm.currentPayload(id).orEmpty()
                 }
             },

@@ -121,7 +121,7 @@ fun VaultApp(
      * 编辑页有五个（角色 / 设定 / 关系 / 企划…），漏掉哪一个都会造成
      * 「这个页面改了不同步」的诡异现象，而且很难被发现。
      */
-    LaunchedEffect(Unit) { vm.autoSync() }
+    LaunchedEffect(Unit) { vm.sync.autoSync() }
 
     /*
      * AI 任务的完成提示。
@@ -167,7 +167,7 @@ fun VaultApp(
          * 那种切换去同步没有意义。
          */
         if (prev != null && prev != route && prev.contains("{")) {
-            vm.autoSync()
+            vm.sync.autoSync()
         }
     }
     /*

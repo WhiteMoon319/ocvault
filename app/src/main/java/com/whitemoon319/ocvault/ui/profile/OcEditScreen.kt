@@ -1,13 +1,9 @@
 package com.whitemoon319.ocvault.ui.profile
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.WindowInsets
@@ -19,42 +15,28 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.FactCheck
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.MoreVert
-import androidx.compose.material.icons.outlined.Undo
 import com.whitemoon319.ocvault.ui.design.OcDialog
 import com.whitemoon319.ocvault.ui.design.OcAssistChip
-import com.whitemoon319.ocvault.ui.design.Checkbox
-import com.whitemoon319.ocvault.ui.design.CircularProgressIndicator
 import com.whitemoon319.ocvault.ui.design.OcDropdownMenu
 import com.whitemoon319.ocvault.ui.design.OcDropdownMenuItem
 import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import com.whitemoon319.ocvault.ui.design.Icon
-import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
 import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import com.whitemoon319.ocvault.ui.design.TextButton
 import com.whitemoon319.ocvault.ui.design.TextField
-import com.whitemoon319.ocvault.ui.design.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,28 +52,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.data.AvatarStore
 import com.whitemoon319.ocvault.data.GalleryStore
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.normalizedAccent
 import com.whitemoon319.ocvault.data.model.OcField
-import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.OcAvatar
-import com.whitemoon319.ocvault.data.net.FieldSuggestion
-import com.whitemoon319.ocvault.data.net.LintIssue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.whitemoon319.ocvault.R
@@ -183,7 +159,9 @@ fun OcEditScreen(
         TimelineMath.momentsOf(timeline.eras, timeline.events, ocId)
     }
     var lintMenu by remember { mutableStateOf(false) }
-    val versionList by vm.versionList.collectAsStateWithLifecycle()
+    var versionList by remember(ocId) {
+        mutableStateOf(emptyList<com.whitemoon319.ocvault.data.repo.VersionHistory.VersionInfo>())
+    }
     val allOcs by vm.ocs.collectAsStateWithLifecycle()
 
     /*
@@ -211,8 +189,8 @@ fun OcEditScreen(
     val qaLogs = remember(allAnswers, ocId) {
         allAnswers.filter { it.ocId == ocId }.sortedByDescending { it.createdAt }
     }
-    val myStructure = structureState?.takeIf { it.ocId == ocId }
-    val myLint = lintState?.takeIf { it.ocId == ocId }
+    val myStructure = structureState?.takeIf { it.ocId == ocId && it.at == atStamp }
+    val myLint = lintState?.takeIf { it.ocId == ocId && it.at == atStamp }
 
     /*
      * 跑完就自动把结果窗口拉起来。
@@ -239,12 +217,6 @@ fun OcEditScreen(
      * 不在进入编辑页时预取：绝大多数编辑会话根本不看历史，预取等于给每次
      * 进页面都加一次「读全表 + 走链」。历史是按需的。
      */
-    LaunchedEffect(showHistory) {
-        if (showHistory) {
-            vm.loadVersions(ocId)
-            currentPayload = vm.currentPayload(ocId).orEmpty()
-        }
-    }
 
     /*
      * 输入框统一走 filled 而不是 outlined。
@@ -271,7 +243,7 @@ fun OcEditScreen(
              */
             scope.launch {
                 val inline = AvatarStore.encodeInline(ctx, uri)
-                if (inline != null) draft = draft?.copy(avatar = inline)
+                if (inline != null && atStamp == null) draft = draft?.copy(avatar = inline)
             }
         }
     }
@@ -299,76 +271,65 @@ fun OcEditScreen(
                 val cur = draft
                 if (b64 == null) {
                     galleryFailed = true
-                } else if (cur != null && cur.gallery.size < GalleryStore.MAX_COUNT) {
+                } else if (atStamp == null && cur != null && cur.gallery.size < GalleryStore.MAX_COUNT) {
                     draft = cur.copy(gallery = cur.gallery + b64)
                 }
             }
         }
     }
 
+    var submitted by remember(ocId) { mutableStateOf<Oc?>(null) }
+
+    fun resetBaseline(value: Oc?) {
+        atStamp = null
+        base = value
+        submitted = value
+        draft = value
+    }
+
     LaunchedEffect(ocId) {
-        val b = vm.loadOc(ocId)
-        base = b
-        draft = b
+        resetBaseline(vm.loadOc(ocId))
         loaded = true
     }
-    /*
-     * 换时间点 = 换一张「那一刻的他」。
-     *
-     * 依赖里没有 timeline：该读的覆盖早就存进去了，不需要因为时间轴变了就
-     * 重算正在编辑的草稿 —— 那会把用户刚敲的字冲掉。
-     */
-    LaunchedEffect(atStamp) {
-        val b = base ?: return@LaunchedEffect
-        val st = atStamp ?: return@LaunchedEffect
-        draft = TimelineMath.applyOverrides(
-            b,
-            TimelineMath.overridesAt(timeline.eras, timeline.events, st, ocId),
-        )
+
+    fun persistDraft(d: Oc) {
+        if (d == submitted) return
+        val b = base ?: return
+        val st = atStamp
+        if (st == null) {
+            base = d
+            vm.saveOc(d)
+        } else {
+            val tl = vm.timeline.value
+            val k = TimelineMath.orderKey(tl.eras, st) ?: return
+            val others = tl.events.filterNot { TimelineMath.orderKey(tl.eras, it.stamp) == k }
+            val prev = TimelineMath.overridesAt(tl.eras, others, st, ocId)
+            vm.timelineEditor.setOverlayAt(ocId, st, TimelineMath.overlayDiff(b, prev, d))
+        }
+        submitted = d
     }
 
-    /*
-     * 自动保存。
-     *
-     * 不是「点了保存才写」—— 这是个随手记的东西，用户会在等电梯的时候
-     * 补两句话然后直接按返回。500ms 防抖，写完立刻落库，返回不需要确认。
-     *
-     * 依赖 draft 整体：任何一个字段变化都会重置计时器，所以连续打字时
-     * 不会每一帧都写一次数据库。
-     */
-    /*
-     * 保存草稿。
-     *
-     * 基线模式：和以前一样，直接写这条记录。
-     * 时间点模式：算出「这一刻的草稿」相对「这一刻之前」的差异，写成覆盖层，
-     * 只写进这一刻的事件。
-     *
-     * 差异必须扣掉**之前时刻已有的覆盖**（`others` 排除了本刻事件）——
-     * 否则用户改一个字，写进去的是整份快照，下一个时刻继承下去就再也退不回来了。
-     */
-    fun persistDraft(d: Oc) {
-        val b = base
-        val st = atStamp
-        if (b == null || st == null) {
-            vm.saveOc(d)
-            return
-        }
+    // Save against the old stamp before projecting the next one.
+    fun selectMoment(next: Stamp?, discard: Boolean = false) {
+        if (!discard) draft?.let { persistDraft(it) }
+        val b = base ?: return
         val tl = vm.timeline.value
-        val k = TimelineMath.orderKey(tl.eras, st) ?: run {
-            vm.saveOc(d)
-            return
-        }
-        val others = tl.events.filterNot { TimelineMath.orderKey(tl.eras, it.stamp) == k }
-        val prev = TimelineMath.overridesAt(tl.eras, others, st, ocId)
-        vm.setOverlayAt(ocId, st, TimelineMath.overlayDiff(b, prev, d))
+        val projected = if (next == null) b else TimelineMath.applyOverrides(
+            b, TimelineMath.overridesAt(tl.eras, tl.events, next, ocId),
+        )
+        atStamp = next
+        submitted = projected
+        draft = projected
     }
+
+    val latestDraft by rememberUpdatedState(draft)
     val latestPersist by rememberUpdatedState<(Oc) -> Unit> { d -> persistDraft(d) }
 
-    LaunchedEffect(draft) {
+    LaunchedEffect(draft, atStamp) {
         val d = draft
-        if (!loaded || d == null) return@LaunchedEffect
+        if (!loaded || d == null || d == submitted) return@LaunchedEffect
         delay(500)
-        persistDraft(d)
+        if (draft == d) persistDraft(d)
     }
 
     /*
@@ -377,10 +338,7 @@ fun OcEditScreen(
      * 上面那个防抖意味着「打完字 500ms 内按返回」会漏掉最后一次改动。
      * onDispose 是最后一道保险。
      *
-     * ⚠ 必须走 rememberUpdatedState。DisposableEffect 的 effect 块只在
-     * key 变化时执行，onDispose 捕获的是**创建那一刻**的 draft —— 而那时
-     * draft 还是 null（数据是 LaunchedEffect 里异步读的）。原来直接写
-     * `draft?.let { vm.saveOc(it) }`，表达式永远拿到 null，这个保险一直是坏的。
+     * 离开时读取最新草稿，已提交的内容由 persistDraft 跳过。
      */
     /*
      * 删除标记。
@@ -393,8 +351,6 @@ fun OcEditScreen(
      * 这道让删除路径本身干净。
      */
     val deletedNow = remember { mutableStateOf(false) }
-
-    val latestDraft by rememberUpdatedState(draft)
 
     /*
      * ── 字段拖拽排序 ────────────────────────────────────────────────
@@ -429,11 +385,11 @@ fun OcEditScreen(
      * 20 步容量连一句话都退不完，而用户心里的「一步」是「我刚写的那一段」。
      * 窗口按「距上次入栈」算，不看按键次数 —— 打字时的停顿天然就是断句。
      */
-    val undoStack = remember { mutableStateListOf<Oc>() }
-    var undoRestoring by remember { mutableStateOf(false) }
-    var lastUndoPushAt by remember { mutableLongStateOf(0L) }
+    val undoStack = remember(ocId, atStamp) { mutableStateListOf<Oc>() }
+    var undoRestoring by remember(ocId, atStamp) { mutableStateOf(false) }
+    var lastUndoPushAt by remember(ocId, atStamp) { mutableLongStateOf(0L) }
 
-    LaunchedEffect(draft) {
+    LaunchedEffect(draft, atStamp) {
         val d = draft ?: return@LaunchedEffect
         if (undoRestoring) {
             // 这次变化是撤销本身造成的，别再记一步 —— 否则栈永远退不完
@@ -444,7 +400,7 @@ fun OcEditScreen(
         if (top != null && top.id != d.id) undoStack.clear()   // 换了角色，栈作废
         if (top == d) return@LaunchedEffect
         val now = System.currentTimeMillis()
-        if (undoStack.isNotEmpty() && now - lastUndoPushAt < 800L) {
+        if (undoStack.size > 1 && now - lastUndoPushAt < 800L) {
             undoStack[undoStack.lastIndex] = d
         } else {
             undoStack.add(d)
@@ -464,13 +420,12 @@ fun OcEditScreen(
         if (undoStack.size >= 2) {
             undoStack.removeAt(undoStack.lastIndex)
             undoRestoring = true
+            lastUndoPushAt = 0L
             draft = undoStack.last()
         }
     }
-    DisposableEffect(ocId) {
-        onDispose {
-            if (!deletedNow.value) latestDraft?.let { latestPersist(it) }
-        }
+    com.whitemoon319.ocvault.ui.SaveOnExit(ocId) {
+        if (!deletedNow.value) draft?.let { latestPersist(it) }
     }
 
     val oc = draft
@@ -487,66 +442,20 @@ fun OcEditScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Outlined.ArrowBack, contentDescription = tr(R.string.ed_back))
+            OcEditorBar(
+                name = oc.name,
+                canUndo = undoStack.size >= 2,
+                onBack = onBack,
+                undoLast = undoLast,
+                onHistory = {
+                    scope.launch {
+                        versionList = vm.loadVersions(ocId)
+                        currentPayload = vm.currentPayload(ocId).orEmpty()
+                        showHistory = true
                     }
                 },
-                title = oc.name.ifBlank { tr(R.string.ed_untitled) },
-                actions = {
-                    /*
-                     * 撤销。
-                     *
-                     * 可撤销与否直接看栈深度（≥ 2 才有一对「现在 / 上一步」），
-                     * 不另存一个布尔 —— 两份状态迟早会走岔，那时候按钮亮着却
-                     * 点不动，比按钮灰着更让人困惑。
-                     */
-                    IconButton(onClick = undoLast, enabled = undoStack.size >= 2) {
-                        Icon(
-                            Icons.Outlined.Undo,
-                            contentDescription = tr(R.string.ed_undo),
-                            tint = if (undoStack.size >= 2) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant
-                            },
-                        )
-                    }
-                    /*
-                     * 历史（备份）。和关系、世界条目同一个位置、同一个图标。
-                     *
-                     * 只置一个标志：真正的 loadVersions 在下面那个
-                     * `LaunchedEffect(showHistory)` 里做（它本来就有）。
-                     * 这里再 launch 一次就是重复读库。
-                     */
-                    IconButton(onClick = { showHistory = true }) {
-                        Icon(
-                            Icons.Outlined.History,
-                            contentDescription = tr(R.string.label_history),
-                        )
-                    }
-                    /*
-                     * 生平：把他的一生（从生卒到参与的每个事件）拼成一篇文章。
-                     *
-                     * 放在历史旁边 —— 两者都是「回顾这个人」，一个看改动记录，
-                     * 一个看人生轨迹。
-                     */
-                    IconButton(onClick = { vm.generateBiography(ocId) { onOpenArticle(it) } }) {
-                        Icon(
-                            Icons.Outlined.MenuBook,
-                            contentDescription = tr(R.string.biog_generate),
-                        )
-                    }
-                    IconButton(onClick = { confirmDelete = true }) {
-                        Icon(
-                            Icons.Outlined.DeleteOutline,
-                            contentDescription = tr(R.string.ed_delete),
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                },
-                color = MaterialTheme.colorScheme.background,
+                onBiography = { vm.generateBiography(ocId) { onOpenArticle(it) } },
+                onDelete = { confirmDelete = true },
             )
         },
     ) { pad ->
@@ -566,71 +475,12 @@ fun OcEditScreen(
              * 基线永远排第一 —— 它是默认形态，也是所有覆盖的参照物。
              */
             item {
-                val moments = TimelineMath.momentsOf(timeline.eras, timeline.events, ocId)
-                Column {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        OcFilterChip(
-                            selected = atStamp == null,
-                            onClick = { atStamp = null },
-                            label = { Text(tr(R.string.tl_at_base)) },
-                        )
-                        moments.forEach { ev ->
-                            OcFilterChip(
-                                selected = atStamp == ev.stamp,
-                                onClick = {
-                                    atStamp = if (atStamp == ev.stamp) null else ev.stamp
-                                },
-                                label = {
-                                    val shown = if (ev.title.isBlank()) {
-                                        stampText(timeline.eras, ev.stamp)
-                                    } else {
-                                        ev.title
-                                    }
-                                    Text(shown)
-                                },
-                            )
-                        }
-                        OcAssistChip(
-                            onClick = { showMomentPicker = true },
-                            label = { Text(tr(R.string.tl_add_moment)) },
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Outlined.Add,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            },
-                        )
-                    }
-                    if (atStamp != null) {
-                        Spacer(Modifier.height(Spacing.xs))
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                tr(R.string.tl_at_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.weight(1f),
-                            )
-                            /*
-                             * 删除入口必须显眼。
-                             *
-                             * 「新增时间点」是个带加号的按钮，一眼看得见；而建错了
-                             * 想删的时候原来无处可点 —— 只能让它一直挂在时间轴上。
-                             * 加和删要一样容易找。
-                             */
-                            OcTextButtonEx(tr(R.string.tl_clear_moment), onClick = { confirmClearMoment = true }, contentColor = MaterialTheme.colorScheme.error)
-                        }
-                    }
-                }
+                OcMomentSelector(
+                    moments, timeline.eras, atStamp,
+                    selectMoment = { selectMoment(it) },
+                    onAdd = { showMomentPicker = true },
+                    onClear = { confirmClearMoment = true },
+                )
             }
 
             item {
@@ -640,7 +490,7 @@ fun OcEditScreen(
                         size = 88.dp,
                         modifier = Modifier
                             .clip(CircleShape)
-                            .clickable { pickAvatar.launch("image/*") },
+                            .clickable(enabled = atStamp == null) { pickAvatar.launch("image/*") },
                     )
                     Spacer(Modifier.width(Spacing.lg))
                     Column(Modifier.weight(1f)) {
@@ -655,7 +505,7 @@ fun OcEditScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        if (oc.avatar.isNotBlank()) {
+                        if (atStamp == null && oc.avatar.isNotBlank()) {
                             OcTextButtonEx(tr(R.string.ed_avatar_remove), onClick = {
                                     AvatarStore.evict(oc.avatar)
                                     draft = oc.copy(avatar = "")
@@ -724,8 +574,10 @@ fun OcEditScreen(
              * 正文（那些 fields）往下排；标签往上靠，因为读者扫列表时先看标签。
              */
             item {
+                if (atStamp != null) Text(tr(R.string.moment_read_only), style = MaterialTheme.typography.bodySmall)
                 TagEditor(
                     tags = oc.tags,
+                    editable = atStamp == null,
                     onChange = { draft = oc.copy(tags = it) },
                 )
             }
@@ -766,10 +618,11 @@ fun OcEditScreen(
                         oc.gallery.forEach { b64 ->
                             GalleryThumb(
                                 b64 = b64,
+                                editable = atStamp == null,
                                 onRemove = { draft = oc.copy(gallery = oc.gallery - b64) },
                             )
                         }
-                        if (oc.gallery.size < GalleryStore.MAX_COUNT) {
+                        if (atStamp == null && oc.gallery.size < GalleryStore.MAX_COUNT) {
                             OcAssistChip(
                                 onClick = { pickGallery.launch("image/*") },
                                 label = { Text(tr(R.string.ed_gallery_add)) },
@@ -827,6 +680,7 @@ fun OcEditScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         OcAssistChip(
+                            enabled = structureState?.busy != true || myStructure != null,
                             onClick = { showStructure = true },
                             label = { Text(structureLabel) },
                             leadingIcon = {
@@ -866,7 +720,7 @@ fun OcEditScreen(
                                     onClick = {
                                         lintMenu = false
                                         val st = myLint
-                                        if (st != null && st.done) {
+                                        if (st != null && st.done && st.mode == "moment") {
                                             showLint = true
                                         } else if (st?.busy != true) {
                                             vm.ai.startLint(
@@ -923,7 +777,7 @@ fun OcEditScreen(
                                 .size(if (picked) 34.dp else 28.dp)
                                 .clip(CircleShape)
                                 .background(Color(argb.toInt()))
-                                .clickable { draft = oc.copy(colorArgb = argb) },
+                                .clickable(enabled = atStamp == null) { draft = oc.copy(colorArgb = argb) },
                             contentAlignment = Alignment.Center,
                         ) {
                             if (picked) {
@@ -1010,8 +864,8 @@ fun OcEditScreen(
                                 fields = oc.fields.map { if (it.id == field.id) updated else it }
                             )
                         },
-                        canMoveUp = idx > 0,
-                        canMoveDown = idx >= 0 && idx < oc.fields.lastIndex,
+                        canMoveUp = atStamp == null && idx > 0,
+                        canMoveDown = atStamp == null && idx >= 0 && idx < oc.fields.lastIndex,
                         onMoveUp = {
                             draft = oc.copy(fields = oc.fields.moved(idx, idx - 1))
                         },
@@ -1033,7 +887,7 @@ fun OcEditScreen(
                  * 一进来就被一行说明挡着更合适。
                  */
                 Text(
-                    tr(R.string.ed_field_drag_hint),
+                    tr(if (atStamp == null) R.string.ed_field_drag_hint else R.string.moment_read_only),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.outline,
                 )
@@ -1279,8 +1133,8 @@ fun OcEditScreen(
             onConfirm = { st ->
                 showMomentPicker = false
                 /* 先建空壳，选择器里才有这一格；内容随后填 */
-                vm.ensureMoment(st)
-                atStamp = st
+                vm.timelineEditor.ensureMoment(st)
+                selectMoment(st)
             },
         )
     }
@@ -1309,8 +1163,8 @@ fun OcEditScreen(
                 confirmButton = {
                     OcTextButtonEx(tr(R.string.tl_clear_moment_ok), onClick = {
                         confirmClearMoment = false
-                        vm.clearMoment(ocId, momentToClear)
-                        atStamp = null
+                        vm.timelineEditor.clearMoment(ocId, momentToClear)
+                        selectMoment(null, discard = true)
                     }, contentColor = MaterialTheme.colorScheme.error)
                 },
                 dismissButton = {
@@ -1326,9 +1180,12 @@ fun OcEditScreen(
             currentPayload = currentPayload,
             loadPayload = { seq -> vm.payloadAt(ocId, seq) },
             onRestore = { seq ->
-                vm.restoreVersion(ocId, seq)
+                submitted = draft
+                val restore = vm.restoreVersion(ocId, seq)
                 scope.launch {
-                    vm.reloadOc(ocId)?.let { draft = it }
+                    restore.join()
+                    versionList = vm.loadVersions(ocId)
+                    vm.reloadOc(ocId)?.let { resetBaseline(it) }
                     currentPayload = vm.currentPayload(ocId).orEmpty()
                 }
             },

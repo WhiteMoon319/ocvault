@@ -250,8 +250,8 @@ fun TimelineScreen(vm: VaultViewModel, onOpenArticle: (String) -> Unit = {}) {
         EraDialog(
             eras = timeline.eras,
             onDismiss = { showEras = false },
-            onUpsert = vm::upsertTimelineEra,
-            onDelete = vm::deleteTimelineEra,
+            onUpsert = vm.timelineEditor::upsertTimelineEra,
+            onDelete = vm.timelineEditor::deleteTimelineEra,
         )
     }
 
@@ -263,9 +263,9 @@ fun TimelineScreen(vm: VaultViewModel, onOpenArticle: (String) -> Unit = {}) {
             events = timeline.events,
             worlds = worlds,
             onDismiss = { editing = null },
-            onSave = { vm.upsertTimelineEvent(it); editing = null },
+            onSave = { vm.timelineEditor.upsertTimelineEvent(it); editing = null },
             onDelete = if (timeline.events.any { it.id == ev.id }) {
-                { vm.deleteTimelineEvent(ev.id); editing = null }
+                { vm.timelineEditor.deleteTimelineEvent(ev.id); editing = null }
             } else null,
         )
     }

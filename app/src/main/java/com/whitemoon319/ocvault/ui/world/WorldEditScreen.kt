@@ -33,7 +33,6 @@ import com.whitemoon319.ocvault.ui.design.Text
 import com.whitemoon319.ocvault.ui.design.TextButton
 import com.whitemoon319.ocvault.ui.design.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -91,55 +90,66 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
     /* 删掉当前这个时刻（只摘掉这个条目那一份覆盖）要确认一次 */
     var confirmClearMoment by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val versionList by vm.versionList.collectAsStateWithLifecycle()
+    var versionList by remember(id) {
+        mutableStateOf(emptyList<com.whitemoon319.ocvault.data.repo.VersionHistory.VersionInfo>())
+    }
     /* 「移到…」选择器开没开 */
     var picking by remember { mutableStateOf(false) }
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     /* 同级的世界条目：挑上级时要列出来 */
     val worlds by vm.worlds.collectAsStateWithLifecycle()
 
+    var submitted by remember(id) { mutableStateOf<WorldEntry?>(null) }
+
+    fun resetBaseline(value: WorldEntry?) {
+        atStamp = null
+        base = value
+        submitted = value
+        draft = value
+    }
+
     LaunchedEffect(id) {
-        val b = vm.loadWorld(id)
-        base = b
-        draft = b
+        resetBaseline(vm.loadWorld(id))
         loaded = true
     }
-    LaunchedEffect(atStamp) {
-        val b = base ?: return@LaunchedEffect
-        val st = atStamp ?: return@LaunchedEffect
-        draft = TimelineMath.applyOverrides(
-            b,
-            TimelineMath.overridesAt(timeline.eras, timeline.events, st, id),
-        )
+
+    fun persistDraft(d: WorldEntry) {
+        if (d == submitted) return
+        val b = base ?: return
+        val st = atStamp
+        if (st == null) {
+            base = d
+            vm.saveWorld(d)
+        } else {
+            val tl = vm.timeline.value
+            val k = TimelineMath.orderKey(tl.eras, st) ?: return
+            val others = tl.events.filterNot { TimelineMath.orderKey(tl.eras, it.stamp) == k }
+            val prev = TimelineMath.overridesAt(tl.eras, others, st, id)
+            vm.timelineEditor.setOverlayAt(id, st, TimelineMath.overlayDiff(b, prev, d))
+        }
+        submitted = d
     }
 
-    /*
-     * 保存草稿：基线写库，时间点写覆盖层。差异算的是「这一刻之前」，
-     * 所以排除本刻事件 —— 否则自己跟自己比，永远是空。
-     */
-    fun persistDraft(d: WorldEntry) {
-        val b = base
-        val st = atStamp
-        if (b == null || st == null) {
-            vm.saveWorld(d)
-            return
-        }
+    // Save against the old stamp before projecting the next one.
+    fun selectMoment(next: Stamp?, discard: Boolean = false) {
+        if (!discard) draft?.let { persistDraft(it) }
+        val b = base ?: return
         val tl = vm.timeline.value
-        val k = TimelineMath.orderKey(tl.eras, st) ?: run {
-            vm.saveWorld(d)
-            return
-        }
-        val others = tl.events.filterNot { TimelineMath.orderKey(tl.eras, it.stamp) == k }
-        val prev = TimelineMath.overridesAt(tl.eras, others, st, id)
-        vm.setOverlayAt(id, st, TimelineMath.overlayDiff(b, prev, d))
+        val projected = if (next == null) b else TimelineMath.applyOverrides(
+            b, TimelineMath.overridesAt(tl.eras, tl.events, next, id),
+        )
+        atStamp = next
+        submitted = projected
+        draft = projected
     }
+
     val latestPersist by rememberUpdatedState<(WorldEntry) -> Unit> { d -> persistDraft(d) }
 
-    LaunchedEffect(draft) {
+    LaunchedEffect(draft, atStamp) {
         val d = draft
-        if (!loaded || d == null) return@LaunchedEffect
+        if (!loaded || d == null || d == submitted) return@LaunchedEffect
         delay(500)
-        persistDraft(d)
+        if (draft == d) persistDraft(d)
     }
 
     /*
@@ -149,8 +159,8 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
      */
     val deletedNow = remember { mutableStateOf(false) }
 
-    DisposableEffect(id) {
-        onDispose { if (!deletedNow.value) draft?.let { latestPersist(it) } }
+    com.whitemoon319.ocvault.ui.SaveOnExit(id) {
+        if (!deletedNow.value) draft?.let { latestPersist(it) }
     }
 
     val entry = draft
@@ -177,7 +187,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                 actions = {
                     IconButton(onClick = {
                         scope.launch {
-                            vm.loadVersions(id)
+                            versionList = vm.loadVersions(id)
                             currentPayload = vm.currentPayload(id).orEmpty()
                             showHistory = true
                         }
@@ -215,14 +225,14 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                     ) {
                         OcFilterChip(
                             selected = atStamp == null,
-                            onClick = { atStamp = null },
+                            onClick = { selectMoment(null) },
                             label = { Text(tr(R.string.tl_at_base)) },
                         )
                         moments.forEach { ev ->
                             OcFilterChip(
                                 selected = atStamp == ev.stamp,
                                 onClick = {
-                                    atStamp = if (atStamp == ev.stamp) null else ev.stamp
+                                    selectMoment(if (atStamp == ev.stamp) null else ev.stamp)
                                 },
                                 label = {
                                     val shown = if (ev.title.isBlank()) {
@@ -314,6 +324,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                  * 这种平铺的孤儿。原来的出口只有「删了重建」，而重建会丢掉
                  * 内容和已关联的角色。
                  */
+                if (atStamp != null) Text(tr(R.string.world_moment_read_only), style = MaterialTheme.typography.bodySmall)
                 val parentTitle = entry.parentId?.let { pid ->
                     worlds.firstOrNull { it.id == pid }
                         ?.title?.ifBlank { tr(R.string.ed_untitled) }
@@ -324,7 +335,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                         .fillMaxWidth()
                         .clip(MaterialTheme.shapes.medium)
                         .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
-                        .clickable { picking = true }
+                        .clickable(enabled = atStamp == null) { picking = true }
                         .padding(horizontal = 14.dp, vertical = Spacing.md),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -420,6 +431,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                         ocs.forEach { oc ->
                             val on = oc.id in entry.linkedOcIds
                             OcAssistChip(
+                                enabled = atStamp == null,
                                 onClick = {
                                     draft = entry.copy(
                                         linkedOcIds = if (on) entry.linkedOcIds - oc.id
@@ -499,8 +511,8 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
             onDismiss = { showMomentPicker = false },
             onConfirm = { st ->
                 showMomentPicker = false
-                vm.ensureMoment(st)
-                atStamp = st
+                vm.timelineEditor.ensureMoment(st)
+                selectMoment(st)
             },
         )
     }
@@ -528,8 +540,8 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                 confirmButton = {
                     OcTextButtonEx(tr(R.string.tl_clear_moment_ok), onClick = {
                         confirmClearMoment = false
-                        vm.clearMoment(id, momentToClear)
-                        atStamp = null
+                        vm.timelineEditor.clearMoment(id, momentToClear)
+                        selectMoment(null, discard = true)
                     }, contentColor = MaterialTheme.colorScheme.error)
                 },
                 dismissButton = {
@@ -545,12 +557,12 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
             currentPayload = currentPayload,
             loadPayload = { seq -> vm.payloadAt(id, seq) },
             onRestore = { seq ->
-                vm.restoreVersion(id, seq)
+                submitted = draft
+                val restore = vm.restoreVersion(id, seq)
                 scope.launch {
-                    vm.reloadWorld(id)?.let {
-                        base = it
-                        draft = it
-                    }
+                    restore.join()
+                    versionList = vm.loadVersions(id)
+                    vm.reloadWorld(id)?.let { resetBaseline(it) }
                     currentPayload = vm.currentPayload(id).orEmpty()
                 }
             },
