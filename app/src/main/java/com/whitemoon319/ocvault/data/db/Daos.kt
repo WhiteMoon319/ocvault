@@ -9,6 +9,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ItemDao {
+    @Query("UPDATE oc_item SET rev = 0, serverSeq = 0, dirty = CASE WHEN deleted = 0 THEN 1 ELSE 0 END WHERE ownerUid = :uid")
+    suspend fun rebaseForNewTarget(uid: String)
+
 
     /**
      * 列表页只有一个查询入口。
@@ -104,7 +107,8 @@ interface ItemDao {
      */
     @Query(
         "DELETE FROM oc_item WHERE ownerUid = :uid AND deleted = 1 " +
-            "AND dirty = 0 AND updatedAt < :cutoff"
+            "AND dirty = 0 AND updatedAt < :cutoff " +
+            "AND NOT EXISTS (SELECT 1 FROM oc_conflict WHERE itemId = oc_item.id AND resolved = 0)"
     )
     suspend fun purgeTombstones(uid: String, cutoff: Long): Int
 
@@ -139,6 +143,9 @@ interface ItemDao {
 
 @Dao
 interface ConflictDao {
+    @Query("SELECT EXISTS(SELECT 1 FROM oc_conflict WHERE itemId = :id AND resolved = 0)")
+    suspend fun hasOpen(id: String): Boolean
+
 
     /** 未处理的冲突。UI 上给一个角标，点进去逐条选 */
     @Query("SELECT * FROM oc_conflict WHERE resolved = 0 ORDER BY createdAt DESC")

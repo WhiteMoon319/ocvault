@@ -14,7 +14,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SyncStateEntity::class,
         ItemVersionEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class AppDb : RoomDatabase() {
@@ -68,9 +68,18 @@ abstract class AppDb : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE oc_sync_state ADD COLUMN target TEXT")
+                db.execSQL("ALTER TABLE oc_conflict ADD COLUMN localDeleted INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE oc_conflict ADD COLUMN serverDeleted INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE oc_conflict SET localDeleted = COALESCE((SELECT deleted FROM oc_item WHERE id = itemId LIMIT 1), 0)")
+            }
+        }
+
         private fun build(context: Context): AppDb =
             Room.databaseBuilder(context, AppDb::class.java, NAME)
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 /*
                  * 刻意不写 fallbackToDestructiveMigration。
                  *

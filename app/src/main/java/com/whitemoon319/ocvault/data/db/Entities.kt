@@ -63,6 +63,8 @@ data class ConflictEntity(
     val serverSeq: Long,
     val createdAt: Long,
     val resolved: Boolean = false,
+    @androidx.room.ColumnInfo(defaultValue = "0") val localDeleted: Boolean = false,
+    @androidx.room.ColumnInfo(defaultValue = "0") val serverDeleted: Boolean = false,
 )
 
 /** 同步游标。单行表，ownerUid 是主键 */
@@ -70,6 +72,7 @@ data class ConflictEntity(
 data class SyncStateEntity(
     @PrimaryKey val ownerUid: String,
     /** 已经拉到的最大 serverSeq，下次 pull 传它 */
+    val target: String? = null,
     val since: Long = 0,
     val lastPullAt: Long = 0,
     val lastPushAt: Long = 0,

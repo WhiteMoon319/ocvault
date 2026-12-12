@@ -58,13 +58,18 @@ class MergePolicyTest {
     }
 
     @Test
-    fun local_tombstone_beats_remote_alive() {
-        val d = MergePolicy.decide(
-            local(rev = 1, deleted = true),
-            remote(rev = 5, deleted = false),
-        )
-        assertTrue(d is MergeDecision.KeepLocal)
-        assertEquals("本地墓碑优先", (d as MergeDecision.KeepLocal).reason)
+    fun synced_delete_accepts_newer_restore() {
+        assertEquals(MergeDecision.TakeRemote,
+            MergePolicy.decide(local(rev = 1, deleted = true), remote(rev = 5)))
+    }
+
+    @Test
+    fun upload_ack_preserves_concurrent_edits_and_deletes() {
+        val sent = local(rev = 1, dirty = true)
+        for (current in listOf(sent.copy(payload = "new"), sent.copy(deleted = true))) {
+            assertEquals(current.copy(rev = 2, serverSeq = 3), MergePolicy.acknowledge(sent, current, 2, 3))
+        }
+        assertEquals(sent.copy(rev = 2, serverSeq = 3, dirty = false), MergePolicy.acknowledge(sent, sent, 2, 3))
     }
 
     @Test
@@ -81,16 +86,8 @@ class MergePolicyTest {
     /* ── 顺序 ────────────────────────────────────────────── */
 
     @Test
-    fun tombstone_priority_beats_rev() {
-        /*
-         * 这条是「删了又冒出来」的原型：本地删了（rev 停在 1），
-         * 远端别人改过（rev 5）。如果先比 rev，就会被覆盖回来。
-         */
-        val d = MergePolicy.decide(
-            local(rev = 1, deleted = true),
-            remote(rev = 5, deleted = false),
-        )
-        assertTrue(d is MergeDecision.KeepLocal)
+    fun stale_restore_cannot_revive_deleted_item() {
+        assertTrue(MergePolicy.decide(local(rev = 5, deleted = true), remote(rev = 4)) is MergeDecision.KeepLocal)
     }
 
     @Test

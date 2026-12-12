@@ -25,6 +25,7 @@ data class SyncReport(
     val pulled: Int = 0,
     val conflicts: Int = 0,
     val error: String? = null,
+    val pendingTarget: String? = null,
 ) {
     val ok: Boolean get() = error == null
 
@@ -99,7 +100,7 @@ class SyncEngine(
      * 现在它们在 [housekeeping] 里，由启动和每天一次单独触发 ——
      * 和服务端「每小时清一次墓碑」对齐，而不是「跟着用户点同步」。
      */
-    suspend fun syncNow(): SyncReport {
+    suspend fun syncNow(confirmedTarget: String? = null): SyncReport {
         /*
          * 前置条件按后端分。
          *
@@ -114,13 +115,21 @@ class SyncEngine(
         if (cfg.type == SyncBackendType.WebDav && !cfg.davReady) {
             return SyncReport(error = "未配置 WebDAV 地址")
         }
-        val transport = SyncBackendStore.transport(ctx, auth)
+        val session = auth.current()
+        val target = when (cfg.type) {
+            SyncBackendType.OcService -> "http:" + (session?.userId ?: return SyncReport(error = "请先登录"))
+            SyncBackendType.WebDav -> "dav:" + cfg.davUrl.trimEnd('/') + "\n" + cfg.davUser
+        }
+        val transport = SyncBackendStore.transport(ctx, cfg, session, target)
 
         var pushed = 0
         var conflicts = 0
         var pulled = 0
 
         try {
+            if (!repo.syncStore.prepareTarget(target, confirmedTarget == target)) {
+                return SyncReport(error = "同步目标已更改，请手动确认", pendingTarget = target)
+            }
             val p = push(transport)
             pushed = p.pushed
             conflicts = p.conflicts
@@ -138,7 +147,7 @@ class SyncEngine(
         } catch (e: Exception) {
             /* 存人话，不存 e.message —— 这一列会被设置页原样显示 */
             val msg = friendlyMessage(e)
-            repo.saveSyncError(msg)
+            repo.syncStore.saveSyncError(msg)
             /*
              * 401 才清会话。服务不可达不是未登录 —— 把它当 401 会把用户
              * 在飞行模式下踢下线，然后他回来看不到自己的档案。
@@ -170,35 +179,38 @@ class SyncEngine(
 
         val dirty = repo.dirtyItems()
         for (batch in batches(dirty)) {
-            val ops = batch.mapNotNull { toOp(it) }
+            val ops = batch.map { checkNotNull(toOp(it)) { "记录格式错误，无法上传：${it.id}" } }
             if (ops.isEmpty()) continue
 
             val resp = transport.push(deviceId, ops)
+            check(resp.results.size == ops.size && resp.results.map { it.id }.toSet() == ops.map { it.id }.toSet()) {
+                "同步服务返回的确认记录不完整"
+            }
             for (r in resp.results) {
                 when (r.status) {
                     "ok" -> {
-                        repo.markPushed(r.id, r.rev, r.serverSeq)
+                        repo.syncStore.markPushed(batch.first { it.id == r.id }, r.rev, r.serverSeq)
                         pushed++
                     }
 
                     "conflict" -> {
-                        val srv = r.server
+                        val srv = checkNotNull(r.server) { "缺少冲突版本，请重试" }
                         val local = repo.rawItem(r.id)
-                        if (srv != null && local != null) {
-                            if (repo.adoptIfSameContent(local, srv)) {
+                        if (local != null) {
+                            if (repo.syncStore.adoptIfSameContent(local, srv)) {
                                 pushed++
                             } else {
-                                repo.recordConflict(local, srv)
+                                repo.syncStore.recordConflict(local, srv)
                                 conflicts++
                             }
                         }
                     }
 
-                    else -> Unit
+                    else -> error("同步服务未确认记录：${r.id}")
                 }
             }
         }
-        if (dirty.isNotEmpty()) repo.savePushed(nowMs())
+        if (dirty.isNotEmpty()) repo.syncStore.savePushed(nowMs())
         return PushOutcome(pushed, conflicts)
     }
 
@@ -208,13 +220,13 @@ class SyncEngine(
 
     private suspend fun pull(transport: SyncTransport): PullOutcome {
         var pulled = 0
-        var since = repo.syncCursor()
+        var since = repo.syncStore.syncCursor()
         var rounds = 0
 
         while (rounds++ < MAX_PULL_ROUNDS) {
             val resp = transport.pull(since, PULL_PAGE)
             resp.changes.forEach { rec ->
-                if (repo.applyRemote(rec)) pulled++
+                if (repo.syncStore.applyRemote(rec)) pulled++
             }
 
             /*
@@ -226,9 +238,10 @@ class SyncEngine(
              * 数据库写入。
              */
             since = maxOf(since, resp.serverSeq)
-            repo.savePulled(since, nowMs())
+            repo.syncStore.savePulled(since, nowMs())
 
             /* hasMore 为 false，或本轮空转（防服务端游标异常导致死循环） */
+            transport.confirmPull()
             if (!resp.hasMore || resp.changes.isEmpty()) break
         }
         return PullOutcome(pulled)
@@ -246,7 +259,7 @@ class SyncEngine(
      * 原来这里是静默吞掉的，清理一直不成功也没人知道。
      */
     suspend fun housekeeping() {
-        runCatching { repo.purgeIdenticalConflicts() }
+        runCatching { repo.syncStore.purgeIdenticalConflicts() }
             .onFailure { android.util.Log.w(TAG, "清理假冲突失败", it) }
         runCatching { repo.purgeOldTombstones() }
             .onFailure { android.util.Log.w(TAG, "清理过期墓碑失败", it) }

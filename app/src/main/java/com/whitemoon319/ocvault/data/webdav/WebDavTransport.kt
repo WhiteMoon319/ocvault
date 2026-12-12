@@ -35,6 +35,7 @@ import kotlinx.serialization.json.Json
  */
 class WebDavTransport(
     private val ctx: Context,
+    private val target: String,
     private val client: WebDavClient,
 ) : SyncTransport {
 
@@ -50,6 +51,7 @@ class WebDavTransport(
      * 存 SharedPreferences 而不是 Room：这是「上次同步时看到的样子」，
      * 丢了最多多下载一轮，不影响正确性；放进 Room 反而要加表、加迁移。
      */
+    private val pending = mutableMapOf<String, String>()
     private val etagPrefs by lazy {
         ctx.getSharedPreferences("oc_webdav_etag", Context.MODE_PRIVATE)
     }
@@ -63,9 +65,10 @@ class WebDavTransport(
         for (op in ops) {
             val path = pathOf(op.kind, op.id)
             /* 现有那份（可能没有） */
-            val existingBytes = client.get(path)
+            val response = client.getVersioned(path)
+            val existingBytes = response?.first
             val existing = existingBytes?.let { parseRecord(it) }
-            val existingEtag = if (existingBytes == null) null else etagOf(path)
+            val existingEtag = response?.second
 
             if (existing != null && existing.rev != op.baseRev) {
                 /*
@@ -163,8 +166,8 @@ class WebDavTransport(
                     continue
                 }
                 val bytes = client.get(entry.path) ?: continue
-                val rec = parseRecord(bytes) ?: continue
-                rememberEtag(entry.path, entry.etag)
+                val rec = checkNotNull(parseRecord(bytes)) { "无法读取远端记录：${entry.path}" }
+                pending[entry.path] = entry.etag
                 changes.add(rec)
                 maxSeq = maxOf(maxSeq, entry.lastModified, rec.serverSeq)
             }
@@ -186,9 +189,14 @@ class WebDavTransport(
         json.decodeFromString(SyncRecord.serializer(), bytes.decodeToString())
     }.getOrNull()
 
-    private fun etagOf(path: String): String = etagPrefs.getString(path, "").orEmpty()
+    override fun confirmPull() {
+        pending.forEach { (path, etag) -> rememberEtag(path, etag) }
+        pending.clear()
+    }
+
+    private fun etagOf(path: String): String = etagPrefs.getString("$target\n$path", "").orEmpty()
 
     private fun rememberEtag(path: String, etag: String) {
-        etagPrefs.edit().putString(path, etag).apply()
+        etagPrefs.edit().putString("$target\n$path", etag).apply()
     }
 }

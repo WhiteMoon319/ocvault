@@ -36,30 +36,16 @@ sealed interface MergeDecision {
 }
 
 object MergePolicy {
+    // 未上传的本地删除由 dirty 保护。已确认的删除可由更高版本的恢复覆盖。
+    fun acknowledge(sent: ItemEntity, current: ItemEntity, rev: Int, seq: Long): ItemEntity =
+        if (current.rev != sent.rev || current.id != sent.id) current
+        else current.copy(rev = rev, serverSeq = seq, dirty = current != sent)
 
-    /**
-     * 判断优先级（顺序就是优先级，不能调）：
-     *
-     * 1. **本地没有** → 直接插入。没有任何冲突可言。
-     * 2. **本地 dirty** → 保留本地。它有一次还没送出去的修改，
-     *    现在覆盖等于把这次修改吃掉。
-     * 3. **本地墓碑、远端还活着** → 保留墓碑。删除是用户明确表达的意图；
-     *    远端那条活记录只能说明「它还没收到这个意图」，不能说明用户反悔。
-     * 4. **远端 rev 不比本地新** → 保留本地。重复推送、乱序到达都会撞上这条。
-     * 5. 其余 → 取远端。
-     *
-     * ── 第 3 条为什么排在第 4 条前面 ────────────────────────────
-     *
-     * 如果先比 rev，一条「本地已删、远端 rev 更高」的记录会被判定成
-     * 「远端更新」而覆盖回来 —— 这正是「删了又冒出来」最隐蔽的一条路：
-     * 删除推送被判冲突、服务端并不知道，之后 pull 把旧版本拉回来覆盖。
-     */
     fun decide(local: ItemEntity?, remote: SyncRecord): MergeDecision = when {
         local == null -> MergeDecision.Insert
 
         local.dirty -> MergeDecision.KeepLocal("本地有未推送的改动")
 
-        local.deleted && !remote.deleted -> MergeDecision.KeepLocal("本地墓碑优先")
 
         remote.rev <= local.rev -> MergeDecision.KeepLocal("远端 rev 不比本地新")
 

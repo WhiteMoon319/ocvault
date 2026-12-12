@@ -21,6 +21,8 @@ import com.whitemoon319.ocvault.data.net.SyncPushResponse
  * 与 repo 都按这套形状工作。WebDAV 实现负责把「文件 + ETag」翻译成它。
  */
 interface SyncTransport {
+    fun confirmPull() {}
+
 
     /**
      * 推一批操作。

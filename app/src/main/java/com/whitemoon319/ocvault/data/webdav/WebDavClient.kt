@@ -111,13 +111,15 @@ class WebDavClient(
     }
 
     /** 读文件；不存在返回 null */
-    suspend fun get(path: String): ByteArray? = withContext(Dispatchers.IO) {
+    suspend fun get(path: String): ByteArray? = getVersioned(path)?.first
+
+    suspend fun getVersioned(path: String): Pair<ByteArray, String?>? = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(url(path)).get().auth().build()
         client.newCall(req).execute().use { resp ->
             when {
                 resp.code == 404 -> null
                 !resp.isSuccessful -> throw toException(resp)
-                else -> resp.body?.bytes()
+                else -> resp.body?.bytes()?.let { it to resp.header("ETag") }
             }
         }
     }

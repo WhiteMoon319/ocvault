@@ -8,7 +8,7 @@ import com.whitemoon319.ocvault.data.net.SyncOp
 import com.whitemoon319.ocvault.data.net.SyncPullResponse
 import com.whitemoon319.ocvault.data.net.SyncPushRequest
 import com.whitemoon319.ocvault.data.net.SyncPushResponse
-import com.whitemoon319.ocvault.data.auth.HttpAuthProvider
+import com.whitemoon319.ocvault.data.auth.Session
 import com.whitemoon319.ocvault.data.webdav.WebDavClient
 import com.whitemoon319.ocvault.data.webdav.WebDavTransport
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -103,12 +103,12 @@ object SyncBackendStore {
      * 每次同步都重建：配置随时可能被改，缓存实例会让「改了地址但还是连旧地址」
      * 这种问题延迟一轮才暴露，很难查。
      */
-    fun transport(ctx: Context, auth: HttpAuthProvider): SyncTransport {
-        val cfg = _config.value
+    fun transport(ctx: Context, cfg: SyncBackendConfig, session: Session?, target: String): SyncTransport {
         return when (cfg.type) {
-            SyncBackendType.OcService -> HttpSyncTransport(auth)
+            SyncBackendType.OcService -> HttpSyncTransport(requireNotNull(session).token)
             SyncBackendType.WebDav -> WebDavTransport(
                 ctx = ctx,
+                target = target,
                 client = WebDavClient(cfg.davUrl, cfg.davUser, cfg.davPassword),
             )
         }
@@ -121,15 +121,13 @@ object SyncBackendStore {
  * token 在每次调用时现取：会话可能在这期间被刷新或被清掉（401），
  * 拿旧 token 会得到一次没必要的 401。
  */
-class HttpSyncTransport(private val auth: HttpAuthProvider) : SyncTransport {
+class HttpSyncTransport(private val token: String) : SyncTransport {
 
     override suspend fun push(deviceId: String, ops: List<SyncOp>): SyncPushResponse {
-        val token = auth.current()?.token ?: error("未登录云端账号")
         return OcApi.syncPush(token, SyncPushRequest(deviceId, ops))
     }
 
     override suspend fun pull(since: Long, limit: Int): SyncPullResponse {
-        val token = auth.current()?.token ?: error("未登录云端账号")
         return OcApi.syncPull(token, since, limit)
     }
 }
