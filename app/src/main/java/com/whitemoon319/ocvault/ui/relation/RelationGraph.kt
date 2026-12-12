@@ -275,6 +275,7 @@ internal fun GraphArea(
         val w = with(density) { maxWidth.toPx() }
         val h = with(density) { maxHeight.toPx() }
 
+        LaunchedEffect(w, h) { userPos.clear() }
         val nodeW = with(density) { NODE_W.toPx() }
         val nodeH = with(density) { NODE_H.toPx() }
         val minGap = nodeW + with(density) { 12.dp.toPx() }
@@ -292,7 +293,8 @@ internal fun GraphArea(
         val pinned: Map<String, Offset> = remember(savedKey, w, h) {
             if (w <= 0f || h <= 0f) emptyMap()
             else savedPositions.mapNotNull { (id, v) ->
-                if (v.size < 2) null else id to Offset(v[0] * w, v[1] * h)
+                if (v.size < 2 || !v[0].isFinite() || !v[1].isFinite()) null
+                else id to Offset(v[0].coerceIn(0f, 1f) * w, v[1].coerceIn(0f, 1f) * h)
             }.toMap()
         }
         /*
@@ -305,36 +307,29 @@ internal fun GraphArea(
          * 为什么不用世界条目：那份数据更准（阵营），但 GraphArea 拿不到
          * worlds。标签是现成的，而且是作者自己打的，效果差不多。
          */
-        val affinity = remember(ocs) {
-            val byTag = HashMap<String, MutableList<String>>()
-            ocs.forEach { oc ->
-                oc.tags.firstOrNull { it.isNotBlank() }?.let { t ->
-                    byTag.getOrPut(t.trim()) { ArrayList() } += oc.id
+        val tags = remember(ocs) { ocs.map { oc -> oc.tags.firstOrNull { it.isNotBlank() }?.trim() } }
+        val base: Map<String, Offset> = when {
+            w <= 0f || h <= 0f -> emptyMap()
+            ocs.all { pinned.containsKey(it.id) } -> pinned
+            else -> {
+                var layout by remember(idKey, edgeKey, w, h, pinned, tags, minGap) {
+                    mutableStateOf<Map<String, Offset>?>(null)
                 }
+                LaunchedEffect(idKey, edgeKey, w, h, pinned, tags, minGap) {
+                    layout = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        val byTag = HashMap<String, MutableList<String>>()
+                        ocs.forEachIndexed { i, oc ->
+                            tags[i]?.let { byTag.getOrPut(it) { ArrayList() } += oc.id }
+                        }
+                        val affinity = byTag.values.flatMap { list ->
+                            list.flatMapIndexed { i, a -> list.drop(i + 1).map { b -> a to b } }
+                        }
+                        forceLayout(ocs.map { it.id }, relations.map { it.fromId to it.toId },
+                            w, h, minGap, pinned, affinity)
+                    }
+                }
+                layout ?: return@BoxWithConstraints
             }
-            byTag.values.flatMap { list ->
-                list.flatMapIndexed { i, a -> list.drop(i + 1).map { b -> a to b } }
-            }
-        }
-        val base = remember(idKey, edgeKey, w, h, pinned, affinity) {
-            if (w <= 0f || h <= 0f) emptyMap()
-            /*
-             * 快速路径：每个节点都已经有位置，就不必再跑那 160 轮迭代。
-             *
-             * 这不是小优化 —— 松手存盘、切页面回来、改个筛选，都会走到这里；
-             * 而「所有点都被钉住」时算法跑完的结果**就是** pinned 本身。
-             * 20 个点是 160 × 190 次距离计算，白白占主线程。
-             */
-            else if (ocs.all { pinned.containsKey(it.id) }) pinned
-            else forceLayout(
-                ids = ocs.map { it.id },
-                edges = relations.map { it.fromId to it.toId },
-                width = w,
-                height = h,
-                minGap = minGap,
-                pinned = pinned,
-                affinity = affinity,
-            )
         }
 
         /*
@@ -490,7 +485,7 @@ internal fun GraphArea(
                         }
                         .width(NODE_W)
                         .graphicsLayer(alpha = alpha)
-                        .pointerInput(oc.id) {
+                        .pointerInput(oc.id, base, w, h) {
                             detectDragGestures(
                                 /*
                                  * 松手才存。

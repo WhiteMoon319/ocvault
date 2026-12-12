@@ -143,7 +143,7 @@ internal fun forceLayout(
     val cx = width / 2f
     val cy = height / 2f
     val rnd = Random(0x5EED)
-    val pad = minGap / 2f
+    val pad = minOf(minGap, width, height) / 2f
     val pos = HashMap<String, Offset>(ids.size)
     ids.forEachIndexed { i, id ->
         /* 有固定位置就用它（也要夹进画布，否则窄屏上恢复出来的图会跑到屏幕外） */
@@ -178,7 +178,7 @@ internal fun forceLayout(
     }
 
     repeat(effective) { iter ->
-        val temp = (1f - iter.toFloat() / iterations) * (minOf(width, height) * 0.05f) + 0.4f
+        val temp = (1f - iter.toFloat() / effective) * (minOf(width, height) * 0.05f) + 0.4f
         val disp = HashMap<String, Offset>(ids.size)
         ids.forEach { disp[it] = Offset.Zero }
 
@@ -319,17 +319,18 @@ internal fun savePng(ctx: android.content.Context, bmp: android.graphics.Bitmap)
             put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
         }
     }
-    val uri = resolver.insert(
+    val uri = runCatching { resolver.insert(
         android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
         values,
-    ) ?: return false
-    val wrote = resolver.openOutputStream(uri)?.use {
-        bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
-    } ?: false
-    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-        values.clear()
-        values.put(android.provider.MediaStore.Images.Media.IS_PENDING, 0)
-        resolver.update(uri, values, null, null)
-    }
-    return wrote
+    ) }.getOrNull() ?: return false
+    val ok = runCatching {
+        check(resolver.openOutputStream(uri)?.use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } == true)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            values.clear()
+            values.put("is_pending", 0)
+            check(resolver.update(uri, values, null, null) > 0)
+        }
+    }.isSuccess
+    if (!ok) runCatching { resolver.delete(uri, null, null) }
+    return ok
 }

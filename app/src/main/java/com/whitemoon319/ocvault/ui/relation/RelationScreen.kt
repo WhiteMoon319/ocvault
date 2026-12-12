@@ -116,6 +116,7 @@ fun RelationScreen(
     onCreate: (String, String, String) -> Unit,
 ) {
     val ocs by vm.ocs.collectAsStateWithLifecycle()
+    val projectId by vm.currentProjectId.collectAsStateWithLifecycle()
     val relations by vm.relations.collectAsStateWithLifecycle()
     /* 世界条目自带 linkedOcIds，按世界筛关系网不需要新数据 */
     val worlds by vm.worlds.collectAsStateWithLifecycle()
@@ -124,12 +125,12 @@ fun RelationScreen(
     /* 节点构图存在 Settings 里（跟界面偏好一起同步），这里订阅它 */
     val settings by vm.settings.collectAsStateWithLifecycle()
 
-    var selectedId by remember { mutableStateOf<String?>(null) }
+    var selectedId by remember(projectId) { mutableStateOf<String?>(null) }
     /* 「全部关系」抽屉是否打开。原来是常驻贴底的面板，现在只在点开时才有 */
-    var sheetOpen by remember { mutableStateOf(false) }
+    var sheetOpen by remember(projectId) { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
-    var newFrom by remember { mutableStateOf<String?>(null) }
-    var newTo by remember { mutableStateOf<String?>(null) }
+    var newFrom by remember(projectId) { mutableStateOf<String?>(null) }
+    var newTo by remember(projectId) { mutableStateOf<String?>(null) }
     var resetTick by remember { mutableStateOf(0) }
 
     /*
@@ -179,7 +180,7 @@ fun RelationScreen(
         ).show()
     }
 
-    val selectedOc = ocs.firstOrNull { it.id == selectedId }
+
 
     /*
      * 按世界筛。
@@ -196,14 +197,14 @@ fun RelationScreen(
      * 关系有了 since/until 之后，「618 年他认识谁」才是个能回答的问题。
      * 不选时刻 = 不按时间过滤，看整张网的完整样子 —— 这是默认值。
      */
-    var atStamp by remember { mutableStateOf<Stamp?>(null) }
+    var atStamp by remember(projectId) { mutableStateOf<Stamp?>(null) }
     var showStampPicker by remember { mutableStateOf(false) }
     val shownByTime = remember(relations, atStamp, timeline) {
         val st = atStamp ?: return@remember relations
         relations.filter { TimelineMath.relationActiveAt(timeline.eras, it, st) }
     }
 
-    var worldFilter by remember { mutableStateOf<String?>(null) }
+    var worldFilter by remember(projectId) { mutableStateOf<String?>(null) }
     /* 三个筛选菜单的展开状态 */
     var worldMenu by remember { mutableStateOf(false) }
     var typeMenu by remember { mutableStateOf(false) }
@@ -217,11 +218,7 @@ fun RelationScreen(
         else shownByTime.filter { it.fromId in ids && it.toId in ids }
     }
 
-    val shown = remember(shownByWorld, selectedId) {
-        val sel = selectedId
-        if (sel == null) shownByWorld
-        else shownByWorld.filter { it.fromId == sel || it.toId == sel }
-    }
+
 
     /*
      * 关系类型过滤。
@@ -229,7 +226,7 @@ fun RelationScreen(
      * 空集 = 全部。多选而不是单选 —— 一段关系常常不止一个类型（宿敌 + 守护），
      * 单选会逼用户在每个类型之间来回切，只是想看「对峙的那几条线」而已。
      */
-    var typeFilter by remember { mutableStateOf(setOf<String>()) }
+    var typeFilter by remember(projectId) { mutableStateOf(setOf<String>()) }
 
     val shownByType = remember(shownByWorld, typeFilter) {
         if (typeFilter.isEmpty()) {
@@ -259,15 +256,7 @@ fun RelationScreen(
      *
      * 时刻为 null 时完全不碰 ocs：正常浏览不该多做一遍覆盖展开。
      */
-    val posedOcs = remember(ocs, atStamp, timeline) {
-        val st = atStamp ?: return@remember ocs
-        ocs.map { oc ->
-            TimelineMath.applyOverrides(
-                oc,
-                TimelineMath.overridesAt(timeline.eras, timeline.events, st, oc.id),
-            )
-        }
-    }
+    val posedOcs = remember(ocs, atStamp, timeline) { TimelineMath.castAt(ocs, timeline, atStamp) }
     val graphOcs = remember(posedOcs, shownByType, anyFilter) {
         if (!anyFilter) {
             posedOcs
@@ -282,14 +271,25 @@ fun RelationScreen(
     }
 
     /* 用变换后的：关系列表里的名字、定位也该是那一刻的 */
+    val selectedOc = graphOcs.firstOrNull { it.id == selectedId }
+    val shown = remember(shownByType, selectedOc?.id) {
+        val id = selectedOc?.id
+        if (id == null) shownByType else shownByType.filter { it.fromId == id || it.toId == id }
+    }
+    LaunchedEffect(selectedId, selectedOc?.id) {
+        if (selectedId != null && selectedOc == null) {
+            selectedId = null
+            sheetOpen = false
+        }
+    }
     val ocById = remember(posedOcs) { posedOcs.associateBy { it.id } }
 
     /* 悬浮底栏压在内容上的高度；触发胶囊和抽屉都要让开它 */
     val barInset = com.whitemoon319.ocvault.ui.components.LocalFloatingBarInset.current
 
     /* 点了图中某个角色 → 直接把他相关的关系摊开，不用再点一次按钮 */
-    LaunchedEffect(selectedId) {
-        if (selectedId != null) sheetOpen = true
+    LaunchedEffect(selectedOc?.id) {
+        if (selectedOc != null) sheetOpen = true
     }
 
     /*
