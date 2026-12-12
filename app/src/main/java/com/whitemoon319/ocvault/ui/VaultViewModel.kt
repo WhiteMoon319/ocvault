@@ -1272,16 +1272,16 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     /* ═══════════════════ M3：版本历史 ═══════════════════ */
 
-    private val _versionList = MutableStateFlow<List<VaultRepo.VersionInfo>>(emptyList())
-    val versionList: StateFlow<List<VaultRepo.VersionInfo>> = _versionList.asStateFlow()
+    private val _versionList = MutableStateFlow<List<com.whitemoon319.ocvault.data.repo.VersionHistory.VersionInfo>>(emptyList())
+    val versionList: StateFlow<List<com.whitemoon319.ocvault.data.repo.VersionHistory.VersionInfo>> = _versionList.asStateFlow()
 
     /** 打开历史面板时拉一次。历史不在后台变，不需要 Flow */
     suspend fun loadVersions(itemId: String) {
-        _versionList.value = repo.versionHistory(itemId)
+        _versionList.value = repo.versionStore.versionHistory(itemId)
     }
 
     /** 某一版的完整 payload。diff 面板用它和当前版本比 */
-    suspend fun payloadAt(itemId: String, seq: Int): String? = repo.payloadAt(itemId, seq)
+    suspend fun payloadAt(itemId: String, seq: Int): String? = repo.versionStore.payloadAt(itemId, seq)
 
     /** 当前内容的原始 payload，作为 diff 的「-」侧 */
     suspend fun currentPayload(itemId: String): String? = repo.rawItem(itemId)?.payload
@@ -1308,7 +1308,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      * 否则他没法再滚回来。
      */
     fun restoreVersion(itemId: String, seq: Int) = scope.launch {
-        repo.restoreVersion(itemId, seq)
-        _versionList.value = repo.versionHistory(itemId)
+        repo.versionStore.restoreVersion(itemId, seq)
+        _versionList.value = repo.versionStore.versionHistory(itemId)
     }
 }

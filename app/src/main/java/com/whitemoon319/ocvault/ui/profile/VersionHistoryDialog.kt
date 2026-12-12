@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.ui.profile
 
+import com.whitemoon319.ocvault.data.repo.VersionHistory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,7 +61,7 @@ import java.time.format.DateTimeFormatter
  */
 @Composable
 fun VersionHistoryDialog(
-    versions: List<VaultRepo.VersionInfo>,
+    versions: List<VersionHistory.VersionInfo>,
     currentPayload: String,
     loadPayload: suspend (Int) -> String?,
     onRestore: (Int) -> Unit,
@@ -74,15 +75,16 @@ fun VersionHistoryDialog(
      * 选中哪一版就去还原哪一版。还原是「走链」（最多 30 次 map 合并），
      * 几十毫秒级，所以直接在主线程协程里做，不额外摆 Loading 状态机。
      */
-    LaunchedEffect(selected) {
+    LaunchedEffect(selected, currentPayload) {
         val s = selected
         if (s == null) {
             diff = null
             return@LaunchedEffect
         }
         loading = true
+        diff = null
         val payload = loadPayload(s)
-        diff = if (payload == null) emptyList() else PayloadDiff.diff(currentPayload, payload)
+        diff = payload?.let { PayloadDiff.diff(currentPayload, it) }
         loading = false
     }
 
@@ -106,7 +108,11 @@ fun VersionHistoryDialog(
                             VersionRow(
                                 v = v,
                                 selected = selected == v.seq,
-                                onClick = { selected = if (selected == v.seq) null else v.seq },
+                                onClick = {
+                                    loading = true
+                                    diff = null
+                                    selected = if (selected == v.seq) null else v.seq
+                                },
                             )
                             if (selected == v.seq) {
                                 VersionDetail(
@@ -137,7 +143,7 @@ fun VersionHistoryDialog(
 
 @Composable
 private fun VersionRow(
-    v: VaultRepo.VersionInfo,
+    v: VersionHistory.VersionInfo,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
@@ -199,7 +205,8 @@ private fun VersionDetail(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            diff == null || diff.isEmpty() -> Text(
+            diff == null -> Text(tr(R.string.ver_unavailable))
+            diff.isEmpty() -> Text(
                 tr(R.string.ver_same),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -222,7 +229,7 @@ private fun VersionDetail(
         }
 
         Spacer(Modifier.height(2.dp))
-        OcTextButtonEx(tr(R.string.ver_restore), onClick = onRestore,
+        OcTextButtonEx(tr(R.string.ver_restore), onClick = onRestore, enabled = !loading && diff != null,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 horizontal = 6.dp,
                 vertical = 2.dp,
