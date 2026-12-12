@@ -53,7 +53,8 @@ object Prompts {
 5. 不出重复题，不出档案里已经写明答案的问题。
 
 输出：只输出 JSON，无任何解释文字。
-{"questions":[{"text":"问题","scope":"OC|WORLD|RELATION","targetOcId":"可选","anchor":"字段:值","difficulty":1-5}]}"""
+scope 取 OC、WORLD 或 RELATION。仅针对单个角色时填写 targetOcId，逐字使用档案中字段名前的角色名（保留重名序号），否则省略。difficulty 为 1 到 5 的整数。
+{"questions":[{"text":"问题","scope":"OC","targetOcId":"角色名","anchor":"字段:值","difficulty":3}]}"""
 
     fun quizUser(
         digest: Map<String, String>,

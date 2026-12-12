@@ -3,7 +3,6 @@ package com.whitemoon319.ocvault.ui.settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,8 +70,6 @@ fun AiSettingsScreen(onBack: () -> Unit) {
     var testError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(st.baseUrl) { baseInput = st.baseUrl }
-    LaunchedEffect(st.model) { modelInput = st.model }
 
     SettingsPageScaffold(
         title = tr(R.string.set_ai_service),

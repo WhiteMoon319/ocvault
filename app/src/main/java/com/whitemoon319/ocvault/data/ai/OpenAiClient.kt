@@ -139,7 +139,7 @@ object OpenAiClient {
         }.getOrNull().orEmpty()
 
         return when {
-            status == 401 -> ApiException(401, "unauthorized", "API Key 无效或已过期")
+            status == 401 -> ApiException(401, "invalid_api_key", "API Key 无效或已过期")
             status == 403 -> ApiException(403, "forbidden", "这个 Key 没有访问该模型的权限")
             status == 404 -> ApiException(404, "not_found", "接口地址不对（404）。检查 Base URL 是否该带 /v1")
             status == 429 -> ApiException(429, "rate_limited", "请求过于频繁或额度用完，稍后再试")
@@ -187,6 +187,10 @@ object OpenAiClient {
      * 「成功 + 空数组」。用户点一次出题、等二十秒、得到「没有新题目」，
      * 完全无从判断是档案太薄、模型偷懒还是被截断。
      */
+    private fun objects(parsed: JsonObject?, key: String): List<JsonObject> =
+        runCatching { requireNotNull(parsed?.get(key)).jsonArray.map { it.jsonObject } }
+            .getOrElse { throw ApiException(502, "ai_format", "AI 返回格式错误，无法读取 $key") }
+
     private fun requireParsed(content: String, truncated: Boolean, maxTokens: Int): JsonObject? {
         val parsed = extractJson(content)
         if (truncated && parsed == null) {
@@ -251,11 +255,7 @@ object OpenAiClient {
         val (content, truncated) = chat(ctx, Prompts.QUIZ_SYSTEM, user, budget)
         val parsed = requireParsed(content, truncated, budget)
 
-        val list = runCatching {
-            parsed?.get("questions")?.jsonArray?.mapNotNull {
-                runCatching { it.jsonObject }.getOrNull()
-            }
-        }.getOrNull().orEmpty()
+        val list = objects(parsed, "questions")
 
         /*
          * anchor 校验：整个 AI 环节唯一必须硬卡的地方。
@@ -294,11 +294,7 @@ object OpenAiClient {
             chat(ctx, Prompts.STRUCTURE_SYSTEM, Prompts.structureUser(raw), Prompts.OUT_TEXT)
         val parsed = requireParsed(content, truncated, Prompts.OUT_TEXT)
 
-        val fields = runCatching {
-            parsed?.get("fields")?.jsonArray?.mapNotNull {
-                runCatching { it.jsonObject }.getOrNull()
-            }
-        }.getOrNull().orEmpty()
+        val fields = objects(parsed, "fields")
             .map {
                 FieldSuggestion(
                     name = str(it, "name").trim().take(40),
@@ -332,11 +328,7 @@ object OpenAiClient {
         val (content, truncated) = chat(ctx, system, user, Prompts.OUT_TEXT)
         val parsed = requireParsed(content, truncated, Prompts.OUT_TEXT)
 
-        val issues = runCatching {
-            parsed?.get("issues")?.jsonArray?.mapNotNull {
-                runCatching { it.jsonObject }.getOrNull()
-            }
-        }.getOrNull().orEmpty()
+        val issues = objects(parsed, "issues")
             .map {
                 val lvl = str(it, "level")
                 LintIssue(

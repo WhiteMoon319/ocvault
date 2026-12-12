@@ -279,7 +279,7 @@ class ApiException(
     val code: String,
     override val message: String,
 ) : Exception(message) {
-    val isUnauthorized: Boolean get() = status == 401
+    val isUnauthorized: Boolean get() = status == 401 && code !in setOf("invalid_api_key", "no_key")
 }
 
 object OcApi {
