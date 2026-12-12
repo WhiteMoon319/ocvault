@@ -39,7 +39,7 @@ import com.whitemoon319.ocvault.ui.text.tr
 internal fun MentionDialog(
     ocs: List<Oc>,
     onDismiss: () -> Unit,
-    onPick: (String) -> Unit,
+    onPick: (Oc) -> Unit,
 ) {
     var q by remember { mutableStateOf("") }
     val hits = remember(q, ocs) {
@@ -74,7 +74,7 @@ internal fun MentionDialog(
                             Column(
                                 Modifier
                                     .fillMaxWidth()
-                                    .clickable { onPick(oc.name) }
+                                    .clickable(enabled = oc.name.isNotBlank()) { onPick(oc) }
                                     .padding(vertical = Spacing.sm),
                             ) {
                                 Text(

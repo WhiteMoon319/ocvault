@@ -242,26 +242,24 @@ fun ArticleEditScreen(
      * 正文打字密度远高于填字段：500ms 差不多是「写完半句」的节奏，每次都要
      * 序列化整篇再写库。800ms 是「停一下」的量级，主观上仍然是即时保存。
      */
-    LaunchedEffect(draft) {
-        val d = draft
-        if (!loaded || d == null || d == submitted) return@LaunchedEffect
-        /* 先把正文里出现的人补进关联（手打的 @名字 也算）。补完回写一次，下一轮再存 */
-        val mentioned = ocs.mapNotNull { oc ->
-            if (oc.name.isNotBlank() && d.body.contains("@" + oc.name)) oc.id else null
-        }
-        val merged = (d.linkedOcIds + mentioned).distinct()
-        if (merged.size != d.linkedOcIds.size) {
-            draft = d.copy(linkedOcIds = merged)
-            return@LaunchedEffect
-        }
-        delay(800)
-        if (submitted == d || draft != d) return@LaunchedEffect
-        submitted = d
-        vm.saveArticle(d)
+    val mentions = remember(ocs, draft?.projectId) {
+        ArticleMentions(ocs, draft?.projectId.orEmpty())
     }
-    /* 离开时再兜一次：800ms 内按返回键的话，上面那个 effect 还没跑到 */
+    fun submit(d: Article) {
+        val resolved = mentions.resolve(d)
+        if (resolved != d) draft = resolved
+        if (resolved == submitted) return
+        submitted = resolved
+        vm.saveArticle(resolved)
+    }
+    LaunchedEffect(draft, mentions) {
+        val d = draft ?: return@LaunchedEffect
+        if (!loaded || d == submitted) return@LaunchedEffect
+        delay(800)
+        if (draft == d && submitted != d) submit(d)
+    }
     com.whitemoon319.ocvault.ui.SaveOnExit(id) {
-        draft?.takeIf { it != submitted }?.let { submitted = it; vm.saveArticle(it) }
+        draft?.takeIf { it != submitted }?.let { submit(it) }
     }
 
     val a = draft
@@ -545,7 +543,7 @@ fun ArticleEditScreen(
 
     if (showInfo) {
         ArticleInfoDialog(
-            article = a,
+            article = remember(a, mentions) { mentions.resolve(a) },
             ocs = ocs,
             books = books,
             cats = cats,
@@ -556,27 +554,19 @@ fun ArticleEditScreen(
             onChange = { draft = it },
             onDuplicate = {
                 showInfo = false
-                vm.duplicateArticle(id, copySuffix, snapshot = draft)
+                vm.duplicateArticle(id, copySuffix, snapshot = draft?.let { mentions.resolve(it) })
             },
             onUnlink = { oc ->
                 val d = draft
-                if (d != null && oc.name.isNotBlank()) {
-                    /*
-                     * 把正文里的「@名字」换成「名字」：去掉了 @，下次保存时扫描
-                     * 就找不到，关联才不会又被加回来。
-                     *
-                     * 光标要夹到新长度内 —— 替换会让正文变短，原来的 offset 可能
-                     * 越界，TextFieldValue 会直接抛。
-                     */
-                    val newBody = d.body.replace("@" + oc.name, oc.name)
-                    editBody(TextFieldValue(
-                        newBody,
-                        TextRange(field.selection.start.coerceIn(0, newBody.length)),
-                    ))
-                    draft = d.copy(
-                        linkedOcIds = d.linkedOcIds - oc.id,
-                        body = newBody,
-                    )
+                if (d != null) {
+                    val unlinked = mentions.unlink(d, oc)
+                    if (unlinked.body != d.body) {
+                        editBody(TextFieldValue(
+                            unlinked.body,
+                            TextRange(field.selection.start.coerceIn(0, unlinked.body.length)),
+                        ))
+                    }
+                    draft = unlinked
                 }
                 showInfo = false
             },
@@ -589,7 +579,7 @@ fun ArticleEditScreen(
         MentionDialog(
             ocs = ocs,
             onDismiss = { mentionAt = null; showMention = false },
-            onPick = { name ->
+            onPick = { oc ->
                 showMention = false
                 val txt = field.text
                 val sel = field.selection
@@ -598,10 +588,11 @@ fun ArticleEditScreen(
                 val pos = base.coerceIn(0, txt.length)
                 /* 打 @ 进来的那条路：把那个 @ 一并吃掉，否则会出现 @@李世民 */
                 val start = if (pos > 0 && txt[pos - 1] == '@') pos - 1 else pos
-                val ins = "@$name"
+                val ins = "@${oc.name}"
                 val end = if (mentionAt == null) sel.max else pos
                 val next = txt.substring(0, start) + ins + txt.substring(end)
                 editBody(TextFieldValue(next, TextRange(start + ins.length)))
+                draft = draft?.let { it.copy(linkedOcIds = (it.linkedOcIds + oc.id).distinct()) }
                 mentionAt = null
             },
         )
@@ -680,7 +671,7 @@ fun ArticleEditScreen(
 
     if (showCast) {
         CastDialog(
-            article = a,
+            article = remember(a, mentions) { mentions.resolve(a) },
             ocs = ocs,
             worlds = worlds,
             eras = timeline.eras,
