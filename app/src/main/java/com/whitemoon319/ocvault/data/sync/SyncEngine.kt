@@ -146,7 +146,7 @@ class SyncEngine(
             throw e
         } catch (e: Exception) {
             /* 存人话，不存 e.message —— 这一列会被设置页原样显示 */
-            val msg = friendlyMessage(e)
+            val msg = if (e is SyncProgressException) e.reason else friendlyMessage(e)
             repo.syncStore.saveSyncError(msg)
             /*
              * 401 才清会话。服务不可达不是未登录 —— 把它当 401 会把用户
@@ -225,26 +225,17 @@ class SyncEngine(
 
         while (rounds++ < MAX_PULL_ROUNDS) {
             val resp = transport.pull(since, PULL_PAGE)
+            val next = nextPullCursor(since, resp.serverSeq, resp.changes.size, resp.hasMore)
             resp.changes.forEach { rec ->
                 if (repo.syncStore.applyRemote(rec)) pulled++
             }
-
-            /*
-             * 游标只前进，不后退。
-             *
-             * 服务端异常时可能返回一个比本地游标更小的 serverSeq，无条件
-             * 覆盖会让下次从更早的位置重拉 —— 这一整段记录会被再 applyRemote
-             * 一遍。applyRemote 是幂等的，不至于丢数据，但白费流量和一轮
-             * 数据库写入。
-             */
-            since = maxOf(since, resp.serverSeq)
+            since = next
             repo.syncStore.savePulled(since, nowMs())
 
-            /* hasMore 为 false，或本轮空转（防服务端游标异常导致死循环） */
             transport.confirmPull()
-            if (!resp.hasMore || resp.changes.isEmpty()) break
+            if (!resp.hasMore) return PullOutcome(pulled)
         }
-        return PullOutcome(pulled)
+        throw SyncProgressException("本轮同步已到分页上限，仍有数据待拉取，请再次同步")
     }
 
     /* ═════════════════════ 清理（和同步无关） ═════════════════════ */
@@ -353,4 +344,13 @@ class SyncEngine(
          */
         const val MAX_PULL_ROUNDS = 50
     }
+}
+
+private class SyncProgressException(val reason: String) : IllegalStateException(reason)
+
+internal fun nextPullCursor(since: Long, serverSeq: Long, count: Int, hasMore: Boolean): Long {
+    if (hasMore && (count == 0 || serverSeq <= since)) {
+        throw SyncProgressException("远端分页未推进，请稍后重试同步")
+    }
+    return maxOf(since, serverSeq)
 }

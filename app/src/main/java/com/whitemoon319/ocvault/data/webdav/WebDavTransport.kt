@@ -161,7 +161,7 @@ class WebDavTransport(
                  * 不再需要服务端维护游标。
                  */
                 val known = etagOf(entry.path)
-                if (known.isNotEmpty() && known == entry.etag) {
+                if (canSkipDavFile(since, known, entry.etag)) {
                     maxSeq = maxOf(maxSeq, entry.lastModified)
                     continue
                 }
@@ -200,3 +200,7 @@ class WebDavTransport(
         etagPrefs.edit().putString("$target\n$path", etag).apply()
     }
 }
+
+// 切换目标会重置 Room 游标，但该目标在偏好设置中可能仍有上次的 ETag。
+internal fun canSkipDavFile(since: Long, known: String, remote: String): Boolean =
+    since > 0 && known.isNotEmpty() && known == remote
