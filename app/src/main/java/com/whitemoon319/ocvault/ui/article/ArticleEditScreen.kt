@@ -1,6 +1,12 @@
 package com.whitemoon319.ocvault.ui.article
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.material.icons.outlined.Undo
+import androidx.compose.material.icons.outlined.Redo
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,8 +35,6 @@ import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Info
 import com.whitemoon319.ocvault.ui.design.OcDialog
-import com.whitemoon319.ocvault.ui.design.OcAssistChip
-import com.whitemoon319.ocvault.ui.design.CircularProgressIndicator
 import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
@@ -41,7 +45,6 @@ import com.whitemoon319.ocvault.ui.design.Text
 import com.whitemoon319.ocvault.ui.design.TextButton
 import com.whitemoon319.ocvault.ui.design.OcTopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,13 +54,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextRange
-import com.whitemoon319.ocvault.ui.design.OcFilterChip
-import com.whitemoon319.ocvault.ui.design.Switch
 import androidx.compose.ui.text.style.TextIndent
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -66,16 +66,8 @@ import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.data.model.Article
-import com.whitemoon319.ocvault.data.model.inlineTagsOf
-import com.whitemoon319.ocvault.data.model.Era
-import com.whitemoon319.ocvault.data.model.Oc
-import com.whitemoon319.ocvault.data.model.Stamp
-import com.whitemoon319.ocvault.data.model.TimelineEvent
-import com.whitemoon319.ocvault.data.model.TimelineMath
-import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.text.tr
-import com.whitemoon319.ocvault.ui.text.diffText
 import com.whitemoon319.ocvault.ui.text.outlineOf
 import kotlinx.coroutines.delay
 
@@ -105,6 +97,7 @@ fun ArticleEditScreen(
     onBack: () -> Unit,
     onOpenOc: (String) -> Unit = {},
 ) {
+    var submitted by remember(id) { mutableStateOf<Article?>(null) }
     var draft by remember(id) { mutableStateOf<Article?>(null) }
     var loaded by remember(id) { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -152,7 +145,28 @@ fun ArticleEditScreen(
     val timeline by vm.timeline.collectAsStateWithLifecycle()
 
     /* 目录每次正文变了重扫：一万字扫一遍是毫秒级，比维护一份「脏了没」便宜 */
-    val outline = remember(field.text) { outlineOf(field.text) }
+    val history = remember(id) { BodyHistory() }
+    val bringBody = remember(id) { BringIntoViewRequester() }
+    var layout by remember(id) { mutableStateOf<TextLayoutResult?>(null) }
+    var jump by remember(id) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(jump, layout, showOutline) {
+        val offset = jump ?: return@LaunchedEffect
+        val result = layout ?: return@LaunchedEffect
+        if (showOutline || result.layoutInput.text.text != field.text) return@LaunchedEffect
+        bringBody.bringIntoView(result.getCursorRect(offset.coerceIn(0, field.text.length)))
+        jump = null
+    }
+
+    fun editBody(next: TextFieldValue, typing: Boolean = false, replay: Boolean = false) {
+        if (!replay) history.record(field, next, if (typing) android.os.SystemClock.uptimeMillis() else null)
+        if (field.text != next.text) draft = draft?.copy(body = next.text)
+        field = next
+        jump = if (typing) null else next.selection.start
+    }
+
+    val outline = remember(showOutline, field.text) {
+        if (showOutline) outlineOf(field.text) else emptyList()
+    }
 
     /*
      * 所有命中位置。
@@ -160,15 +174,15 @@ fun ArticleEditScreen(
      * 不建索引、不缓存到别处：正文最坏也就一万多字，每改一个字符重扫一遍
      * 是毫秒级；缓存反而要处理「正文变了但缓存没更新」。
      */
-    val matches = remember(field.text, findQ) {
-        if (findQ.isEmpty()) {
+    val matches = remember(field.text, findQ, showFind) {
+        if (!showFind || findQ.isEmpty()) {
             emptyList<Int>()
         } else {
             buildList {
                 var i = field.text.indexOf(findQ, ignoreCase = true)
                 while (i >= 0) {
                     add(i)
-                    i = field.text.indexOf(findQ, i + 1, ignoreCase = true)
+                    i = field.text.indexOf(findQ, i + findQ.length, ignoreCase = true)
                 }
             }
         }
@@ -185,22 +199,20 @@ fun ArticleEditScreen(
         val idx = ((i % matches.size) + matches.size) % matches.size
         findIndex = idx
         val pos = matches[idx]
-        field = field.copy(selection = TextRange(pos, pos + findQ.length))
+        editBody(field.copy(selection = TextRange(pos, pos + findQ.length), composition = null))
     }
 
     fun replaceCurrent() {
         if (matches.isEmpty()) return
         val pos = matches[findIndex.coerceIn(0, matches.lastIndex)]
         val next = field.text.substring(0, pos) + replaceQ + field.text.substring(pos + findQ.length)
-        field = TextFieldValue(next, TextRange(pos + replaceQ.length))
-        draft = draft?.copy(body = next)
+        editBody(TextFieldValue(next, TextRange(pos + replaceQ.length)))
     }
 
     fun replaceAllMatches() {
         if (matches.isEmpty()) return
         val next = field.text.replace(findQ, replaceQ, ignoreCase = true)
-        field = TextFieldValue(next)
-        draft = draft?.copy(body = next)
+        editBody(TextFieldValue(next))
         findIndex = 0
     }
     /*
@@ -219,6 +231,7 @@ fun ArticleEditScreen(
 
     LaunchedEffect(id) {
         val a = vm.loadArticle(id)
+        submitted = a
         draft = a
         if (a != null) field = TextFieldValue(a.body)
         loaded = true
@@ -231,7 +244,7 @@ fun ArticleEditScreen(
      */
     LaunchedEffect(draft) {
         val d = draft
-        if (!loaded || d == null) return@LaunchedEffect
+        if (!loaded || d == null || d == submitted) return@LaunchedEffect
         /* 先把正文里出现的人补进关联（手打的 @名字 也算）。补完回写一次，下一轮再存 */
         val mentioned = ocs.mapNotNull { oc ->
             if (oc.name.isNotBlank() && d.body.contains("@" + oc.name)) oc.id else null
@@ -242,11 +255,13 @@ fun ArticleEditScreen(
             return@LaunchedEffect
         }
         delay(800)
+        if (submitted == d || draft != d) return@LaunchedEffect
+        submitted = d
         vm.saveArticle(d)
     }
     /* 离开时再兜一次：800ms 内按返回键的话，上面那个 effect 还没跑到 */
-    DisposableEffect(id) {
-        onDispose { draft?.let { vm.saveArticle(it) } }
+    com.whitemoon319.ocvault.ui.SaveOnExit(id) {
+        draft?.takeIf { it != submitted }?.let { submitted = it; vm.saveArticle(it) }
     }
 
     val a = draft
@@ -261,6 +276,7 @@ fun ArticleEditScreen(
         return
     }
 
+    val bodyWords = remember(a.body) { a.wordCount }
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
@@ -308,7 +324,7 @@ fun ArticleEditScreen(
             )
         },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize()) {
+        Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
             /* ── 标题 ── */
             val titleStyle = MaterialTheme.typography.headlineSmall.copy(
                 color = MaterialTheme.colorScheme.onSurface,
@@ -375,13 +391,13 @@ fun ArticleEditScreen(
                             onClick = { gotoMatch(findIndex - 1) },
                             enabled = matches.isNotEmpty(),
                         ) {
-                            Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = null)
+                            Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = tr(R.string.find_prev))
                         }
                         IconButton(
                             onClick = { gotoMatch(findIndex + 1) },
                             enabled = matches.isNotEmpty(),
                         ) {
-                            Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null)
+                            Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = tr(R.string.find_next))
                         }
                         IconButton(onClick = { showFind = false }) {
                             Icon(Icons.Outlined.Close, contentDescription = tr(R.string.label_close))
@@ -434,10 +450,10 @@ fun ArticleEditScreen(
             ) {
                 BasicTextField(
                     value = field,
+                    onTextLayout = { layout = it },
                     onValueChange = { nv ->
                         val before = field.text
-                        field = nv
-                        draft = a.copy(body = nv.text)
+                        editBody(nv, typing = true)
                         /*
                          * 刚打出一个 @ 就直接弹角色选择器。
                          *
@@ -455,7 +471,7 @@ fun ArticleEditScreen(
                     },
                     textStyle = bodyStyle,
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().bringIntoViewRequester(bringBody),
                     decorationBox = { inner ->
                         Box {
                             if (field.text.isEmpty()) {
@@ -478,11 +494,18 @@ fun ArticleEditScreen(
             Row(
                 Modifier
                     .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = Spacing.sm, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
-                OcTextButtonEx(tr(R.string.art_mention), onClick = { showMention = true })
+                IconButton(enabled = history.canUndo, onClick = { editBody(history.undo(field), replay = true) }) {
+                    Icon(Icons.Outlined.Undo, contentDescription = tr(R.string.art_undo))
+                }
+                IconButton(enabled = history.canRedo, onClick = { editBody(history.redo(field), replay = true) }) {
+                    Icon(Icons.Outlined.Redo, contentDescription = tr(R.string.art_redo))
+                }
+                OcTextButtonEx(tr(R.string.art_mention), onClick = { mentionAt = null; showMention = true })
                 /*
                  * 校对入口放状态条而不是顶栏：顶栏已经挤了导出、信息、删除三个图标，
                  * 再塞一个就变成一排小点。状态条本来就在讲「这篇现在什么状态」，
@@ -499,7 +522,7 @@ fun ArticleEditScreen(
                  */
                 OcTextButtonEx(tr(R.string.art_cast), onClick = { showCast = true })
                 Text(
-                    tr(R.string.art_words_n, a.wordCount),
+                    tr(R.string.art_words_n, bodyWords),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -508,8 +531,7 @@ fun ArticleEditScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.outline,
                 )
-                Spacer(Modifier.weight(1f))
-                if (a.wordCount > SOFT_LIMIT) {
+                if (bodyWords > SOFT_LIMIT) {
                     Text(
                         tr(R.string.art_too_long),
                         style = MaterialTheme.typography.labelSmall,
@@ -534,7 +556,7 @@ fun ArticleEditScreen(
             onChange = { draft = it },
             onDuplicate = {
                 showInfo = false
-                vm.duplicateArticle(id, copySuffix)
+                vm.duplicateArticle(id, copySuffix, snapshot = draft)
             },
             onUnlink = { oc ->
                 val d = draft
@@ -547,10 +569,10 @@ fun ArticleEditScreen(
                      * 越界，TextFieldValue 会直接抛。
                      */
                     val newBody = d.body.replace("@" + oc.name, oc.name)
-                    field = TextFieldValue(
+                    editBody(TextFieldValue(
                         newBody,
                         TextRange(field.selection.start.coerceIn(0, newBody.length)),
-                    )
+                    ))
                     draft = d.copy(
                         linkedOcIds = d.linkedOcIds - oc.id,
                         body = newBody,
@@ -558,17 +580,15 @@ fun ArticleEditScreen(
                 }
                 showInfo = false
             },
-            stamp = a.stamp,
             eras = timeline.eras,
             events = timeline.events,
-            onStamp = { draft = a.copy(stamp = it) },
             worlds = worlds,
         )
     }
     if (showMention) {
         MentionDialog(
             ocs = ocs,
-            onDismiss = { showMention = false },
+            onDismiss = { mentionAt = null; showMention = false },
             onPick = { name ->
                 showMention = false
                 val txt = field.text
@@ -579,9 +599,9 @@ fun ArticleEditScreen(
                 /* 打 @ 进来的那条路：把那个 @ 一并吃掉，否则会出现 @@李世民 */
                 val start = if (pos > 0 && txt[pos - 1] == '@') pos - 1 else pos
                 val ins = "@$name"
-                val next = txt.substring(0, start) + ins + txt.substring(pos)
-                field = TextFieldValue(next, TextRange(start + ins.length))
-                draft = a.copy(body = next)
+                val end = if (mentionAt == null) sel.max else pos
+                val next = txt.substring(0, start) + ins + txt.substring(end)
+                editBody(TextFieldValue(next, TextRange(start + ins.length)))
                 mentionAt = null
             },
         )
@@ -614,8 +634,7 @@ fun ArticleEditScreen(
                  * 光标放回末尾而不是保留原位置：改写之后原光标位置的含义已经变了，
                  * 硬留着会把光标落在句子中间。
                  */
-                field = TextFieldValue(text, TextRange(text.length))
-                draft = a.copy(body = text)
+                editBody(TextFieldValue(text, TextRange(text.length)))
                 vm.ai.clearPolish(id)
                 showAi = false
             },
@@ -628,6 +647,8 @@ fun ArticleEditScreen(
 
     if (showExport) {
         val ctx = androidx.compose.ui.platform.LocalContext.current
+        val exportOk = tr(R.string.art_export_ok)
+        val exportFail = tr(R.string.art_export_fail)
         ExportDialog(
             onPick = { kind ->
                 showExport = false
@@ -649,7 +670,7 @@ fun ArticleEditScreen(
                 }
                 android.widget.Toast.makeText(
                     ctx,
-                    ctx.getString(if (ok) R.string.art_export_ok else R.string.art_export_fail),
+                    if (ok) exportOk else exportFail,
                     android.widget.Toast.LENGTH_SHORT,
                 ).show()
             },
@@ -692,7 +713,7 @@ fun ArticleEditScreen(
                                          * 把光标放到那一行 —— BasicTextField 会跟着滚过去。
                                          * 不选中整行：光标比选区更轻，跳完还能继续写。
                                          */
-                                        field = field.copy(selection = TextRange(item.offset))
+                                        editBody(field.copy(selection = TextRange(item.offset), composition = null))
                                         showOutline = false
                                     }
                                     .padding(vertical = Spacing.sm),
@@ -706,711 +727,4 @@ fun ArticleEditScreen(
             },
         )
     }
-}
-
-/**
- * AI 校对 / 润色面板。
- *
- * ── 为什么结果必须经用户点头才落地 ──────────────────────────
- *
- * 模型返回的是**改好的全文**，不是补丁。直接写回有两个挽回不了的后果：
- * 一是它可能顺手「精简」掉一整段（prompt 压得住大部分情况，压不住全部），
- * 二是正文是 BasicTextField 的本地 state，**没有 undo 栈** —— 覆盖之后就撤不回来了。
- *
- * 所以这里只出建议：先看字数变化、看它自己列了哪些改动，再决定用不用。
- *
- * ── 为什么还要跟 [current] 比一次 ──────────────────────────
- *
- * 一次请求十几秒到一分钟，用户在这期间接着往下写是常态。而结果对应的是
- * 提交那一刻的稿子 —— 闷头采用会把中间写的那几段抹掉。比出来不一样就直说。
- */
-@Composable
-private fun ArticleAiDialog(
-    state: com.whitemoon319.ocvault.ui.AiController.PolishState?,
-    current: String,
-    onStart: (String) -> Unit,
-    onApply: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var mode by remember { mutableStateOf("proof") }
-    val busy = state?.busy == true
-    val result = state?.result
-    val original = state?.original ?: ""
-    val stale = result != null && original != current
-
-    /*
-     * diff 在本地算，不问模型。
-     *
-     * 模型给的是它「觉得自己改了什么」，经常和实际情况对不上（摘片段时裁字、
-     * 漏报、这次五处下次三处）。而原文和改后全文都在手上，自己对齐是确定性的，
-     * 还能算出「其余 N 句一字未动」——那句才是用户真正想要的保证。
-     */
-    val diff = remember(original, result?.text) {
-        if (result == null) null else diffText(original, result.text)
-    }
-
-    OcDialog(
-        /* 跑着的时候不让点外面关掉：关了看不到结果，回头还得重新等一次 */
-        onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text(tr(R.string.art_ai_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                when {
-                    busy -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.size(Spacing.snug))
-                        Text(
-                            tr(R.string.art_ai_running),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-
-                    result != null -> {
-                        Text(
-                            tr(R.string.art_ai_chars, original.length, result.text.length),
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                        if (stale) {
-                            Text(
-                                tr(R.string.art_ai_stale),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                        when {
-                            diff == null || diff.isIdentical -> Text(
-                                tr(R.string.art_ai_no_notes),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-
-                            else -> {
-                                Text(
-                                    tr(R.string.art_ai_notes, diff.changed, diff.sameSentences),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                                /*
-                                 * 单处改动超过 400 字就不列了。
-                                 *
-                                 * 那通常意味着模型整篇重写了（或者 LCS 退化成了
-                                 * 整篇一处），把 3000 字塞进对话框没法看，也不
-                                 * 比直接读全文方便。说清楚，让人采用后自己看。
-                                 */
-                                val bulk = diff.changes.any {
-                                    it.before.sumOf { s -> s.length } +
-                                        it.after.sumOf { s -> s.length } > 400
-                                }
-                                if (bulk) {
-                                    Text(
-                                        tr(R.string.art_ai_bulk),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.outline,
-                                    )
-                                } else {
-                                    LazyColumn(Modifier.heightIn(max = 260.dp)) {
-                                        items(diff.changes) { h ->
-                                            Column(Modifier.padding(vertical = Spacing.xs)) {
-                                                val before = h.before.joinToString("").trim()
-                                                val after = h.after.joinToString("").trim()
-                                                if (before.isNotBlank()) {
-                                                    Text(
-                                                        before,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
-                                                }
-                                                if (after.isNotBlank()) {
-                                                    Text(
-                                                        after,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.primary,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    state?.error != null -> Text(
-                        state?.error ?: "",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-
-                    else -> {
-                        OcFilterChip(
-                            selected = mode == "proof",
-                            onClick = { mode = "proof" },
-                            label = { Text(tr(R.string.art_ai_proof)) },
-                        )
-                        Text(
-                            tr(R.string.art_ai_proof_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.size(Spacing.xs))
-                        OcFilterChip(
-                            selected = mode == "polish",
-                            onClick = { mode = "polish" },
-                            label = { Text(tr(R.string.art_ai_polish)) },
-                        )
-                        Text(
-                            tr(R.string.art_ai_polish_hint),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.size(Spacing.xs))
-                        Text(
-                            tr(R.string.art_ai_limit),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.outline,
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            when {
-                busy -> Unit
-                result != null -> TextButton(tr(R.string.art_ai_apply), onClick = { onApply(result.text) })
-                state?.error != null -> TextButton(tr(R.string.cancel), onClick = onDismiss)
-                else -> TextButton(tr(R.string.art_ai_start), onClick = { onStart(mode) })
-            }
-        },
-        dismissButton = {
-            if (!busy) {
-                TextButton(tr(R.string.cancel), onClick = onDismiss)
-            }
-        },
-    )
-}
-
-/** 作品 / 分类 / 已关联的角色。写作时看不见，需要时点顶栏那个 ⓘ */
-@Composable
-private fun ArticleInfoDialog(
-    article: Article,
-    ocs: List<Oc>,
-    books: List<String>,
-    cats: List<String>,
-    indent: Boolean,
-    fontScale: Int,
-    onLayout: (Boolean, Int) -> Unit,
-    onDismiss: () -> Unit,
-    onChange: (Article) -> Unit,
-    onDuplicate: () -> Unit,
-    onUnlink: (Oc) -> Unit,
-    stamp: Stamp?,
-    eras: List<Era>,
-    events: List<TimelineEvent>,
-    onStamp: (Stamp?) -> Unit,
-    worlds: List<WorldEntry>,
-) {
-    var book by remember(article.id) { mutableStateOf(article.book) }
-    var category by remember(article.id) { mutableStateOf(article.category) }
-    /*
-     * 关联的世界条目。和角色不同，这里不自动扫正文。
-     *
-     * 角色名通常两三个字以上、而且作者会用 @ 显式提及；世界条目的名字经常
-     * 是「唐」「长安」这种一两个字，正文里随便出现就自动挂上 —— 一篇写长安
-     * 的文章会被挂上十几条，那不是关联，是噪音。
-     */
-    var worldIds by remember(article.id) { mutableStateOf(article.linkedWorldIds) }
-    /* 标签：输入框里的临时值和已确认的列表分开存，避免「边打边存」 */
-    var tags by remember(article.id) { mutableStateOf(article.tags) }
-    var tagInput by remember { mutableStateOf("") }
-    /* 正文里写的 #标签：只读，不存库（理由见 Tags.kt） */
-    val inline = remember(article.body) { inlineTagsOf(article.body) }
-    var showMoment by remember { mutableStateOf(false) }
-    /* 保留整个 Oc 而不是只留名字：解除关联时要拿 id */
-    val linkedOcs = remember(article.linkedOcIds, ocs) {
-        article.linkedOcIds.mapNotNull { lid -> ocs.firstOrNull { it.id == lid } }
-    }
-    OcDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(tr(R.string.art_info)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                /*
-                 * 从属：能点就别让人手打。
-                 *
-                 * 作品名和分类都是自由文本，写第二篇时手打「唐」很可能打成「唐朝」，
-                 * 于是列表里多出一个只有一个成员的分组。已有的值直接摆成 chips，
-                 * 想新建还是往下那个输入框。
-                 */
-                if (books.isNotEmpty()) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.tight),
-                    ) {
-                        books.forEach { b ->
-                            OcFilterChip(
-                                selected = book.trim() == b,
-                                onClick = { book = if (book.trim() == b) "" else b },
-                                label = { Text(b) },
-                            )
-                        }
-                    }
-                }
-                TextField(
-                    value = book,
-                    onValueChange = { book = it },
-                    label = tr(R.string.art_book),
-                    useLabelAsPlaceholder = true,
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (cats.isNotEmpty()) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.tight),
-                    ) {
-                        cats.forEach { c ->
-                            OcFilterChip(
-                                selected = category.trim() == c,
-                                onClick = { category = if (category.trim() == c) "" else c },
-                                label = { Text(c) },
-                            )
-                        }
-                    }
-                }
-                TextField(
-                    value = category,
-                    onValueChange = { category = it },
-                    label = tr(R.string.art_category),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                /*
-                 * ── 标签 ────────────────────────────────────────────────
-                 *
-                 * 和上面两个不一样：作品和分类是「这篇在哪儿」，标签是
-                 * 「这篇里有什么」。后者天然是多值的，而且跨卷跨分类。
-                 *
-                 * 输入时 `#` 会被吃掉 —— 作者习惯打 #唐，存进去的应该是「唐」，
-                 * 否则筛选时 `#唐` 和 `唐` 会变成两个标签。
-                 */
-                Text(
-                    tr(R.string.art_tags),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                /*
-                 * 正文里写的 #标签 单独列一行、不可点。
-                 *
-                 * 它们不存进 tags（存了删不掉），所以这里只能看不能删 ——
-                 * 要改就去正文改那几个字。不说清楚的话，用户会以为这里是坏的。
-                 */
-                if (inline.isNotEmpty()) {
-                    Text(
-                        tr(R.string.art_tags_inline, inline.joinToString(" ") { "#$it" }),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline,
-                    )
-                }
-                if (tags.isNotEmpty()) {
-                    Column {
-                        tags.forEach { t ->
-                            OcAssistChip(
-                                onClick = { tags = tags - t },
-                                label = { Text("$t ×") },
-                                modifier = Modifier.padding(end = Spacing.sm, bottom = Spacing.xs),
-                            )
-                        }
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextField(
-                        value = tagInput,
-                        onValueChange = { tagInput = it },
-                        label = tr(R.string.art_tag_hint),
-
-                        useLabelAsPlaceholder = true,
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(tr(R.string.art_tag_add), enabled = tagInput.isNotBlank(),
-                        onClick = {
-                            val t = tagInput.trim().trimStart('#').trim()
-                            if (t.isNotBlank() && t !in tags) tags = tags + t
-                            tagInput = ""
-                        },)
-                }
-                /* ── 排版（全局，点了就生效，不等确定） ── */
-                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                Text(
-                    tr(R.string.art_layout),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        tr(R.string.art_indent),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Switch(checked = indent, onCheckedChange = { onLayout(it, fontScale) })
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                ) {
-                    Text(
-                        tr(R.string.art_font),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    listOf(
-                        R.string.art_font_small,
-                        R.string.art_font_mid,
-                        R.string.art_font_large,
-                    ).forEachIndexed { i, res ->
-                        OcFilterChip(
-                            selected = fontScale == i,
-                            onClick = { onLayout(indent, i) },
-                            label = { Text(tr(res)) },
-                        )
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-
-                if (linkedOcs.isNotEmpty()) {
-                    Text(
-                        tr(R.string.art_linked_n, linkedOcs.size),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    /*
-                     * 可点 = 可以取消引用。
-                     *
-                     * 关联原来只能加不能减：正文里删掉「@李世民」之后，linkedOcIds
-                     * 里那条还在（保存时取并集，为的是角色改名后靠 id 不断链），
-                     * 角色页于是继续显示「他被写进这篇」。
-                     *
-                     * 取消不能只是删 id —— 下次保存扫描正文又会加回来。真正的
-                     * 「取消引用」是把正文里的 @ 也去掉，这样扫描才扫不到。
-                     */
-                    Column {
-                        linkedOcs.forEach { oc ->
-                            OcAssistChip(
-                                onClick = { onUnlink(oc) },
-                                label = {
-                                    Text(oc.name.ifBlank { tr(R.string.ed_untitled) } + " ×")
-                                },
-                                modifier = Modifier.padding(end = Spacing.sm, bottom = Spacing.xs),
-                            )
-                        }
-                    }
-                    Text(
-                        tr(R.string.art_unlink_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline,
-                    )
-                }
-                if (worlds.isNotEmpty()) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                    Text(
-                        tr(R.string.art_worlds),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    /* 勾选式而不是搜索式：世界条目通常十几个，一屏就摆得下 */
-                    worlds.forEach { w ->
-                        val on = w.id in worldIds
-                        OcAssistChip(
-                            onClick = {
-                                worldIds = if (on) worldIds - w.id else worldIds + w.id
-                            },
-                            label = {
-                                Text(
-                                    w.title.ifBlank { tr(R.string.ed_untitled) } +
-                                        if (on) " ✓" else ""
-                                )
-                            },
-                            modifier = Modifier.padding(end = Spacing.sm, bottom = Spacing.xs),
-                        )
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                /*
-                 * 挂到时间轴。
-                 *
-                 * ── 为什么选「事件」而不是自由挑年月日 ──────────────────
-                 *
-                 * `Article.stamp` 是 Stamp（年月日），但时间轴上显示文章靠的是
-                 * 「和某个事件的 stamp 相等」。让用户自由填日期，很容易填出一个
-                 * 轴上根本不存在的事件点 —— 那篇文章就永远不出现了，而且看不
-                 * 出哪里错。
-                 *
-                 * 所以候选列表直接给事件：选中的是那个事件的 stamp，天然对得上。
-                 */
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        tr(R.string.art_moment),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
-                    )
-                    OcTextButtonEx(stamp?.let { TimelineMath.timelineStampLabel(eras, it) }
-                                ?: tr(R.string.art_moment_none), onClick = { showMoment = true })
-                    if (stamp != null) {
-                        OcTextButtonEx(tr(R.string.stamp_clear), onClick = { onStamp(null) }, contentColor = MaterialTheme.colorScheme.outline)
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                /*
-                 * 另存为。
-                 *
-                 * 文章没有版本历史（自动保存会把库写爆），所以「改坏了」的
-                 * 唯一退路就是提前留个副本。放在这里而不是顶栏：顶栏已经
-                 * 挤了三个图标，而且这不是每天都会做的动作。
-                 */
-                OcTextButtonEx(tr(R.string.art_copy), onClick = onDuplicate)
-            }
-        },
-        confirmButton = {
-            TextButton(tr(R.string.ans_save), onClick = {
-                onChange(
-                    article.copy(
-                        book = book.trim(),
-                        category = category.trim(),
-                        tags = tags,
-                        linkedWorldIds = worldIds,
-                    )
-                )
-                onDismiss()
-            })
-        },
-        dismissButton = {
-            TextButton(tr(R.string.cancel), onClick = onDismiss)
-        },
-    )
-
-    if (showMoment) {
-        val ordered = remember(events, eras) { TimelineMath.sorted(eras, events) }
-        OcDialog(
-            onDismissRequest = { showMoment = false },
-            title = { Text(tr(R.string.art_moment_pick)) },
-            text = {
-                if (ordered.isEmpty()) {
-                    Text(
-                        tr(R.string.art_moment_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                        items(ordered) { ev ->
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        onStamp(ev.stamp)
-                                        showMoment = false
-                                    }
-                                    .padding(vertical = Spacing.sm),
-                            ) {
-                                Text(
-                                    ev.title.ifBlank { tr(R.string.art_moment_untitled) },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                                Text(
-                                    TimelineMath.timelineStampLabel(eras, ev.stamp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.outline,
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(tr(R.string.label_close), onClick = { showMoment = false })
-            },
-        )
-    }
-}
-
-/** 挑一个角色插进正文。插的是 `@名字`，落在光标处 */
-@Composable
-private fun MentionDialog(
-    ocs: List<Oc>,
-    onDismiss: () -> Unit,
-    onPick: (String) -> Unit,
-) {
-    var q by remember { mutableStateOf("") }
-    val hits = remember(q, ocs) {
-        val base = if (q.isBlank()) ocs
-        else ocs.filter { it.name.contains(q, true) || it.subtitle.contains(q, true) }
-        base.sortedBy { it.name }.take(60)
-    }
-    OcDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(tr(R.string.art_mention_title)) },
-        text = {
-            Column {
-                TextField(
-                    value = q,
-                    onValueChange = { q = it },
-                    label = tr(R.string.art_mention_search),
-
-                    useLabelAsPlaceholder = true,
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(Spacing.sm))
-                if (hits.isEmpty()) {
-                    Text(
-                        tr(R.string.art_mention_none),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    LazyColumn(Modifier.heightIn(max = 280.dp)) {
-                        items(hits, key = { it.id }) { oc ->
-                            Column(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onPick(oc.name) }
-                                    .padding(vertical = Spacing.sm),
-                            ) {
-                                Text(
-                                    oc.name.ifBlank { tr(R.string.art_untitled) },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                                if (oc.subtitle.isNotBlank()) {
-                                    Text(
-                                        oc.subtitle,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(tr(R.string.cancel), onClick = onDismiss)
-        },
-    )
-}
-
-/**
- * 本篇涉及的设定速查。
- *
- * ── 为什么不是「正文里悬停看卡片」 ──────────────────────────
- * 那个形态在移动端做不了：正文是 BasicTextField，它不支持点击文本内的某个词。
- * 要做得换成自绘文本或富文本，等于推翻「一条记录一篇正文」的存储基础 ——
- * 而那套基础（可 diff、可同步、可回滚）比一个悬浮卡值钱得多。
- *
- * 退一步的做法：把本篇关联的角色和世界列出来，点一下跳过去。
- * 「写作时忘了设定」这个痛点是真的，但解法不必是富文本。
- */
-@Composable
-private fun CastDialog(
-    article: Article,
-    ocs: List<Oc>,
-    worlds: List<WorldEntry>,
-    eras: List<Era>,
-    onOpenOc: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val cast = remember(article.linkedOcIds, ocs) {
-        article.linkedOcIds.mapNotNull { id -> ocs.firstOrNull { it.id == id } }
-    }
-    val places = remember(article.linkedWorldIds, worlds) {
-        article.linkedWorldIds.mapNotNull { id -> worlds.firstOrNull { it.id == id } }
-    }
-    /* 文章挂了时刻，年龄按那一刻算 —— 不然 618 年这一篇会显示他今天的岁数 */
-    val atLabel = article.stamp?.let { TimelineMath.timelineStampLabel(eras, it) }
-
-    OcDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(tr(R.string.art_cast_title)) },
-        text = {
-            Column(
-                Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-            ) {
-                if (atLabel != null) {
-                    Text(
-                        tr(R.string.art_cast_at, atLabel),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(Modifier.height(Spacing.tight))
-                }
-                if (cast.isEmpty() && places.isEmpty()) {
-                    Text(
-                        tr(R.string.art_cast_empty),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    cast.forEach { oc ->
-                        val age = article.stamp?.let {
-                            TimelineMath.ageAt(eras, oc.birth, oc.death, it)
-                        }
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    onOpenOc(oc.id)
-                                    onDismiss()
-                                }
-                                .padding(vertical = Spacing.sm),
-                        ) {
-                            Text(
-                                oc.name.ifBlank { tr(R.string.ed_untitled) },
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            val bits = listOfNotNull(
-                                oc.subtitle.takeIf { it.isNotBlank() },
-                                age?.let { tr(R.string.art_cast_age, it) },
-                            )
-                            if (bits.isNotEmpty()) {
-                                Text(
-                                    bits.joinToString(" · "),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                    if (places.isNotEmpty()) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                        Spacer(Modifier.height(Spacing.tight))
-                        Text(
-                            tr(R.string.art_cast_worlds),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        places.forEach { w ->
-                            Text(
-                                w.title.ifBlank { tr(R.string.ed_untitled) } +
-                                    w.category.takeIf { it.isNotBlank() }
-                                        ?.let { c -> "（$c）" }.orEmpty(),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = Spacing.xs),
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(tr(R.string.label_close), onClick = onDismiss)
-        },
-    )
 }

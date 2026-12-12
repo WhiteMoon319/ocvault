@@ -53,7 +53,8 @@ fun outlineOf(body: String): List<OutlineItem> {
          * CRLF 会差一位 —— 只影响光标落在哪一列，不影响跳到哪一行，不值得为它
          * 多扫一遍正文。
          */
-        offset += line.length + 1
+        offset += line.length
+        if (body.startsWith("\r\n", offset)) offset += 2 else offset++
     }
     return out
 }
