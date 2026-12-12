@@ -48,23 +48,7 @@ object GalleryStore {
     suspend fun encode(ctx: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
         runCatching {
             /* 先只量尺寸，不解码像素 —— 直接解原图很容易 OOM */
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            ctx.contentResolver.openInputStream(uri)?.use {
-                BitmapFactory.decodeStream(it, null, bounds)
-            } ?: return@runCatching null
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
-
-            var sample = 1
-            while (bounds.outWidth / sample > MAX_SIDE * 2 ||
-                bounds.outHeight / sample > MAX_SIDE * 2
-            ) {
-                sample *= 2
-            }
-
-            val decoded = ctx.contentResolver.openInputStream(uri)?.use {
-                BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
-            } ?: return@runCatching null
-
+            val decoded = decodePhoto(ctx, uri, MAX_SIDE) ?: return@runCatching null
             val scaled = scaleTo(decoded, MAX_SIDE)
             if (scaled !== decoded) decoded.recycle()
 

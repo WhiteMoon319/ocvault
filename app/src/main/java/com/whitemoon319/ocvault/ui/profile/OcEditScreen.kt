@@ -657,7 +657,7 @@ fun OcEditScreen(
                         )
                         if (oc.avatar.isNotBlank()) {
                             OcTextButtonEx(tr(R.string.ed_avatar_remove), onClick = {
-                                    AvatarStore.delete(ctx, oc.avatar)
+                                    AvatarStore.evict(oc.avatar)
                                     draft = oc.copy(avatar = "")
                                 },
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp), contentColor = MaterialTheme.colorScheme.error)

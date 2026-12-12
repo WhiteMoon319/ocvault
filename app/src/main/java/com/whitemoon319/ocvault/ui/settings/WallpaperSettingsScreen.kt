@@ -100,6 +100,8 @@ fun WallpaperSettingsScreen(onBack: () -> Unit) {
             val source = path?.let { Backdrop.decodeSource(it) }
             if (path != null && source != null) {
                 cropState.initialized = false
+                cropState.restoredScreenW = 0f
+                cropState.restoredScreenH = 0f
                 cropPathState.value = path
                 cropSource = source
             } else {
@@ -115,7 +117,7 @@ fun WallpaperSettingsScreen(onBack: () -> Unit) {
         if (cropSource != null) return@LaunchedEffect
         val restored = Backdrop.decodeSource(path)
         if (restored != null) {
-            cropState.initialized = false
+            cropState.initialized = cropState.restoredScreenW > 0f && cropState.restoredScreenH > 0f
             cropSource = restored
         } else {
             cropPathState.value = null
@@ -244,12 +246,14 @@ fun WallpaperSettingsScreen(onBack: () -> Unit) {
                 Backdrop.clearSourceCache(ctx)
             },
             onConfirm = { cropped ->
-                val saved = Backdrop.saveCropped(ctx, cropped)
-                cropped.recycle()
-                cropSource = null
-                cropPathState.value = null
-                Backdrop.clearSourceCache(ctx)
-                if (!saved) Toast.makeText(ctx, importFailed, Toast.LENGTH_SHORT).show()
+                val saved = try { Backdrop.saveCropped(ctx, cropped) } finally { cropped.recycle() }
+                if (saved) {
+                    cropSource = null
+                    cropPathState.value = null
+                    Backdrop.clearSourceCache(ctx)
+                } else {
+                    Toast.makeText(ctx, importFailed, Toast.LENGTH_SHORT).show()
+                }
             },
         )
     }

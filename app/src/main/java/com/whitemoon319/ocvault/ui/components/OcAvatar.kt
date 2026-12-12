@@ -12,11 +12,12 @@ import com.whitemoon319.ocvault.ui.design.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -49,11 +50,10 @@ fun OcAvatar(
      * BitmapFactory.decodeFile，跑在组合线程上。列表一滚，每张新进来的
      * 卡片都要在主线程解一次 JPEG。
      */
-    val bmp by produceState(
-        initialValue = remember(oc.avatar) { AvatarStore.peek(oc.avatar) },
-        key1 = oc.avatar,
-    ) {
-        if (value == null) value = AvatarStore.loadAsync(ctx, oc.avatar)
+    val bmp by key(oc.avatar) {
+        produceState(initialValue = AvatarStore.peek(oc.avatar)) {
+            if (value == null && oc.avatar.isNotBlank()) value = AvatarStore.loadAsync(ctx, oc.avatar)
+        }
     }
     val accent = Color(oc.colorArgb.normalizedAccent().toInt())
     val textSize = with(LocalDensity.current) { (size * 0.40f).toSp() }
@@ -81,7 +81,7 @@ fun OcAvatar(
         } else {
             Text(
                 text = initialOf(oc.name),
-                color = Color.White,
+                color = if (accent.luminance() > 0.179f) Color.Black else Color.White,
                 fontSize = textSize,
                 fontWeight = FontWeight.SemiBold,
             )

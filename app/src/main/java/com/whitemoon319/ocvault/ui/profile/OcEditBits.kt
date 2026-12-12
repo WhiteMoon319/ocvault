@@ -116,7 +116,7 @@ import com.whitemoon319.ocvault.ui.timeline.stampText
  * 不必再各自想一遍「空字符串算不算一个标签」。
  */
 @Composable
-internal fun TagEditor(tags: List<String>, onChange: (List<String>) -> Unit) {
+internal fun TagEditor(tags: List<String>, editable: Boolean, onChange: (List<String>) -> Unit) {
     var input by remember { mutableStateOf("") }
     val add = {
         val v = input.trim()
@@ -153,6 +153,7 @@ internal fun TagEditor(tags: List<String>, onChange: (List<String>) -> Unit) {
             ) {
                 tags.forEach { t ->
                     OcAssistChip(
+                        enabled = editable,
                         onClick = { onChange(tags - t) },
                         label = { Text(t) },
                         trailingIcon = {
@@ -167,7 +168,7 @@ internal fun TagEditor(tags: List<String>, onChange: (List<String>) -> Unit) {
             }
         }
         Spacer(Modifier.height(Spacing.tight))
-        TextField(
+        if (editable) TextField(
             value = input,
             onValueChange = { input = it },
             modifier = Modifier.fillMaxWidth(),
@@ -197,8 +198,14 @@ internal fun TagEditor(tags: List<String>, onChange: (List<String>) -> Unit) {
  * 作者至少知道「这里有一张，但读不出来」。
  */
 @Composable
-internal fun GalleryThumb(b64: String, onRemove: () -> Unit) {
-    val bitmap = remember(b64) { GalleryStore.decode(b64)?.asImageBitmap() }
+internal fun GalleryThumb(b64: String, editable: Boolean, onRemove: () -> Unit) {
+    val bitmap = androidx.compose.runtime.key(b64) {
+        androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(null) {
+            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                GalleryStore.decode(b64)?.asImageBitmap()
+            }
+        }.value
+    }
     Box {
         if (bitmap != null) {
             Image(
@@ -218,7 +225,7 @@ internal fun GalleryThumb(b64: String, onRemove: () -> Unit) {
             )
         }
         /* 删除按钮压在右上角：72dp 的缩略图上不另起一行 */
-        IconButton(
+        if (editable) IconButton(
             onClick = onRemove,
             modifier = Modifier
                 .align(Alignment.TopEnd)

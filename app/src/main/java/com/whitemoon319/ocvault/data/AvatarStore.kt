@@ -39,9 +39,7 @@ object AvatarStore {
      * 中心裁正方形再缩放：头像框是圆的，直接拉伸会把人脸压扁。
      */
     fun save(ctx: Context, ocId: String, uri: Uri): String? = runCatching {
-        val full = ctx.contentResolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it)
-        } ?: return null
+        val full = decodePhoto(ctx, uri, SIDE) ?: return null
 
         val side = minOf(full.width, full.height)
         val square = Bitmap.createBitmap(full, (full.width - side) / 2, (full.height - side) / 2, side, side)
@@ -106,9 +104,7 @@ object AvatarStore {
      */
     suspend fun encodeInline(ctx: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
         runCatching {
-            val full = ctx.contentResolver.openInputStream(uri)?.use {
-                BitmapFactory.decodeStream(it)
-            } ?: return@runCatching null
+            val full = decodePhoto(ctx, uri, SIDE) ?: return@runCatching null
             val side = minOf(full.width, full.height)
             val square = Bitmap.createBitmap(full, (full.width - side) / 2, (full.height - side) / 2, side, side)
             val scaled = Bitmap.createScaledBitmap(square, SIDE, SIDE, true)
@@ -142,17 +138,18 @@ object AvatarStore {
     suspend fun loadAsync(ctx: Context, name: String): ImageBitmap? =
         withContext(Dispatchers.IO) { load(ctx, name) }
 
-    fun delete(ctx: Context, name: String) {
-        if (name.isBlank()) return
-        cache.remove(name)
-        runCatching { fileOf(ctx, name).delete() }
+    // 旧档案和历史版本仍可能引用磁盘文件。
+    fun evict(name: String) {
+        if (name.isNotBlank()) cache.remove(keyOf(name))
     }
+
+    fun clearCache() = cache.evictAll()
+
 }
 
 /** 取名字的第一个字做回退头像。中文取一个字，英文取首字母大写 */
 fun initialOf(name: String): String {
     val t = name.trim()
     if (t.isEmpty()) return "?"
-    val first = t.first()
-    return if (first.isLetter()) first.uppercase() else first.toString()
+    return t.substring(0, Character.charCount(t.codePointAt(0))).uppercase()
 }
