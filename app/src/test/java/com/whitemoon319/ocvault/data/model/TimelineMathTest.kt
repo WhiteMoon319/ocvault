@@ -209,4 +209,43 @@ class TimelineMathTest {
         val at = stamp(620, month = 3, day = 1)
         assertEquals(19, TimelineMath.ageAt(eras, birth, null, at))
     }
+
+    @Test fun laterEditsAndDeletionOfAddedField() {
+        val events = listOf(
+            event("a", 1, mapOf("oc" to mapOf("+颜色" to "白"))),
+            event("b", 2, mapOf("oc" to mapOf("f:ov-颜色" to "黑"))),
+            event("c", 3, mapOf("oc" to mapOf("-ov-颜色" to ""))),
+        )
+        fun at(year: Long) = TimelineMath.applyOverrides(Oc(),
+            TimelineMath.overridesAt(eras, events, stamp(year), "oc"))
+        assertEquals("白", at(1).fields.single().value)
+        assertEquals("黑", at(2).fields.single().value)
+        assertTrue(at(3).fields.isEmpty())
+    }
+
+    @Test fun sameStampEditsPreserveOtherCharactersAndEventMetadata() {
+        val original = Timeline(eras = eras, events = listOf(
+            event("a", 1, mapOf("oc" to mapOf("role" to "A"))).copy(action = "出发"),
+            event("b", 1, mapOf("oc" to mapOf("role" to "B"), "other" to mapOf("role" to "C"))),
+        ))
+        val edited = TimelineMath.replaceMoment(original, "oc", stamp(1), mapOf("role" to "D"))
+        assertEquals("D", TimelineMath.overridesAt(eras, edited.events, stamp(1), "oc")["role"])
+        val cleared = TimelineMath.replaceMoment(edited, "oc", stamp(1), emptyMap(), clear = true)
+        assertTrue(TimelineMath.overridesAt(eras, cleared.events, stamp(1), "oc").isEmpty())
+        assertEquals("C", TimelineMath.overridesAt(eras, cleared.events, stamp(1), "other")["role"])
+        assertEquals("出发", cleared.events.first().action)
+    }
+
+    @Test fun projectedCastMatchesIndividualHistoryAndRetainsBaseline() {
+        val cast = listOf(Oc(id = "a", name = "旧名"), Oc(id = "b", name = "乙"))
+        val timeline = Timeline(eras = eras, events = listOf(
+            event("2", 3, mapOf("a" to mapOf("name" to "未来"))),
+            event("1", 1, mapOf("a" to mapOf("name" to "新名", "role" to "主角"))),
+        ))
+        val projected = TimelineMath.castAt(cast, timeline, stamp(2))
+        assertEquals("新名", projected.first().name)
+        assertEquals("主角", projected.first().role)
+        assertEquals(cast.last(), projected.last())
+        assertEquals("旧名", TimelineMath.castAt(cast, timeline, null).first().name)
+    }
 }

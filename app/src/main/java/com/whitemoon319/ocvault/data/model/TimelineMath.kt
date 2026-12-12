@@ -125,6 +125,72 @@ object TimelineMath {
         return age.coerceAtLeast(0).toInt()
     }
 
+    // A field created at a previous moment has a generated id "ov-<name>".
+    // Fold later edits into its creation entry so projection cannot resurrect it.
+    private fun mergeFields(acc: MutableMap<String, String>, changes: Map<String, String>) {
+        changes.forEach { (key, value) ->
+            val added = when {
+                key.startsWith("f:ov-") -> "+" + key.removePrefix("f:ov-")
+                key.startsWith("-ov-") -> "+" + key.removePrefix("-ov-")
+                else -> null
+            }
+            when {
+                added == null || added !in acc -> acc[key] = value
+                key.startsWith(KEY_FIELD_DEL) -> acc.remove(added)
+                else -> acc[added] = value
+            }
+        }
+    }
+
+    /** Project the whole cast with one chronological traversal, before searching or sorting. */
+    fun castAt(ocs: List<Oc>, timeline: Timeline, at: Stamp?): List<Oc> {
+        val key = at?.let { orderKey(timeline.eras, it) } ?: return ocs
+        val changes = mutableMapOf<String, MutableMap<String, String>>()
+        for (event in sorted(timeline.eras, timeline.events)) {
+            val time = orderKey(timeline.eras, event.stamp) ?: continue
+            if (time > key) break
+            event.overrides.forEach { (id, fields) ->
+                mergeFields(changes.getOrPut(id) { linkedMapOf() }, fields)
+            }
+        }
+        return ocs.map { oc -> changes[oc.id]?.let { applyOverrides(oc, it) } ?: oc }
+    }
+
+    fun replaceMoment(timeline: Timeline, target: String, stamp: Stamp,
+                      overlay: Map<String, String>, clear: Boolean = false): Timeline {
+        val key = orderKey(timeline.eras, stamp) ?: return timeline
+        val same = timeline.events.filter { orderKey(timeline.eras, it.stamp) == key }
+        val owner = same.filter { target in it.overrides }.maxByOrNull { it.id }
+            ?: same.maxByOrNull { it.id }
+        if (owner == null) {
+            if (overlay.isEmpty()) return timeline
+            val event = TimelineEvent(stamp = stamp, overrides = mapOf(target to overlay))
+            return timeline.copy(events = timeline.events + event)
+        }
+        // Keep existing fields on their original event when several events share a stamp.
+        val lastOwner = mutableMapOf<String, String>()
+        same.sortedBy { it.id }.forEach { event ->
+            event.overrides[target].orEmpty().keys.forEach { lastOwner[it] = event.id }
+        }
+        val events = timeline.events.mapNotNull { event ->
+            if (orderKey(timeline.eras, event.stamp) != key) return@mapNotNull event
+            val fields = event.overrides[target].orEmpty().filterKeys { it in overlay }.toMutableMap()
+            overlay.forEach { (key, value) ->
+                if ((lastOwner[key] ?: owner.id) == event.id) fields[key] = value
+            }
+            val next = if (fields.isEmpty()) event.overrides - target
+                else event.overrides + (target to fields)
+            if (next == event.overrides && !(clear && event.id == owner.id)) return@mapNotNull event
+            if (clear && next.isEmpty() && event.title.isBlank() && event.note.isBlank() &&
+                event.action.isBlank() && event.group.isBlank() && event.actorIds.isEmpty() &&
+                event.causeIds.isEmpty() && timeline.events.none { event.id in it.causeIds }) {
+                return@mapNotNull null
+            }
+            event.copy(overrides = next, updatedAt = nowMs())
+        }
+        return timeline.copy(events = events)
+    }
+
     /**
      * 某一时刻，某个条目的**状态覆盖**（累加值）。
      *
@@ -164,7 +230,7 @@ object TimelineMath {
              * 如果用户重建了同名纪元，坐标会重新对上，它自动恢复参与计算。
              */
             val k = orderKey(eras, e.stamp) ?: return@forEach
-            if (k <= atKey) e.overrides[targetId]?.let { acc.putAll(it) }
+            if (k <= atKey) e.overrides[targetId]?.let { mergeFields(acc, it) }
         }
         return acc
     }
@@ -382,7 +448,7 @@ object TimelineMath {
             val k = orderKey(eras, e.stamp) ?: return@forEach
             if (k >= key) return@forEach
             e.overrides.forEach { (t, ov) ->
-                before.getOrPut(t) { HashMap() }.putAll(ov)
+                mergeFields(before.getOrPut(t) { HashMap() }, ov)
             }
         }
         val out = ArrayList<FieldChange>()

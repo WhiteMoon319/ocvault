@@ -218,21 +218,21 @@ internal fun StampDialog(
                         onValueChange = { year = it.filter(Char::isDigit) },
                         label = tr(R.string.tl_year),
                         singleLine = true,
-                        modifier = Modifier.width(110.dp),
+                        modifier = Modifier.weight(1.3f),
                     )
                     TextField(
                         value = month,
                         onValueChange = { month = it.filter(Char::isDigit).take(2) },
                         label = tr(R.string.tl_month),
                         singleLine = true,
-                        modifier = Modifier.width(84.dp),
+                        modifier = Modifier.weight(1f),
                     )
                     TextField(
                         value = day,
                         onValueChange = { day = it.filter(Char::isDigit).take(2) },
                         label = tr(R.string.tl_day),
                         singleLine = true,
-                        modifier = Modifier.width(84.dp),
+                        modifier = Modifier.weight(1f),
                     )
                 }
                 Text(
@@ -245,8 +245,14 @@ internal fun StampDialog(
         confirmButton = {
             TextButton(tr(R.string.tl_save), onClick = { onConfirm(stamp) },
                 /* 年都不填就没有时间点可言 —— 与其存一个 0 年，不如不让保存 */
-                enabled = stamp.year != 0L,)
+                enabled = validStampInput(year, month, day),)
         },
         dismissButton = { TextButton(tr(R.string.tl_cancel), onClick = onDismiss) },
     )
+}
+internal fun validStampInput(year: String, month: String, day: String): Boolean {
+    val y = year.toLongOrNull() ?: return false
+    val m = month.ifBlank { "0" }.toIntOrNull() ?: return false
+    val d = day.ifBlank { "0" }.toIntOrNull() ?: return false
+    return y != 0L && m in 0..12 && d in 0..31 && (m != 0 || d == 0)
 }

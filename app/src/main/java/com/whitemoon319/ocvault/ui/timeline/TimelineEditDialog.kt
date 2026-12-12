@@ -144,7 +144,7 @@ internal fun TimelineEditDialog(
                         onValueChange = { year = it.filter(Char::isDigit) },
                         label = tr(R.string.tl_year),
                         singleLine = true,
-                        modifier = Modifier.width(96.dp),
+                        modifier = Modifier.weight(1.3f),
                     )
                     Spacer(Modifier.width(Spacing.tight))
                     TextField(
@@ -152,7 +152,7 @@ internal fun TimelineEditDialog(
                         onValueChange = { month = it.filter(Char::isDigit).take(2) },
                         label = tr(R.string.tl_month),
                         singleLine = true,
-                        modifier = Modifier.width(76.dp),
+                        modifier = Modifier.weight(1f),
                     )
                     Spacer(Modifier.width(Spacing.tight))
                     TextField(
@@ -160,7 +160,7 @@ internal fun TimelineEditDialog(
                         onValueChange = { day = it.filter(Char::isDigit).take(2) },
                         label = tr(R.string.tl_day),
                         singleLine = true,
-                        modifier = Modifier.width(76.dp),
+                        modifier = Modifier.weight(1f),
                     )
                 }
 
