@@ -330,6 +330,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     val timelineEditor = TimelineEditor(repo, scope, _timeline)
     val sync = SyncController(app as OcApp, scope, currentProjectId, _timeline, timelineEditor)
+    val unreadable = repo.unreadable
     val ai = AiController(app as OcApp, scope, currentProjectId, timeline, ocs, answers)
 
     init {

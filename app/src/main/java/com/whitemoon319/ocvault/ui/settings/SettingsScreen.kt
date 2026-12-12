@@ -182,6 +182,7 @@ fun SettingsScreen(
      * 结果不用对话框，就在那一行的说明文字里换一句：导出是低风险动作，
      * 弹窗反而打断。但要**说出来**——写失败却不吭声，用户会以为备份好了。
      */
+    val unreadable by vm.unreadable.collectAsStateWithLifecycle()
     val exportScope = rememberCoroutineScope()
     var exportNote by remember { mutableStateOf<Int?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(
@@ -599,6 +600,7 @@ fun SettingsScreen(
                              * 确认；失败同理，他至少知道备份没做成。
                              */
                             description = exportNote?.let { tr(it) }
+                                ?: unreadable?.let { tr(R.string.unreadable_record, it) }
                                 ?: tr(R.string.set_export_hint),
                             onClick = {
                                 exportLauncher.launch(

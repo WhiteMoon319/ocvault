@@ -154,14 +154,16 @@ private fun ConflictBlock(
          * （fields / tags）不在这里，理由见 ConflictMerge 的注释。
          */
         val choices = remember(c.id) { ConflictMerge.choices(c.localPayload, c.serverPayload) }
-        if (choices.isNotEmpty()) {
+        if (c.localDeleted) Text(tr(R.string.conf_deleted_local))
+        if (c.serverDeleted) Text(tr(R.string.conf_deleted_remote))
+        if (!c.localDeleted && !c.serverDeleted && choices.isNotEmpty()) {
             MergePicks(c, choices, onMerge)
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             ActionButton(tr(R.string.conf_keep_local)) { onKeepLocal(c) }
             ActionButton(tr(R.string.conf_keep_server)) { onKeepServer(c) }
-            ActionButton(tr(R.string.conf_keep_both)) { onKeepBoth(c) }
+            if (!c.localDeleted && !c.serverDeleted) ActionButton(tr(R.string.conf_keep_both)) { onKeepBoth(c) }
         }
     }
 }

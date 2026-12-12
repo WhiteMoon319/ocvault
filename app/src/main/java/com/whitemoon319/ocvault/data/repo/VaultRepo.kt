@@ -20,11 +20,6 @@ import com.whitemoon319.ocvault.data.model.logId
 import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.data.model.nowMs
 import com.whitemoon319.ocvault.data.model.todayKey
-import com.whitemoon319.ocvault.data.db.ItemVersionEntity
-import com.whitemoon319.ocvault.data.net.SyncRecord
-import com.whitemoon319.ocvault.data.sync.MergeDecision
-import com.whitemoon319.ocvault.data.sync.MergePolicy
-import com.whitemoon319.ocvault.data.sync.PayloadDelta
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -56,6 +51,7 @@ class VaultRepo(
     private val items = db.items()
     private val conflicts = db.conflicts()
     private val syncState = db.syncState()
+    internal val syncStore = SyncStore(db, uid)
     val versionStore = VersionHistory(db, uid)
 
     private val json = Json {
@@ -366,7 +362,7 @@ class VaultRepo(
                         "updatedAt" to JsonPrimitive(e.clientUpdatedAt),
                         "payload" to (
                             runCatching { json.parseToJsonElement(e.payload) }.getOrNull()
-                                ?: JsonObject(emptyMap())
+                                ?: JsonPrimitive(e.payload)
                             ),
                     )
                 )
@@ -445,7 +441,7 @@ class VaultRepo(
     suspend fun deleteAnswer(id: String) = items.tombstone(uid, id, nowMs())
 
     /** 冲突处置：留本地版本（覆盖服务端）或留服务端版本（丢弃本地改动） */
-    suspend fun resolveConflict(conflict: ConflictEntity, keepLocal: Boolean) {
+    suspend fun resolveConflict(conflict: ConflictEntity, keepLocal: Boolean) = db.withTransaction {
         if (keepLocal) {
             // 保留本地 payload，但把 rev 抬到服务端之上，下次推送才不会又被判冲突
             val prev = items.get(uid, conflict.itemId)
@@ -453,7 +449,7 @@ class VaultRepo(
                 items.upsert(
                     prev.copy(
                         rev = conflict.serverRev,
-                        payload = conflict.localPayload,
+                        serverSeq = conflict.serverSeq,
                         dirty = true,
                         updatedAt = nowMs(),
                     )
@@ -467,6 +463,7 @@ class VaultRepo(
                         rev = conflict.serverRev,
                         serverSeq = conflict.serverSeq,
                         payload = conflict.serverPayload,
+                        deleted = conflict.serverDeleted,
                         dirty = false,
                         updatedAt = nowMs(),
                     )
@@ -487,10 +484,10 @@ class VaultRepo(
      *   否则一推又被判冲突。
      * - `dirty = true`：合并结果是**没推过**的新内容，必须让同步送上去。
      */
-    suspend fun resolveConflictWith(conflict: ConflictEntity, payload: String) {
+    suspend fun resolveConflictWith(conflict: ConflictEntity, payload: String) = db.withTransaction {
         val prev = items.get(uid, conflict.itemId) ?: run {
             conflicts.markResolved(conflict.id)
-            return
+            return@withTransaction
         }
         items.upsert(
             prev.copy(
@@ -544,16 +541,16 @@ class VaultRepo(
                     val hitField = oc.fields.firstOrNull { it.value.contains(q, true) }
                     when {
                         oc.name.contains(q, true) ->
-                            SearchHit(oc.id, Kind.Oc.wire, oc.name, oc.subtitle, proj(oc.projectId))
+                            SearchHit(oc.id, Kind.Oc.wire, oc.name, oc.subtitle, proj(oc.projectId), oc.projectId)
                         oc.subtitle.contains(q, true) ->
-                            SearchHit(oc.id, Kind.Oc.wire, oc.name, oc.subtitle, proj(oc.projectId))
+                            SearchHit(oc.id, Kind.Oc.wire, oc.name, oc.subtitle, proj(oc.projectId), oc.projectId)
                         oc.tags.any { it.contains(q, true) } ->
-                            SearchHit(oc.id, Kind.Oc.wire, oc.name, oc.tags.joinToString(" · "), proj(oc.projectId))
+                            SearchHit(oc.id, Kind.Oc.wire, oc.name, oc.tags.joinToString(" · "), proj(oc.projectId), oc.projectId)
                         hitField != null ->
                             SearchHit(
                                 oc.id, Kind.Oc.wire, oc.name,
                                 "${hitField.name}：${clip(hitField.value, q)}",
-                                proj(oc.projectId),
+                                proj(oc.projectId), oc.projectId,
                             )
                         else -> null
                     }
@@ -566,11 +563,11 @@ class VaultRepo(
                 .mapNotNull { w ->
                     when {
                         w.title.contains(q, true) ->
-                            SearchHit(w.id, Kind.World.wire, w.title, w.category, proj(w.projectId))
+                            SearchHit(w.id, Kind.World.wire, w.title, w.category, proj(w.projectId), w.projectId)
                         w.content.contains(q, true) ->
-                            SearchHit(w.id, Kind.World.wire, w.title, clip(w.content, q), proj(w.projectId))
+                            SearchHit(w.id, Kind.World.wire, w.title, clip(w.content, q), proj(w.projectId), w.projectId)
                         w.tags.any { it.contains(q, true) } ->
-                            SearchHit(w.id, Kind.World.wire, w.title, w.tags.joinToString(" · "), proj(w.projectId))
+                            SearchHit(w.id, Kind.World.wire, w.title, w.tags.joinToString(" · "), proj(w.projectId), w.projectId)
                         else -> null
                     }
                 }
@@ -593,14 +590,14 @@ class VaultRepo(
                     }
                     when {
                         r.typeList.any { it.contains(q, true) } ->
-                            SearchHit(r.id, Kind.Relation.wire, title, r.note, proj(r.projectId))
+                            SearchHit(r.id, Kind.Relation.wire, title, r.note, proj(r.projectId), r.projectId)
                         r.note.contains(q, true) ->
-                            SearchHit(r.id, Kind.Relation.wire, title, clip(r.note, q), proj(r.projectId))
+                            SearchHit(r.id, Kind.Relation.wire, title, clip(r.note, q), proj(r.projectId), r.projectId)
                         r.fromView.contains(q, true) || r.toView.contains(q, true) ->
                             SearchHit(
                                 r.id, Kind.Relation.wire, title,
                                 clip(if (r.fromView.contains(q, true)) r.fromView else r.toView, q),
-                                proj(r.projectId),
+                                proj(r.projectId), r.projectId,
                             )
                         else -> null
                     }
@@ -628,7 +625,7 @@ class VaultRepo(
                         /* 标题空的时候拿正文开头顶上，否则搜索结果是一条空行 */
                         a.title.ifBlank { a.body.trim().take(16) },
                         clip(a.body, q),
-                        proj(a.projectId),
+                        proj(a.projectId), a.projectId,
                     )
                 }
                 .take(limitPerKind)
@@ -706,7 +703,24 @@ class VaultRepo(
      * 只删企划本身会留下「孤儿角色」：它们在列表里看不见，但还占着库、
      * 将来还会被同步推上去。级联删更符合直觉，代价是 UI 必须二次确认。
      */
-    suspend fun deleteProject(projectId: String) {
+    suspend fun deleteWorldTree(id: String): Set<String> = db.withTransaction {
+        val all = listWorlds()
+        val root = all.firstOrNull { it.id == id } ?: return@withTransaction emptySet()
+        val children = all.filter { it.projectId == root.projectId }.groupBy { it.parentId }
+        val pending = ArrayDeque<String>()
+        val ids = mutableSetOf<String>()
+        pending.add(id)
+        while (pending.isNotEmpty()) {
+            val current = pending.removeFirst()
+            if (!ids.add(current)) continue
+            children[current].orEmpty().forEach { pending.add(it.id) }
+        }
+        val now = nowMs()
+        ids.forEach { items.tombstone(uid, it, now) }
+        ids
+    }
+
+    suspend fun deleteProject(projectId: String) = db.withTransaction {
         items.listKind(uid, Kind.Oc.wire).forEach { e ->
             if (decodeOc(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
         }
@@ -730,6 +744,7 @@ class VaultRepo(
         items.listKind(uid, Kind.WritingLog.wire).forEach { e ->
             if (decodeWritingLog(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
         }
+        items.tombstone(uid, timelineId(projectId), nowMs())
         items.tombstone(uid, projectId, nowMs())
     }
 
@@ -766,9 +781,6 @@ class VaultRepo(
     /** 取原始行（不解码成领域对象）。同步层要的是 payload 字符串本身 */
     suspend fun rawItem(id: String): ItemEntity? = items.get(uid, id)
 
-    internal val syncStore = SyncStore(db, uid)
-
-
     /**
      * 「都留」：本地版本另存成一条新记录，原条目采用服务端版本。
      *
@@ -782,7 +794,7 @@ class VaultRepo(
      * 为什么必须「都留」而不是二选一：作者可能上午改了弱点、下午改了
      * 年龄，两台设备各自同步了其中一半。让他二选一，等于逼他放弃另一半。
      */
-    suspend fun keepBothConflicts(conflict: ConflictEntity) {
+    suspend fun keepBothConflicts(conflict: ConflictEntity) = db.withTransaction {
         val obj = runCatching {
             json.parseToJsonElement(conflict.localPayload) as? JsonObject
         }.getOrNull()
@@ -830,6 +842,7 @@ class VaultRepo(
                     rev = conflict.serverRev,
                     serverSeq = conflict.serverSeq,
                     payload = conflict.serverPayload,
+                        deleted = conflict.serverDeleted,
                     dirty = false,
                     updatedAt = nowMs(),
                 )
@@ -837,6 +850,8 @@ class VaultRepo(
         }
         conflicts.markResolved(conflict.id)
     }
+
+    /* ------------------------- 内部 ------------------------- */
 
     /**
      * [history] = 要不要进版本表。默认 true；文章传 false（理由见 [saveArticle]）。
@@ -849,77 +864,29 @@ class VaultRepo(
         kind: Kind,
         payload: String,
         history: Boolean = true,
-    ): Boolean {
+    ): Boolean = db.withTransaction {
         val prev = items.get(uid, id)
-
-        /*
-         * 已经打了墓碑的记录，拒绝写入。
-         *
-         * ── 这是在修一个真实 bug：「删了之后瞬间再冒出来」 ──────────
-         *
-         * 删除按钮按下后，编辑页立刻 onBack()，而 deleteOc 和
-         * onDispose 里的「最后一道保险保存」是两个独立的协程 —— 谁先落库
-         * 取决于调度。如果保存后到，write 会把 deleted 写回 false，
-         * 记录当场复活。
-         *
-         * 堵在 write 这一层而不是只改调用方：删除路径不止一条
-         * （delete / deleteProject 级联 / deleteQuestion），而且任何
-         * 迟到的防抖保存都会走这里。漏一条就继续冒。
-         *
-         * 代价：目前没有「恢复已删记录」的功能，所以这个拒绝不会挡住
-         * 任何正常写入。将来真要做还原，得单独开一条恢复路径，
-         * 而不是让普通的 save 把墓碑冲掉。
-         */
-        if (prev?.deleted == true) return false
-
+        if (prev?.deleted == true) return@withTransaction false
         val ts = nowMs()
-
-        /*
-         * 真正的写入包在一个数据库事务里，事务内再查一次墓碑。
-         *
-         * 上面那句 `if (prev?.deleted == true) return` 只是一次快速失败 ——
-         * 它读到的 prev 是**几微秒之前**的快照，而读和写之间还隔着记版本、
-         * 算时间戳这些 IO。用户的删除完全可能恰好落在这中间：那一刻判断
-         * 已经过时，upsert 就把墓碑冲掉了。这才是「删了又冒出来」的真身 ——
-         * 不是谁的逻辑写错，是两条写入路径交错。
-         *
-         * Room 的写事务是串行的：事务内 get 到的 deleted 和随后的 upsert
-         * 之间不可能插进一条 tombstone。
-         */
-        val written = db.withTransaction {
-            if (items.get(uid, id)?.deleted == true) {
-                false
-            } else {
-                items.upsert(
-                    ItemEntity(
-                        ownerUid = uid,
-                        id = id,
-                        kind = kind.wire,
-                        // rev 在 M1 永远是 0；推送成功后由同步器回填服务端的值
-                        rev = prev?.rev ?: 0,
-                        serverSeq = prev?.serverSeq ?: 0,
-                        deleted = false,
-                        payload = payload,
-                        clientUpdatedAt = ts,
-                        updatedAt = ts,
-                        dirty = true,
-                    )
-                )
-                true
-            }
-        }
-
-        /*
-         * 历史只在两件事同时成立时记：真的写进去了，且内容确实变了。
-         *
-         * 顺序不能反。先记版本再写，遇到墓碑被拦下时就会留下一条指向
-         * 「一次没有发生的改动」的版本 —— 历史里凭空多出一版，点开跟上一版
-         * 一模一样。
-         */
-        if (history && written && prev?.payload != payload) {
+        items.upsert(
+            ItemEntity(
+                ownerUid = uid,
+                id = id,
+                kind = kind.wire,
+                // rev 在 M1 永远是 0；推送成功后由同步器回填服务端的值
+                rev = prev?.rev ?: 0,
+                serverSeq = prev?.serverSeq ?: 0,
+                deleted = false,
+                payload = payload,
+                clientUpdatedAt = ts,
+                updatedAt = ts,
+                dirty = true,
+            )
+        )
+        if (history && prev?.payload != payload) {
             versionStore.recordVersion(id, prev?.rev ?: 0, prev?.payload, payload)
         }
-        return written
+        true
     }
 
     /*
@@ -928,29 +895,44 @@ class VaultRepo(
      * 一条坏数据不该让整页打不开 —— 最坏情况是「这个人显示不出来」，
      * 而不是「App 一进列表就闪退」。真出问题时在 Logcat 里能看见是哪条。
      */
+    private val _unreadable = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val unreadable: kotlinx.coroutines.flow.StateFlow<String?> = _unreadable
+
+    private fun reportUnreadable(e: ItemEntity) {
+        _unreadable.value = "${e.kind} / ${e.id}"
+    }
+
     private fun decodeOc(e: ItemEntity): Oc? =
-        runCatching { json.decodeFromString(Oc.serializer(), e.payload) }.getOrNull()
+        runCatching { json.decodeFromString(Oc.serializer(), e.payload) }
+            .onFailure { reportUnreadable(e) }.getOrNull()
 
     private fun decodeProject(e: ItemEntity): Project? =
-        runCatching { json.decodeFromString(Project.serializer(), e.payload) }.getOrNull()
+        runCatching { json.decodeFromString(Project.serializer(), e.payload) }
+            .onFailure { reportUnreadable(e) }.getOrNull()
 
     private fun decodeArticle(e: ItemEntity): Article? =
-        runCatching { json.decodeFromString(Article.serializer(), e.payload) }.getOrNull()
+        runCatching { json.decodeFromString(Article.serializer(), e.payload) }
+            .onFailure { reportUnreadable(e) }.getOrNull()
 
     private fun decodeWritingLog(e: ItemEntity): WritingLog? =
-        runCatching { json.decodeFromString(WritingLog.serializer(), e.payload) }.getOrNull()
+        runCatching { json.decodeFromString(WritingLog.serializer(), e.payload) }
+            .onFailure { reportUnreadable(e) }.getOrNull()
 
     private fun decodeWorld(e: ItemEntity): WorldEntry? =
-        runCatching { json.decodeFromString(WorldEntry.serializer(), e.payload) }.getOrNull()
+        runCatching { json.decodeFromString(WorldEntry.serializer(), e.payload) }
+            .onFailure { reportUnreadable(e) }.getOrNull()
 
     private fun decodeRelation(e: ItemEntity): Relation? =
-        runCatching { json.decodeFromString(Relation.serializer(), e.payload) }.getOrNull()
+        runCatching { json.decodeFromString(Relation.serializer(), e.payload) }
+            .onFailure { reportUnreadable(e) }.getOrNull()
 
     private fun decodeQuestion(e: ItemEntity): Question? =
-        runCatching { json.decodeFromString(Question.serializer(), e.payload) }.getOrNull()
+        runCatching { json.decodeFromString(Question.serializer(), e.payload) }
+            .onFailure { reportUnreadable(e) }.getOrNull()
 
     private fun decodeAnswer(e: ItemEntity): AnswerLog? =
-        runCatching { json.decodeFromString(AnswerLog.serializer(), e.payload) }.getOrNull()
+        runCatching { json.decodeFromString(AnswerLog.serializer(), e.payload) }
+            .onFailure { reportUnreadable(e) }.getOrNull()
 
     companion object {
         /** M1 用固定 ownerUid；M2 登录后换成真实 user.id */
@@ -989,4 +971,5 @@ data class SearchHit(
     val title: String,
     val snippet: String,
     val project: String,
+    val projectId: String,
 )
