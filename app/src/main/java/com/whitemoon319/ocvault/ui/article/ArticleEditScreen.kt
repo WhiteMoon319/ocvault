@@ -136,7 +136,7 @@ fun ArticleEditScreen(
      * 校对任务状态。只认本文的：别的文章的结果不该在这个页面弹出来，
      * 所以下面用它之前会再比对一次 articleId。
      */
-    val polishState by vm.polish.collectAsStateWithLifecycle()
+    val polishState by vm.ai.polish.collectAsStateWithLifecycle()
 
     /*
      * 副本后缀在这里先算好。
@@ -606,7 +606,7 @@ fun ArticleEditScreen(
         ArticleAiDialog(
             state = polishState?.takeIf { it.articleId == id },
             current = field.text,
-            onStart = { mode -> vm.startPolish(id, field.text, mode) },
+            onStart = { mode -> vm.ai.startPolish(id, field.text, mode) },
             onApply = { text ->
                 /*
                  * 只在用户点「采用」时才落地。
@@ -616,12 +616,12 @@ fun ArticleEditScreen(
                  */
                 field = TextFieldValue(text, TextRange(text.length))
                 draft = a.copy(body = text)
-                vm.clearPolish()
+                vm.ai.clearPolish(id)
                 showAi = false
             },
             onDismiss = {
                 showAi = false
-                vm.clearPolish()
+                vm.ai.clearPolish(id)
             },
         )
     }
@@ -726,7 +726,7 @@ fun ArticleEditScreen(
  */
 @Composable
 private fun ArticleAiDialog(
-    state: VaultViewModel.PolishState?,
+    state: com.whitemoon319.ocvault.ui.AiController.PolishState?,
     current: String,
     onStart: (String) -> Unit,
     onApply: (String) -> Unit,

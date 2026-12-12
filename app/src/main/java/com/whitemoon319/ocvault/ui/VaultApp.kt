@@ -145,7 +145,7 @@ fun VaultApp(
      */
     var pendingHint by remember { mutableStateOf<UiHint?>(null) }
     LaunchedEffect(vm) {
-        vm.hint.collect { pendingHint = it }
+        vm.ai.hint.collect { pendingHint = it }
     }
     val hintText = pendingHint?.let { h ->
         h.raw ?: tr(h.res, *h.args.toTypedArray())

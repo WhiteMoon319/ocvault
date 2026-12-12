@@ -82,9 +82,9 @@ fun QuizScreen(vm: VaultViewModel) {
     val pickedOc: Oc? = ocs.firstOrNull { it.id == pickedOcId }
 
     /* ── AI 出题（手动触发）── */
-    val aiQuestions by vm.aiQuestions.collectAsStateWithLifecycle()
-    val aiBusy by vm.aiBusy.collectAsStateWithLifecycle()
-    val aiNote by vm.aiNote.collectAsStateWithLifecycle()
+    val aiQuestions by vm.ai.aiQuestions.collectAsStateWithLifecycle()
+    val aiBusy by vm.ai.aiBusy.collectAsStateWithLifecycle()
+    val aiNote by vm.ai.aiNote.collectAsStateWithLifecycle()
     var aiPicked by remember { mutableStateOf<QuizQuestion?>(null) }
     /* 正在改的那条回答（点任意一条记录打开） */
     var editingAnswer by remember { mutableStateOf<AnswerLog?>(null) }
@@ -178,10 +178,10 @@ fun QuizScreen(vm: VaultViewModel) {
                             onClick = {
                                 if (aiBusy) return@OcAssistChip
                                 if (aiQuestions.isNotEmpty()) {
-                                    vm.clearAi()
+                                    vm.ai.clearAi()
                                     aiPicked = null
                                 } else {
-                                    vm.requestAiQuestions()
+                                    vm.ai.requestAiQuestions()
                                 }
                             },
                             label = {

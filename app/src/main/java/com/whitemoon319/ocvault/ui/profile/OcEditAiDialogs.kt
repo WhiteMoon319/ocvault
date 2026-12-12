@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.ui.profile
 
+import com.whitemoon319.ocvault.ui.AiController
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -140,7 +141,7 @@ import com.whitemoon319.ocvault.ui.timeline.stampText
  */
 @Composable
 internal fun StructureDialog(
-    stage: VaultViewModel.StructureState?,
+    stage: AiController.StructureState?,
     /** 字段名 → 当前值。用 Map 而不是 Set，是为了能说清「这一格现在写的是什么」 */
     existing: Map<String, String>,
     onRawChange: (String) -> Unit,
@@ -348,7 +349,7 @@ internal fun StructureDialog(
  */
 @Composable
 internal fun LintDialog(
-    stage: VaultViewModel.LintState?,
+    stage: AiController.LintState?,
     onDismiss: () -> Unit,
 ) {
     val issues = stage?.issues

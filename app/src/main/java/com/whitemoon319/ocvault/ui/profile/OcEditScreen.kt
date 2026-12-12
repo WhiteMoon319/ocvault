@@ -193,8 +193,8 @@ fun OcEditScreen(
      * 可以关掉窗口、返回列表、去别的 Tab —— 请求不会跟着一起死，跑完
      * 会由 VaultApp 弹一句 Toast，并且这里的 done 一变就把结果窗口重新拉起来。
      */
-    val structureState by vm.structure.collectAsStateWithLifecycle()
-    val lintState by vm.lint.collectAsStateWithLifecycle()
+    val structureState by vm.ai.structure.collectAsStateWithLifecycle()
+    val lintState by vm.ai.lint.collectAsStateWithLifecycle()
 
     /*
      * 与这个角色有关的每日一问。
@@ -869,7 +869,7 @@ fun OcEditScreen(
                                         if (st != null && st.done) {
                                             showLint = true
                                         } else if (st?.busy != true) {
-                                            vm.startLint(
+                                            vm.ai.startLint(
                                                 oc, allOcs,
                                                 at = atStamp,
                                                 worlds = worlds,
@@ -883,7 +883,7 @@ fun OcEditScreen(
                                     enabled = moments.isNotEmpty() && myLint?.busy != true,
                                     onClick = {
                                         lintMenu = false
-                                        vm.startLint(
+                                        vm.ai.startLint(
                                             oc, allOcs,
                                             at = atStamp,
                                             mode = "timeline",
@@ -1213,9 +1213,9 @@ fun OcEditScreen(
         StructureDialog(
             stage = myStructure,
             existing = ocForStructure.fields.associate { it.name to it.value },
-            onRawChange = { vm.setStructureRaw(ocForStructure.id, it) },
+            onRawChange = { vm.ai.setStructureRaw(ocForStructure.id, it, atStamp) },
             onStart = { raw ->
-                vm.startStructure(ocForStructure.id, raw)
+                vm.ai.startStructure(ocForStructure.id, raw, atStamp)
                 /* 立刻关窗：让用户盯着转圈十秒什么也做不了，而这十秒服务端已在算钱 */
                 showStructure = false
             },
@@ -1243,7 +1243,7 @@ fun OcEditScreen(
                     .map { OcField(name = it.name, value = it.value) }
                 draft = ocForStructure.copy(fields = filled + added)
                 /* 结果用掉了，清掉状态，标签回到「拆字段」 */
-                vm.clearStructure()
+                vm.ai.clearStructure()
             },
             onDismiss = { showStructure = false },
         )
@@ -1379,4 +1379,3 @@ private fun <T> List<T>.moved(from: Int, to: Int): List<T> {
     out.add(to, out.removeAt(from))
     return out
 }
-
