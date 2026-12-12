@@ -129,7 +129,11 @@ class MainActivity : ComponentActivity() {
                  * 触发整棵子树重组太贵，FloatState 只让读它的 graphicsLayer 失效。
                  */
                 val parallax = remember { mutableFloatStateOf(0f) }
-                val reduceMotionOn = remember { reduceMotion(this@MainActivity) }
+                val motionPreference = remember { androidx.compose.runtime.mutableStateOf(reduceMotion(this@MainActivity)) }
+                androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                    motionPreference.value = reduceMotion(this@MainActivity)
+                }
+                val reduceMotionOn = motionPreference.value
 
                 CompositionLocalProvider(
                     LocalLiterary provides literary,

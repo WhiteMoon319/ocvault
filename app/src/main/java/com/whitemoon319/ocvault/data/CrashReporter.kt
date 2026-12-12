@@ -87,9 +87,13 @@ object CrashReporter {
             stack = Log.getStackTraceString(error).take(MAX_STACK),
             at = System.currentTimeMillis(),
         )
-        File(dir, "crash-$stamp.json").writeText(
-            json.encodeToString(CrashReportDto.serializer(), report)
-        )
+        val tmp = File.createTempFile("crash-$stamp-", ".tmp", dir)
+        try {
+            tmp.writeText(json.encodeToString(CrashReportDto.serializer(), report))
+            check(tmp.renameTo(File(dir, tmp.nameWithoutExtension + ".json")))
+        } finally {
+            tmp.delete()
+        }
         prune(dir)
     }
 

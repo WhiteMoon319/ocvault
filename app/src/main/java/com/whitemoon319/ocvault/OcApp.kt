@@ -20,6 +20,11 @@ import kotlinx.coroutines.launch
  */
 class OcApp : Application() {
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        com.whitemoon319.ocvault.data.AvatarStore.clearCache()
+    }
+
     lateinit var db: AppDb
         private set
 
@@ -72,6 +77,14 @@ class OcApp : Application() {
          * 而且补交该活到进程结束，不该跟着某个页面一起被取消。
          * 失败不影响任何东西 —— flush 内部自己兜住了，最坏情况是文件留着下次再试。
          */
-        CoroutineScope(Dispatchers.IO).launch { CrashReporter.flush(this@OcApp, auth) }
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                CrashReporter.flush(this@OcApp, auth)
+            } catch (cancel: kotlinx.coroutines.CancellationException) {
+                throw cancel
+            } catch (e: Exception) {
+                android.util.Log.w("CrashReporter", "上次的崩溃报告将在下次启动时重试", e)
+            }
+        }
     }
 }
