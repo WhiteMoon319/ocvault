@@ -60,10 +60,10 @@ object Reminder {
         if (mgr.getNotificationChannel(CHANNEL_ID) != null) return
         val ch = NotificationChannel(
             CHANNEL_ID,
-            "每日一问",
+            ctx.getString(R.string.daily_channel),
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = "每天到点提醒你来答一道和档案有关的问题"
+            description = ctx.getString(R.string.daily_channel_description)
             setShowBadge(true)
         }
         mgr.createNotificationChannel(ch)
@@ -154,13 +154,17 @@ object Reminder {
         )
         val n = NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_remind)
-            .setContentTitle("今天还没答题")
-            .setContentText("档案里有一道问题在等你。")
+            .setContentTitle(ctx.getString(R.string.daily_title))
+            .setContentText(ctx.getString(R.string.daily_body))
             .setContentIntent(pi)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
-        runCatching { NotificationManagerCompat.from(ctx).notify(REQ_NOTIFY, n) }
+        try {
+            NotificationManagerCompat.from(ctx).notify(REQ_NOTIFY, n)
+        } catch (_: SecurityException) {
+            // 通知权限可在闹钟触发前被撤销。
+        }
     }
 }
 
@@ -174,6 +178,8 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         when (intent.action) {
             // 重启 / 应用更新后闹钟会被系统清掉，补排
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
             -> Reminder.rescheduleIfEnabled(ctx)
