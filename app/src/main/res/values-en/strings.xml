@@ -241,8 +241,8 @@
     <string name="set_ai_test_lit">Test connection</string>
     <string name="set_ai_testing">Testing…</string>
     <string name="set_ai_testing_lit">Testing…</string>
-    <string name="set_ai_test_ok">Connected — model replied "%1$s"</string>
-    <string name="set_ai_test_ok_lit">Connected — model replied "%1$s"</string>
+    <string name="set_ai_test_ok">Connected — model replied “%1$s”</string>
+    <string name="set_ai_test_ok_lit">Connected — model replied “%1$s”</string>
     <string name="set_ai_test_failed">Connection failed</string>
     <string name="set_ai_test_failed_lit">Connection failed</string>
     <string name="set_ai_unknown">Status unknown</string>
@@ -1206,4 +1206,21 @@
     <string name="art_font_mid_lit">M</string>
     <string name="art_font_large">L</string>
     <string name="art_font_large_lit">L</string>
+    <string name="sync_target_title">Sync destination changed</string>
+    <string name="sync_target_detail">Continuing uploads all active local records to this destination and downloads remote records again.</string>
+    <string name="conf_deleted_local">Deleted locally</string>
+    <string name="conf_deleted_remote">Deleted remotely</string>
+    <string name="unreadable_record">Cannot read record %1$s. Export a backup to inspect its raw content.</string>
+    <string name="moment_read_only">Edit the avatar, tags, gallery, color and field order in the baseline.</string>
+    <string name="world_moment_read_only">Edit the parent and linked characters in the baseline.</string>
+    <string name="ver_unavailable">Cannot read this version. Reopen version history.</string>
+    <string name="daily_channel">Daily question</string>
+    <string name="daily_channel_description">A daily reminder to answer a question about your characters</string>
+    <string name="daily_title">Daily question</string>
+    <string name="daily_body">A question about your characters is waiting for you.</string>
+    <string name="art_ai_incomplete">The AI response was empty or incomplete. Your text is unchanged. Try a shorter passage.</string>
+    <string name="find_prev">Previous match</string>
+    <string name="find_next">Next match</string>
+    <string name="art_undo">Undo</string>
+    <string name="art_redo">Redo</string>
 </resources>
