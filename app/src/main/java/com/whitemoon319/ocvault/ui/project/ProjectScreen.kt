@@ -174,8 +174,7 @@ fun ProjectScreen(
                     worldCount = worldCount[p.id] ?: 0,
                     relationCount = relationCount[p.id] ?: 0,
                     onClick = {
-                        vm.setCurrentProject(p.id)
-                        onOpenProject()
+                        vm.openInProject(p.id) { onOpenProject() }
                     },
                     onSetCurrent = { vm.setCurrentProject(p.id) },
                     onDelete = { pendingDelete = p },

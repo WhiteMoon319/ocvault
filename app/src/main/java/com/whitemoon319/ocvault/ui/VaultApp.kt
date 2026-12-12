@@ -230,7 +230,8 @@ fun VaultApp(
      */
     val sceneBg = LocalOpaqueColorScheme.current?.background
         ?: MaterialTheme.colorScheme.background
-    val glassBackdrop = if (LiquidGlass.isSupported()) {
+    val wide = LocalConfiguration.current.screenWidthDp >= 600
+    val glassBackdrop = if (showBar && !wide && designLanguage == DesignLanguage.Miuix && LiquidGlass.isSupported()) {
         rememberLayerBackdrop {
             drawRect(sceneBg)
             drawContent()
@@ -284,7 +285,6 @@ fun VaultApp(
      * 内容宽度几乎不变（rail 只吃 80dp），但高度全归内容 —— 平板上一屏能多
      * 看十几行字段。
      */
-    val wide = LocalConfiguration.current.screenWidthDp >= 600
 
     /*
      * ── 背景视差 ────────────────────────────────────────────────
@@ -334,7 +334,7 @@ fun VaultApp(
     val backScale = remember { Animatable(1f) }
 
     /* 手势位移到多少页面就缩多少。0.06 是能感觉到、又不至于让字变形的量 */
-    val backShrink = 0.06f
+    val backShrink = if (com.whitemoon319.ocvault.ui.theme.LocalReduceMotion.current) 0f else 0.06f
 
 
     Scaffold(
@@ -524,7 +524,7 @@ fun VaultApp(
                 composable("projects") {
                     ProjectScreen(
                         vm = vm,
-                        onOpenProject = { nav.navigate("profile") },
+                        onOpenProject = { onTabClick("profile") },
                         onOpenSettings = { nav.navigate("settings") },
                         /* 从下拉进来的，得能退出去 */
                         onBack = { nav.popBackStack() },
@@ -599,7 +599,7 @@ fun VaultApp(
                     SearchScreen(
                         vm = vm,
                         onBack = { nav.popBackStack() },
-                        onOpen = { kind, id ->
+                        onOpen = { kind, id, projectId ->
                             val route = when (kind) {
                                 "oc" -> "oc/$id"
                                 "world" -> "world/$id"
@@ -607,7 +607,7 @@ fun VaultApp(
                                 "article" -> "article/$id"
                                 else -> null
                             }
-                            if (route != null) nav.navigate(route)
+                            if (route != null) vm.openInProject(projectId) { nav.navigate(route) }
                         },
                     )
                 }
@@ -682,7 +682,7 @@ fun VaultApp(
              * 之间是「父先注册、子后注册」，于是 NavHost 抢先 pop，预览动画
              * 一帧都播不出来 —— 表现是「代码在，看着没生效」，最难查的那种。
              */
-            PredictiveBackHandler(enabled = canGoBack) { progress ->
+            PredictiveBackHandler(enabled = canGoBack && !selectionMode) { progress ->
                 /*
                  * progress 这个 Flow **正常走完**，等于「手指抬起、手势成立」；
                  * 半路被取消，等于「手指往回拖，悔棋」。
@@ -711,7 +711,7 @@ fun VaultApp(
                      * 先弹回原尺寸再 pop 会闪一下。snapTo 没有挂起点，即便协程
                      * 已取消也照样生效。
                      */
-                    if (!completed) backScale.snapTo(1f)
+                    if (!completed) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { backScale.snapTo(1f) }
                 }
                 /*
                  * 手势成立时手动 pop —— 这一步不能省，见上面那段。

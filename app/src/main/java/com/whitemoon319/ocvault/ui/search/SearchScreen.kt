@@ -45,7 +45,6 @@ import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.ListItemDivider
 import com.whitemoon319.ocvault.ui.components.Tag
 import com.whitemoon319.ocvault.ui.text.tr
-import kotlinx.coroutines.delay
 
 /**
  * 全局搜索。
@@ -65,7 +64,7 @@ import kotlinx.coroutines.delay
 fun SearchScreen(
     vm: VaultViewModel,
     onBack: () -> Unit,
-    onOpen: (kind: String, id: String) -> Unit,
+    onOpen: (kind: String, id: String, projectId: String) -> Unit,
 ) {
     val hits by vm.searchHits.collectAsStateWithLifecycle()
     val searching by vm.searching.collectAsStateWithLifecycle()
@@ -79,7 +78,6 @@ fun SearchScreen(
      * 两重保险 —— 中途某次查询已经在跑时，光靠这里取消不了它。
      */
     LaunchedEffect(query) {
-        if (query.isNotBlank()) delay(300)
         vm.search(query)
     }
 
@@ -121,7 +119,7 @@ fun SearchScreen(
                 hits.isEmpty() -> Hint(tr(R.string.search_empty_hint))
                 else -> LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
                     items(hits, key = { it.kind + it.id }) { hit ->
-                        SearchRow(hit = hit, onClick = { onOpen(hit.kind, hit.id) })
+                        SearchRow(hit = hit, onClick = { onOpen(hit.kind, hit.id, hit.projectId) })
                         ListItemDivider(startInset = 16.dp)
                     }
                 }

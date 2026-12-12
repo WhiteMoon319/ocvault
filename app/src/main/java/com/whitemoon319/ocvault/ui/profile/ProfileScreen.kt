@@ -100,12 +100,13 @@ fun ProfileScreen(
 ) {
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val projects by vm.projects.collectAsStateWithLifecycle()
-    var query by remember { mutableStateOf("") }
+    val projectId by vm.currentProjectId.collectAsStateWithLifecycle()
+    var query by remember(projectId) { mutableStateOf("") }
     var creating by remember { mutableStateOf(false) }
     /* 当前选中的标签；null = 不过滤 */
-    var activeTag by remember { mutableStateOf<String?>(null) }
+    var activeTag by remember(projectId) { mutableStateOf<String?>(null) }
     /* 角色定位筛选；null = 全部 */
-    var roleFilter by remember { mutableStateOf<String?>(null) }
+    var roleFilter by remember(projectId) { mutableStateOf<String?>(null) }
     var sort by remember { mutableStateOf(OcSort.Recent) }
     var sortMenu by remember { mutableStateOf(false) }
     /*
@@ -115,7 +116,7 @@ fun ProfileScreen(
      * 选了某一刻之后，整页换成那一刻的全员 —— 名字、定位、角色定位、字段值
      * 都跟着走。覆盖是增量的，那一刻没提过的字段原样保留。
      */
-    var atStamp by remember { mutableStateOf<Stamp?>(null) }
+    var atStamp by remember(projectId) { mutableStateOf<Stamp?>(null) }
     var showStampPicker by remember { mutableStateOf(false) }
     val timeline by vm.timeline.collectAsStateWithLifecycle()
     var roleMenu by remember { mutableStateOf(false) }
@@ -123,7 +124,7 @@ fun ProfileScreen(
     var stampMenu by remember { mutableStateOf(false) }
     var tagMenu by remember { mutableStateOf(false) }
     /* 多选：进入后每行前面出现勾选框，顶栏换成「已选 N 项」 */
-    var selecting by remember { mutableStateOf(false) }
+    var selecting by remember(projectId) { mutableStateOf(false) }
     /*
      * 告诉外层（VaultApp）现在是不是多选模式。
      *
@@ -132,9 +133,13 @@ fun ProfileScreen(
      */
     LaunchedEffect(selecting) { onSelectionChange(selecting) }
     DisposableEffect(Unit) { onDispose { onSelectionChange(false) } }
-    val selected = remember { mutableStateListOf<String>() }
-    var bulkMoveMenu by remember { mutableStateOf(false) }
-    var confirmBulkDelete by remember { mutableStateOf(false) }
+    val selected = remember(projectId) { mutableStateListOf<String>() }
+    androidx.activity.compose.BackHandler(enabled = selecting) {
+        selected.clear()
+        selecting = false
+    }
+    var bulkMoveMenu by remember(projectId) { mutableStateOf(false) }
+    var confirmBulkDelete by remember(projectId) { mutableStateOf(false) }
 
     /*
      * 角色卡上要标「他属于哪个企划」。
@@ -164,9 +169,10 @@ fun ProfileScreen(
      * 两者都为空时原样返回，不做无意义的 copy —— LazyColumn 的 key 没变，
      * 列表就不会重建。
      */
-    val shown = remember(ocs, query, activeTag, roleFilter, sort) {
+    val cast = remember(ocs, atStamp, timeline) { TimelineMath.castAt(ocs, timeline, atStamp) }
+    val shown = remember(cast, query, activeTag, roleFilter, sort) {
         val q = query.trim()
-        val filtered = ocs.filter { oc ->
+        val filtered = cast.filter { oc ->
             (activeTag == null || activeTag in oc.tags) &&
                 (roleFilter == null || oc.role == roleFilter) &&
                 (
@@ -192,6 +198,10 @@ fun ProfileScreen(
         }
     }
 
+    LaunchedEffect(shown) {
+        if (selecting) selected.retainAll(shown.mapTo(hashSetOf()) { it.id })
+    }
+
     if (showStampPicker) {
         StampDialog(
             initial = atStamp,
@@ -199,7 +209,7 @@ fun ProfileScreen(
             /* 时间轴上已有的时刻可以直接挑，不用手填 */
             suggestions = TimelineMath.sorted(timeline.eras, timeline.events),
             onDismiss = { showStampPicker = false },
-            onConfirm = { atStamp = it },
+            onConfirm = { atStamp = it; showStampPicker = false },
         )
     }
 
@@ -239,7 +249,7 @@ fun ProfileScreen(
                     title = tr(R.string.bulk_selected_n, selected.size),
                     actions = {
                         TextButton(tr(R.string.bulk_select_all), onClick = {
-                            if (shown.isNotEmpty() && selected.size == shown.size) {
+                            if (shown.isNotEmpty() && selected.size == shown.size && shown.all { it.id in selected }) {
                                 selected.clear()
                             } else {
                                 selected.clear()
@@ -402,21 +412,6 @@ fun ProfileScreen(
                 )
                 .fillMaxSize(),
         ) {
-            /*
-             * 按时刻还原成「那一刻的每人」。
-             *
-             * 放在筛选之后，因为要先按标签 / 关键词筛完再换形态 —— 反过来也
-             * 一样，但先筛能少算几条。id 不变，所以 LazyColumn 的 key 稳定。
-             */
-            val view = remember(shown, atStamp, timeline) {
-                val at = atStamp ?: return@remember shown
-                shown.map { oc ->
-                    TimelineMath.applyOverrides(
-                        oc,
-                        TimelineMath.overridesAt(timeline.eras, timeline.events, at, oc.id),
-                    )
-                }
-            }
             TextField(
                 value = query,
                 onValueChange = { query = it },
@@ -591,7 +586,7 @@ fun ProfileScreen(
                  * 十几张卡片的圆角与裁剪。
                  */
                 LazyColumn(contentPadding = PaddingValues(bottom = Spacing.fabClearance)) {
-                    itemsIndexed(view, key = { _, oc -> oc.id }) { index, oc ->
+                    itemsIndexed(shown, key = { _, oc -> oc.id }) { index, oc ->
                         OcRow(
                             oc = oc,
                             projectName = projectName[oc.projectId],

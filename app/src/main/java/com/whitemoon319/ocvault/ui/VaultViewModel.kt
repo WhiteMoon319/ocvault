@@ -2,56 +2,35 @@ package com.whitemoon319.ocvault.ui
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
-import androidx.annotation.StringRes
 import androidx.lifecycle.viewModelScope
 import com.whitemoon319.ocvault.OcApp
-import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.QuizBank
 import com.whitemoon319.ocvault.data.auth.Session
 import com.whitemoon319.ocvault.data.repo.SearchHit
 import com.whitemoon319.ocvault.data.repo.TrashItem
 import com.whitemoon319.ocvault.data.net.ApiException
-import com.whitemoon319.ocvault.data.net.FieldSuggestion
-import com.whitemoon319.ocvault.data.net.LintRequest
-import com.whitemoon319.ocvault.data.net.LintIssue
-import com.whitemoon319.ocvault.data.net.LintResponse
 import com.whitemoon319.ocvault.data.net.MeResponse
-import com.whitemoon319.ocvault.data.ai.AiConfig
-import com.whitemoon319.ocvault.data.ai.AiGateway
-import com.whitemoon319.ocvault.data.net.OcApi
-import com.whitemoon319.ocvault.data.net.PolishRequest
-import com.whitemoon319.ocvault.data.net.PolishResponse
-import com.whitemoon319.ocvault.ui.text.diffText
 import com.whitemoon319.ocvault.data.net.friendlyMessage
-import com.whitemoon319.ocvault.data.net.QuizQuestion
-import com.whitemoon319.ocvault.data.net.QuizRelation
-import com.whitemoon319.ocvault.data.net.QuizRequest
 import com.whitemoon319.ocvault.data.db.ConflictEntity
-import com.whitemoon319.ocvault.data.db.SyncStateEntity
 import com.whitemoon319.ocvault.data.repo.VaultRepo
 import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Oc
-import com.whitemoon319.ocvault.data.model.Era
 import com.whitemoon319.ocvault.data.model.Project
 import com.whitemoon319.ocvault.data.model.Question
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.Settings
 import com.whitemoon319.ocvault.data.model.Timeline
-import com.whitemoon319.ocvault.data.model.TimelineEvent
 import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.data.model.Volume
-import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.WritingLog
 import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.data.model.nowMs
 import com.whitemoon319.ocvault.data.model.todayKey
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
@@ -60,6 +39,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 一个 Activity 级 ViewModel，所有 Tab 共用。
@@ -206,6 +186,8 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             _searching.value = false
             return
         }
+        _searchHits.value = emptyList()
+        _searching.value = true
         searchJob = scope.launch {
             /*
              * 防抖。
@@ -218,12 +200,11 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
              * 防不住「每个字符都真跑一遍」。
              */
             delay(SEARCH_DEBOUNCE_MS)
-            _searching.value = true
             try {
                 _searchHits.value = repo.searchAll(q)
             } finally {
                 /* 取消时也要落回去，否则转圈永远不停 */
-                _searching.value = false
+                if (coroutineContext[Job]?.isActive == true) _searching.value = false
             }
         }
     }
@@ -302,6 +283,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      * 题库是全局的，但「已答过哪些」也用全局视角判断 —— 换企划之后
      * 不该再问一遍同样的问题。
      */
+    // Page changes and configuration recreation must not drop unfinished answers.
     internal val answerDrafts = androidx.compose.runtime.mutableStateMapOf<
         com.whitemoon319.ocvault.ui.quiz.AnswerDraftKey, String>()
     val quizDay = kotlinx.coroutines.flow.flow {
@@ -330,7 +312,6 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     val timelineEditor = TimelineEditor(repo, scope, _timeline)
     val sync = SyncController(app as OcApp, scope, currentProjectId, _timeline, timelineEditor)
-    val unreadable = repo.unreadable
     val ai = AiController(app as OcApp, scope, currentProjectId, timeline, ocs, answers)
 
     init {
@@ -356,7 +337,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             }
             _settings.value = repo.touchActiveDay()
             /* 时间轴跟着企划走：启动时把上次那个企划的时间轴读出来 */
-            _timeline.value = repo.loadTimeline(target)
+            _timeline.value = timelineEditor.load(target)
         }
         /*
          * 数据清理。
@@ -372,21 +353,35 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     /* --------------------------- 企划 --------------------------- */
 
-    fun setCurrentProject(id: String) = scope.launch {
-        _currentProjectId.value = id
-        val next = _settings.value.copy(currentProjectId = id)
-        repo.saveSettings(next)
+    private val settingsWrites = kotlinx.coroutines.sync.Mutex()
+
+    // All callers run on Main. Publish each edit before the next UI event reads it.
+    private fun commitSettings(next: Settings) {
         _settings.value = next
-        /* 换企划 = 换一条时间轴。不重读的话会把上一个企划的事件显示在新企划里 */
-        _timeline.value = repo.loadTimeline(id)
+        scope.launch { settingsWrites.withLock { repo.saveSettings(next) } }
     }
+
+    private var projectRequest = 0L
+    fun openInProject(id: String, onReady: () -> Unit) = scope.launch {
+        val request = ++projectRequest
+        if (id.isNotBlank() && id != _currentProjectId.value) {
+            val loaded = timelineEditor.load(id)
+            if (request != projectRequest) return@launch
+            _timeline.value = loaded
+            _currentProjectId.value = id
+            ai.clearAi()
+            commitSettings(_settings.value.copy(currentProjectId = id))
+        }
+        onReady()
+    }
+
+    fun setCurrentProject(id: String) = openInProject(id) {}
 
     fun createProject(name: String, onCreated: (String) -> Unit = {}) {
         val p = Project(name = name.trim().ifBlank { "未命名企划" })
         scope.launch {
             repo.saveProject(p)
-            setCurrentProject(p.id)
-            onCreated(p.id)
+            openInProject(p.id) { onCreated(p.id) }
         }
     }
 
@@ -658,16 +653,17 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      * 从回收站恢复一条记录。
      *
      * 走 [VaultRepo.restoreItem]，不是 save* —— 后者会被「墓碑一律拒写」挡掉。
-     * 恢复之后不需要动 `deletedIds`：那个黑名单只为「同一个编辑会话里迟到的
-     * onDispose 保存」服务，用户恢复后重新打开的编辑页是新会话，有自己的状态。
+     * 恢复成功后解除当前 ViewModel 的保存限制。
      */
-    fun restoreFromTrash(id: String) = scope.launch { repo.restoreItem(id) }
+    fun restoreFromTrash(id: String) = scope.launch { if (repo.restoreItem(id)) deletedIds.remove(id) }
 
     /**
      * 整档导出成 JSON。写文件由调用方做（UI 走 SAF，不申请存储权限）。
      *
      * 失败抛出去：导出是用户主动点的，写不出来必须让他看见，不能静默返回空串。
      */
+    val unreadable = repo.unreadable
+
     suspend fun exportAll(): String = repo.exportAll()
 
     /* --------------------------- 批量 --------------------------- */
@@ -741,18 +737,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteWorldCascade(id: String, onDone: () -> Unit = {}) {
         deletedIds += id
         scope.launch {
-            suspend fun collect(target: String, all: List<WorldEntry>, acc: MutableSet<String>) {
-                if (!acc.add(target)) return
-                all.filter { it.parentId == target }.forEach { collect(it.id, all, acc) }
-            }
-            val all = repo.listWorlds()
-            val ids = mutableSetOf<String>()
-            collect(id, all, ids)
-            ids.forEach {
-                deletedIds += it
-                repo.delete(it)
-            }
-            // 全部墓碑落库后才回调 —— 调用方靠它决定何时 onBack()
+            deletedIds.addAll(repo.deleteWorldTree(id))
             onDone()
         }
     }
@@ -825,10 +810,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             skippedDate = today,
             skippedQuestions = (kept + q.text).distinct(),
         )
-        scope.launch {
-            repo.saveSettings(next)
-            _settings.value = next
-        }
+        commitSettings(next)
     }
 
     /**
@@ -841,10 +823,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         val st = _settings.value
         if (st.articleIndent == indent && st.articleFontScale == fontScale) return
         val next = st.copy(articleIndent = indent, articleFontScale = fontScale)
-        scope.launch {
-            repo.saveSettings(next)
-            _settings.value = next
-        }
+        commitSettings(next)
     }
 
     /** 把今天跳过的题全部放回来 */
@@ -852,10 +831,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         val st = _settings.value
         if (st.skippedQuestions.isEmpty()) return
         val next = st.copy(skippedDate = "", skippedQuestions = emptyList())
-        scope.launch {
-            repo.saveSettings(next)
-            _settings.value = next
-        }
+        commitSettings(next)
     }
 
     /**
@@ -879,8 +855,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setDailyReminder(enabled: Boolean) = scope.launch {
         val next = _settings.value.copy(dailyReminder = enabled)
-        repo.saveSettings(next)
-        _settings.value = next
+        commitSettings(next)
     }
 
     /**
@@ -894,8 +869,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             reminderHour = hour.coerceIn(0, 23),
             reminderMinute = minute.coerceIn(0, 59),
         )
-        repo.saveSettings(next)
-        _settings.value = next
+        commitSettings(next)
     }
 
     /**
@@ -925,10 +899,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         /* 内容没变就不写：用户只是点了一下节点（没拖），不该产生一次数据库写入 + 一次同步 */
         if (merged == _settings.value.graphPos) return
         val next = _settings.value.copy(graphPos = merged)
-        scope.launch {
-            repo.saveSettings(next)
-            _settings.value = next
-        }
+        commitSettings(next)
     }
 
     /**
@@ -942,10 +913,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         val left = _settings.value.graphPos.filterKeys { it !in mine }
         if (left == _settings.value.graphPos) return
         val next = _settings.value.copy(graphPos = left)
-        scope.launch {
-            repo.saveSettings(next)
-            _settings.value = next
-        }
+        commitSettings(next)
     }
 
     /* ═══════════════════ 关系类型 ═══════════════════ */
@@ -967,10 +935,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         val cur = _settings.value
         if (Relation.TYPES.contains(n) || cur.relTypes.contains(n)) return
         val next = cur.copy(relTypes = cur.relTypes + n)
-        scope.launch {
-            repo.saveSettings(next)
-            _settings.value = next
-        }
+        commitSettings(next)
     }
 
     /**
@@ -995,10 +960,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         if (!cur.relTypes.contains(n)) return true
         if (allRelations.value.any { r -> r.typeList.contains(n) }) return false
         val next = cur.copy(relTypes = cur.relTypes - n)
-        scope.launch {
-            repo.saveSettings(next)
-            _settings.value = next
-        }
+        commitSettings(next)
         return true
     }
 
