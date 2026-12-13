@@ -8,6 +8,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /** 作者资料。包含基线、未来和作者私有信息，不能直接用作人物记忆。 */
 internal data class CharacterArchive(
@@ -55,19 +57,26 @@ internal fun readArchive(
     if (listOf(projectId, ocId, timelineId).any { it in conflicts }) return ArchiveRead.Conflict
     val active = rows.filterNot { it.deleted }.groupBy { it.kind }
     var incomplete = false
-    fun <T> decode(kind: Kind, parse: (String) -> T, id: (T) -> String): List<T> =
+    fun <T : Any> decode(
+        kind: Kind, parse: (String) -> T, id: (T) -> String, owner: (T) -> String,
+    ): List<T> =
         active[kind.wire].orEmpty().mapNotNull { row ->
             val value = runCatching { parse(row.payload) }.getOrNull()
-            if (value == null || id(value) != row.id || row.id in conflicts) {
+            val scope = if (value != null) owner(value) else runCatching {
+                val raw = archiveJson.parseToJsonElement(row.payload) as? JsonObject
+                (raw?.get("projectId") as? JsonPrimitive)?.takeIf { it.isString }?.content
+            }.getOrNull()
+            if (!scope.isNullOrBlank() && scope != projectId) return@mapNotNull null
+            if (scope != projectId || value == null || id(value) != row.id || row.id in conflicts) {
                 incomplete = true
                 null
             } else value
         }
 
-    val project = decode(Kind.Project, { archiveJson.decodeFromString<Project>(it) }, Project::id)
+    val project = decode(Kind.Project, { archiveJson.decodeFromString<Project>(it) }, Project::id, Project::id)
         .singleOrNull { it.id == projectId } ?: return ArchiveRead.Unavailable
-    val cast = decode(Kind.Oc, { archiveJson.decodeFromString<Oc>(it).copy(gallery = emptyList(), avatar = "") }, Oc::id)
-        .filter { it.projectId == projectId }.associateBy { it.id }
+    val cast = decode(Kind.Oc, { archiveJson.decodeFromString<Oc>(it).copy(gallery = emptyList(), avatar = "") }, Oc::id, Oc::projectId)
+        .associateBy { it.id }
     val subject = cast[ocId] ?: return ArchiveRead.Unavailable
     val row = rows.firstOrNull { it.id == timelineId }
     val timeline = if (row == null) Timeline(projectId = projectId, updatedAt = 0) else {
@@ -78,11 +87,11 @@ internal fun readArchive(
                 it.events.distinctBy(TimelineEvent::id).size == it.events.size }
             ?: return ArchiveRead.TimelineError
     }
-    val relations = decode(Kind.Relation, { archiveJson.decodeFromString<Relation>(it) }, Relation::id)
-        .filter { it.projectId == projectId && (it.fromId == ocId || it.toId == ocId) }
+    val relations = decode(Kind.Relation, { archiveJson.decodeFromString<Relation>(it) }, Relation::id, Relation::projectId)
+        .filter { it.fromId == ocId || it.toId == ocId }
         .filter { (it.fromId in cast && it.toId in cast).also { ok -> if (!ok) incomplete = true } }
-    val allWorlds = decode(Kind.World, { archiveJson.decodeFromString<WorldEntry>(it) }, WorldEntry::id)
-        .filter { it.projectId == projectId }.associateBy { it.id }
+    val allWorlds = decode(Kind.World, { archiveJson.decodeFromString<WorldEntry>(it) }, WorldEntry::id, WorldEntry::projectId)
+        .associateBy { it.id }
     val worlds = linkedMapOf<String, WorldEntry>()
     for (entry in allWorlds.values.filter { ocId in it.linkedOcIds }) {
         var next: String? = entry.id
@@ -98,12 +107,12 @@ internal fun readArchive(
             next = world.parentId
         }
     }
-    val articles = decode(Kind.Article, { archiveJson.decodeFromString<Article>(it) }, Article::id)
-        .filter { it.projectId == projectId && ocId in it.linkedOcIds }
-    val answers = decode(Kind.Answer, { archiveJson.decodeFromString<AnswerLog>(it) }, AnswerLog::id)
-        .filter { it.projectId == projectId && it.ocId == ocId }
-    val knowledge = decode(Kind.Knowledge, { archiveJson.decodeFromString<KnowledgeNote>(it) }, KnowledgeNote::id)
-        .filter { it.projectId == projectId && it.ocId == ocId }
+    val articles = decode(Kind.Article, { archiveJson.decodeFromString<Article>(it) }, Article::id, Article::projectId)
+        .filter { ocId in it.linkedOcIds }
+    val answers = decode(Kind.Answer, { archiveJson.decodeFromString<AnswerLog>(it) }, AnswerLog::id, AnswerLog::projectId)
+        .filter { it.ocId == ocId }
+    val knowledge = decode(Kind.Knowledge, { archiveJson.decodeFromString<KnowledgeNote>(it) }, KnowledgeNote::id, KnowledgeNote::projectId)
+        .filter { it.ocId == ocId }
     return ArchiveRead.Ready(CharacterArchive(project, subject, cast, timeline, relations,
         worlds.values.toList(), articles, answers, knowledge, incomplete))
 }

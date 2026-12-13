@@ -143,4 +143,15 @@ class CharacterSliceTest {
         assertEquals(15, age(2, true))
         assertEquals(15, slice(true).age)
     }
+
+    @Test fun otherProjectsCannotMarkTheArchiveIncomplete() {
+        fun incomplete(input: List<ItemEntity>, conflict: String) =
+            (readArchive("p", "a", input, setOf(conflict)) as ArchiveRead.Ready).archive.incomplete
+        assertFalse(incomplete(rows, "q"))
+        assertTrue(incomplete(rows, "r"))
+        fun broken(project: String) = rows.dropLast(1) +
+            rows.last().copy(payload = """{"projectId":"$project","answer":[]}""")
+        assertFalse(incomplete(broken("other"), ""))
+        assertTrue(incomplete(broken("p"), ""))
+    }
 }
