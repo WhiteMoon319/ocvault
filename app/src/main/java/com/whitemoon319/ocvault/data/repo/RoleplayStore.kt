@@ -22,7 +22,7 @@ private val codec = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
 private fun ItemEntity.session() = takeIf { !deleted && kind == Kind.RoleplaySession.wire }?.let {
     runCatching { codec.decodeFromString<RoleplaySession>(payload) }.getOrNull()
-        ?.takeIf { it.id == id && it.template == 1 }
+        ?.takeIf { it.id == id && it.template in 1..2 }
 }
 
 private fun ItemEntity.turn() = takeIf { !deleted && kind == Kind.RoleplayTurn.wire }?.let {

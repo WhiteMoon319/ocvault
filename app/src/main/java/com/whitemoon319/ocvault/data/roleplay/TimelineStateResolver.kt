@@ -6,7 +6,12 @@ import com.whitemoon319.ocvault.data.model.*
 @kotlinx.serialization.Serializable
 internal data class SliceAnchor(val stamp: Stamp, val before: Boolean = false)
 
-internal data class Connection(val id: String, val name: String, val types: List<String>, val view: String)
+internal data class Connection(
+    val id: String, val name: String, val types: List<String>, val view: String,
+    val peerId: String, val intensity: Int,
+)
+@kotlinx.serialization.Serializable
+internal data class Contact(val id: String, val name: String, val age: Int?)
 internal data class Experience(val id: String, val stamp: Stamp, val title: String, val action: String)
 internal data class SettingAt(val id: String, val title: String, val category: String, val content: String)
 internal data class CharacterSlice(
@@ -21,6 +26,7 @@ internal data class CharacterSlice(
     val articleTitles: List<String>,
     val known: List<KnownFact>,
     val incomplete: Boolean,
+    val contacts: List<Contact>,
 )
 
 internal class SliceClock(private val eras: List<Era>, private val anchor: SliceAnchor) {
@@ -85,7 +91,8 @@ internal fun CharacterArchive.resolve(anchor: SliceAnchor?): SliceResult {
             missing = true
             return@mapNotNull null
         }
-        Connection(rel.id, other.name, rel.typeList, if (outgoing) rel.fromView else rel.toView)
+        Connection(rel.id, other.name, rel.typeList, if (outgoing) rel.fromView else rel.toView,
+            other.id, rel.intensity.coerceIn(1, 5))
     }
     val places = worlds.filter { active(it.founded, it.ended) }.map { base ->
         val w = if (anchor == null) base else TimelineMath.applyOverrides(base,
@@ -101,13 +108,19 @@ internal fun CharacterArchive.resolve(anchor: SliceAnchor?): SliceResult {
             clock?.includes(a.stamp) == true
         }
     }.map { it.title }
-    val age = anchor?.let {
-        val birth = oc.birth ?: return@let null
+    fun ageAt(person: Oc) = anchor?.let {
+        val birth = person.birth ?: return@let null
         val years = TimelineMath.ageYears(eras, birth, it.stamp) ?: return@let null
         val birthday = birth.month > 0 && birth.day > 0 &&
             birth.month == it.stamp.month && birth.day == it.stamp.day
         if (it.before && birthday && years > 0) years - 1 else years
     }
-    return SliceResult.Ready(CharacterSlice(oc.name, oc.role, oc.subtitle, oc.fields, age,
-        links, places, history, titles, anchor?.let(::knownAt).orEmpty(), missing))
+    // Use the same projected cast and the same inclusive/exclusive boundary for both people.
+    val contacts = if (clock == null) emptyList() else projected.values.asSequence()
+        .filter { it.projectId == project.id && it.id != oc.id && it.name.isNotBlank() &&
+            clock.active(it.birth, it.death) }
+        .map { Contact(it.id, it.name, ageAt(it)) }
+        .sortedWith(compareBy(Contact::name, Contact::id)).toList()
+    return SliceResult.Ready(CharacterSlice(oc.name, oc.role, oc.subtitle, oc.fields, ageAt(oc),
+        links, places, history, titles, anchor?.let(::knownAt).orEmpty(), missing, contacts))
 }

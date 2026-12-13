@@ -55,6 +55,32 @@ class CharacterSliceTest {
         assertTrue("旧名" in early && "医师" !in early && "新名" !in early)
     }
 
+    @Test fun identityUsesProjectedNameAndOnlySelectedOutgoingPerspective() {
+        val peer = archive.cast.getValue("b").copy(birth = at, fields = listOf(OcField(value = "私密字段")))
+        val archive = archive.copy(cast = archive.cast + listOf("b" to peer,
+            "c" to peer.copy(id = "c", birth = null, death = at),
+            "d" to peer.copy(id = "d", birth = null, name = "新名")))
+        val before = archive.casting(SliceAnchor(at, true))!!
+        assertEquals(setOf("c", "d"), before.contacts.map { it.id }.toSet())
+        val cast = archive.casting(SliceAnchor(at))!!
+        val contact = cast.contacts.single { it.id == "b" }
+        assertEquals("新名", contact.name)
+        assertEquals(setOf("b", "d"), cast.contacts.map { it.id }.toSet())
+        val who = Identity(IdentityMode.Character, contact = contact)
+        val session = cast.freeze(cast.defaults, "初雪", who, "轻声交谈")
+        val prompt = RoleplayPrompt.system(session)
+        assertTrue("信任" in prompt.substringAfter("对话者关系 [").substringBefore("]"))
+        for (s in listOf("秘密", "私密字段", "peerId", "sourceId")) assertFalse(s in prompt)
+        assertTrue("轻声交谈" in prompt && "intensity" in prompt)
+        assertEquals(session, Json.decodeFromString<RoleplaySession>(Json.encodeToString(session)))
+        val omitted = RoleplayPrompt.system(cast.freeze(emptyList(), "", who))
+        assertTrue("对话者关系 []" in omitted)
+        assertFalse("信任" in omitted.substringAfter("对话者关系 []"))
+        val other = who.copy(contact = cast.contacts.single { it.id == "d" })
+        assertTrue("对话者关系 []" in RoleplayPrompt.system(cast.freeze(cast.defaults, "", other)))
+        assertTrue(runCatching { before.freeze(emptyList(), "", who) }.isFailure)
+    }
+
     @Test fun dialogueOnlyUsesWholeCompletedTurnsOfThisSession() {
         val cast = slice(true).casting("p", "a", SliceAnchor(at, true), timeline.eras.first())
         val session = cast.freeze(emptyList(), "")
