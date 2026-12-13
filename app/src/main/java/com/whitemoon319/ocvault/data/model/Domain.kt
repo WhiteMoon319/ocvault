@@ -54,6 +54,8 @@ enum class Kind(val wire: String) {
      * 服务端的 `KIND_ALLOWED` 必须同步加，否则整批 push 会被 400 打回。
      */
     WritingLog("writingLog"),
+    /** 一条角色认知独立同步，旧端编辑角色或事件不会覆盖它。 */
+    Knowledge("knowledge"),
 }
 
 /**

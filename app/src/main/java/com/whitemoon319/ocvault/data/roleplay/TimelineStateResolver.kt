@@ -18,6 +18,7 @@ internal data class CharacterSlice(
     val worlds: List<SettingAt>,
     val experiences: List<Experience>,
     val articleTitles: List<String>,
+    val known: List<KnownFact>,
     val incomplete: Boolean,
 )
 
@@ -107,5 +108,5 @@ internal fun CharacterArchive.resolve(anchor: SliceAnchor?): SliceResult {
     }.map { it.title }
     val age = anchor?.let { TimelineMath.ageAt(eras, oc.birth, null, it.stamp) }
     return SliceResult.Ready(CharacterSlice(oc.name, oc.role, oc.subtitle, oc.fields, age,
-        links, places, history, titles, missing))
+        links, places, history, titles, anchor?.let(::knownAt).orEmpty(), missing))
 }

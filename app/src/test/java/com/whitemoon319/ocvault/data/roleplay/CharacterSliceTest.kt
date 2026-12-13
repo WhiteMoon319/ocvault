@@ -80,4 +80,20 @@ class CharacterSliceTest {
         assertTrue(dead.resolve(SliceAnchor(at)) is SliceResult.Blocked)
         assertTrue(dead.resolve(SliceAnchor(at, true)) is SliceResult.Ready)
     }
+
+    @Test fun knowledgeRequiresAnExplicitViewAndDoesNotLeakAuthorData() {
+        val fact = Perspective("我相信他", at, future, true, "1", events.first().digest())
+        val note = KnowledgeNote("note", "p", "a", fact)
+        val subject = archive.copy(knowledge = listOf(note, note.copy(ocId = "b"), note.copy(projectId = "x")))
+        assertTrue(subject.knownAt(SliceAnchor(at, true)).isEmpty())
+        assertEquals(listOf(KnownFact("我相信他", true)), subject.knownAt(SliceAnchor(at)))
+        assertEquals(1, subject.knownAt(SliceAnchor(future, true)).size)
+        assertTrue(subject.knownAt(SliceAnchor(future)).isEmpty())
+        assertFalse(fact.copy(from = Stamp(year = 18)).validFor(timeline))
+        assertFalse(fact.copy(until = at).validFor(timeline))
+        assertFalse(fact.copy(eventId = "deleted").validFor(timeline))
+        val changed = timeline.copy(events = listOf(events.first().copy(note = "另一种真相")))
+        assertTrue(subject.copy(timeline = changed).knownAt(SliceAnchor(at)).isEmpty())
+        assertTrue(fact.validFor(timeline.copy(events = listOf(events.first().copy(updatedAt = 1)))))
+    }
 }

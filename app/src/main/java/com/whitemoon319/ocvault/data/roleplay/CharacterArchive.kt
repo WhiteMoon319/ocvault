@@ -19,6 +19,7 @@ internal data class CharacterArchive(
     val worlds: List<WorldEntry>,
     val articles: List<Article>,
     val answers: List<AnswerLog>,
+    val knowledge: List<KnowledgeNote>,
     val incomplete: Boolean,
 )
 
@@ -37,7 +38,7 @@ internal class CharacterSource(private val db: AppDb, private val uid: String) {
             val (rows, conflicts) = db.withTransaction {
                 val items = db.items()
                 val rows = listOfNotNull(items.get(uid, projectId), items.get(uid, timelineId)) +
-                    listOf(Kind.Oc, Kind.Relation, Kind.World, Kind.Article, Kind.Answer)
+                    listOf(Kind.Oc, Kind.Relation, Kind.World, Kind.Article, Kind.Answer, Kind.Knowledge)
                         .flatMap { items.listKind(uid, it.wire) }
                 rows to db.conflicts().listOpen().mapTo(mutableSetOf()) { it.itemId }
             }
@@ -101,6 +102,8 @@ internal fun readArchive(
         .filter { it.projectId == projectId && ocId in it.linkedOcIds }
     val answers = decode(Kind.Answer, { archiveJson.decodeFromString<AnswerLog>(it) }, AnswerLog::id)
         .filter { it.projectId == projectId && it.ocId == ocId }
+    val knowledge = decode(Kind.Knowledge, { archiveJson.decodeFromString<KnowledgeNote>(it) }, KnowledgeNote::id)
+        .filter { it.projectId == projectId && it.ocId == ocId }
     return ArchiveRead.Ready(CharacterArchive(project, subject, cast, timeline, relations,
-        worlds.values.toList(), articles, answers, incomplete))
+        worlds.values.toList(), articles, answers, knowledge, incomplete))
 }
