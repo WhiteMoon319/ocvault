@@ -24,6 +24,7 @@ import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.timeline.stampText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -98,9 +99,30 @@ internal fun DetailText(detail: Detail, peerId: String? = null) {
 }
 
 @Composable
+internal fun RecastScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onCreated: (String) -> Unit) {
+    val result by remember(id) { vm.roleplay.observe(id).map { true to it } }
+        .collectAsStateWithLifecycle(false to null)
+    val chat = result.second
+    if (chat == null || chat.blocked) {
+        Scaffold(topBar = { DialogueBar(tr(R.string.rp_setup), null, onBack) }) { pad ->
+            Text(tr(when {
+                !result.first -> R.string.slice_loading
+                chat == null -> R.string.rp_missing
+                else -> R.string.rp_conflict
+            }), Modifier.padding(pad).padding(Spacing.listHorizontal))
+        }
+    } else {
+        val old = chat.session
+        CastingScreen(vm, old.projectId, old.ocId, encodeStamp(old.anchor.stamp), old.anchor.before,
+            onBack, onCreated, previous = old)
+    }
+}
+
+@Composable
 internal fun CastingScreen(
     vm: VaultViewModel, project: String, oc: String, encoded: String, before: Boolean,
     onBack: () -> Unit, onCreated: (String) -> Unit,
+    previous: RoleplaySession? = null,
 ) = key(project, oc, encoded, before) {
     val anchor = remember { decodeStamp(encoded)?.let { SliceAnchor(it, before) } }
     val read by remember { vm.characters.observe(project, oc) }.collectAsStateWithLifecycle(ArchiveRead.Loading)
@@ -123,7 +145,10 @@ internal fun CastingScreen(
         revision = next?.second
         resolved = archive
     }
-    val casting = current?.takeIf { initial == revision && archive != null }
+    val casting = remember(current, initial, revision, archive, previous) {
+        current?.takeIf { initial == revision && archive != null &&
+            (previous == null || previous.compareWith(it).current != null) }
+    }
     val loaded = resolved == archive
     Scaffold(contentWindowInsets = WindowInsets(0,0,0,0), containerColor = MaterialTheme.colorScheme.background,
         topBar = { DialogueBar(tr(R.string.rp_setup), casting?.name, onBack) }) { pad ->
@@ -132,7 +157,7 @@ internal fun CastingScreen(
             Text(tr(if (read == ArchiveRead.Loading || (!loaded && archive != null)) R.string.slice_loading else R.string.rp_changed),
                 body.padding(Spacing.listHorizontal))
         } else {
-            CastingForm(casting, body, loaded) { session ->
+            CastingForm(casting, body, loaded, previous) { session ->
                 vm.roleplay.create(session, casting).also { if (it) onCreated(session.id) }
             }
         }
@@ -140,17 +165,22 @@ internal fun CastingScreen(
 }
 
 @Composable
-private fun CastingForm(casting: Casting, modifier: Modifier, ready: Boolean, create: suspend (RoleplaySession) -> Boolean) {
+private fun CastingForm(
+    casting: Casting, modifier: Modifier, ready: Boolean, previous: RoleplaySession?,
+    create: suspend (RoleplaySession) -> Boolean,
+) {
     val scope = rememberCoroutineScope()
-    var scene by rememberSaveable { mutableStateOf("") }
-    var mode by rememberSaveable { mutableStateOf(IdentityMode.Free) }
-    var peerId by rememberSaveable { mutableStateOf<String?>(null) }
-    var description by rememberSaveable { mutableStateOf("") }
-    var supplement by rememberSaveable { mutableStateOf("") }
+    var scene by rememberSaveable { mutableStateOf(previous?.persona?.scene.orEmpty()) }
+    var mode by rememberSaveable { mutableStateOf(previous?.identity?.mode ?: IdentityMode.Free) }
+    var peerId by rememberSaveable { mutableStateOf(previous?.identity?.contact?.id) }
+    var description by rememberSaveable { mutableStateOf(previous?.identity?.description.orEmpty()) }
+    var supplement by rememberSaveable { mutableStateOf(previous?.supplement.orEmpty()) }
     val peer = if (mode == IdentityMode.Character) casting.contacts.firstOrNull { it.id == peerId } else null
     val valid = mode != IdentityMode.Character || peer != null
     val identity = if (valid) Identity(mode, description.trim(), peer) else Identity()
-    var selected by rememberSaveable(casting) { mutableStateOf<List<Int>>(casting.defaults) }
+    var selected by rememberSaveable(casting) {
+        mutableStateOf(if (previous != null) casting.reselect(previous) else casting.defaults)
+    }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     val snapshot = remember(casting, scene, selected, identity, supplement) {
@@ -164,7 +194,7 @@ private fun CastingForm(casting: Casting, modifier: Modifier, ready: Boolean, cr
             SectionTitle(moment(snapshot))
             snapshot.persona.age?.let { Hint(tr(R.string.slice_age, it)) }
             Spacer(Modifier.height(Spacing.sm))
-            Hint(tr(R.string.rp_scope))
+            Hint(tr(if (previous == null) R.string.rp_scope else R.string.rp_diff_scope))
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {

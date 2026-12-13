@@ -30,7 +30,7 @@ import kotlinx.coroutines.flow.map
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 @Composable
-internal fun DialogueScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) = key(id) {
+internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit, onBack: () -> Unit) = key(id) {
     val controller = vm.dialogue
     val observed = remember { vm.roleplay.observe(id).map { true to it } }
     val read by observed.collectAsStateWithLifecycle(false to null)
@@ -41,6 +41,7 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) 
     var details by rememberSaveable { mutableStateOf(false) }
     var excerpt by rememberSaveable { mutableStateOf<String?>(null) }
     val session = chat?.session
+    val changes = session?.let { observeChanges(vm, it) }
     val name = session?.persona?.name?.ifBlank { tr(R.string.label_untitled) } ?: tr(R.string.rp_session)
     Scaffold(contentWindowInsets = WindowInsets(0,0,0,0), containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -57,9 +58,15 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) 
         if (chat == null) {
             Text(tr(if (read.first) R.string.rp_missing else R.string.slice_loading), body.padding(Spacing.listHorizontal))
         } else {
-            Conversation(chat, active, config, account?.userId, body, onStop = { controller.stop(id) },
-                onPin = { excerpt = it },
-                onSend = { input -> controller.send(chat, input, config, account?.userId) })
+            Column(body) {
+                if (changes?.changed == true) {
+                    OcTextButtonEx(tr(if (changes.current != null) R.string.rp_diff else R.string.rp_diff_missing),
+                        { details = true }, Modifier.fillMaxWidth())
+                }
+                Conversation(chat, active, config, account?.userId, Modifier.weight(1f), onStop = { controller.stop(id) },
+                    onPin = { excerpt = it },
+                    onSend = { input -> controller.send(chat, input, config, account?.userId) })
+            }
         }
     }
     if (chat != null) excerpt?.let {
@@ -72,6 +79,12 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) 
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 Text(moment(session))
                 Hint(tr(R.string.rp_frozen))
+                changes?.let { diff ->
+                    ChangedDetails(session, diff) {
+                        details = false
+                        onRecast()
+                    }
+                }
                 session.persona.age?.let { Hint(tr(R.string.slice_age, it)) }
                 IdentityDetails(session)
                 session.persona.details.forEach { DetailText(it, session.identity.contact?.id) }

@@ -1581,4 +1581,22 @@
     <string name="rp_mem_notice_lit">此卷所记亦将同寄。</string>
     <string name="rp_mem_locked">正在生成或存在冲突，请稍后再编辑。</string>
     <string name="rp_mem_locked_lit">回音未定或有异文，请稍候。</string>
+    <string name="rp_diff">设定有变化，查看差异</string>
+    <string name="rp_diff_lit">卷中有改，阅其异同</string>
+    <string name="rp_diff_missing">原时刻暂时无法还原，仍可查看固定设定。</string>
+    <string name="rp_diff_missing_lit">旧时难考，仍可阅原卷。</string>
+    <string name="rp_diff_sources">此时刻可选的资料有增减，请在新开场中核对。</string>
+    <string name="rp_diff_sources_lit">此时可取之材有增损，请另开一幕核对。</string>
+    <string name="rp_diff_old">会话创建时</string>
+    <string name="rp_diff_old_lit">起卷时</string>
+    <string name="rp_diff_now">同一时刻的最新资料</string>
+    <string name="rp_diff_now_lit">同刻新录</string>
+    <string name="rp_diff_gone">原条目已变更或不再生效</string>
+    <string name="rp_diff_gone_lit">原录有改或已失效</string>
+    <string name="rp_diff_peer">对话者的姓名、年龄或可选状态有变化</string>
+    <string name="rp_diff_peer_lit">对谈之人名岁或在否有变</string>
+    <string name="rp_diff_new">用新设定另开会话</string>
+    <string name="rp_diff_new_lit">据新录另起一卷</string>
+    <string name="rp_diff_scope">原会话保留不变。仅预选可确认未变化的条目，请重新核对身份和资料。不会复制历史和记忆。</string>
+    <string name="rp_diff_scope_lit">旧卷如故。唯未改之录先取，身份与所用仍请审定。旧谈旧忆不随。</string>
 </resources>

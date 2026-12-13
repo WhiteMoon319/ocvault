@@ -62,6 +62,7 @@ import kotlinx.coroutines.CancellationException
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import com.whitemoon319.ocvault.ui.roleplay.CharacterScreen
 import com.whitemoon319.ocvault.ui.roleplay.CastingScreen
+import com.whitemoon319.ocvault.ui.roleplay.RecastScreen
 import com.whitemoon319.ocvault.ui.roleplay.DialogueScreen
 import com.whitemoon319.ocvault.ui.roleplay.setupRoute
 import android.net.Uri
@@ -670,7 +671,15 @@ fun VaultApp(
                     )
                 }
                 composable("dialogue/{session}") { back ->
-                    DialogueScreen(vm, back.arguments?.getString("session").orEmpty()) { nav.popBackStack() }
+                    val id = back.arguments?.getString("session").orEmpty()
+                    DialogueScreen(vm, id, { nav.navigate("recast/${Uri.encode(id)}") }) { nav.popBackStack() }
+                }
+                composable("recast/{session}") { back ->
+                    RecastScreen(vm, back.arguments?.getString("session").orEmpty(), { nav.popBackStack() }) { id ->
+                        if (nav.currentBackStackEntry == back) nav.navigate("dialogue/${Uri.encode(id)}") {
+                            popUpTo("recast/{session}") { inclusive = true }
+                        }
+                    }
                 }
                 composable("oc/{id}?tool={tool}", arguments = toolArgument) { back ->
                     OcEditScreen(
