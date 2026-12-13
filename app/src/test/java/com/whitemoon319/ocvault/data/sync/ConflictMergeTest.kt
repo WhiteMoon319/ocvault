@@ -79,4 +79,9 @@ class ConflictMergeTest {
         /* 硬塞索引路径进来也不该生效 —— 以服务端为准 */
         assertJson(s, ConflictMerge.merge(l, s, setOf("/fields/0/value")))
     }
+
+    @Test fun knowledgeMustBeResolvedAsAWhole() {
+        assertTrue(!ConflictMerge.allowsFieldMerge("knowledge"))
+        assertTrue(ConflictMerge.allowsFieldMerge("oc"))
+    }
 }

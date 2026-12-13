@@ -16,6 +16,7 @@ import com.whitemoon319.ocvault.data.model.Settings
 import com.whitemoon319.ocvault.data.model.Timeline
 import com.whitemoon319.ocvault.data.roleplay.KnowledgeNote
 import com.whitemoon319.ocvault.data.roleplay.validFor
+import com.whitemoon319.ocvault.data.sync.ConflictMerge
 import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.WritingLog
 import com.whitemoon319.ocvault.data.model.logId
@@ -521,10 +522,12 @@ class VaultRepo(
      * - `dirty = true`：合并结果是**没推过**的新内容，必须让同步送上去。
      */
     suspend fun resolveConflictWith(conflict: ConflictEntity, payload: String) = db.withTransaction {
+        if (!ConflictMerge.allowsFieldMerge(conflict.kind)) return@withTransaction
         val prev = items.get(uid, conflict.itemId) ?: run {
             conflicts.markResolved(conflict.id)
             return@withTransaction
         }
+        if (prev.kind != conflict.kind) return@withTransaction
         items.upsert(
             prev.copy(
                 rev = conflict.serverRev,

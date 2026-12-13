@@ -153,7 +153,10 @@ private fun ConflictBlock(
          * 逐字段选。只有「可逐项选的差异」才出来 —— 数组整组切换那种
          * （fields / tags）不在这里，理由见 ConflictMerge 的注释。
          */
-        val choices = remember(c.id) { ConflictMerge.choices(c.localPayload, c.serverPayload) }
+        val choices = remember(c) {
+            if (ConflictMerge.allowsFieldMerge(c.kind)) ConflictMerge.choices(c.localPayload, c.serverPayload)
+            else emptyList()
+        }
         if (c.localDeleted) Text(tr(R.string.conf_deleted_local))
         if (c.serverDeleted) Text(tr(R.string.conf_deleted_remote))
         if (!c.localDeleted && !c.serverDeleted && choices.isNotEmpty()) {

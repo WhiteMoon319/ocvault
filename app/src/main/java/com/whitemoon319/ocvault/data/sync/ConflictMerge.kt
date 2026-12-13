@@ -30,6 +30,11 @@ import kotlinx.serialization.json.contentOrNull
  * 也不要在用户不知情的情况下把字段错位合并。
  */
 object ConflictMerge {
+    // 认知正文、来源摘要和时间区间必须整体选择。
+    fun allowsFieldMerge(kind: String): Boolean =
+        kind != com.whitemoon319.ocvault.data.model.Kind.Knowledge.wire
+
+
 
     /**
      * 一处可以独立选择的差异。
