@@ -2,6 +2,12 @@ package com.whitemoon319.ocvault.ui.timeline
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -68,7 +74,7 @@ internal fun StampField(
     enabled: Boolean = true,
     onPick: (Stamp?) -> Unit,
 ) {
-    var open by remember { mutableStateOf(false) }
+    var open by rememberSaveable { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().padding(vertical = Spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -124,6 +130,7 @@ internal fun StampField(
 
 /** 时间点编辑对话框：纪元 + 年 + 月 + 日。月日留空 = 不知道 */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 internal fun StampDialog(
     initial: Stamp?,
     eras: List<Era>,
@@ -146,12 +153,12 @@ internal fun StampDialog(
      */
     onClear: (() -> Unit)? = null,
 ) {
-    var eraId by remember {
+    var eraId by rememberSaveable {
         mutableStateOf(initial?.eraId?.ifBlank { null } ?: eras.firstOrNull()?.id.orEmpty())
     }
-    var year by remember { mutableStateOf(initial?.year?.takeIf { it != 0L }?.toString() ?: "") }
-    var month by remember { mutableStateOf(initial?.month?.takeIf { it > 0 }?.toString() ?: "") }
-    var day by remember { mutableStateOf(initial?.day?.takeIf { it > 0 }?.toString() ?: "") }
+    var year by rememberSaveable { mutableStateOf(initial?.year?.takeIf { it != 0L }?.toString() ?: "") }
+    var month by rememberSaveable { mutableStateOf(initial?.month?.takeIf { it > 0 }?.toString() ?: "") }
+    var day by rememberSaveable { mutableStateOf(initial?.day?.takeIf { it > 0 }?.toString() ?: "") }
 
     val stamp = Stamp(
         eraId = eraId,
@@ -164,7 +171,7 @@ internal fun StampDialog(
         onDismissRequest = onDismiss,
         title = { Text(stampText(eras, stamp)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 /*
                  * 已有的时刻。同一时刻有多条事件时只留一个 —— 挑的是「哪一刻」，
                  * 不是「哪件事」。
@@ -212,28 +219,31 @@ internal fun StampDialog(
                         }
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextField(
-                        value = year,
-                        onValueChange = { year = it.filter(Char::isDigit) },
-                        label = tr(R.string.tl_year),
-                        singleLine = true,
-                        modifier = Modifier.weight(1.3f),
-                    )
-                    TextField(
-                        value = month,
-                        onValueChange = { month = it.filter(Char::isDigit).take(2) },
-                        label = tr(R.string.tl_month),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextField(
-                        value = day,
-                        onValueChange = { day = it.filter(Char::isDigit).take(2) },
-                        label = tr(R.string.tl_day),
-                        singleLine = true,
-                        modifier = Modifier.weight(1f),
-                    )
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val columns = if (maxWidth < 264.dp * LocalDensity.current.fontScale) 1 else 3
+                    FlowRow(maxItemsInEachRow = columns, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        TextField(
+                            value = year,
+                            onValueChange = { year = it.filter(Char::isDigit) },
+                            label = tr(R.string.tl_year),
+                            singleLine = true,
+                            modifier = Modifier.weight(1.3f),
+                        )
+                        TextField(
+                            value = month,
+                            onValueChange = { month = it.filter(Char::isDigit).take(2) },
+                            label = tr(R.string.tl_month),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextField(
+                            value = day,
+                            onValueChange = { day = it.filter(Char::isDigit).take(2) },
+                            label = tr(R.string.tl_day),
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
                 Text(
                     tr(R.string.tl_era_start_hint),
