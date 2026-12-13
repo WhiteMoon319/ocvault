@@ -38,6 +38,31 @@ class CharacterSliceTest {
     private fun slice(before: Boolean) =
         (archive.resolve(SliceAnchor(at, before)) as SliceResult.Ready).value
 
+    @Test fun castingIsAnExplicitSnapshotNotAnArchive() {
+        val cast = slice(false).casting("p", "a", SliceAnchor(at), timeline.eras.first())
+        val selected = cast.defaults.filterNot { cast.options[it].text == "柔" }
+        val session = cast.freeze(selected, "初见")
+        val text = RoleplayPrompt.system(session)
+        listOf("快", "信任", "新名", "医师", "初见").forEach { assertTrue(it, it in text) }
+        listOf("秘密", "柔", "生平", "新城", "出发", "binary").forEach { assertFalse(it, it in text) }
+        assertEquals(session, Json.decodeFromString<RoleplaySession>(Json.encodeToString(session)))
+        val prior = slice(true).casting("p", "a", SliceAnchor(at, true), timeline.eras.first())
+        val early = RoleplayPrompt.system(prior.freeze(prior.defaults, ""))
+        assertTrue("旧名" in early && "医师" !in early && "新名" !in early)
+    }
+
+    @Test fun dialogueOnlyUsesWholeCompletedTurnsOfThisSession() {
+        val cast = slice(true).casting("p", "a", SliceAnchor(at, true), timeline.eras.first())
+        val session = cast.freeze(emptyList(), "")
+        val turn = RoleplayTurn("1", "p", session.id, 1, 1, "好", "好", TurnState.Complete)
+        val later = turn.copy(id = "2", sequence = 2, createdAt = 0)
+        val turns = listOf(later, turn, turn.copy(sessionId = "elsewhere"), turn.copy(projectId = "other"),
+            turn.copy(state = TurnState.Failed), turn.copy(state = TurnState.Pending))
+        assertEquals(listOf(turn, later), RoleplayPrompt.build(session, turns, "嗯").history)
+        val long = later.copy(reply = "长".repeat(RoleplayPrompt.MAX_HISTORY))
+        assertTrue(RoleplayPrompt.build(session, listOf(turn, long), "嗯").history.isEmpty())
+    }
+
     @Test fun excludesWholeMomentAndReversesIntervalEdges() {
         val before = slice(true)
         assertEquals("主角", before.role)

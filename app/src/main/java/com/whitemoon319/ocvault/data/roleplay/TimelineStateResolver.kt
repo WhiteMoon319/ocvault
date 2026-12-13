@@ -3,6 +3,7 @@ package com.whitemoon319.ocvault.data.roleplay
 import com.whitemoon319.ocvault.data.model.*
 
 /** 之前排除同刻整组事件，包括该刻开始和结束的区间边界。 */
+@kotlinx.serialization.Serializable
 internal data class SliceAnchor(val stamp: Stamp, val before: Boolean = false)
 
 internal data class Connection(val id: String, val name: String, val types: List<String>, val view: String)
