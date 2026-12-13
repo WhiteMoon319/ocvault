@@ -149,6 +149,20 @@ class VaultRepo(
     suspend fun getArticle(id: String): Article? =
         items.get(uid, id)?.takeIf { !it.deleted }?.let { decodeArticle(it) }
 
+    suspend fun changeVolume(projectId: String, from: String, to: String) = db.withTransaction {
+        if (projectId.isBlank() || from.isBlank() || from == to) return@withTransaction
+        val project = items.get(uid, projectId)?.takeIf { !it.deleted && it.kind == Kind.Project.wire }
+            ?.let(::decodeProject) ?: return@withTransaction
+        items.listKind(uid, Kind.Article.wire).forEach { row ->
+            val article = decodeArticle(row) ?: return@forEach
+            if (article.projectId == projectId && article.book.trim() == from) {
+                saveArticle(article.copy(book = to), countWords = false)
+            }
+        }
+        val next = project.changeVolume(from, to)
+        if (project != next) saveProject(next)
+    }
+
     suspend fun reorderArticles(projectId: String, ids: List<String>) = db.withTransaction {
         val articles = items.listKind(uid, Kind.Article.wire).mapNotNull { decodeArticle(it) }
             .filter { it.projectId == projectId }

@@ -470,55 +470,13 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         saveProject(proj.copy(volumes = list))
     }
 
-    /**
-     * 改卷名 —— 一次改完所有归属于它的文章。
-     *
-     * 这是「卷是实体」真正省事的地方：原来要逐篇点开信息对话框，十篇就十次，
-     * 中间漏一篇就分出一个只有一条的新卷。
-     *
-     * 顺序有讲究：**先改文章，再改卷表**。反过来的话，中间那一刻卷表里
-     * 已经是新名字、文章的 `book` 还是旧名，上面那个合并逻辑会把旧名当成
-     * 「未登记的卷」补回来 —— 目录里会短暂多出一卷。
-     */
+    /** 固定操作发起时的企划，事务内读取最新文章，避免旧快照覆盖正文。 */
     fun renameVolume(oldName: String, newName: String) {
-        val from = oldName.trim()
-        val to = newName.trim()
-        if (from == to) return
-        scope.launch {
-            articles.value.filter { it.book.trim() == from }.forEach { a ->
-                repo.saveArticle(a.copy(book = to))
-            }
-            val proj = currentProject.value ?: return@launch
-            saveProject(
-                proj.copy(
-                    volumes = proj.volumes.map {
-                        if (it.name == from) it.copy(name = to) else it
-                    }
-                )
-            )
-        }
+        val projectId = currentProjectId.value
+        scope.launch { repo.changeVolume(projectId, oldName.trim(), newName.trim()) }
     }
 
-    /**
-     * 删掉一卷。
-     *
-     * 卷里的文章**不删**，只是 book 清空变成「未归类」。
-     *
-     * 为什么不做成「只从卷表移除」：`volumes` 的合并逻辑会把「文章里出现、
-     * 但没登记」的卷补回来 —— 那样删了等于没删。要真删干净，就得同时
-     * 把文章的 book 清掉。文章本身一条都不能少，那是稿子。
-     */
-    fun removeVolume(name: String) {
-        val target = name.trim()
-        if (target.isBlank()) return
-        scope.launch {
-            articles.value.filter { it.book.trim() == target }.forEach { a ->
-                repo.saveArticle(a.copy(book = ""))
-            }
-            val proj = currentProject.value ?: return@launch
-            saveProject(proj.copy(volumes = proj.volumes.filterNot { it.name == target }))
-        }
-    }
+    fun removeVolume(name: String) = renameVolume(name, "")
 
     /**
      * 新建一卷。

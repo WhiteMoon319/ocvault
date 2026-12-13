@@ -17,3 +17,13 @@ internal fun reorderedArticles(articles: List<Article>, ids: List<String>): List
         }
     }
 }
+
+internal fun com.whitemoon319.ocvault.data.model.Project.changeVolume(from: String, to: String) =
+    copy(volumes = volumes.mapNotNull { volume ->
+        when {
+            volume.name.trim() != from -> volume
+            to.isEmpty() -> null
+            volumes.any { it.name.trim() == to } -> null
+            else -> volume.copy(name = to)
+        }
+    })
