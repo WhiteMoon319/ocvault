@@ -7,8 +7,16 @@ import com.whitemoon319.ocvault.data.net.SyncOpResult
 import com.whitemoon319.ocvault.data.net.SyncPullResponse
 import com.whitemoon319.ocvault.data.net.SyncPushResponse
 import com.whitemoon319.ocvault.data.net.SyncRecord
+import com.whitemoon319.ocvault.data.net.SyncStatResponse
 import com.whitemoon319.ocvault.data.sync.SyncTransport
 import kotlinx.serialization.json.Json
+
+internal interface DavFiles {
+    suspend fun list(path: String = ""): List<DavEntry>
+    suspend fun get(path: String): ByteArray?
+    suspend fun getVersioned(path: String): Pair<ByteArray, String?>?
+    suspend fun put(path: String, bytes: ByteArray, ifMatch: String? = null, createOnly: Boolean = false): String
+}
 
 /**
  * 用 WebDAV 当同步后端。
@@ -33,11 +41,18 @@ import kotlinx.serialization.json.Json
  * 游标推过去之后剩下的那条就永远拉不到了。ETag 没有这个问题，它是内容哈希
  * 或版本串，粒度是「每次写入」。
  */
-class WebDavTransport(
-    private val ctx: Context,
-    private val target: String,
-    private val client: WebDavClient,
+class WebDavTransport internal constructor(
+    private val client: DavFiles,
+    private val etagOf: (String) -> String,
+    private val rememberEtag: (String, String) -> Unit,
 ) : SyncTransport {
+    constructor(ctx: Context, target: String, client: WebDavClient) : this(
+        client,
+        { path -> ctx.getSharedPreferences("oc_webdav_etag", Context.MODE_PRIVATE)
+            .getString("$target\n$path", "").orEmpty() },
+        { path, tag -> ctx.getSharedPreferences("oc_webdav_etag", Context.MODE_PRIVATE)
+            .edit().putString("$target\n$path", tag).apply() },
+    )
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -52,11 +67,10 @@ class WebDavTransport(
      * 丢了最多多下载一轮，不影响正确性；放进 Room 反而要加表、加迁移。
      */
     private val pending = mutableMapOf<String, String>()
-    private val etagPrefs by lazy {
-        ctx.getSharedPreferences("oc_webdav_etag", Context.MODE_PRIVATE)
-    }
 
     private fun pathOf(kind: String, id: String) = "$kind/$id.json"
+
+    override suspend fun capabilities() = SyncStatResponse(kinds = Kind.entries.map { it.wire })
 
     override suspend fun push(deviceId: String, ops: List<SyncOp>): SyncPushResponse {
         val results = ArrayList<SyncOpResult>(ops.size)
@@ -194,11 +208,6 @@ class WebDavTransport(
         pending.clear()
     }
 
-    private fun etagOf(path: String): String = etagPrefs.getString("$target\n$path", "").orEmpty()
-
-    private fun rememberEtag(path: String, etag: String) {
-        etagPrefs.edit().putString("$target\n$path", etag).apply()
-    }
 }
 
 // 切换目标会重置 Room 游标，但该目标在偏好设置中可能仍有上次的 ETag。

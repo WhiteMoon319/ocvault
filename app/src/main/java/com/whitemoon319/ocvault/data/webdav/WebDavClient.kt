@@ -58,7 +58,7 @@ class WebDavClient(
     baseUrl: String,
     private val username: String,
     private val password: String,
-) {
+) : DavFiles {
     private val root: String = baseUrl.trimEnd('/')
 
     private val client: OkHttpClient = OkHttpClient.Builder()
@@ -82,7 +82,7 @@ class WebDavClient(
      *
      * [path] 为空表示根本身。
      */
-    suspend fun list(path: String = ""): List<DavEntry> = withContext(Dispatchers.IO) {
+    override suspend fun list(path: String): List<DavEntry> = withContext(Dispatchers.IO) {
         val body = """<?xml version="1.0" encoding="utf-8"?>
             <d:propfind xmlns:d="DAV:">
               <d:prop>
@@ -111,9 +111,9 @@ class WebDavClient(
     }
 
     /** 读文件；不存在返回 null */
-    suspend fun get(path: String): ByteArray? = getVersioned(path)?.first
+    override suspend fun get(path: String): ByteArray? = getVersioned(path)?.first
 
-    suspend fun getVersioned(path: String): Pair<ByteArray, String?>? = withContext(Dispatchers.IO) {
+    override suspend fun getVersioned(path: String): Pair<ByteArray, String?>? = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(url(path)).get().auth().build()
         client.newCall(req).execute().use { resp ->
             when {
@@ -137,11 +137,11 @@ class WebDavClient(
      * 返回服务端给的新 ETag（有些服务器不回 ETag，那就返回空串，
      * 调用方下次靠 PROPFIND 补）。
      */
-    suspend fun put(
+    override suspend fun put(
         path: String,
         bytes: ByteArray,
-        ifMatch: String? = null,
-        createOnly: Boolean = false,
+        ifMatch: String?,
+        createOnly: Boolean,
     ): String = withContext(Dispatchers.IO) {
         val req = Request.Builder()
             .url(url(path))
