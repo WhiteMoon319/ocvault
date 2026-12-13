@@ -1288,6 +1288,26 @@
     <string name="slice_unplaced">另有 %1$d 篇未标时文章、%2$d 条问答，未计入此刻。</string>
     <string name="slice_unplaced_lit">另有未系年之文 %1$d 篇、问答 %2$d 则，未计入此刻。</string>
     <string name="slice_knowledge">角色认知</string>
+    <string name="slice_known">此刻所知</string>
+    <string name="slice_known_hint">只显示作者标注的认知。角色参与事件不代表知道全部内情。</string>
+    <string name="slice_known_empty">此刻还没有生效的认知。</string>
+    <string name="slice_known_base">选择时刻可查看角色当时所知。</string>
+    <string name="slice_manage">管理全部标注（%1$d）</string>
+    <string name="slice_add">添加认知</string>
+    <string name="slice_fact">已知</string>
+    <string name="slice_belief">主观判断</string>
+    <string name="slice_perspective">从角色视角描述所知或所信</string>
+    <string name="slice_source">关联事件（可选）</string>
+    <string name="slice_none">不关联事件</string>
+    <string name="slice_from">获知于</string>
+    <string name="slice_until">失效于</string>
+    <string name="slice_ongoing">持续有效</string>
+    <string name="slice_range_hint">起始时刻必填，不能早于来源事件。失效当刻起不再计入。</string>
+    <string name="slice_stale">时间或来源有变，已停用。核对后重新保存，或解除关联。</string>
+    <string name="slice_failed">资料已变化或保存失败，请重新打开核对。</string>
+    <string name="slice_remove">移至回收站？</string>
+    <string name="slice_edit">编辑标注</string>
+    <string name="slice_close_notes">收起全部标注</string>
     <string name="slice_entry">切片</string>
     <string name="slice_entry_lit">小照</string>
 </resources>

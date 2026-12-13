@@ -1269,6 +1269,26 @@
     <string name="slice_unplaced">Excluded from this moment · Undated writing (%1$d), answers (%2$d)</string>
     <string name="slice_unplaced_lit">Excluded from this moment · Undated writing (%1$d), answers (%2$d)</string>
     <string name="slice_knowledge">Character knowledge</string>
+    <string name="slice_known">Known now</string>
+    <string name="slice_known_hint">Only your notes appear here. Participation does not imply full knowledge.</string>
+    <string name="slice_known_empty">No active notes at this time.</string>
+    <string name="slice_known_base">Choose a time to view what this character knew.</string>
+    <string name="slice_manage">All notes (%1$d)</string>
+    <string name="slice_add">New note</string>
+    <string name="slice_fact">Known</string>
+    <string name="slice_belief">Belief</string>
+    <string name="slice_perspective">What they know or believe</string>
+    <string name="slice_source">Link event (optional)</string>
+    <string name="slice_none">No linked event</string>
+    <string name="slice_from">From</string>
+    <string name="slice_until">Until</string>
+    <string name="slice_ongoing">Ongoing</string>
+    <string name="slice_range_hint">Choose a start at or after the event. The end is exclusive.</string>
+    <string name="slice_stale">Time or source changed. Review and save again, or unlink.</string>
+    <string name="slice_failed">Records changed or save failed. Reopen and check.</string>
+    <string name="slice_remove">Move to trash?</string>
+    <string name="slice_edit">Edit note</string>
+    <string name="slice_close_notes">Hide all notes</string>
     <string name="slice_entry">Slice</string>
     <string name="slice_entry_lit">Slice</string>
 </resources>
