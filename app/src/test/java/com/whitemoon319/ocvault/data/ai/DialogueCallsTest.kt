@@ -19,6 +19,64 @@ class DialogueCallsTest {
     private val stop = """{"type":"message_delta","delta":{"stop_reason":"tool_use"}}"""
     private val done = """{"type":"message_stop"}"""
 
+    private val searchable = session.copy(template = 4, memoryTools = false, lookup = listOf(
+        Detail(TraitKind.Fact, "城门已开", sourceId = "note-private"),
+        Detail(TraitKind.Relation, "阿柳", "朋友 · 信赖", "link-private", "person-private", 4),
+        Detail(TraitKind.World, "柳城", "月下渡船", "world-private"),
+        Detail(TraitKind.World, "山寺", "未命中内容", "elsewhere"),
+    ))
+
+    @Test fun providerSchemasAndResultsOnlyContainAuthorizedProjections() = runBlocking {
+        val d = Dialogue("固定", emptyList(), "柳城如何", DialogueTools(searchable, listOf(past), allowLookup = true) {})
+        for (model in listOf(null, "own")) {
+            val payload = d.payload(model).toString()
+            for (tool in SliceTool.entries) assertTrue(tool.wire in payload)
+            for (word in listOf("propose_memory", "search_memory", "月下渡船", "城门已开", "信赖", "private"))
+                assertFalse(word in payload)
+            var requests = 0
+            RoleplayClient.exchange("t", d) { _, msg, calls ->
+                if (++requests == 1) {
+                    val queries = listOf("城门", "阿柳", "柳城")
+                    val lines = SliceTool.entries.mapIndexed { i, kind ->
+                        if (model == null) start.replace("search_memory", kind.wire).replace("\"index\":1", "\"index\":$i")
+                            .replace("\"input\":{}", "\"input\":{\"query\":\"${queries[i]}\"}")
+                        else """{"choices":[{"delta":{"tool_calls":[{"index":$i,"function":{"name":"${kind.wire}","arguments":"{\"query\":\"${queries[i]}\"}"}}]}}]}"""
+                    }
+                    val end = if (model == null) listOf(stop, done)
+                        else listOf("""{"choices":[{"finish_reason":"tool_calls"}]}""", "[DONE]")
+                    readDialogue(events(*(lines + end).toTypedArray()), model != null, calls) { fail() }
+                } else {
+                    assertNull(calls)
+                    assertNull(msg.tools)
+                    for (word in listOf("月下渡船", "城门已开", "信赖")) assertTrue(word in msg.input)
+                    for (word in listOf("private", "未命中内容", "来过")) assertFalse(word in msg.input)
+                    TurnState.Complete
+                }
+            }
+            assertEquals(2, requests)
+        }
+    }
+
+    @Test fun unapprovedSourcesDuplicateCallsAndTimeOverridesFailBeforeContinuation() = runBlocking {
+        val tools = DialogueTools(searchable.copy(lookup = searchable.lookup.take(1)), listOf(past), allowLookup = true) {}
+        val d = Dialogue("固定", emptyList(), "问", tools)
+        assertTrue("search_world" !in d.payload(null).toString())
+        val valid = start.replace("search_memory", "search_knowledge")
+        for (bad in listOf(events(start, args, stop, done),
+            events(start.replace("search_memory", "search_world"), args, stop, done),
+            events(valid, args.replace("竹桥", "竹桥\\\",\\\"year\\\":\\\"21"), stop, done),
+            events(valid, args, valid.replace(":1", ":2"), args.replace(":1", ":2"), stop, done))) {
+            var count = 0
+            assertTrue(runCatching {
+                RoleplayClient.exchange("t", d) { _, _, calls ->
+                    count++
+                    readDialogue(bad, false, calls) { fail() }
+                }
+            }.isFailure)
+            assertEquals(1, count)
+        }
+    }
+
     @Test fun builtinRoundTripAddsOnlyQuotedExcerptsAndDisablesFurtherCalls() = runBlocking {
         var hits: JsonArray? = null
         val d = Dialogue("设定", emptyList(), "还记得吗", DialogueTools(session, listOf(past)) { hits = it.hits })

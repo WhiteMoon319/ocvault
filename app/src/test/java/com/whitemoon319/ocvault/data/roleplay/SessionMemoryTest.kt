@@ -35,7 +35,7 @@ class SessionMemoryTest {
         val history = RoleplayPrompt.history(session, turns).turns
         val unrelated = turns.first().copy(id = "x", reply = "答不应命中")
         val older = turns[35].copy(reply = "🌙".repeat(200) + "答" + "🌙".repeat(200))
-        val tools = DialogueTools(session, turns - turns[35] + listOf(older,
+        val tools = DialogueTools(session.copy(memoryTools = true), turns - turns[35] + listOf(older,
             unrelated.copy(state = TurnState.Stopped), unrelated.copy(sessionId = "s2"),
             unrelated.copy(projectId = "p2"))) {}
         val hits = tools.run(ToolRequests("答"), history).hits!!

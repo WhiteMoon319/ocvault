@@ -12,8 +12,8 @@ internal fun Dialogue.payload(customModel: String?) = buildJsonObject {
     put("stream", true)
     put("max_tokens", 2048)
     val instructions = if (tools == null) system else {
-        put("tools", dialogueSchemas(customModel != null, tools.canSearch(history)))
-        system + "\n通常直接以角色身份回应。确有需要才调用记忆工具，每种最多一次，须在同一轮提出。调用时不要输出前言。记忆提议未经作者确认，不视为已保存。"
+        put("tools", tools.dialogueSchemas(customModel != null, history))
+        system + "\n通常直接以角色身份回应。缺少依据时可查阅已授权的本场资料，工具每种最多一次，须在同一轮提出。调用时不要输出前言。记忆提议未经作者确认，不视为已保存。"
     }
     if (customModel == null) put("system", instructions)
     putJsonArray("messages") {

@@ -17,23 +17,39 @@ internal data class MemoryProposal(val field: MemoryField, val text: String) {
     }
 }
 
-internal data class ToolRequests(val query: String? = null, val proposal: MemoryProposal? = null)
-internal data class ToolResult(val hits: JsonArray?, val proposal: MemoryProposal?)
+internal data class ToolRequests(
+    val query: String? = null,
+    val proposal: MemoryProposal? = null,
+    val lookups: Map<SliceTool, String> = emptyMap(),
+)
+internal data class ToolResult(
+    val hits: JsonArray?, val proposal: MemoryProposal?,
+    val excerpts: Map<SliceTool, JsonArray> = emptyMap(),
+)
 
 /** No repository access. The caller supplies only the transcript approved at send time. */
 internal class DialogueTools(
     private val session: RoleplaySession,
     private val turns: List<RoleplayTurn>,
+    allowMemory: Boolean = true,
+    allowLookup: Boolean = false,
     val onResult: (ToolResult) -> Unit,
 ) {
+    val memory = allowMemory && session.memoryTools
+    private val search = if (allowLookup && session.lookup.isNotEmpty()) SliceSearch(session) else null
+    val available = search?.available.orEmpty()
+
     private fun omitted(history: List<RoleplayTurn>): Sequence<RoleplayTurn> {
         val included = history.associateBy { it.id }
         return turns.asSequence().filter { it.usableBy(session) && included[it.id] != it }
     }
 
-    fun canSearch(history: List<RoleplayTurn>) = omitted(history).any()
+    fun canSearch(history: List<RoleplayTurn>) = memory && omitted(history).any()
 
     fun run(action: ToolRequests, history: List<RoleplayTurn>): ToolResult {
+        require(memory || (action.query == null && action.proposal == null))
+        require(available.containsAll(action.lookups.keys))
+        val excerpts = action.lookups.mapValues { (tool, query) -> requireNotNull(search).find(tool, query) }
         val hits = action.query?.let { query ->
             require(canSearch(history))
             val matches = omitted(history)
@@ -48,7 +64,6 @@ internal class DialogueTools(
                 }
             }
         }
-        return ToolResult(hits, action.proposal)
+        return ToolResult(hits, action.proposal, excerpts)
     }
-
 }
