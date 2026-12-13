@@ -1,22 +1,35 @@
 package com.whitemoon319.ocvault.ui.roleplay
 
 import android.net.Uri
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.*
 import com.whitemoon319.ocvault.data.roleplay.*
 import com.whitemoon319.ocvault.ui.VaultViewModel
+import com.whitemoon319.ocvault.ui.components.OcAvatar
 import com.whitemoon319.ocvault.ui.design.*
-import com.whitemoon319.ocvault.ui.settings.SettingsPageScaffold
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.timeline.StampDialog
@@ -25,120 +38,174 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
-private fun encode(stamp: Stamp?) = stamp?.let { Json.encodeToString(Stamp.serializer(), it) } ?: "base"
+internal fun encodeStamp(stamp: Stamp?) = stamp?.let { Json.encodeToString(Stamp.serializer(), it) } ?: "base"
+internal fun decodeStamp(encoded: String) =
+    if (encoded == "base") null else Json.decodeFromString(Stamp.serializer(), encoded)
 
 internal fun sliceRoute(project: String, id: String, stamp: Stamp?) =
-    "slice/${Uri.encode(project)}/${Uri.encode(id)}/${Uri.encode(encode(stamp))}"
+    "slice/${Uri.encode(project)}/${Uri.encode(id)}/${Uri.encode(encodeStamp(stamp))}"
 
 @Composable
 internal fun CharacterScreen(
     vm: VaultViewModel, projectId: String, id: String, initial: String, onBack: () -> Unit,
-) {
-    val source = remember(projectId, id) { vm.characters.observe(projectId, id) }
+) = key(projectId, id) {
+    val source = remember { vm.characters.observe(projectId, id) }
     val read by source.collectAsStateWithLifecycle(ArchiveRead.Loading)
     val archive = (read as? ArchiveRead.Ready)?.archive
-    if (archive == null) {
-        SettingsPageScaffold(tr(R.string.slice_title), onBack) {
-            item {
-                Text(tr(when (read) {
-                    ArchiveRead.Loading -> R.string.slice_loading
-                    ArchiveRead.TimelineError -> R.string.slice_invalid
-                    ArchiveRead.Conflict -> R.string.slice_conflict
-                    else -> R.string.slice_missing
-                }))
-            }
+    Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            OcTopAppBar(
+                title = tr(R.string.slice_title),
+                subtitle = archive?.project?.name?.takeIf(String::isNotBlank),
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.label_back))
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        val modifier = Modifier.fillMaxSize().padding(padding).navigationBarsPadding()
+        if (archive == null) {
+            Text(tr(when (read) {
+                ArchiveRead.Loading -> R.string.slice_loading
+                ArchiveRead.TimelineError -> R.string.slice_invalid
+                ArchiveRead.Conflict -> R.string.slice_conflict
+                else -> R.string.slice_missing
+            }), modifier.padding(Spacing.listHorizontal))
+        } else {
+            CharacterContent(vm, archive, initial, modifier)
         }
-        return
     }
-    var encoded by rememberSaveable(projectId, id) { mutableStateOf(initial) }
-    var before by rememberSaveable(projectId, id) { mutableStateOf(false) }
-    var picking by remember { mutableStateOf(false) }
-    val at = remember(encoded) {
-        if (encoded == "base") null else Json.decodeFromString(Stamp.serializer(), encoded)
-    }
+}
+
+@Composable
+private fun CharacterContent(vm: VaultViewModel, archive: CharacterArchive, initial: String, modifier: Modifier) {
+    var encoded by rememberSaveable { mutableStateOf(initial) }
+    var before by rememberSaveable { mutableStateOf(false) }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    val at = remember(encoded) { decodeStamp(encoded) }
     val anchor = at?.let { SliceAnchor(it, before) }
     val timeline = archive.timeline
-    val eras = timeline.eras
-    val result by key(archive, anchor) {
+    val result = key(archive, anchor) {
         produceState<SliceResult?>(null) {
             value = withContext(Dispatchers.Default) { archive.resolve(anchor) }
-        }
+        }.value
     }
-    SettingsPageScaffold(tr(R.string.slice_title), onBack, archive.project.name) {
-        item {
+    val slice = (result as? SliceResult.Ready)?.value
+    val characters by vm.allOcs.collectAsStateWithLifecycle()
+    val avatar = characters.firstOrNull {
+        it.id == archive.subject.id && it.projectId == archive.project.id
+    }?.avatar.orEmpty()
+    LazyColumn(
+        modifier = modifier,
+        contentPadding = PaddingValues(horizontal = Spacing.listHorizontal, vertical = Spacing.sectionGap),
+        verticalArrangement = Arrangement.spacedBy(Spacing.listItemVertical),
+    ) {
+        item("identity") {
+            CharacterHeader(archive.subject.copy(avatar = avatar), slice)
+        }
+        item("moment") {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    OcFilterChip(at == null, { encoded = "base"; before = false },
-                        { Text(tr(R.string.slice_baseline)) })
-                    OcAssistChip(onClick = { picking = true }, label = {
-                        Text(if (at == null) tr(R.string.slice_choose) else stampText(eras, at))
-                    })
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Actions {
+                    OcFilterChip(at == null, { encoded = "base"; before = false }, { Text(tr(R.string.slice_baseline)) })
+                    OcFilterChip(at != null, onClick = { picking = true }, label = {
+                        Text(if (at == null) tr(R.string.slice_choose) else stampText(timeline.eras, at))
+                    }, leadingIcon = { Icon(Icons.Outlined.DateRange, contentDescription = null) })
                 }
-                if (at != null) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                if (at != null) Actions {
                     OcFilterChip(before, { before = true }, { Text(tr(R.string.slice_before)) })
                     OcFilterChip(!before, { before = false }, { Text(tr(R.string.slice_through)) })
                 }
-                Hint(tr(if (at == null) R.string.slice_base_hint else R.string.slice_hint))
             }
         }
-        when (val state = result) {
+        when (result) {
             null -> item { Hint(tr(R.string.slice_loading)) }
             is SliceResult.Blocked -> item {
-                Text(tr(when (state.reason) {
+                Text(tr(when (result.reason) {
                     SliceError.INVALID_TIME -> R.string.slice_invalid
                     SliceError.BEFORE_BIRTH -> R.string.slice_unborn
                     SliceError.DECEASED -> R.string.slice_dead
-                }))
+                }), color = MaterialTheme.colorScheme.error)
             }
-            is SliceResult.Ready -> {
-                val slice = state.value
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                        Text(slice.name.ifBlank { tr(R.string.label_untitled) }, style = MaterialTheme.typography.headlineSmall)
-                        Text(listOf(slice.role, slice.subtitle).filter(String::isNotBlank).joinToString(" · "))
-                        slice.age?.let { Hint(tr(R.string.slice_age, it)) }
-                        if (slice.incomplete) Text(tr(R.string.slice_partial), color = MaterialTheme.colorScheme.error)
-                    }
-                }
-                section(R.string.slice_profile, slice.fields.filter { it.value.isNotBlank() }) {
-                    Entry(it.name, it.value)
-                }
-                section(R.string.slice_relations, slice.relations) {
-                    Entry(listOf(it.name, it.types.joinToString("、")).filter(String::isNotBlank).joinToString(" · "), it.view)
-                }
-                section(R.string.slice_world, slice.worlds) { Entry(it.title, it.content) }
-                if (at != null) section(R.string.slice_events, slice.experiences) {
-                    Entry(stampText(eras, it.stamp) + "  " + it.title, it.action)
-                }
-                section(R.string.slice_articles, slice.articleTitles) { Text(it.ifBlank { tr(R.string.label_untitled) }) }
-                if (at != null) item {
-                    Hint(tr(R.string.slice_unplaced, archive.articles.count { it.stamp == null }, archive.answers.size))
-                }
+            is SliceResult.Ready -> if (result.value.incomplete) item {
+                Text(tr(R.string.slice_partial), color = MaterialTheme.colorScheme.error)
             }
+        }
+        if (slice != null) {
+            profile(archive, slice, at)
         }
     }
     if (picking) StampDialog(
-        initial = at, eras = eras, suggestions = TimelineMath.sorted(eras, timeline.events),
-        onDismiss = { picking = false }, onConfirm = { encoded = encode(it); picking = false },
+        initial = at, eras = timeline.eras,
+        suggestions = remember(timeline) { TimelineMath.sorted(timeline.eras, timeline.events) },
+        onDismiss = { picking = false }, onConfirm = { encoded = encodeStamp(it); picking = false },
     )
 }
 
-private fun <T> LazyListScope.section(title: Int, entries: List<T>, content: @Composable (T) -> Unit) {
-    item {
-        Column {
-            Text(tr(title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-            if (entries.isEmpty()) Hint(tr(R.string.slice_empty))
+@Composable
+private fun CharacterHeader(subject: Oc, slice: CharacterSlice?) {
+    val name = slice?.name ?: subject.name
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        OcAvatar(subject.copy(name = name))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Text(name.ifBlank { tr(R.string.label_untitled) }, style = MaterialTheme.typography.headlineSmall)
+            if (slice != null) {
+                val detail = listOf(slice.role, slice.subtitle).filter(String::isNotBlank).joinToString(" · ")
+                if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyMedium)
+                slice.age?.let { Hint(tr(R.string.slice_age, it)) }
+            }
         }
     }
+}
+
+private fun LazyListScope.profile(archive: CharacterArchive, slice: CharacterSlice, at: Stamp?) {
+    item { Hint(tr(if (at == null) R.string.slice_base_hint else R.string.slice_hint)) }
+    val fields = slice.fields.filter { it.value.isNotBlank() }
+    section(R.string.slice_profile, fields) { Entry(it.name, it.value) }
+    section(R.string.slice_relations, slice.relations) {
+        Entry(listOf(it.name, it.types.joinToString(" · ")).filter(String::isNotBlank).joinToString(" · "), it.view)
+    }
+    section(R.string.slice_world, slice.worlds) { Entry(it.title, it.content) }
+    if (at != null) section(R.string.slice_events, slice.experiences) {
+        Entry(stampText(archive.timeline.eras, it.stamp) + " · " + it.title, it.action)
+    }
+    section(R.string.slice_articles, slice.articleTitles) { Text(it.ifBlank { tr(R.string.label_untitled) }) }
+    if (fields.isEmpty() && slice.relations.isEmpty() && slice.worlds.isEmpty() &&
+        slice.experiences.isEmpty() && slice.articleTitles.isEmpty()) item { Hint(tr(R.string.slice_empty)) }
+    if (at != null && (archive.answers.isNotEmpty() || archive.articles.any { it.stamp == null })) item {
+        Hint(tr(R.string.slice_unplaced, archive.articles.count { it.stamp == null }, archive.answers.size))
+    }
+}
+
+private fun <T> LazyListScope.section(title: Int, entries: List<T>, content: @Composable (T) -> Unit) {
+    if (entries.isEmpty()) return
+    item { SectionTitle(tr(title)) }
     items(entries) { content(it) }
 }
 
 @Composable
-private fun Entry(title: String, body: String) {
+internal fun SectionTitle(title: String) {
+    Text(title, Modifier.padding(top = Spacing.snug), style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary)
+}
+
+@Composable
+internal fun Entry(title: String, body: String) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Text(title.ifBlank { tr(R.string.label_untitled) }, style = MaterialTheme.typography.titleSmall)
-        if (body.isNotBlank()) Text(body, style = MaterialTheme.typography.bodyMedium)
+        if (body.isNotBlank()) Text(body, style = MaterialTheme.typography.bodyLarge)
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun Actions(content: @Composable () -> Unit) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs)) { content() }
 }
 
 @Composable
