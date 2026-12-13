@@ -1361,4 +1361,10 @@
     <string name="slice_lint_failed_lit">此批未能校阅，余批未送。</string>
     <string name="slice_entry">切片</string>
     <string name="slice_entry_lit">小照</string>
+    <string name="slice_tab_profile">档案</string>
+    <string name="slice_tab_profile_lit">小传</string>
+    <string name="slice_tab_knowledge">认知</string>
+    <string name="slice_tab_knowledge_lit">所知</string>
+    <string name="slice_tab_lint">AI 挑刺</string>
+    <string name="slice_tab_lint_lit">AI 寻瑕</string>
 </resources>

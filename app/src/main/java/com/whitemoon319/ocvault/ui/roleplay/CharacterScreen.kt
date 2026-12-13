@@ -23,6 +23,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.*
@@ -44,6 +46,10 @@ internal fun decodeStamp(encoded: String) =
 
 internal fun sliceRoute(project: String, id: String, stamp: Stamp?) =
     "slice/${Uri.encode(project)}/${Uri.encode(id)}/${Uri.encode(encodeStamp(stamp))}"
+
+private enum class Panel(val label: Int) {
+    Profile(R.string.slice_tab_profile), Knowledge(R.string.slice_tab_knowledge), Review(R.string.slice_tab_lint)
+}
 
 @Composable
 internal fun CharacterScreen(
@@ -83,18 +89,21 @@ internal fun CharacterScreen(
 
 @Composable
 private fun CharacterContent(vm: VaultViewModel, archive: CharacterArchive, initial: String, modifier: Modifier) {
+    var panel by rememberSaveable { mutableStateOf(Panel.Profile) }
     var encoded by rememberSaveable { mutableStateOf(initial) }
     var before by rememberSaveable { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf(false) }
     val at = remember(encoded) { decodeStamp(encoded) }
     val anchor = at?.let { SliceAnchor(it, before) }
     val timeline = archive.timeline
-    val result = key(archive, anchor) {
+    val reviewTab = panel == Panel.Review
+    val result = if (reviewTab) null else key(archive, anchor) {
         produceState<SliceResult?>(null) {
             value = withContext(Dispatchers.Default) { archive.resolve(anchor) }
         }.value
     }
     val slice = (result as? SliceResult.Ready)?.value
+    // Avatars stay local to the header. The archive used for review contains no images.
     val characters by vm.allOcs.collectAsStateWithLifecycle()
     val avatar = characters.firstOrNull {
         it.id == archive.subject.id && it.projectId == archive.project.id
@@ -106,6 +115,19 @@ private fun CharacterContent(vm: VaultViewModel, archive: CharacterArchive, init
     ) {
         item("identity") {
             CharacterHeader(archive.subject.copy(avatar = avatar), slice)
+        }
+        item("tabs") {
+            Actions {
+                Panel.entries.forEach { option ->
+                    OcFilterChip(panel == option, {
+                        panel = option
+                    }, { Text(tr(option.label)) }, Modifier.semantics { selected = panel == option })
+                }
+            }
+        }
+        if (reviewTab) {
+            item { ArchiveLintPanel(vm, archive) }
+            return@LazyColumn
         }
         item("moment") {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -122,8 +144,6 @@ private fun CharacterContent(vm: VaultViewModel, archive: CharacterArchive, init
                 }
             }
         }
-        item { ArchiveLintPanel(vm, archive) }
-        item { KnowledgePanel(vm, archive, at, slice?.known) }
         when (result) {
             null -> item { Hint(tr(R.string.slice_loading)) }
             is SliceResult.Blocked -> item {
@@ -137,7 +157,9 @@ private fun CharacterContent(vm: VaultViewModel, archive: CharacterArchive, init
                 Text(tr(R.string.slice_partial), color = MaterialTheme.colorScheme.error)
             }
         }
-        if (slice != null) {
+        if (panel == Panel.Knowledge) {
+            item { KnowledgePanel(vm, archive, at, slice?.known) }
+        } else if (slice != null) {
             profile(archive, slice, at)
         }
     }

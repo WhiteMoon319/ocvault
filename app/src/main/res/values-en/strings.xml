@@ -1342,4 +1342,10 @@
     <string name="slice_lint_failed_lit">Review failed. No further batches were sent.</string>
     <string name="slice_entry">Slice</string>
     <string name="slice_entry_lit">Slice</string>
+    <string name="slice_tab_profile">Profile</string>
+    <string name="slice_tab_profile_lit">Profile</string>
+    <string name="slice_tab_knowledge">Knowledge</string>
+    <string name="slice_tab_knowledge_lit">Knowledge</string>
+    <string name="slice_tab_lint">AI review</string>
+    <string name="slice_tab_lint_lit">AI review</string>
 </resources>
