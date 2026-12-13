@@ -9,6 +9,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,11 +39,15 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) 
     val config by AiConfig.state.collectAsStateWithLifecycle()
     val account by vm.session.collectAsStateWithLifecycle()
     var details by rememberSaveable { mutableStateOf(false) }
+    var excerpt by rememberSaveable { mutableStateOf<String?>(null) }
     val session = chat?.session
     val name = session?.persona?.name?.ifBlank { tr(R.string.label_untitled) } ?: tr(R.string.rp_session)
     Scaffold(contentWindowInsets = WindowInsets(0,0,0,0), containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             DialogueBar(name, session?.let { moment(it) }, onBack) {
+                if (session != null) IconButton(onClick = { excerpt = "" }) {
+                    Icon(Icons.Outlined.BookmarkBorder, tr(R.string.rp_mem))
+                }
                 if (session != null) IconButton(onClick = { details = true }) {
                     Icon(Icons.Outlined.Info, tr(R.string.rp_details))
                 }
@@ -53,8 +58,13 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) 
             Text(tr(if (read.first) R.string.rp_missing else R.string.slice_loading), body.padding(Spacing.listHorizontal))
         } else {
             Conversation(chat, active, config, account?.userId, body, onStop = { controller.stop(id) },
+                onPin = { excerpt = it },
                 onSend = { input -> controller.send(chat, input, config, account?.userId) })
         }
+    }
+    if (chat != null) excerpt?.let {
+        MemoryDialog(chat, chat.blocked || (active?.sessionId == id && active?.busy == true),
+            it, { excerpt = null }, vm.roleplay::updateMemory)
     }
     if (details && session != null) OcDialog(
         onDismissRequest = { details = false }, title = { Text(tr(R.string.rp_details)) },
@@ -74,7 +84,7 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) 
 @Composable
 private fun Conversation(
     chat: Transcript, active: Generation?, config: AiConfig.State, account: String?, modifier: Modifier,
-    onStop: () -> Unit, onSend: (String) -> Boolean,
+    onStop: () -> Unit, onPin: (String) -> Unit, onSend: (String) -> Boolean,
 ) {
     val session = chat.session
     val mine = active?.takeIf { it.sessionId == session.id }
@@ -101,7 +111,7 @@ private fun Conversation(
         confirming = false
     }
     Column(modifier) {
-        History(chat, mine, input.isEmpty(), { input = it }, Modifier.weight(1f))
+        History(chat, mine, input.isEmpty(), { input = it }, onPin, Modifier.weight(1f))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.listHorizontal, vertical = Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -138,6 +148,7 @@ private fun Conversation(
                 Text(tr(R.string.slice_lint_provider, provider))
                 Text(moment(session))
                 Text(tr(R.string.rp_privacy))
+                if (session.memory != SessionMemory()) Hint(tr(R.string.rp_mem_notice))
             }
         },
         confirmButton = { OcTextButtonEx(tr(R.string.rp_send), ::submit) },
@@ -147,7 +158,8 @@ private fun Conversation(
 
 @Composable
 private fun History(
-    chat: Transcript, live: Generation?, canReuse: Boolean, reuse: (String) -> Unit, modifier: Modifier,
+    chat: Transcript, live: Generation?, canReuse: Boolean, reuse: (String) -> Unit,
+    onPin: (String) -> Unit, modifier: Modifier,
 ) {
     val scroll = rememberLazyListState()
     val turns = chat.turns
@@ -179,7 +191,8 @@ private fun History(
                 val writing = live?.busy == true && live.turnId == turn.id
                 val reply = if (writing) live?.text.orEmpty() else turn.reply
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    Bubble(chat.session.identity.contact?.name ?: tr(R.string.rp_you), turn.input, true)
+                    val user = chat.session.identity.contact?.name ?: tr(R.string.rp_you)
+                    Bubble(user, turn.input, true)
                     if (reply.isNotEmpty()) Bubble(name, reply, false)
                     if (writing) Hint(tr(R.string.rp_writing))
                     else if (turn.state != TurnState.Complete) {
@@ -190,6 +203,9 @@ private fun History(
                             else -> R.string.rp_incomplete
                         }))
                         if (canReuse) OcTextButtonEx(tr(R.string.rp_reuse), { reuse(turn.input) })
+                    } else if (turn.usableBy(chat.session)) {
+                        OcTextButtonEx(tr(R.string.rp_pin), { onPin(turn.excerpt(user, name, limit = 300)) },
+                            enabled = live?.busy != true && !chat.blocked)
                     }
                 }
             }

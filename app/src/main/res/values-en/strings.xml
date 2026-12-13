@@ -1540,4 +1540,26 @@
     <string name="rp_hub_no_moment_lit">This character has no timeline edits yet.</string>
     <string name="rp_hub_result">View last result</string>
     <string name="rp_hub_result_lit">View last result</string>
+    <string name="rp_mem">Session memory</string>
+    <string name="rp_mem_lit">Session memory</string>
+    <string name="rp_mem_hint">Saved notes sync and go to AI on every turn in this chat only. Clear and save to remove.</string>
+    <string name="rp_mem_hint_lit">Saved notes sync and go to AI on every turn in this chat only. Clear and save to remove.</string>
+    <string name="rp_recap">Story so far</string>
+    <string name="rp_recap_lit">Story so far</string>
+    <string name="rp_attitude">Changes in attitude</string>
+    <string name="rp_attitude_lit">Changes in attitude</string>
+    <string name="rp_pinned">Pinned facts and promises</string>
+    <string name="rp_pinned_lit">Pinned facts and promises</string>
+    <string name="rp_pin">Pin excerpt</string>
+    <string name="rp_pin_lit">Pin excerpt</string>
+    <string name="rp_suggest">Draft from history</string>
+    <string name="rp_suggest_lit">Draft from history</string>
+    <string name="rp_draft_hint">Sample up to eight complete turns locally. Edit before saving. No AI request.</string>
+    <string name="rp_draft_hint_lit">Sample up to eight complete turns locally. Edit before saving. No AI request.</string>
+    <string name="rp_mem_long">Shorten the notes before saving.</string>
+    <string name="rp_mem_long_lit">Shorten the notes before saving.</string>
+    <string name="rp_mem_notice">This also sends the saved session memory.</string>
+    <string name="rp_mem_notice_lit">This also sends the saved session memory.</string>
+    <string name="rp_mem_locked">Wait for the reply or resolve conflicts to edit.</string>
+    <string name="rp_mem_locked_lit">Wait for the reply or resolve conflicts to edit.</string>
 </resources>
