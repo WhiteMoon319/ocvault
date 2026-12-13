@@ -1590,8 +1590,8 @@
     <string name="rp_tools_hint_lit">AI may search this chat for exchanges missing from recent context and send excerpts from up to 3 of them. It can also propose a note. Using tools adds one AI request. Both requests may incur charges. Drafts stay on this device until you save them.</string>
     <string name="rp_tools_temp">Applies until you leave this chat. Turn off for models without tool support.</string>
     <string name="rp_tools_temp_lit">Applies until you leave this chat. Turn off for models without tool support.</string>
-    <string name="rp_tools_matches">Searched this chat · %1$d matches</string>
-    <string name="rp_tools_matches_lit">Searched this chat · %1$d matches</string>
+    <string name="rp_tools_matches">Matches in this chat · %1$d</string>
+    <string name="rp_tools_matches_lit">Matches in this chat · %1$d</string>
     <string name="rp_tools_review">Review AI memory draft</string>
     <string name="rp_tools_review_lit">Review AI memory draft</string>
     <string name="rp_tools_discard">Dismiss draft</string>
