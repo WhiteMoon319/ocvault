@@ -39,6 +39,7 @@ cd ocvault
 | 文章与离页保存 | `ui/article/ArticleEditScreen.kt`、`BodyHistory.kt`、`ArticleAiDialog.kt`、`ArticleInfoDialog.kt`、`ArticleCharacterDialogs.kt`，共用保存逻辑见 `ui/SaveOnExit.kt` |
 | 时间轴 | `ui/timeline/` 负责交互，`ui/TimelineEditor.kt` 串行读写，`data/model/TimelineMath.kt` 计算时刻与覆盖 |
 | AI 与题库 | `ui/AiController.kt` 管理任务，`data/ai/` 处理模型配置、提示词和调用，`data/QuizBank.kt` 提供本地题目 |
+| 角色切片与全资料检查 | `data/roleplay/` 负责只读聚合、时刻解析、认知和挑刺分批，`ui/roleplay/` 负责页面和检查任务。详见[维护说明](CHARACTER.md) |
 | 持久化 | `data/db/`、`data/repo/VaultRepo.kt`、`VersionHistory.kt`、`ArticleOrder.kt` |
 | 同步与冲突 | `ui/SyncController.kt` → `data/sync/SyncEngine.kt` → `data/repo/SyncStore.kt`。传输实现见 `data/sync/SyncBackend.kt` 和 `data/webdav/` |
 | 图片、崩溃记录、提醒 | `data/PhotoDecoder.kt`、`AvatarStore.kt`、`GalleryStore.kt`、`CrashReporter.kt`、`notify/Reminder.kt` |
