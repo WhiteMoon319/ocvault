@@ -1,0 +1,192 @@
+package com.whitemoon319.ocvault.ui.roleplay
+
+import android.net.Uri
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.data.model.TimelineMath
+import com.whitemoon319.ocvault.data.roleplay.*
+import com.whitemoon319.ocvault.ui.VaultViewModel
+import com.whitemoon319.ocvault.ui.design.*
+import com.whitemoon319.ocvault.ui.text.tr
+import com.whitemoon319.ocvault.ui.theme.Spacing
+import com.whitemoon319.ocvault.ui.timeline.stampText
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import java.text.DateFormat
+import java.util.Date
+import java.security.MessageDigest
+
+internal fun setupRoute(project: String, oc: String, at: SliceAnchor) =
+    "casting/${Uri.encode(project)}/${Uri.encode(oc)}/${Uri.encode(encodeStamp(at.stamp))}/${at.before}"
+
+@Composable
+internal fun moment(session: RoleplaySession) =
+    stampText(listOf(session.era), session.anchor.stamp) + " · " +
+        tr(if (session.anchor.before) R.string.slice_before else R.string.slice_through)
+
+internal fun LazyListScope.sessions(
+    history: List<RoleplaySession>?, anchor: SliceAnchor?, ready: Boolean,
+    busyId: String?, onCreate: () -> Unit, onOpen: (String) -> Unit, onDelete: (RoleplaySession) -> Unit,
+) {
+    item("start") {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            if (anchor == null) Hint(tr(R.string.rp_choose))
+            Button(onClick = onCreate, enabled = ready && anchor != null) { Text(tr(R.string.rp_new)) }
+            Hint(tr(R.string.rp_frozen))
+            SectionTitle(tr(R.string.rp_history))
+            if (history == null) Hint(tr(R.string.slice_loading))
+            else if (history.isEmpty()) Hint(tr(R.string.rp_none))
+        }
+    }
+    items(history.orEmpty(), key = { "session-${it.id}" }) { session ->
+        Row(Modifier.fillMaxWidth().clickable { onOpen(session.id) }.padding(vertical = Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Text(moment(session), style = MaterialTheme.typography.titleMedium)
+                Text(session.persona.scene.ifBlank { session.persona.name.ifBlank { tr(R.string.label_untitled) } },
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Hint(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(session.createdAt)))
+            }
+            IconButton(onClick = { onDelete(session) }, enabled = busyId != session.id) {
+                Icon(Icons.Outlined.Delete, tr(R.string.label_delete))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DialogueBar(title: String, subtitle: String?, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
+    OcTopAppBar(title = title, subtitle = subtitle, navigationIcon = {
+        IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.label_back)) }
+    }, actions = actions)
+}
+
+@Composable
+internal fun DetailText(detail: Detail) {
+    val label = when (detail.kind) {
+        TraitKind.Role -> R.string.rp_role
+        TraitKind.Subtitle -> R.string.rp_subtitle
+        TraitKind.Field -> R.string.slice_profile
+        TraitKind.Relation -> R.string.slice_relations
+        TraitKind.World -> R.string.slice_world
+        TraitKind.Event -> R.string.slice_events
+        TraitKind.Fact -> R.string.slice_fact
+        TraitKind.Belief -> R.string.slice_belief
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Hint(tr(label))
+        Entry(detail.label, detail.text)
+    }
+}
+
+@Composable
+internal fun CastingScreen(
+    vm: VaultViewModel, project: String, oc: String, encoded: String, before: Boolean,
+    onBack: () -> Unit, onCreated: (String) -> Unit,
+) = key(project, oc, encoded, before) {
+    val anchor = remember { decodeStamp(encoded)?.let { SliceAnchor(it, before) } }
+    val read by remember { vm.characters.observe(project, oc) }.collectAsStateWithLifecycle(ArchiveRead.Loading)
+    val archive = (read as? ArchiveRead.Ready)?.archive
+    var initial by rememberSaveable { mutableStateOf<String?>(null) }
+    var current by remember { mutableStateOf<Casting?>(null) }
+    var resolved by remember { mutableStateOf<CharacterArchive?>(null) }
+    var revision by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(archive) {
+        val next = withContext(Dispatchers.Default) {
+            if (archive != null && anchor != null) {
+                val era = TimelineMath.eraOf(archive.timeline.eras, anchor.stamp.eraId) ?: return@withContext null
+                val slice = (archive.resolve(anchor) as? SliceResult.Ready)?.value ?: return@withContext null
+                val cast = slice.casting(project, oc, anchor, era)
+                val digest = MessageDigest.getInstance("SHA-256")
+                    .digest(Json.encodeToString(Casting.serializer(), cast).toByteArray())
+                cast to digest.joinToString(".")
+            } else null
+        }
+        if (initial == null) initial = next?.second
+        current = next?.first
+        revision = next?.second
+        resolved = archive
+    }
+    val casting = current?.takeIf { initial == revision && archive != null }
+    val loaded = resolved == archive
+    Scaffold(contentWindowInsets = WindowInsets(0,0,0,0), containerColor = MaterialTheme.colorScheme.background,
+        topBar = { DialogueBar(tr(R.string.rp_setup), casting?.name, onBack) }) { pad ->
+        val body = Modifier.fillMaxSize().padding(pad).navigationBarsPadding().imePadding()
+        if (casting == null) {
+            Text(tr(if (read == ArchiveRead.Loading || (!loaded && archive != null)) R.string.slice_loading else R.string.rp_changed),
+                body.padding(Spacing.listHorizontal))
+        } else {
+            CastingForm(casting, body, loaded) { session ->
+                vm.dialogue.store.create(session).also { if (it) onCreated(session.id) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CastingForm(casting: Casting, modifier: Modifier, ready: Boolean, create: suspend (RoleplaySession) -> Boolean) {
+    val scope = rememberCoroutineScope()
+    var scene by rememberSaveable { mutableStateOf("") }
+    var selected by rememberSaveable(casting) { mutableStateOf(ArrayList(casting.defaults)) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf(false) }
+    val snapshot = remember(casting, scene, selected) { casting.freeze(selected, scene) }
+    val size = remember(snapshot) { RoleplayPrompt.system(snapshot).length }
+    val fits = size <= RoleplayPrompt.MAX_SYSTEM
+    LazyColumn(modifier, contentPadding = PaddingValues(Spacing.listHorizontal),
+        verticalArrangement = Arrangement.spacedBy(Spacing.listItemVertical)) {
+        item {
+            SectionTitle(moment(snapshot))
+            snapshot.persona.age?.let { Hint(tr(R.string.slice_age, it)) }
+            Spacer(Modifier.height(Spacing.sm))
+            Hint(tr(R.string.rp_scope))
+        }
+        item {
+            TextField(scene, { if (it.length <= RoleplayPrompt.MAX_INPUT) scene = it },
+                Modifier.fillMaxWidth(), label = tr(R.string.rp_scene), minLines = 2, enabled = !saving)
+        }
+        items(casting.options.size) { index ->
+            val checked = index in selected
+            Row(Modifier.fillMaxWidth().clickable(enabled = !saving) {
+                selected = ArrayList(selected).apply { if (checked) remove(index) else add(index) }
+            }.padding(vertical = Spacing.xs)) {
+                Checkbox(checked, null, enabled = !saving)
+                Column(Modifier.weight(1f)) { DetailText(casting.options[index]) }
+            }
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Text(tr(R.string.rp_size, selected.size, size, RoleplayPrompt.MAX_SYSTEM))
+                Hint(tr(R.string.rp_sync))
+                if (!fits) Text(tr(R.string.rp_too_long), color = MaterialTheme.colorScheme.error)
+                if (error) Text(tr(R.string.rp_stale), color = MaterialTheme.colorScheme.error)
+                Button(onClick = {
+                    if (!saving) {
+                        saving = true
+                        val session = snapshot
+                        scope.launch {
+                            error = !runCatching { create(session) }.getOrDefault(false)
+                            saving = false
+                        }
+                    }
+                }, enabled = ready && fits && !saving, modifier = Modifier.fillMaxWidth()) { Text(tr(R.string.rp_create)) }
+            }
+        }
+    }
+}

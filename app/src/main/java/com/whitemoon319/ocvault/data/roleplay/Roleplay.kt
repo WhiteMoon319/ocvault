@@ -51,6 +51,7 @@ internal data class RoleplayTurn(
 
 internal val turnOrder = compareBy<RoleplayTurn>({ it.sequence }, { it.createdAt }, { it.id })
 
+@Serializable
 internal data class Casting(
     val projectId: String, val ocId: String, val anchor: SliceAnchor, val era: Era,
     val name: String, val age: Int?, val options: List<Detail>,
