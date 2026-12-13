@@ -71,6 +71,8 @@ internal fun readArchive(
                 val raw = archiveJson.parseToJsonElement(row.payload) as? JsonObject
                 (raw?.get("projectId") as? JsonPrimitive)?.takeIf { it.isString }?.content
             }.getOrNull()
+            // 早期的全局问答没有企划归属，保留在问答回顾中，不计入任何角色档案。
+            if (kind == Kind.Answer && value != null && scope.isNullOrBlank()) return@mapNotNull null
             if (!scope.isNullOrBlank() && scope != projectId) return@mapNotNull null
             if (scope != projectId || value == null || id(value) != row.id || row.id in conflicts) {
                 incomplete = true

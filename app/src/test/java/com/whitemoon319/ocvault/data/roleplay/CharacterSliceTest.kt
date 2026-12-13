@@ -154,4 +154,11 @@ class CharacterSliceTest {
         assertFalse(incomplete(broken("other"), ""))
         assertTrue(incomplete(broken("p"), ""))
     }
+
+    @Test fun legacyGlobalAnswersDoNotAffectProjectArchives() {
+        val legacy = row("legacy", Kind.Answer, AnswerLog(id = "legacy", ocId = "a", answer = "old"))
+        val ready = readArchive("p", "a", rows + legacy, setOf("legacy")) as ArchiveRead.Ready
+        assertTrue(ready.archive.answers.isEmpty())
+        assertFalse(ready.archive.incomplete)
+    }
 }
