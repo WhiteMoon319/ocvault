@@ -67,7 +67,8 @@ class KnowledgeSyncTest {
         val codec = Json { encodeDefaults = true }
         val session = RoleplaySession("session_01", "p", "a", SliceAnchor(Stamp(year = 4), true),
             Timeline.DEFAULT_ERA, Persona("甲", null, listOf(Detail(TraitKind.Fact, "初识")), "初雪"), 1,
-            template = 3, memoryTools = true, identity = Identity(IdentityMode.Character, contact = Contact("b", "乙", 20)),
+            template = 4, memoryTools = true, identity = Identity(IdentityMode.Character, contact = Contact("b", "乙", 20)),
+            lookup = listOf(Detail(TraitKind.World, "故地", "风雪", "w")),
             supplement = "故地重逢", sourceDigest = "sources")
         val turn = RoleplayTurn("turn_0001", "p", session.id, 1, 2, "你好")
         val other = turn.copy(id = "turn_0002", reply = "早安", state = TurnState.Complete)
