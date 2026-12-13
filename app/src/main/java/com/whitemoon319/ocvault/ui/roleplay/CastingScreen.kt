@@ -3,6 +3,7 @@ package com.whitemoon319.ocvault.ui.roleplay
 import android.net.Uri
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -172,6 +173,7 @@ internal fun CastingScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CastingForm(
     casting: Casting, modifier: Modifier, ready: Boolean, previous: RoleplaySession?,
@@ -190,13 +192,18 @@ private fun CastingForm(
     var selected by rememberSaveable(casting) {
         mutableStateOf(if (previous != null) casting.reselect(previous) else casting.defaults)
     }
+    var onDemand by rememberSaveable(casting) {
+        mutableStateOf(previous?.let { casting.reselect(it, lookupOnly = true) }.orEmpty())
+    }
+    val eligible = remember(casting, selected) { selected.filter { casting.options[it].sliceTool != null } }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
-    val snapshot = remember(casting, scene, selected, identity, supplement, memoryTools) {
-        casting.freeze(selected, scene, identity, supplement, memoryTools)
+    val snapshot = remember(casting, scene, selected, identity, supplement, memoryTools, onDemand) {
+        casting.freeze(selected, scene, identity, supplement, memoryTools, onDemand)
     }
     val size = remember(snapshot) { RoleplayPrompt.system(snapshot).length }
-    val fits = size <= RoleplayPrompt.MAX_SYSTEM
+    val lookupSize = remember(snapshot.lookup) { snapshot.lookupSize }
+    val fits = size <= RoleplayPrompt.MAX_SYSTEM && lookupSize <= MAX_LOOKUP
     LazyColumn(modifier, contentPadding = PaddingValues(Spacing.listHorizontal),
         verticalArrangement = Arrangement.spacedBy(Spacing.listItemVertical)) {
         item {
@@ -208,7 +215,7 @@ private fun CastingForm(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 IdentityPicker(casting, mode, peer, !saving, { mode = it }, { peerId = it })
-                if (peer != null && snapshot.persona.details.none { it.peerId == peer.id })
+                if (peer != null && (snapshot.persona.details + snapshot.lookup).none { it.peerId == peer.id })
                     Hint(tr(R.string.rp_peer_no_relation))
                 TextField(description, { if (it.length <= RoleplayPrompt.MAX_INPUT) description = it },
                     Modifier.fillMaxWidth(), label = tr(R.string.rp_description), enabled = !saving)
@@ -220,20 +227,46 @@ private fun CastingForm(
                 MemoryToolChoice(memoryTools, !saving, temporary = false) { memoryTools = it }
             }
         }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Hint(tr(R.string.rp_lookup_choose))
+                if (eligible.isNotEmpty()) {
+                    val all = eligible.size == onDemand.size
+                    OcTextButtonEx(tr(if (all) R.string.rp_lookup_reset else R.string.rp_lookup_bulk),
+                        { onDemand = if (all) emptyList() else eligible }, enabled = !saving)
+                }
+                if (onDemand.isNotEmpty()) LookupSummary(snapshot)
+            }
+        }
         items(casting.options.size) { index ->
             val checked = index in selected
-            Row(Modifier.fillMaxWidth().clickable(enabled = !saving) {
-                selected = if (checked) selected - index else selected + index
-            }.padding(vertical = Spacing.xs)) {
-                Checkbox(checked, null, enabled = !saving)
-                Column(Modifier.weight(1f)) { DetailText(casting.options[index], peer?.id) }
+            val detail = casting.options[index]
+            Column {
+                Row(Modifier.fillMaxWidth().clickable(enabled = !saving) {
+                    if (checked) onDemand = onDemand - index
+                    selected = if (checked) selected - index else selected + index
+                }.padding(vertical = Spacing.xs)) {
+                    Checkbox(checked, null, enabled = !saving)
+                    Column(Modifier.weight(1f)) { DetailText(detail, peer?.id) }
+                }
+                if (checked && detail.sliceTool != null) {
+                    val deferred = index in onDemand
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        OcFilterChip(!deferred, { onDemand = onDemand - index },
+                            { Text(tr(R.string.rp_lookup_always)) }, enabled = !saving)
+                        OcFilterChip(deferred, { if (!deferred) onDemand = onDemand + index },
+                            { Text(tr(R.string.rp_lookup_mode)) }, enabled = !saving)
+                    }
+                }
             }
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Text(tr(R.string.rp_size, selected.size, size, RoleplayPrompt.MAX_SYSTEM))
+                Text(tr(R.string.rp_size, snapshot.persona.details.size, size, RoleplayPrompt.MAX_SYSTEM))
+                if (onDemand.isNotEmpty()) Text(tr(R.string.rp_lookup_size, onDemand.size, lookupSize, MAX_LOOKUP))
                 Hint(tr(R.string.rp_sync))
-                if (!fits) Text(tr(R.string.rp_too_long), color = MaterialTheme.colorScheme.error)
+                if (size > RoleplayPrompt.MAX_SYSTEM) Text(tr(R.string.rp_too_long), color = MaterialTheme.colorScheme.error)
+                if (lookupSize > MAX_LOOKUP) Text(tr(R.string.rp_lookup_long), color = MaterialTheme.colorScheme.error)
                 if (error) Text(tr(R.string.rp_stale), color = MaterialTheme.colorScheme.error)
                 Button(onClick = {
                     if (!saving) {

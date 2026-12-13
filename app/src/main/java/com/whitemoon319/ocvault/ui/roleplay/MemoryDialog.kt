@@ -22,13 +22,41 @@ import kotlinx.serialization.json.Json
 
 @Composable
 internal fun MemoryToolChoice(checked: Boolean, enabled: Boolean, temporary: Boolean, change: (Boolean) -> Unit) {
+    ToolChoice(tr(R.string.rp_tools), checked, enabled, change)
+    if (checked) Hint(tr(R.string.rp_tools_hint))
+    if (temporary) Hint(tr(R.string.rp_tools_temp))
+}
+
+@Composable
+internal fun sliceToolName(tool: SliceTool) = tr(when (tool) {
+    SliceTool.Knowledge -> R.string.slice_knowledge
+    SliceTool.Relations -> R.string.slice_relations
+    SliceTool.World -> R.string.slice_world
+})
+
+@Composable
+internal fun LookupSummary(session: RoleplaySession) {
+    val counts = remember(session.lookup) { session.lookup.groupingBy { it.sliceTool }.eachCount() }
+    counts.forEach { (tool, count) ->
+        if (tool != null) Hint(tr(R.string.rp_lookup_total, sliceToolName(tool), count))
+    }
+}
+
+@Composable
+internal fun LookupChoice(session: RoleplaySession, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
+    ToolChoice(tr(R.string.rp_lookup), checked, enabled, change)
+    if (checked) LookupSummary(session)
+    Hint(tr(R.string.rp_lookup_hint))
+    if (!session.memoryTools) Hint(tr(R.string.rp_tools_temp))
+}
+
+@Composable
+private fun ToolChoice(label: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().toggleable(checked, enabled, Role.Checkbox, onValueChange = change),
         verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked, null, enabled = enabled)
-        Text(tr(R.string.rp_tools), Modifier.weight(1f))
+        Text(label, Modifier.weight(1f))
     }
-    if (checked) Hint(tr(R.string.rp_tools_hint))
-    if (temporary) Hint(tr(R.string.rp_tools_temp))
 }
 
 @Composable
