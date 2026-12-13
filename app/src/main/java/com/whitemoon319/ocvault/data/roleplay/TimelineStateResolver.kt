@@ -100,7 +100,10 @@ internal fun CharacterArchive.resolve(anchor: SliceAnchor?): SliceResult {
         Experience(it.id, it.stamp, it.title, if (oc.id in it.actorIds) it.action else "")
     }
     val titles = articles.filter { a ->
-        a.stamp?.let { clock?.includes(it) } ?: (anchor == null && a.stamp == null)
+        if (a.stamp == null) anchor == null else {
+            if (clock != null && clock.key(a.stamp) == null) missing = true
+            clock?.includes(a.stamp) == true
+        }
     }.map { it.title }
     val age = anchor?.let { TimelineMath.ageAt(eras, oc.birth, null, it.stamp) }
     return SliceResult.Ready(CharacterSlice(oc.name, oc.role, oc.subtitle, oc.fields, age,

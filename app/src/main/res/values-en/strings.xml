@@ -1245,5 +1245,5 @@
     <string name="slice_events">Participation and changes</string>
     <string name="slice_articles">Linked writing</string>
     <string name="slice_empty">No records in this range</string>
-    <string name="slice_unplaced">Excluded %1$d undated writings and %2$d answers from this moment.</string>
+    <string name="slice_unplaced">Excluded from this moment · Undated writing (%1$d), answers (%2$d)</string>
 </resources>
