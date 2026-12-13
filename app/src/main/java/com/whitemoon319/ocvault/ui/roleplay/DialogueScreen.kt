@@ -1,0 +1,221 @@
+package com.whitemoon319.ocvault.ui.roleplay
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.data.ai.AiConfig
+import com.whitemoon319.ocvault.data.repo.Transcript
+import com.whitemoon319.ocvault.data.roleplay.*
+import com.whitemoon319.ocvault.ui.VaultViewModel
+import com.whitemoon319.ocvault.ui.design.*
+import com.whitemoon319.ocvault.ui.text.tr
+import com.whitemoon319.ocvault.ui.theme.Radius
+import com.whitemoon319.ocvault.ui.theme.Spacing
+import kotlinx.coroutines.flow.map
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
+@Composable
+internal fun DialogueScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) = key(id) {
+    val controller = vm.dialogue
+    val observed = remember { controller.store.observe(id).map { true to it } }
+    val read by observed.collectAsStateWithLifecycle(false to null)
+    val chat = read.second
+    val active by controller.active.collectAsStateWithLifecycle()
+    val config by AiConfig.state.collectAsStateWithLifecycle()
+    val account by vm.session.collectAsStateWithLifecycle()
+    var details by rememberSaveable { mutableStateOf(false) }
+    val session = chat?.session
+    val name = session?.persona?.name?.ifBlank { tr(R.string.label_untitled) } ?: tr(R.string.rp_session)
+    Scaffold(contentWindowInsets = WindowInsets(0,0,0,0), containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            DialogueBar(name, session?.let { moment(it) }, onBack) {
+                if (session != null) IconButton(onClick = { details = true }) {
+                    Icon(Icons.Outlined.Info, tr(R.string.rp_details))
+                }
+            }
+        }) { pad ->
+        val body = Modifier.fillMaxSize().padding(pad).navigationBarsPadding().imePadding()
+        if (chat == null) {
+            Text(tr(if (read.first) R.string.rp_missing else R.string.slice_loading), body.padding(Spacing.listHorizontal))
+        } else {
+            Conversation(chat, active, config, account?.userId, body, onStop = { controller.stop(id) },
+                onSend = { input -> controller.send(chat, input, config, account?.userId) })
+        }
+    }
+    if (details && session != null) OcDialog(
+        onDismissRequest = { details = false }, title = { Text(tr(R.string.rp_details)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                Text(moment(session))
+                Hint(tr(R.string.rp_frozen))
+                session.persona.age?.let { Hint(tr(R.string.slice_age, it)) }
+                if (session.persona.scene.isNotBlank()) Text(session.persona.scene)
+                session.persona.details.forEach { DetailText(it) }
+            }
+        },
+        confirmButton = { OcTextButtonEx(tr(R.string.ed_close), { details = false }) },
+    )
+}
+
+@Composable
+private fun Conversation(
+    chat: Transcript, active: Generation?, config: AiConfig.State, account: String?, modifier: Modifier,
+    onStop: () -> Unit, onSend: (String) -> Boolean,
+) {
+    val session = chat.session
+    val mine = active?.takeIf { it.sessionId == session.id }
+    val busy = active?.busy == true
+    val host = if (config.useOwnKey) AiConfig.chatEndpoint(config.baseUrl).toHttpUrlOrNull()?.host else null
+    val provider = if (config.useOwnKey) {
+        if (host != null && config.hasApiKey && config.model.isNotBlank()) "$host · ${config.model}" else null
+    } else if (account != null) tr(R.string.slice_lint_builtin) else null
+    var input by rememberSaveable(session.id) { mutableStateOf("") }
+    // Provider changes, restarts and new snapshots require explicit confirmation again.
+    var confirmed by remember(session, config, account) { mutableStateOf(false) }
+    var confirming by remember(session, config, account, chat.turns) { mutableStateOf(false) }
+    var submitted by rememberSaveable(session.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(mine?.turnId, busy, submitted) {
+        val message = submitted ?: return@LaunchedEffect
+        if (mine?.turnId != null && input.trim() == message) input = ""
+        if (!busy || mine?.turnId != null) submitted = null
+    }
+    fun submit() {
+        if (input.isNotBlank() && !chat.blocked && provider != null && !busy && onSend(input.trim())) {
+            submitted = input.trim()
+            confirmed = true
+        }
+        confirming = false
+    }
+    Column(modifier) {
+        History(chat, mine, input.isEmpty(), { input = it }, Modifier.weight(1f))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.listHorizontal, vertical = Spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            when {
+                chat.blocked -> Text(tr(R.string.rp_conflict), color = MaterialTheme.colorScheme.error)
+                busy && mine == null -> Hint(tr(R.string.rp_another))
+                provider == null -> Hint(tr(R.string.rp_unavailable))
+                mine?.error != null -> Text(tr(when (mine.error) {
+                    401, 403 -> R.string.rp_unavailable
+                    402, 429 -> R.string.rp_quota
+                    409 -> R.string.rp_stale
+                    else -> R.string.rp_failed
+                }), color = MaterialTheme.colorScheme.error)
+                else -> Hint(tr(R.string.slice_lint_provider, provider))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                TextField(input, { if (it.length <= RoleplayPrompt.MAX_INPUT) input = it },
+                    Modifier.weight(1f), label = tr(R.string.rp_input), enabled = submitted == null, maxLines = 4)
+                if (mine?.busy == true) {
+                    OcTextButtonEx(tr(R.string.rp_stop), onStop, contentColor = MaterialTheme.colorScheme.error)
+                } else {
+                    Button(onClick = { if (confirmed) submit() else confirming = true },
+                        enabled = !busy && !chat.blocked && input.isNotBlank() && provider != null) {
+                        Text(tr(R.string.rp_send))
+                    }
+                }
+            }
+        }
+    }
+    if (confirming && provider != null) OcDialog(
+        onDismissRequest = { confirming = false }, title = { Text(tr(R.string.rp_confirm)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Text(tr(R.string.slice_lint_provider, provider))
+                Text(moment(session))
+                Text(tr(R.string.rp_privacy))
+            }
+        },
+        confirmButton = { OcTextButtonEx(tr(R.string.rp_send), ::submit) },
+        dismissButton = { OcTextButtonEx(tr(R.string.label_cancel), { confirming = false }) },
+    )
+}
+
+@Composable
+private fun History(
+    chat: Transcript, live: Generation?, canReuse: Boolean, reuse: (String) -> Unit, modifier: Modifier,
+) {
+    val scroll = rememberLazyListState()
+    val turns = chat.turns
+    val name = chat.session.persona.name.ifBlank { tr(R.string.label_untitled) }
+    var follow by remember { mutableStateOf(true) }
+    LaunchedEffect(scroll) {
+        snapshotFlow { scroll.isScrollInProgress to scroll.canScrollForward }.collect { (moving, canMove) ->
+            if (moving) follow = !canMove
+        }
+    }
+    val viewport by remember { derivedStateOf { scroll.layoutInfo.viewportEndOffset } }
+    LaunchedEffect(turns.lastOrNull(), live?.text, viewport, follow) {
+        if (turns.isNotEmpty() && follow && !scroll.isScrollInProgress) {
+            scroll.scrollToItem(turns.size + 1)
+        }
+    }
+    Box(modifier.fillMaxWidth()) {
+        LazyColumn(Modifier.fillMaxSize(), state = scroll,
+            contentPadding = PaddingValues(horizontal = Spacing.listHorizontal, vertical = Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sectionGap)) {
+            item("opening") {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    val scene = chat.session.persona.scene
+                    if (scene.isNotBlank()) Text(scene, style = MaterialTheme.typography.bodyMedium)
+                    if (turns.isEmpty()) Hint(tr(R.string.rp_empty))
+                }
+            }
+            items(turns, key = { "turn-${it.id}" }) { turn ->
+                val writing = live?.busy == true && live.turnId == turn.id
+                val reply = if (writing) live?.text.orEmpty() else turn.reply
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    Bubble(tr(R.string.rp_you), turn.input, true)
+                    if (reply.isNotEmpty()) Bubble(name, reply, false)
+                    if (writing) Hint(tr(R.string.rp_writing))
+                    else if (turn.state != TurnState.Complete) {
+                        Hint(tr(when (turn.state) {
+                            TurnState.Truncated -> R.string.rp_cut
+                            TurnState.Stopped -> R.string.rp_stopped
+                            TurnState.Failed -> R.string.rp_failed
+                            else -> R.string.rp_incomplete
+                        }))
+                        if (canReuse) OcTextButtonEx(tr(R.string.rp_reuse), { reuse(turn.input) })
+                    }
+                }
+            }
+            // A trailing item lets even a multi-screen reply scroll all the way to its end.
+            item("end") { Spacer(Modifier.height(Spacing.xs)) }
+        }
+        if (!follow && scroll.canScrollForward) {
+            Button(onClick = {
+                follow = true
+            }, modifier = Modifier.align(Alignment.BottomCenter).padding(Spacing.sm)) { Text(tr(R.string.rp_jump)) }
+        }
+    }
+}
+
+@Composable
+private fun Bubble(author: String, content: String, mine: Boolean) {
+    val scheme = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Hint(author)
+        Surface(shape = RoundedCornerShape(Radius.card),
+            color = if (mine) scheme.primaryContainer else scheme.surfaceVariant,
+            contentColor = if (mine) scheme.onPrimaryContainer else scheme.onSurfaceVariant) {
+            SelectionContainer {
+                Text(content, Modifier.padding(Spacing.md), style = MaterialTheme.typography.bodyLarge)
+            }
+        }
+    }
+}
