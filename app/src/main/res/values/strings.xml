@@ -1308,6 +1308,21 @@
     <string name="slice_remove">移至回收站？</string>
     <string name="slice_edit">编辑标注</string>
     <string name="slice_close_notes">收起全部标注</string>
+    <string name="slice_lint">AI 全资料挑刺</string>
+    <string name="slice_lint_scope">按作者视角检查所有阶段，包含未来剧情、他人评价和私密标注。不会修改档案。</string>
+    <string name="slice_lint_send">确认发送</string>
+    <string name="slice_lint_provider">发送至 %1$s</string>
+    <string name="slice_lint_builtin">内置 AI</string>
+    <string name="slice_lint_sources">企划简介、角色档案、%1$d 个关联事件、%2$d 条关系、%3$d 个世界条目、%4$d 条认知、%5$d 条问答、%6$d 篇关联文章全文。仅发送文字。</string>
+    <string name="slice_lint_cost">约 %1$d 字，分 %2$d 次请求，可能逐次计费。各批独立检查，可能漏掉跨批矛盾。</string>
+    <string name="slice_lint_unavailable">请先登录内置服务或配置自定义 AI。</string>
+    <string name="slice_lint_progress">全资料挑刺 · 已完成 %1$d / %2$d 批</string>
+    <string name="slice_lint_old">结果只对应发送时的资料。</string>
+    <string name="slice_lint_partial">检查不完整，请核对资料及各批结果。</string>
+    <string name="slice_lint_stop">停止后续批次</string>
+    <string name="slice_lint_clear">收起结果</string>
+    <string name="slice_lint_batch">第 %1$d 批</string>
+    <string name="slice_lint_failed">本批检查失败，未继续发送。</string>
     <string name="slice_entry">切片</string>
     <string name="slice_entry_lit">小照</string>
 </resources>

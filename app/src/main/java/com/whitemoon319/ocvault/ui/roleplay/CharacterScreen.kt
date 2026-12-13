@@ -122,6 +122,7 @@ private fun CharacterContent(vm: VaultViewModel, archive: CharacterArchive, init
                 }
             }
         }
+        item { ArchiveLintPanel(vm, archive) }
         item { KnowledgePanel(vm, archive, at, slice?.known) }
         when (result) {
             null -> item { Hint(tr(R.string.slice_loading)) }
