@@ -78,6 +78,7 @@ object PayloadDiff {
         "colorArgb" to "主题色",
         "avatar" to "头像",
         "projectId" to "所属企划",
+        "fact" to "角色认知",
         "tags" to "标签",
         "summary" to "简介",
         "title" to "标题",

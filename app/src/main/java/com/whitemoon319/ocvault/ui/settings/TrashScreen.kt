@@ -179,6 +179,7 @@ private fun kindLabel(kind: String): Int = when (kind) {
     "article" -> R.string.label_article
     "project" -> R.string.label_project
     "timeline" -> R.string.label_timeline
+    "knowledge" -> R.string.slice_knowledge
     else -> R.string.trash_kind_other
 }
 

@@ -191,6 +191,7 @@ private fun kindLabel(kind: String): String = when (kind) {
     "questionQueue" -> tr(R.string.conf_kind_queue)
     "setting" -> tr(R.string.conf_kind_setting)
     "timeline" -> tr(R.string.conf_kind_timeline)
+    "knowledge" -> tr(R.string.slice_knowledge)
     else -> kind
 }
 

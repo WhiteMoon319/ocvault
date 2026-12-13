@@ -1287,6 +1287,7 @@
     <string name="slice_empty_lit">此间暂无记载</string>
     <string name="slice_unplaced">另有 %1$d 篇未标时文章、%2$d 条问答，未计入此刻。</string>
     <string name="slice_unplaced_lit">另有未系年之文 %1$d 篇、问答 %2$d 则，未计入此刻。</string>
+    <string name="slice_knowledge">角色认知</string>
     <string name="slice_entry">切片</string>
     <string name="slice_entry_lit">小照</string>
 </resources>
