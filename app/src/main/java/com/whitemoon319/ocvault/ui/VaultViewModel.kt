@@ -13,6 +13,7 @@ import com.whitemoon319.ocvault.data.net.MeResponse
 import com.whitemoon319.ocvault.data.net.friendlyMessage
 import com.whitemoon319.ocvault.data.db.ConflictEntity
 import com.whitemoon319.ocvault.data.repo.VaultRepo
+import com.whitemoon319.ocvault.data.model.Kind
 import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Oc
@@ -988,12 +989,25 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     /* -------------------------- 冲突 -------------------------- */
 
-    fun resolveConflict(conflict: ConflictEntity, keepLocal: Boolean) = scope.launch {
+    private fun resolveAndRefresh(conflict: ConflictEntity, resolve: suspend () -> Unit) = scope.launch {
+        val before = _timeline.value
+        val project = _currentProjectId.value
+        resolve()
+        when (conflict.kind) {
+            Kind.Setting.wire -> reloadSyncedSettings()
+            Kind.Timeline.wire -> if (conflict.itemId == "timeline-$project") {
+                val latest = timelineEditor.load(project)
+                if (project == _currentProjectId.value && before === _timeline.value) _timeline.value = latest
+            }
+        }
+    }
+
+    fun resolveConflict(conflict: ConflictEntity, keepLocal: Boolean) = resolveAndRefresh(conflict) {
         repo.resolveConflict(conflict, keepLocal)
     }
 
     /** 「都留」：本地版本另存为副本，原条目采用服务端版本 */
-    fun keepBoth(conflict: ConflictEntity) = scope.launch {
+    fun keepBoth(conflict: ConflictEntity) = resolveAndRefresh(conflict) {
         repo.keepBothConflicts(conflict)
     }
 
@@ -1026,7 +1040,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 「按选择合并」：作者逐字段挑过，结果两边都不等于 */
-    fun resolveConflictWith(conflict: ConflictEntity, payload: String) = scope.launch {
+    fun resolveConflictWith(conflict: ConflictEntity, payload: String) = resolveAndRefresh(conflict) {
         repo.resolveConflictWith(conflict, payload)
     }
 

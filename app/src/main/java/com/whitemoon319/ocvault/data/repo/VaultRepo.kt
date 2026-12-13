@@ -319,7 +319,7 @@ class VaultRepo(
      */
     suspend fun loadTimeline(projectId: String): Timeline {
         if (projectId.isBlank()) return Timeline()
-        val loaded = items.get(uid, timelineId(projectId))?.let {
+        val loaded = items.get(uid, timelineId(projectId))?.takeUnless { it.deleted }?.let {
             runCatching { json.decodeFromString(Timeline.serializer(), it.payload) }.getOrNull()
         }
         val base = loaded ?: Timeline(projectId = projectId)
