@@ -15,6 +15,8 @@ internal enum class TraitKind { Role, Subtitle, Field, Relation, Fact, Belief, W
 internal data class Detail(
     val kind: TraitKind, val label: String, val text: String = "",
     val sourceId: String? = null, val peerId: String? = null, val intensity: Int? = null,
+    /** A human-readable event time. Older snapshots omit it and remain valid. */
+    val time: String = "",
 )
 
 @Serializable
@@ -110,7 +112,10 @@ internal fun CharacterSlice.casting(projectId: String, ocId: String, at: SliceAn
             (it.types + it.view).filter(String::isNotBlank).joinToString(" · "), it.id, it.peerId, it.intensity)) }
         known.forEach { add(Detail(if (it.belief) TraitKind.Belief else TraitKind.Fact, it.text, sourceId = it.id)) }
         worlds.forEach { add(Detail(TraitKind.World, it.title, it.content, it.id)) }
-        experiences.forEach { add(Detail(TraitKind.Event, it.title, it.action, it.id)) }
+        experiences.forEach {
+            add(Detail(TraitKind.Event, it.title, it.action, it.id,
+                time = TimelineMath.timelineStampLabel(listOf(era), it.stamp)))
+        }
     }, contacts)
 
 internal data class Dialogue(val system: String, val history: List<RoleplayTurn>, val input: String)

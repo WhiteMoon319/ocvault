@@ -102,6 +102,9 @@ class CharacterSliceTest {
         assertEquals("旧名", before.relations.single().name)
         assertEquals("国家", before.worlds.single().title)
         assertEquals(listOf("出发"), before.experiences.map { it.action })
+        val event = before.casting("p", "a", SliceAnchor(at, true), timeline.eras.first())
+            .options.single { it.kind == TraitKind.Event }
+        assertTrue(event.time.contains("5"))
         val after = slice(false)
         assertEquals("医师", after.role)
         assertEquals(15, after.age)

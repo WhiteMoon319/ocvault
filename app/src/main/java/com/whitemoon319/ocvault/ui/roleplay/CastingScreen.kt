@@ -93,6 +93,7 @@ internal fun DetailText(detail: Detail, peerId: String? = null) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Hint(tr(label))
+        if (detail.time.isNotBlank()) Hint(detail.time)
         Entry(detail.label, detail.text)
         detail.intensity?.let { Hint(tr(R.string.red_intensity, it)) }
     }
