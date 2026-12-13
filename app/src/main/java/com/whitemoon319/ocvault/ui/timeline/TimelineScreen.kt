@@ -561,8 +561,11 @@ private fun EraDialog(
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             TextButton(tr(R.string.tl_cancel), onClick = { editing = null })
-                            TextButton(tr(R.string.tl_save), onClick = {
-                                val year = start.toLongOrNull() ?: 1L
+                            val startYear = start.toLongOrNull()
+                            val valid = startYear != null && validMoment(
+                                listOf(draft.copy(startAbsolute = startYear)), Stamp(year = 1, month = 12, day = 31))
+                            TextButton(tr(R.string.tl_save), enabled = valid, onClick = {
+                                val year = requireNotNull(startYear)
                                 onUpsert(
                                     draft.copy(
                                         name = name.trim().ifBlank { "…" },

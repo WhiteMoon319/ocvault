@@ -177,7 +177,8 @@ internal fun StampDialog(
                  * 不是「哪件事」。
                  */
                 val marks = remember(suggestions, eras) {
-                    suggestions.distinctBy { TimelineMath.orderKey(eras, it.stamp) }
+                    suggestions.filter { validMoment(eras, it.stamp) }
+                        .distinctBy { TimelineMath.orderKey(eras, it.stamp) }
                 }
                 if (marks.isNotEmpty()) {
                     Text(
@@ -255,14 +256,22 @@ internal fun StampDialog(
         confirmButton = {
             TextButton(tr(R.string.tl_save), onClick = { onConfirm(stamp) },
                 /* 年都不填就没有时间点可言 —— 与其存一个 0 年，不如不让保存 */
-                enabled = validStampInput(year, month, day),)
+                enabled = validStampInput(year, month, day, eras, eraId),)
         },
         dismissButton = { TextButton(tr(R.string.tl_cancel), onClick = onDismiss) },
     )
 }
-internal fun validStampInput(year: String, month: String, day: String): Boolean {
+internal fun validMoment(eras: List<Era>, stamp: Stamp) =
+    stamp.year != 0L && stamp.month in 0..12 && stamp.day in 0..31 &&
+        (stamp.month != 0 || stamp.day == 0) && TimelineMath.orderKey(eras, stamp) != null
+
+internal fun validStampInput(
+    year: String, month: String, day: String,
+    eras: List<Era> = listOf(com.whitemoon319.ocvault.data.model.Timeline.DEFAULT_ERA),
+    eraId: String = "",
+): Boolean {
     val y = year.toLongOrNull() ?: return false
     val m = month.ifBlank { "0" }.toIntOrNull() ?: return false
     val d = day.ifBlank { "0" }.toIntOrNull() ?: return false
-    return y != 0L && m in 0..12 && d in 0..31 && (m != 0 || d == 0)
+    return validMoment(eras, Stamp(eraId, y, m, d))
 }

@@ -270,7 +270,7 @@ TextField(
             }
         },
         confirmButton = {
-            TextButton(tr(R.string.tl_save), onClick = {
+            TextButton(tr(R.string.tl_save), enabled = validStampInput(year, month, day, eras, eraId), onClick = {
                 /* 自由行落到 `_free` 这个保留 key 下，和真实条目 id 不会撞（id 是 uuid） */
                 val merged = overrides
                     .filterValues { it.isNotEmpty() }

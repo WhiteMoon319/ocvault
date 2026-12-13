@@ -62,4 +62,11 @@ class ModuleBehaviorTest {
         assertFalse(validStampInput("618", "", "4"))
         assertFalse(validStampInput("618", "1", "32"))
     }
+
+    @Test fun rejectOverflowInBothYearAndEraOffset() {
+        assertFalse(validStampInput(Long.MAX_VALUE.toString(), "", ""))
+        val era = com.whitemoon319.ocvault.data.model.Era("e", "late", Long.MAX_VALUE)
+        assertFalse(validStampInput("2", "1", "1", listOf(era), "e"))
+        assertFalse(validStampInput("2", "1", "1", listOf(era), "missing"))
+    }
 }

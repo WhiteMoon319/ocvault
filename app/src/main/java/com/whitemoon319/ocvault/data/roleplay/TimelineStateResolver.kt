@@ -26,13 +26,7 @@ internal class SliceClock(private val eras: List<Era>, private val anchor: Slice
     fun key(stamp: Stamp): Long? {
         if (stamp.year == 0L || stamp.month !in 0..12 || stamp.day !in 0..31 ||
             (stamp.month == 0 && stamp.day != 0)) return null
-        val era = TimelineMath.eraOf(eras, stamp.eraId) ?: return null
-        // Reject malformed imports that would wrap the existing ordering key.
-        return try {
-            val year = Math.addExact(era.startAbsolute, Math.subtractExact(stamp.year, 1L))
-            Math.addExact(Math.multiplyExact(year, 10000L), stamp.month * 100L + stamp.day)
-            TimelineMath.orderKey(eras, stamp)
-        } catch (_: ArithmeticException) { null }
+        return TimelineMath.orderKey(eras, stamp)
     }
 
     val cutoff = key(anchor.stamp)

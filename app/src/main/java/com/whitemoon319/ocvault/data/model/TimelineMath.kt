@@ -52,7 +52,9 @@ object TimelineMath {
      */
     fun absoluteYear(eras: List<Era>, stamp: Stamp): Long? {
         val era = eraOf(eras, stamp.eraId) ?: return null
-        return era.startAbsolute + (stamp.year - 1)
+        return try {
+            Math.addExact(era.startAbsolute, Math.subtractExact(stamp.year, 1L))
+        } catch (_: ArithmeticException) { null }
     }
 
     /** 排序/比较键。纪元未知时返回 null，调用方应当跳过这条而不是当成 0 */
@@ -60,7 +62,9 @@ object TimelineMath {
         val y = absoluteYear(eras, stamp) ?: return null
         val m = stamp.month.coerceIn(0, 12)
         val d = stamp.day.coerceIn(0, 31)
-        return y * YEAR_SCALE + m * MONTH_SCALE + d
+        return try {
+            Math.addExact(Math.multiplyExact(y, YEAR_SCALE), m * MONTH_SCALE + d)
+        } catch (_: ArithmeticException) { null }
     }
 
     /**
