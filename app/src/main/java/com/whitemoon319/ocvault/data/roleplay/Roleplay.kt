@@ -144,7 +144,7 @@ internal fun CharacterSlice.casting(projectId: String, ocId: String, at: SliceAn
 
 internal data class Dialogue(
     val system: String, val history: List<RoleplayTurn>, val input: String,
-    val tools: MemoryTools? = null,
+    val tools: DialogueTools? = null,
 )
 
 internal data class HistoryWindow(val turns: List<RoleplayTurn>, val total: Int, val shortened: Boolean) {

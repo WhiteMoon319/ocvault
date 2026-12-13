@@ -17,14 +17,14 @@ internal data class MemoryProposal(val field: MemoryField, val text: String) {
     }
 }
 
-internal data class MemoryAction(val query: String? = null, val proposal: MemoryProposal? = null)
-internal data class MemoryResult(val hits: JsonArray?, val proposal: MemoryProposal?)
+internal data class ToolRequests(val query: String? = null, val proposal: MemoryProposal? = null)
+internal data class ToolResult(val hits: JsonArray?, val proposal: MemoryProposal?)
 
 /** No repository access. The caller supplies only the transcript approved at send time. */
-internal class MemoryTools(
+internal class DialogueTools(
     private val session: RoleplaySession,
     private val turns: List<RoleplayTurn>,
-    val onResult: (MemoryResult) -> Unit,
+    val onResult: (ToolResult) -> Unit,
 ) {
     private fun omitted(history: List<RoleplayTurn>): Sequence<RoleplayTurn> {
         val included = history.associateBy { it.id }
@@ -33,7 +33,7 @@ internal class MemoryTools(
 
     fun canSearch(history: List<RoleplayTurn>) = omitted(history).any()
 
-    fun run(action: MemoryAction, history: List<RoleplayTurn>): MemoryResult {
+    fun run(action: ToolRequests, history: List<RoleplayTurn>): ToolResult {
         val hits = action.query?.let { query ->
             require(canSearch(history))
             val matches = omitted(history)
@@ -48,7 +48,7 @@ internal class MemoryTools(
                 }
             }
         }
-        return MemoryResult(hits, action.proposal)
+        return ToolResult(hits, action.proposal)
     }
 
 }

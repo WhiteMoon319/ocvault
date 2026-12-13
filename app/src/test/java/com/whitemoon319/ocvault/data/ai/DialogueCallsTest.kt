@@ -9,7 +9,7 @@ import okio.Buffer
 import org.junit.Assert.*
 import org.junit.Test
 
-class MemoryCallsTest {
+class DialogueCallsTest {
     private val session = RoleplaySession("s", "p", "a", SliceAnchor(Stamp(year = 8)),
         Timeline.DEFAULT_ERA, Persona("甲", null, emptyList(), ""), 1, memoryTools = true)
     private val past = RoleplayTurn("a", "p", "s", 1, 0, "竹桥", "来过", TurnState.Complete)
@@ -21,7 +21,7 @@ class MemoryCallsTest {
 
     @Test fun builtinRoundTripAddsOnlyQuotedExcerptsAndDisablesFurtherCalls() = runBlocking {
         var hits: JsonArray? = null
-        val d = Dialogue("设定", emptyList(), "还记得吗", MemoryTools(session, listOf(past)) { hits = it.hits })
+        val d = Dialogue("设定", emptyList(), "还记得吗", DialogueTools(session, listOf(past)) { hits = it.hits })
         val keys = mutableListOf<String>()
         val state = RoleplayClient.exchange("t", d) { id, msg, calls ->
             keys.add(id)
@@ -44,8 +44,8 @@ class MemoryCallsTest {
     }
 
     @Test fun customInterleavedCallsHandleSplitNamesAndArgumentsWithoutLeakingDrafts() = runBlocking {
-        var result: MemoryResult? = null
-        val d = Dialogue("设定", emptyList(), "好", MemoryTools(session, listOf(past.copy(input = "灯"))) { result = it })
+        var result: ToolResult? = null
+        val d = Dialogue("设定", emptyList(), "好", DialogueTools(session, listOf(past.copy(input = "灯"))) { result = it })
         assertTrue("parameters" in d.payload("own").toString())
         var count = 0
         RoleplayClient.exchange("t", d) { _, msg, calls ->
@@ -65,7 +65,7 @@ class MemoryCallsTest {
     }
 
     @Test fun incompleteInvalidAndUnrequestedToolsDoNotTriggerAnotherRequest() = runBlocking {
-        val d = Dialogue("设定", emptyList(), "好", MemoryTools(session, listOf(past)) { fail() })
+        val d = Dialogue("设定", emptyList(), "好", DialogueTools(session, listOf(past)) { fail() })
         for (bad in listOf(events(start, args, stop), events(start, args, done), events(start, stop, done),
             events(start, args, stop.replace("tool_use", "max_tokens"), done),
             events(start.replace("search_memory", "unknown"), args, stop, done),
@@ -85,7 +85,7 @@ class MemoryCallsTest {
     }
 
     @Test fun noRedundantSearchWhenAllCompleteTurnsAreAlreadyVisible() = runBlocking {
-        val tools = MemoryTools(session, listOf(past, past.copy(id = "b", state = TurnState.Failed))) { fail() }
+        val tools = DialogueTools(session, listOf(past, past.copy(id = "b", state = TurnState.Failed))) { fail() }
         val d = Dialogue("设定", listOf(past), "好", tools)
         for (model in listOf(null, "model")) {
             val schema = d.payload(model).getValue("tools").toString()
@@ -105,7 +105,7 @@ class MemoryCallsTest {
 
     @Test fun plainResponsesCostOneRequestAndCancellationPreventsContinuation() = runBlocking {
         var count = 0
-        val d = Dialogue("设定", emptyList(), "好", MemoryTools(session, emptyList()) { fail() })
+        val d = Dialogue("设定", emptyList(), "好", DialogueTools(session, emptyList()) { fail() })
         RoleplayClient.exchange("t", d) { _, _, calls ->
             count++
             readDialogue(events("""{"choices":[{"delta":{"content":"好"},"finish_reason":"stop"}]}""", "[DONE]"),

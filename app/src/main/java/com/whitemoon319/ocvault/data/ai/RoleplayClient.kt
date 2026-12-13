@@ -29,10 +29,10 @@ internal object RoleplayClient {
 
     internal suspend fun exchange(
         turnId: String, dialogue: Dialogue,
-        request: suspend (String, Dialogue, MemoryCalls?) -> TurnState,
+        request: suspend (String, Dialogue, DialogueCalls?) -> TurnState,
     ): TurnState {
         val tools = dialogue.tools ?: return request(turnId, dialogue, null)
-        val calls = MemoryCalls()
+        val calls = DialogueCalls()
         val first = request(turnId, dialogue, calls)
         if (!calls.started || first != TurnState.Complete) return first
         val result = withContext(Dispatchers.Default) {
@@ -56,7 +56,7 @@ internal object RoleplayClient {
 
     private suspend fun request(
         app: OcApp, expected: AiConfig.State, account: String?, turnId: String,
-        dialogue: Dialogue, calls: MemoryCalls?, append: (String) -> Unit,
+        dialogue: Dialogue, calls: DialogueCalls?, append: (String) -> Unit,
     ): TurnState {
         val custom = expected.useOwnKey
         val url = if (custom) AiConfig.chatEndpoint(expected.baseUrl) else OcApi.BASE + "/oc/ai/messages"
@@ -77,7 +77,7 @@ internal object RoleplayClient {
     }
 
     internal suspend fun stream(
-        client: Call.Factory, post: Request, custom: Boolean, calls: MemoryCalls? = null, append: (String) -> Unit,
+        client: Call.Factory, post: Request, custom: Boolean, calls: DialogueCalls? = null, append: (String) -> Unit,
     ): TurnState {
         val call = client.newCall(post)
         return suspendCancellableCoroutine { cont ->

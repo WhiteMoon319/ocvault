@@ -35,17 +35,17 @@ class SessionMemoryTest {
         val history = RoleplayPrompt.history(session, turns).turns
         val unrelated = turns.first().copy(id = "x", reply = "答不应命中")
         val older = turns[35].copy(reply = "🌙".repeat(200) + "答" + "🌙".repeat(200))
-        val tools = MemoryTools(session, turns - turns[35] + listOf(older,
+        val tools = DialogueTools(session, turns - turns[35] + listOf(older,
             unrelated.copy(state = TurnState.Stopped), unrelated.copy(sessionId = "s2"),
             unrelated.copy(projectId = "p2"))) {}
-        val hits = tools.run(MemoryAction("答"), history).hits!!
+        val hits = tools.run(ToolRequests("答"), history).hits!!
         assertEquals(3, hits.size)
         val text = hits.toString()
         assertTrue("第36问" in text && "第34答" in text && "第37答" !in text)
         assertEquals(text, text.toByteArray().decodeToString())
         assertTrue(text.length < 500)
-        assertTrue(tools.run(MemoryAction("不应命中"), history).hits!!.isEmpty())
-        assertTrue(tools.run(MemoryAction("第60答"), history).hits!!.isEmpty())
+        assertTrue(tools.run(ToolRequests("不应命中"), history).hits!!.isEmpty())
+        assertTrue(tools.run(ToolRequests("第60答"), history).hits!!.isEmpty())
     }
 
     @Test fun newSessionsDefaultOnAndLegacySessionsStayOff() {

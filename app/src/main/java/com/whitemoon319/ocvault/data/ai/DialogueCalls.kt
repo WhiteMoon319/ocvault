@@ -7,7 +7,7 @@ import kotlinx.serialization.json.*
 private const val SEARCH = "search_memory"
 private const val PROPOSE = "propose_memory"
 
-internal fun memorySchemas(custom: Boolean, canSearch: Boolean) = buildJsonArray {
+internal fun dialogueSchemas(custom: Boolean, canSearch: Boolean) = buildJsonArray {
     fun tool(name: String, description: String, vararg properties: String) {
         val schema = buildJsonObject {
             put("name", name)
@@ -40,7 +40,7 @@ internal fun memorySchemas(custom: Boolean, canSearch: Boolean) = buildJsonArray
 private fun invalid(): Nothing = throw IOException("invalid_memory_call")
 
 /** Collect independent interleaved slots. No tool is executed until the entire stream is validated. */
-internal class MemoryCalls {
+internal class DialogueCalls {
     private class Slot(var name: String = "", var args: String = "")
     private val slots = mutableMapOf<Int, Slot>()
     val started get() = slots.isNotEmpty()
@@ -73,7 +73,7 @@ internal class MemoryCalls {
     fun delta(event: JsonObject, delta: JsonObject) =
         add(event.index(), "", delta.str("partial_json"), false)
 
-    fun validated(): MemoryAction {
+    fun validated(): ToolRequests {
         if (!started) invalid()
         var query: String? = null
         var proposal: MemoryProposal? = null
@@ -94,6 +94,6 @@ internal class MemoryCalls {
                 else -> invalid()
             }
         }
-        return MemoryAction(query, proposal)
+        return ToolRequests(query, proposal)
     }
 }

@@ -90,7 +90,7 @@ internal class DialogueController(
                     }
                 }
                 checkpoint = watchReply()
-                val tools = if (!allowTools || !session.memoryTools) null else MemoryTools(session, chat.turns) { result ->
+                val tools = if (!allowTools || !session.memoryTools) null else DialogueTools(session, chat.turns) { result ->
                     // A tool preamble is not the reply. Discard it before the second stream.
                     suggestion = result.proposal
                     checkpoint?.cancel()

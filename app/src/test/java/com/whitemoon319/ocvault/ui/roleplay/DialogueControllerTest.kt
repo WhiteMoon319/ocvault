@@ -84,7 +84,7 @@ class DialogueControllerTest {
                 true
             }, storage()) { _, _, _, dialogue, append ->
                 append("前言")
-                dialogue.tools!!.onResult(MemoryResult(null, suggestion))
+                dialogue.tools!!.onResult(ToolResult(null, suggestion))
                 append("正文")
                 status
             }

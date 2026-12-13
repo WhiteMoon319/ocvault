@@ -12,7 +12,7 @@ internal fun Dialogue.payload(customModel: String?) = buildJsonObject {
     put("stream", true)
     put("max_tokens", 2048)
     val instructions = if (tools == null) system else {
-        put("tools", memorySchemas(customModel != null, tools.canSearch(history)))
+        put("tools", dialogueSchemas(customModel != null, tools.canSearch(history)))
         system + "\n通常直接以角色身份回应。确有需要才调用记忆工具，每种最多一次，须在同一轮提出。调用时不要输出前言。记忆提议未经作者确认，不视为已保存。"
     }
     if (customModel == null) put("system", instructions)
@@ -34,7 +34,7 @@ private fun JsonObject.string(key: String) = (get(key) as? JsonPrimitive)?.takeI
 
 /** Consume SSE events, not TCP packets. Never expose thinking, tools or error bodies as dialogue. */
 internal fun readDialogue(
-    source: BufferedSource, custom: Boolean, calls: MemoryCalls? = null, append: (String) -> Unit,
+    source: BufferedSource, custom: Boolean, calls: DialogueCalls? = null, append: (String) -> Unit,
 ): TurnState {
     var count = 0
     var visible = false
@@ -42,7 +42,7 @@ internal fun readDialogue(
     var finished = false
     var toolStop = false
     var stopped = false
-    fun tools(): MemoryCalls = calls?.takeUnless { stopped } ?: throw IOException("unexpected_tool")
+    fun tools(): DialogueCalls = calls?.takeUnless { stopped } ?: throw IOException("unexpected_tool")
     fun stop(reason: String?) {
         if (reason == null) return
         if (stopped) throw IOException("duplicate_finish")
