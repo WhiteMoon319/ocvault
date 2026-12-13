@@ -66,7 +66,9 @@ class KnowledgeSyncTest {
         second.confirmPull()
         val codec = Json { encodeDefaults = true }
         val session = RoleplaySession("session_01", "p", "a", SliceAnchor(Stamp(year = 4), true),
-            Timeline.DEFAULT_ERA, Persona("甲", null, listOf(Detail(TraitKind.Fact, "初识")), "初雪"), 1)
+            Timeline.DEFAULT_ERA, Persona("甲", null, listOf(Detail(TraitKind.Fact, "初识")), "初雪"), 1,
+            template = 2, identity = Identity(IdentityMode.Character, contact = Contact("b", "乙", 20)),
+            supplement = "故地重逢", sourceDigest = "sources")
         val turn = RoleplayTurn("turn_0001", "p", session.id, 1, 2, "你好")
         val other = turn.copy(id = "turn_0002", reply = "早安", state = TurnState.Complete)
         fun record(t: RoleplayTurn) = row.copy(id = t.id, kind = "roleplayTurn", payload = codec.encodeToString(t))
@@ -87,6 +89,14 @@ class KnowledgeSyncTest {
         assertEquals(done, codec.decodeFromString<RoleplayTurn>(updated.payload.toString()))
         val stale = record(turn.copy(state = TurnState.Stopped)).copy(rev = 1)
         assertEquals("conflict", second.push("b", listOf(stale.toSyncOp(null))).results.single().status)
+        second.confirmPull()
+        val remembered = session.copy(memory = SessionMemory("曾同行", "桥边见", "更加亲近"))
+        val edited = records.first().copy(rev = 1, payload = codec.encodeToString(remembered))
+        assertEquals("ok", first.push("a", listOf(edited.toSyncOp(null))).results.single().status)
+        val restored = second.pull(4, 100).changes.single()
+        assertEquals(remembered, codec.decodeFromString<RoleplaySession>(restored.payload.toString()))
+        val otherNotes = edited.copy(payload = codec.encodeToString(session.copy(memory = SessionMemory("另一条"))))
+        assertEquals("conflict", second.push("b", listOf(otherNotes.toSyncOp(null))).results.single().status)
     }
 
     @Test fun existingFilesRequireStrongEtags() = runBlocking {
