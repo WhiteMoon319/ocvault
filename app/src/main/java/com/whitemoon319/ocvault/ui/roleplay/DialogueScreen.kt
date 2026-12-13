@@ -42,6 +42,9 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
     var details by rememberSaveable { mutableStateOf(false) }
     var excerpt by rememberSaveable { mutableStateOf<String?>(null) }
     val session = chat?.session
+    var useTools by remember(session?.memoryTools, config, account?.userId) {
+        mutableStateOf(session?.memoryTools == true)
+    }
     val changes = chat?.takeUnless { it.archived }?.let { observeChanges(vm, it.session) }
     val name = session?.persona?.name?.ifBlank { tr(R.string.label_untitled) } ?: tr(R.string.rp_session)
     Scaffold(contentWindowInsets = WindowInsets(0,0,0,0), containerColor = MaterialTheme.colorScheme.background,
@@ -66,7 +69,8 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
                 }
                 Conversation(chat, active, config, account?.userId, vm.dialogueDrafts, controller, Modifier.weight(1f), onStop = { controller.stop(id) },
                     onPin = { excerpt = it },
-                    onSend = { input -> controller.send(chat, input, config, account?.userId) })
+                    useTools = useTools, setTools = { useTools = it }, save = vm.roleplay::updateMemory,
+                    onSend = { input -> controller.send(chat, input, config, account?.userId, useTools) })
             }
         }
     }
@@ -80,6 +84,9 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 Text(moment(session))
                 Hint(tr(R.string.rp_frozen))
+                if (session.memoryTools && !chat.archived) {
+                    MemoryToolChoice(useTools, active?.busy != true, temporary = true) { useTools = it }
+                }
                 changes?.let { diff ->
                     ChangedDetails(session, diff) {
                         details = false
@@ -99,6 +106,8 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
 private fun Conversation(
     chat: Transcript, active: Generation?, config: AiConfig.State, account: String?,
     drafts: DialogueDrafts, controller: DialogueController, modifier: Modifier,
+    useTools: Boolean, setTools: (Boolean) -> Unit,
+    save: suspend (RoleplaySession, SessionMemory) -> Boolean,
     onStop: () -> Unit, onPin: (String) -> Unit, onSend: (String) -> Boolean,
 ) {
     val session = chat.session
@@ -106,7 +115,7 @@ private fun Conversation(
     val busy = active?.busy == true
     if (chat.archived) {
         Column(modifier) {
-            History(chat, mine, controller, busy, false, {}, {}, Modifier.weight(1f))
+            History(chat, mine, controller, busy, false, {}, {}, save, Modifier.weight(1f))
             Row(Modifier.fillMaxWidth().padding(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Hint(tr(R.string.rp_archived)) }
                 if (mine?.busy == true) OcTextButtonEx(tr(R.string.rp_stop), onStop)
@@ -122,7 +131,7 @@ private fun Conversation(
     val input = drafts[session.id]
     DisposableEffect(session.id) { onDispose { drafts.flush(session.id) } }
     // Provider changes, restarts and new snapshots require explicit confirmation again.
-    var confirmed by remember(session, config, account) { mutableStateOf(false) }
+    var confirmed by remember(session, config, account, useTools) { mutableStateOf(false) }
     var confirming by remember(session, config, account, chat.turns) { mutableStateOf(false) }
     val inserting = mine?.busy == true && mine.turnId == null
     fun submit() {
@@ -132,7 +141,7 @@ private fun Conversation(
         confirming = false
     }
     Column(modifier) {
-        History(chat, mine, controller, busy, !inserting && input.isEmpty(), { drafts.edit(session.id, it) }, onPin, Modifier.weight(1f))
+        History(chat, mine, controller, busy, !inserting && input.isEmpty(), { drafts.edit(session.id, it) }, onPin, save, Modifier.weight(1f))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.listHorizontal, vertical = Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -144,7 +153,7 @@ private fun Conversation(
                     401, 403 -> R.string.rp_unavailable
                     402, 429 -> R.string.rp_quota
                     409 -> R.string.rp_stale
-                    else -> R.string.rp_failed
+                    else -> if (useTools) R.string.rp_tools_retry else R.string.rp_failed
                 }), color = MaterialTheme.colorScheme.error)
                 history.limited -> Hint(tr(R.string.rp_history_limit, history.turns.size, history.total))
                 else -> Hint(tr(R.string.slice_lint_provider, provider))
@@ -172,6 +181,7 @@ private fun Conversation(
                 Text(tr(R.string.rp_privacy))
                 if (history.limited) Hint(tr(R.string.rp_history_limit, history.turns.size, history.total))
                 if (session.memory != SessionMemory()) Hint(tr(R.string.rp_mem_notice))
+                if (session.memoryTools) MemoryToolChoice(useTools, !busy, temporary = true, setTools)
             }
         },
         confirmButton = { OcTextButtonEx(tr(R.string.rp_send), ::submit) },
@@ -183,7 +193,7 @@ private fun Conversation(
 private fun History(
     chat: Transcript, live: Generation?, controller: DialogueController, busy: Boolean,
     canReuse: Boolean, reuse: (String) -> Unit,
-    onPin: (String) -> Unit, modifier: Modifier,
+    onPin: (String) -> Unit, save: suspend (RoleplaySession, SessionMemory) -> Boolean, modifier: Modifier,
 ) {
     val scroll = rememberLazyListState()
     val turns = chat.turns
@@ -221,6 +231,7 @@ private fun History(
                     val user = chat.session.identity.contact?.name ?: tr(R.string.rp_you)
                     Bubble(user, turn.input, true)
                     if (reply.isNotEmpty()) Bubble(name, reply, false)
+                    if (live?.turnId == turn.id) live.matches?.let { Hint(tr(R.string.rp_tools_matches, it)) }
                     if (writing) Hint(tr(R.string.rp_writing))
                     else if (checkpoint != null && !chat.archived) {
                         val scope = rememberCoroutineScope()
@@ -248,6 +259,7 @@ private fun History(
                         }))
                         if (canReuse) OcTextButtonEx(tr(R.string.rp_reuse), { reuse(turn.input) })
                     } else if (!chat.archived && turn.usableBy(chat.session)) {
+                        ProposalReview(chat, turn, controller, busy, save)
                         OcTextButtonEx(tr(R.string.rp_pin), { onPin(turn.excerpt(user, name, limit = 300)) },
                             enabled = live?.busy != true && !chat.blocked)
                     }

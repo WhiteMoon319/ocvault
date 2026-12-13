@@ -7,6 +7,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.repo.Transcript
 import com.whitemoon319.ocvault.data.roleplay.*
@@ -18,18 +21,53 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 @Composable
+internal fun MemoryToolChoice(checked: Boolean, enabled: Boolean, temporary: Boolean, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().toggleable(checked, enabled, Role.Checkbox, onValueChange = change),
+        verticalAlignment = Alignment.CenterVertically) {
+        Checkbox(checked, null, enabled = enabled)
+        Text(tr(R.string.rp_tools), Modifier.weight(1f))
+    }
+    if (checked) Hint(tr(R.string.rp_tools_hint))
+    if (temporary) Hint(tr(R.string.rp_tools_temp))
+}
+
+@Composable
+internal fun ProposalReview(
+    chat: Transcript, turn: RoleplayTurn, controller: DialogueController, busy: Boolean,
+    save: suspend (RoleplaySession, SessionMemory) -> Boolean,
+) {
+    var draft by remember(turn) { mutableStateOf(controller.suggestion(turn)) }
+    val proposal = draft ?: return
+    var open by rememberSaveable(turn.id) { mutableStateOf(false) }
+    fun discard() {
+        controller.dismiss(turn)
+        draft = null
+    }
+    val locked = busy || chat.readOnly
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        OcTextButtonEx(tr(R.string.rp_tools_review), { open = true }, enabled = !locked)
+        OcTextButtonEx(tr(R.string.rp_tools_discard), { discard() }, enabled = !locked)
+    }
+    if (open) MemoryDialog(chat, locked, "", { open = false }, { expected, next ->
+        save(expected, next).also { if (it) discard() }
+    }, proposal)
+}
+
+@Composable
 internal fun MemoryDialog(
     chat: Transcript, locked: Boolean, excerpt: String, close: () -> Unit,
     save: suspend (RoleplaySession, SessionMemory) -> Boolean,
+    proposal: MemoryProposal? = null,
 ) {
     val scope = rememberCoroutineScope()
     val session = chat.session
     val notes = session.memory
     val original = rememberSaveable { Json.encodeToString(notes) }
     val stale = original != Json.encodeToString(notes)
-    var recap by rememberSaveable { mutableStateOf(notes.recap) }
-    var pinned by rememberSaveable { mutableStateOf(listOf(notes.pinned, excerpt).filter { it.isNotBlank() }.joinToString("\n")) }
-    var attitude by rememberSaveable { mutableStateOf(notes.attitude) }
+    val preview = proposal?.preview(notes) ?: notes
+    var recap by rememberSaveable { mutableStateOf(preview.recap) }
+    var pinned by rememberSaveable { mutableStateOf(listOf(preview.pinned, excerpt).filter { it.isNotBlank() }.joinToString("\n")) }
+    var attitude by rememberSaveable { mutableStateOf(preview.attitude) }
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val enabled = !locked && !saving && !stale
@@ -42,7 +80,16 @@ internal fun MemoryDialog(
         title = { Text(tr(R.string.rp_mem)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                Hint(tr(if (chat.archived) R.string.rp_archived else R.string.rp_mem_hint))
+                if (proposal == null) Hint(tr(if (chat.archived) R.string.rp_archived else R.string.rp_mem_hint))
+                else {
+                    val label = tr(when (proposal.field) {
+                        MemoryField.pinned -> R.string.rp_pinned
+                        MemoryField.recap -> R.string.rp_recap
+                        MemoryField.attitude -> R.string.rp_attitude
+                    })
+                    Hint(tr(R.string.rp_tools_pending, label))
+                    Text(proposal.text)
+                }
                 TextField(pinned, { if (it.length <= SessionMemory.MAX_TEXT || it.length < pinned.length) pinned = it },
                     Modifier.fillMaxWidth(), label = tr(R.string.rp_pinned), minLines = 2, enabled = enabled)
                 TextField(recap, { if (it.length <= SessionMemory.MAX_TEXT || it.length < recap.length) recap = it },
@@ -53,7 +100,7 @@ internal fun MemoryDialog(
                     }, enabled = enabled)
                     Hint(tr(R.string.rp_draft_hint))
                 }
-                TextField(attitude, { if (it.length <= SessionMemory.MAX_TEXT) attitude = it },
+                TextField(attitude, { if (it.length <= SessionMemory.MAX_TEXT || it.length < attitude.length) attitude = it },
                     Modifier.fillMaxWidth(), label = tr(R.string.rp_attitude), minLines = 2, enabled = enabled)
                 when {
                     stale || failed -> Text(tr(R.string.rp_stale), color = MaterialTheme.colorScheme.error)

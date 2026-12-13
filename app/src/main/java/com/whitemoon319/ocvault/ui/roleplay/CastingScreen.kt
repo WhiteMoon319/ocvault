@@ -183,6 +183,7 @@ private fun CastingForm(
     var peerId by rememberSaveable { mutableStateOf(previous?.identity?.contact?.id) }
     var description by rememberSaveable { mutableStateOf(previous?.identity?.description.orEmpty()) }
     var supplement by rememberSaveable { mutableStateOf(previous?.supplement.orEmpty()) }
+    var memoryTools by rememberSaveable { mutableStateOf(previous?.memoryTools ?: true) }
     val peer = if (mode == IdentityMode.Character) casting.contacts.firstOrNull { it.id == peerId } else null
     val valid = mode != IdentityMode.Character || peer != null
     val identity = if (valid) Identity(mode, description.trim(), peer) else Identity()
@@ -191,8 +192,8 @@ private fun CastingForm(
     }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
-    val snapshot = remember(casting, scene, selected, identity, supplement) {
-        casting.freeze(selected, scene, identity, supplement)
+    val snapshot = remember(casting, scene, selected, identity, supplement, memoryTools) {
+        casting.freeze(selected, scene, identity, supplement, memoryTools)
     }
     val size = remember(snapshot) { RoleplayPrompt.system(snapshot).length }
     val fits = size <= RoleplayPrompt.MAX_SYSTEM
@@ -216,6 +217,7 @@ private fun CastingForm(
                 TextField(supplement, { if (it.length <= RoleplayPrompt.MAX_INPUT) supplement = it },
                     Modifier.fillMaxWidth(), label = tr(R.string.rp_extra), minLines = 2, enabled = !saving)
                 Hint(tr(R.string.rp_extra_hint))
+                MemoryToolChoice(memoryTools, !saving, temporary = false) { memoryTools = it }
             }
         }
         items(casting.options.size) { index ->
