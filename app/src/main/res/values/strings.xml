@@ -1381,4 +1381,8 @@
     <string name="slice_discard_question_lit">所改未存，仍弃之？</string>
     <string name="slice_discard">放弃修改</string>
     <string name="slice_discard_lit">弃之</string>
+    <string name="slice_lint_changed">账号或 AI 设置已变，请重新核对发送内容。</string>
+    <string name="slice_lint_changed_lit">账号或 AI 设置有变，请重核所送。</string>
+    <string name="slice_lint_format">AI 返回的内容无法解析，已停止检查。</string>
+    <string name="slice_lint_format_lit">AI 所答不可读，已止校阅。</string>
 </resources>

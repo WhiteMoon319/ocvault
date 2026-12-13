@@ -35,7 +35,14 @@ internal fun ArchiveLintPanel(vm: VaultViewModel, archive: CharacterArchive) {
             Text(tr(R.string.slice_lint_progress, review.done, review.total))
             Hint(tr(R.string.slice_lint_old))
             if (review.incomplete) Text(tr(R.string.slice_lint_partial), color = MaterialTheme.colorScheme.error)
-            review.error?.let { Text(it.ifBlank { tr(R.string.slice_lint_failed) }, color = MaterialTheme.colorScheme.error) }
+            review.error?.let { error ->
+                val message = when (review.errorCode) {
+                    "provider_changed", "ai_config_changed" -> tr(R.string.slice_lint_changed)
+                    "ai_format" -> tr(R.string.slice_lint_format)
+                    else -> error.ifBlank { tr(R.string.slice_lint_failed) }
+                }
+                Text(message, color = MaterialTheme.colorScheme.error)
+            }
             if (!review.busy && !review.incomplete && review.issues.isEmpty()) Text(tr(R.string.ed_lint_clean))
             review.issues.forEach { (batch, issue) ->
                 Text(tr(R.string.slice_lint_batch, batch) + " · " + issue.message, color = levelColor(issue.level))

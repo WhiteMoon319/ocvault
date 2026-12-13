@@ -1362,4 +1362,8 @@
     <string name="slice_discard_question_lit">Discard unsaved changes?</string>
     <string name="slice_discard">Discard</string>
     <string name="slice_discard_lit">Discard</string>
+    <string name="slice_lint_changed">Account or AI settings changed. Review the details again.</string>
+    <string name="slice_lint_changed_lit">Account or AI settings changed. Review the details again.</string>
+    <string name="slice_lint_format">The AI response could not be read. Review stopped.</string>
+    <string name="slice_lint_format_lit">The AI response could not be read. Review stopped.</string>
 </resources>

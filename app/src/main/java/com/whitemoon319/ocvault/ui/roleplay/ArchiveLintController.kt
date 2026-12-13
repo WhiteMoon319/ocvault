@@ -21,6 +21,7 @@ internal data class Review(
     val stopping: Boolean = false,
     val incomplete: Boolean = false,
     val error: String? = null,
+    val errorCode: String? = null,
     val issues: List<Pair<Int, LintIssue>> = emptyList(),
 ) {
     val busy get() = !stopped && error == null && done < total
@@ -48,7 +49,7 @@ internal class ArchiveLintController(private val app: OcApp, private val scope: 
                 val next = try {
                     if ((!config.useOwnKey && (session == null || session.userId != account)) ||
                         (config.useOwnKey && !config.hasApiKey)) {
-                        throw ApiException(401, "provider_changed", "账号或 AI 配置已变化，请重新确认")
+                        throw ApiException(401, "provider_changed", "")
                     }
                     val result = AiGateway.lint(app, session?.token, request, config)
                     current.copy(done = current.done + 1, incomplete = current.incomplete || result.truncated,
@@ -56,7 +57,8 @@ internal class ArchiveLintController(private val app: OcApp, private val scope: 
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    current.copy(incomplete = true, error = (e as? ApiException)?.message.orEmpty())
+                    val failure = e as? ApiException
+                    current.copy(incomplete = true, error = failure?.message.orEmpty(), errorCode = failure?.code)
                 }
                 // The current request was already submitted. Keep its results and skip subsequent pages.
                 if (state.value?.stopping == true) {
