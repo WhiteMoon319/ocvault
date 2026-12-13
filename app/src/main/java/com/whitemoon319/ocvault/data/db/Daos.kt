@@ -7,6 +7,8 @@ import androidx.room.Query
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
+data class TurnRevision(val id: String, val rev: Int, val updatedAt: Long, val clientUpdatedAt: Long)
+
 @Dao
 interface ItemDao {
     @Upsert
@@ -76,6 +78,14 @@ interface ItemDao {
         ORDER BY kind, id
     """)
     suspend fun archiveCandidates(uid: String, projectId: String, kinds: List<String>): List<ItemEntity>
+
+    @Query("""
+        SELECT id, rev, updatedAt, clientUpdatedAt FROM oc_item
+        WHERE ownerUid = :uid AND deleted = 0 AND kind = :kind
+          AND (instr(payload, :projectId) > 0 OR instr(payload, char(92) || 'u') > 0)
+        ORDER BY id
+    """)
+    suspend fun turnRevisions(uid: String, projectId: String, kind: String): List<TurnRevision>
 
     /**
      * 整档导出用：所有未删的记录。

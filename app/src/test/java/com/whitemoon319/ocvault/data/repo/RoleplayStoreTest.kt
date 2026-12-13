@@ -9,6 +9,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RoleplayStoreTest {
+    @Test fun ongoingChatsSortByLastTurnAndSearchDoesNotIncludeUnrelatedSessions() {
+        val old = RoleplaySession("old", "p", "a", SliceAnchor(Stamp(year = 4)), Era(),
+            Persona("甲", null, emptyList(), "入夜"), 1, identity = Identity(description = "访客"))
+        val recent = old.copy(id = "new", createdAt = 12, identity = Identity())
+        val activity = listOf(TurnActivity("old", 20, false), TurnActivity("old", 5, true),
+            TurnActivity("unrelated", 30, true))
+        val sessions = listOf(recent, old)
+        assertEquals(listOf(old, recent), sessionHistory(sessions, activity, ""))
+        assertEquals(listOf(old), sessionHistory(sessions, activity, "消息正文"))
+        assertEquals(listOf(old), sessionHistory(sessions, emptyList(), "访客"))
+        assertEquals(sessions, sessionHistory(sessions, emptyList(), "入夜"))
+        assertTrue(sessionHistory(sessions, emptyList(), "未出现").isEmpty())
+    }
+
     @Test fun restoreGroupsOnlySameBatchAndRechecksConflictsAndMembership() {
         val session = RoleplaySession("s", "p", "a", SliceAnchor(Stamp(year = 4)), Era(),
             Persona("甲", null, emptyList(), ""), 0)

@@ -3,6 +3,7 @@ package com.whitemoon319.ocvault.data.repo
 import androidx.room.withTransaction
 import com.whitemoon319.ocvault.data.db.AppDb
 import com.whitemoon319.ocvault.data.db.ItemEntity
+import com.whitemoon319.ocvault.data.db.TurnRevision
 import com.whitemoon319.ocvault.data.model.*
 import com.whitemoon319.ocvault.data.roleplay.*
 import kotlinx.coroutines.Dispatchers
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -66,6 +68,23 @@ internal fun restoreChatRows(
     return (children + parent).map { it.copy(deleted = false, dirty = true, clientUpdatedAt = now, updatedAt = now) }
 }
 
+internal data class TurnActivity(val sessionId: String, val at: Long, val matches: Boolean)
+
+internal fun sessionHistory(
+    sessions: List<RoleplaySession>, activity: Collection<TurnActivity>, query: String,
+): List<RoleplaySession> {
+    val latest = mutableMapOf<String, Long>()
+    val matches = hashSetOf<String>()
+    for (turn in activity) {
+        latest[turn.sessionId] = maxOf(latest[turn.sessionId] ?: Long.MIN_VALUE, turn.at)
+        if (turn.matches) matches += turn.sessionId
+    }
+    return sessions.filter { s ->
+        query.isBlank() || s.id in matches || listOfNotNull(s.persona.name, s.persona.scene,
+            s.identity.contact?.name, s.identity.description).any { it.contains(query, ignoreCase = true) }
+    }.sortedWith(compareByDescending<RoleplaySession> { latest[it.id] ?: it.createdAt }.thenBy { it.id })
+}
+
 /** Room owns the snapshot and whole turns. Streaming deltas stay in memory. */
 internal class RoleplayStore(
     private val db: AppDb, private val uid: String,
@@ -79,12 +98,32 @@ internal class RoleplayStore(
     }
     private val changes get() = db.invalidationTracker.createFlow("oc_item", "oc_conflict")
 
-    fun sessions(project: String, oc: String? = null) = changes.map {
-        items.archiveCandidates(uid, project, listOf(Kind.RoleplaySession.wire))
-    }.distinctUntilChanged().map { rows ->
-        rows.mapNotNull { it.session() }.filter { it.projectId == project && (oc == null || it.ocId == oc) }
-            .sortedByDescending { it.createdAt }
-    }.flowOn(Dispatchers.Default)
+    fun sessions(project: String, oc: String? = null, query: String = "") = flow {
+        // Cache only activity and search hits. Read message bodies in bounded batches.
+        val index = mutableMapOf<TurnRevision, TurnActivity>()
+        val needle = query.trim()
+        changes.collect {
+            val sessions = items.archiveCandidates(uid, project, listOf(Kind.RoleplaySession.wire))
+                .mapNotNull { it.session() }.filter { it.projectId == project && (oc == null || it.ocId == oc) }
+            if (sessions.isEmpty()) {
+                index.clear()
+                emit(emptyList<RoleplaySession>())
+                return@collect
+            }
+            val revisions = items.turnRevisions(uid, project, Kind.RoleplayTurn.wire)
+            index.keys.retainAll(revisions.toHashSet())
+            for (batch in revisions.filterNot(index::containsKey).chunked(48)) {
+                for (row in items.getByIds(uid, batch.map { it.id })) {
+                    val turn = row.turn()?.takeIf { it.projectId == project } ?: continue
+                    val hit = needle.isNotEmpty() &&
+                        (turn.input.contains(needle, true) || turn.reply.contains(needle, true))
+                    index[TurnRevision(row.id, row.rev, row.updatedAt, row.clientUpdatedAt)] =
+                        TurnActivity(turn.sessionId, turn.createdAt, hit)
+                }
+            }
+            emit(sessionHistory(sessions, index.values, needle))
+        }
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     private suspend fun validOwner(session: RoleplaySession): Boolean {
         val project = items.get(uid, session.projectId) ?: return false

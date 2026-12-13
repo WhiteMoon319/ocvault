@@ -53,9 +53,10 @@ internal fun AiHub(vm: VaultViewModel, navigate: (String) -> Unit) {
     val sessions by remember(projectId) { vm.roleplay.sessions(projectId) }
         .collectAsStateWithLifecycle(emptyList())
     val active by vm.dialogue.active.collectAsStateWithLifecycle()
-    val recent = remember(sessions, characters, active?.sessionId) {
+    val liveId = active?.takeIf { it.busy }?.sessionId
+    val recent = remember(sessions, characters, liveId) {
         val ids = characters.mapTo(hashSetOf()) { it.id }
-        sessions.filter { it.ocId in ids }.sortedByDescending { it.id == active?.sessionId }.take(3)
+        sessions.filter { it.projectId == projectId && it.ocId in ids }.sortedByDescending { it.id == liveId }.take(3)
     }
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
