@@ -91,6 +91,7 @@ internal fun KnowledgeEditor(
     val until = remember(untilValue) { decodeStamp(untilValue) }
     var discard by remember { mutableStateOf(false) }
     var eventId by rememberSaveable { mutableStateOf(initial?.eventId) }
+    var reviewedDigest by rememberSaveable { mutableStateOf(initial?.eventDigest) }
     var expanded by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -98,21 +99,23 @@ internal fun KnowledgeEditor(
     val scope = rememberCoroutineScope()
     val events = remember(timeline) { TimelineMath.sorted(eras, timeline.events) }
     val source = events.firstOrNull { it.id == eventId }
-    val digest = remember(source) { source?.digest() }
-    val fact = from?.let { Perspective(text.trim(), it, until, belief, eventId, digest) }
+    val sourceChanged = eventId != null && reviewedDigest != remember(source) { source?.digest() }
+    val fact = from?.let { Perspective(text.trim(), it, until, belief, eventId, reviewedDigest) }
     val clock = remember(from, eras) { from?.let { SliceClock(eras, SliceAnchor(it)) } }
     val problem = when {
         clock == null -> R.string.slice_need_time
         !clock.valid(from, null) -> R.string.slice_invalid
         !clock.valid(from, until) -> R.string.slice_bad_range
         eventId != null && (source == null || !clock.includes(source.stamp)) -> R.string.slice_bad_event
+        sourceChanged -> R.string.slice_stale
         else -> null
     }
     val valid = text.isNotBlank() && problem == null
     fun dismiss() {
         if (busy) return
         if (text != initial?.text.orEmpty() || belief != (initial?.belief ?: false) ||
-            from != start || until != initial?.until || eventId != initial?.eventId) discard = true
+            from != start || until != initial?.until || eventId != initial?.eventId ||
+            reviewedDigest != initial?.eventDigest) discard = true
         else close()
     }
 
@@ -145,11 +148,12 @@ internal fun KnowledgeEditor(
                         ?: tr(R.string.slice_source), onClick = { expanded = true })
                     OcDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         OcDropdownMenuItem(text = { Text(tr(R.string.slice_none)) },
-                            onClick = { eventId = null; expanded = false })
+                            onClick = { eventId = null; reviewedDigest = null; expanded = false })
                         events.forEach { event ->
                             OcDropdownMenuItem(text = { Text(stampText(eras, event.stamp) + " " + event.title) },
                                 onClick = {
                                     eventId = event.id
+                                    reviewedDigest = event.digest()
                                     if (from == null) fromValue = encodeStamp(event.stamp)
                                     expanded = false
                                 })
@@ -157,8 +161,6 @@ internal fun KnowledgeEditor(
                     }
                 }
                 if (source != null) Hint(listOf(source.action, source.note).filter(String::isNotBlank).joinToString("\n"))
-                if (initial != null && !remember(timeline, initial) { initial.validFor(timeline) })
-                    Text(tr(R.string.slice_stale), color = MaterialTheme.colorScheme.error)
                 StampField(tr(R.string.slice_from), from, eras) { fromValue = encodeStamp(it) }
                 StampField(tr(R.string.slice_until), until, eras) { untilValue = encodeStamp(it) }
                 Hint(tr(R.string.slice_range_hint))

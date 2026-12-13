@@ -1300,8 +1300,8 @@
     <string name="slice_ongoing_lit">Ongoing</string>
     <string name="slice_range_hint">Choose a start at or after the event. The end is exclusive.</string>
     <string name="slice_range_hint_lit">Choose a start at or after the event. The end is exclusive.</string>
-    <string name="slice_stale">Time or source changed. Review and save again, or unlink.</string>
-    <string name="slice_stale_lit">Time or source changed. Review and save again, or unlink.</string>
+    <string name="slice_stale">Time or source changed. Check the dates and select the event again, or unlink it.</string>
+    <string name="slice_stale_lit">Time or source changed. Check the dates and select the event again, or unlink it.</string>
     <string name="slice_failed">Records changed or save failed. Reopen and check.</string>
     <string name="slice_failed_lit">Records changed or save failed. Reopen and check.</string>
     <string name="slice_remove">Move to trash?</string>

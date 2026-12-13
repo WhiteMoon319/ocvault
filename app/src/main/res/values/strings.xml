@@ -1319,8 +1319,8 @@
     <string name="slice_ongoing_lit">迄今有效</string>
     <string name="slice_range_hint">起始时刻必填，不能早于来源事件。失效当刻起不再计入。</string>
     <string name="slice_range_hint_lit">得知之时必填，不得早于所系之事。自失效之刻起不计。</string>
-    <string name="slice_stale">时间或来源有变，已停用。核对后重新保存，或解除关联。</string>
-    <string name="slice_stale_lit">时日或所系之事有变，已停用。请核对重存，或解其关联。</string>
+    <string name="slice_stale">时间或来源有变，已停用。请核对时间并重新选择来源事件，或解除关联。</string>
+    <string name="slice_stale_lit">时日或所系之事有变，已停用。请核时重选其事，或解其关联。</string>
     <string name="slice_failed">资料已变化或保存失败，请重新打开核对。</string>
     <string name="slice_failed_lit">资料有变或未能存下，请重开核对。</string>
     <string name="slice_remove">移至回收站？</string>

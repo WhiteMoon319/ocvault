@@ -123,4 +123,13 @@ class CharacterSliceTest {
         assertTrue("终章" in texts.last())
         assertTrue(plan.requests.drop(1).all { it.digest.values.single().contains("小林") })
     }
+
+    @Test fun changedSourceNeedsExplicitReselection() {
+        val original = events.first()
+        val reviewed = Perspective("亲眼所见", at, eventId = original.id, eventDigest = original.digest())
+        val changed = original.copy(action = "另一件事")
+        val updated = timeline.copy(events = listOf(changed))
+        assertFalse(reviewed.copy(text = "只改正文").validFor(updated))
+        assertTrue(reviewed.copy(eventDigest = changed.digest()).validFor(updated))
+    }
 }
