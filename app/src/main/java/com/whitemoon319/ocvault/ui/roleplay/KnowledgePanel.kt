@@ -1,7 +1,10 @@
 package com.whitemoon319.ocvault.ui.roleplay
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -12,7 +15,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.*
 import com.whitemoon319.ocvault.data.roleplay.*
-import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.design.*
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.theme.Spacing
@@ -21,42 +23,50 @@ import com.whitemoon319.ocvault.ui.timeline.stampText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-@Composable
-internal fun KnowledgePanel(vm: VaultViewModel, archive: CharacterArchive, at: Stamp?, known: List<KnownFact>?) {
-    var managing by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<KnowledgeNote?>(null) }
-    var adding by remember { mutableStateOf(false) }
+internal fun LazyListScope.knowledge(
+    archive: CharacterArchive, at: Stamp?, known: List<KnownFact>?, managing: Boolean,
+    toggle: () -> Unit, edit: (KnowledgeNote?) -> Unit,
+) {
     val timeline = archive.timeline
-    val notes = remember(archive) {
-        archive.knowledge.sortedBy { TimelineMath.orderKey(timeline.eras, it.fact.from) }
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        Text(tr(R.string.slice_known), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-        Hint(tr(if (at == null) R.string.slice_known_base else R.string.slice_known_hint))
-        if (at != null && known != null) {
-            if (known.isEmpty()) Hint(tr(R.string.slice_known_empty))
-            known.forEach { Text(kind(it.belief) + " · " + it.text) }
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState())) {
-            OcTextButtonEx(tr(R.string.slice_add), onClick = { adding = true })
+    val notes = archive.knowledge
+    item("knowledge-actions") {
+        Actions {
+            Button(onClick = { edit(null) }) { Text(tr(R.string.slice_add)) }
             if (notes.isNotEmpty()) OcTextButtonEx(
-                if (managing) tr(R.string.slice_close_notes) else tr(R.string.slice_manage, notes.size),
-                onClick = { managing = !managing },
-            )
+                if (managing) tr(R.string.slice_close_notes) else tr(R.string.slice_manage, notes.size), toggle)
         }
-        if (managing) notes.forEach { note ->
-            val fact = note.fact
-            Column(Modifier.fillMaxWidth().clickable { editing = note }.padding(vertical = Spacing.sm)) {
+    }
+    if (!managing || notes.isEmpty()) {
+        item("known") {
+            SectionTitle(tr(R.string.slice_known))
+            Hint(tr(if (at == null) R.string.slice_known_base else R.string.slice_known_hint))
+            if (at != null && known?.isEmpty() == true) Hint(tr(R.string.slice_known_empty))
+        }
+        if (at != null && known != null) items(known) { Entry(kind(it.belief), it.text) }
+        return
+    }
+    item("all") {
+        SectionTitle(tr(R.string.slice_knowledge))
+        Hint(tr(R.string.slice_all_hint))
+    }
+    items(notes.sortedBy { TimelineMath.orderKey(timeline.eras, it.fact.from) }, key = { it.id }) { note ->
+        val fact = note.fact
+        Row(Modifier.fillMaxWidth().clickable(onClickLabel = tr(R.string.slice_edit)) { edit(note) }
+            .padding(vertical = Spacing.xs)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 val end = fact.until?.let { stampText(timeline.eras, it) } ?: tr(R.string.slice_ongoing)
-                Hint(kind(fact.belief) + " · " + stampText(timeline.eras, fact.from) + " → " + end)
-                Text(fact.text)
+                Hint(stampText(timeline.eras, fact.from) + " → " + end)
+                Entry(kind(fact.belief), fact.text)
+                fact.eventId?.let { id ->
+                    timeline.events.firstOrNull { it.id == id }?.let {
+                        Hint(tr(R.string.slice_event, it.title.ifBlank { stampText(timeline.eras, it.stamp) }))
+                    }
+                }
                 if (!remember(fact, timeline) { fact.validFor(timeline) })
                     Text(tr(R.string.slice_stale), color = MaterialTheme.colorScheme.error)
             }
+            Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.padding(Spacing.sm))
         }
-    }
-    if (adding || editing != null) {
-        KnowledgeEditor(archive, editing, at, vm::changeKnowledge) { adding = false; editing = null }
     }
 }
 

@@ -1367,6 +1367,10 @@
     <string name="slice_tab_knowledge_lit">所知</string>
     <string name="slice_tab_lint">AI 挑刺</string>
     <string name="slice_tab_lint_lit">AI 寻瑕</string>
+    <string name="slice_all_hint">这里列出所有时期的标注，包括尚未生效和已失效的内容。点按即可编辑。</string>
+    <string name="slice_all_hint_lit">诸时之记尽列于此，含未生效与已失效者。点按可修订。</string>
+    <string name="slice_event">来源事件 · %1$s</string>
+    <string name="slice_event_lit">所系之事 · %1$s</string>
     <string name="slice_need_time">请选择获知时刻。</string>
     <string name="slice_need_time_lit">请择得知之时。</string>
     <string name="slice_bad_range">失效时刻须晚于获知时刻，请检查日期和纪元。</string>

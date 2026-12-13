@@ -660,6 +660,8 @@ internal object LiteraryMap {
         R.string.slice_tab_profile to R.string.slice_tab_profile_lit,
         R.string.slice_tab_knowledge to R.string.slice_tab_knowledge_lit,
         R.string.slice_tab_lint to R.string.slice_tab_lint_lit,
+        R.string.slice_all_hint to R.string.slice_all_hint_lit,
+        R.string.slice_event to R.string.slice_event_lit,
         R.string.slice_need_time to R.string.slice_need_time_lit,
         R.string.slice_bad_range to R.string.slice_bad_range_lit,
         R.string.slice_bad_event to R.string.slice_bad_event_lit,

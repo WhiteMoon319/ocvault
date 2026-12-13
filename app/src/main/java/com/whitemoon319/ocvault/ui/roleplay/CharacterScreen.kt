@@ -93,11 +93,15 @@ private fun CharacterContent(vm: VaultViewModel, archive: CharacterArchive, init
     var encoded by rememberSaveable { mutableStateOf(initial) }
     var before by rememberSaveable { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf(false) }
+    var managing by rememberSaveable { mutableStateOf(false) }
+    // Keep the original revision for the repository's concurrent edit check.
+    var draft by rememberSaveable { mutableStateOf<String?>(null) }
     val at = remember(encoded) { decodeStamp(encoded) }
     val anchor = at?.let { SliceAnchor(it, before) }
     val timeline = archive.timeline
     val reviewTab = panel == Panel.Review
-    val result = if (reviewTab) null else key(archive, anchor) {
+    val allNotes = panel == Panel.Knowledge && managing && archive.knowledge.isNotEmpty()
+    val result = if (reviewTab || allNotes) null else key(archive, anchor) {
         produceState<SliceResult?>(null) {
             value = withContext(Dispatchers.Default) { archive.resolve(anchor) }
         }.value
@@ -120,6 +124,7 @@ private fun CharacterContent(vm: VaultViewModel, archive: CharacterArchive, init
             Actions {
                 Panel.entries.forEach { option ->
                     OcFilterChip(panel == option, {
+                        if (panel != option) managing = false
                         panel = option
                     }, { Text(tr(option.label)) }, Modifier.semantics { selected = panel == option })
                 }
@@ -129,7 +134,7 @@ private fun CharacterContent(vm: VaultViewModel, archive: CharacterArchive, init
             item { ArchiveLintPanel(vm, archive) }
             return@LazyColumn
         }
-        item("moment") {
+        if (!allNotes) item("moment") {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Actions {
@@ -144,7 +149,8 @@ private fun CharacterContent(vm: VaultViewModel, archive: CharacterArchive, init
                 }
             }
         }
-        when (result) {
+        if (allNotes && archive.incomplete) item { Text(tr(R.string.slice_partial), color = MaterialTheme.colorScheme.error) }
+        if (!allNotes) when (result) {
             null -> item { Hint(tr(R.string.slice_loading)) }
             is SliceResult.Blocked -> item {
                 Text(tr(when (result.reason) {
@@ -158,7 +164,9 @@ private fun CharacterContent(vm: VaultViewModel, archive: CharacterArchive, init
             }
         }
         if (panel == Panel.Knowledge) {
-            item { KnowledgePanel(vm, archive, at, slice?.known) }
+            knowledge(archive, at, slice?.known, allNotes, { managing = !allNotes }) { note ->
+                draft = note?.let { Json.encodeToString(KnowledgeNote.serializer(), it) }.orEmpty()
+            }
         } else if (slice != null) {
             profile(archive, slice, at)
         }
@@ -168,6 +176,12 @@ private fun CharacterContent(vm: VaultViewModel, archive: CharacterArchive, init
         suggestions = remember(timeline) { TimelineMath.sorted(timeline.eras, timeline.events) },
         onDismiss = { picking = false }, onConfirm = { encoded = encodeStamp(it); picking = false },
     )
+    draft?.let { saved ->
+        val old = remember(saved) {
+            saved.takeIf(String::isNotEmpty)?.let { Json.decodeFromString(KnowledgeNote.serializer(), it) }
+        }
+        KnowledgeEditor(archive, old, if (allNotes) null else at, onSubmit = vm::changeKnowledge, close = { draft = null })
+    }
 }
 
 @Composable

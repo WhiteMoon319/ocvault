@@ -1348,6 +1348,10 @@
     <string name="slice_tab_knowledge_lit">Knowledge</string>
     <string name="slice_tab_lint">AI review</string>
     <string name="slice_tab_lint_lit">AI review</string>
+    <string name="slice_all_hint">These notes span all periods, including future and expired notes. Tap to edit.</string>
+    <string name="slice_all_hint_lit">These notes span all periods, including future and expired notes. Tap to edit.</string>
+    <string name="slice_event">Source event · %1$s</string>
+    <string name="slice_event_lit">Source event · %1$s</string>
     <string name="slice_need_time">Choose when the character learned this.</string>
     <string name="slice_need_time_lit">Choose when the character learned this.</string>
     <string name="slice_bad_range">The end must come after the start. Check the dates and eras.</string>
