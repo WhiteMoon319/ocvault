@@ -71,10 +71,12 @@ object OpenAiClient {
         maxTokens: Int,
         expected: AiConfig.State? = null,
     ): Pair<String, Boolean> = withContext(Dispatchers.IO) {
-        val st = AiConfig.state.value
-        if (expected != null && st != expected) throw ApiException(409, "ai_config_changed", "AI 设置已变化，请重新确认")
-        val key = AiConfig.apiKey(ctx)
-            ?: throw ApiException(401, "no_key", "还没有填 API Key")
+        val (st, key) = synchronized(AiConfig) {
+            val current = AiConfig.state.value
+            if (expected != null && current != expected)
+                throw ApiException(409, "ai_config_changed", "AI 设置已变化，请重新确认")
+            current to (AiConfig.apiKey(ctx) ?: throw ApiException(401, "no_key", "还没有填 API Key"))
+        }
 
         val payload = buildJsonObject {
             put("model", st.model)

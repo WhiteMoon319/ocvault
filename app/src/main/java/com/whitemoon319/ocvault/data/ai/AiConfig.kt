@@ -52,7 +52,12 @@ object AiConfig {
         val model: String = DEFAULT_MODEL,
         /** 只表示「存过 key」，不是 key 本身 */
         val hasApiKey: Boolean = false,
-    )
+        // 仅用于使旧确认失效，不持久化，也不包含密钥内容。
+        val revision: Long = 0,
+    ) {
+        internal fun revised(next: State, keyWritten: Boolean = false): State =
+            if (keyWritten || next != this) next.copy(revision = revision + 1) else this
+    }
 
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
@@ -82,17 +87,19 @@ object AiConfig {
      * 解密失败（Keystore 被清、换设备恢复备份）时 `hasApiKey` 一律当 false，
      * 不抛 —— 抛的话 App 启动就崩，而用户只是需要重新填一次 key。
      */
+    @Synchronized
     fun attach(ctx: Context) {
         val p = prefs(ctx)
         val hasKey = runCatching {
             secure(ctx).getString(KEY_API_KEY, null)?.isNotBlank() == true
         }.getOrDefault(false)
-        _state.value = State(
+        val current = _state.value
+        _state.value = current.revised(current.copy(
             useOwnKey = p.getBoolean(KEY_USE_OWN, false),
             baseUrl = p.getString(KEY_BASE, DEFAULT_BASE)?.takeIf { it.isNotBlank() } ?: DEFAULT_BASE,
             model = p.getString(KEY_MODEL, DEFAULT_MODEL)?.takeIf { it.isNotBlank() } ?: DEFAULT_MODEL,
             hasApiKey = hasKey,
-        )
+        ))
     }
 
     /** 只有真正要发请求时才读明文 */
@@ -110,17 +117,20 @@ object AiConfig {
         update(ctx) { it.copy(model = value.trim().ifBlank { DEFAULT_MODEL }) }
 
     /** 传空串表示清除 */
+    @Synchronized
     fun setApiKey(ctx: Context, value: String) {
-        runCatching {
+        val written = runCatching {
             if (value.isBlank()) secure(ctx).edit().remove(KEY_API_KEY).apply()
             else secure(ctx).edit().putString(KEY_API_KEY, value.trim()).apply()
-        }
+        }.isSuccess
         val available = !apiKey(ctx).isNullOrBlank()
-        update(ctx) { it.copy(hasApiKey = available) }
+        update(ctx, keyWritten = written) { it.copy(hasApiKey = available) }
     }
 
-    private fun update(ctx: Context, block: (State) -> State) {
-        val next = block(_state.value)
+    @Synchronized
+    private fun update(ctx: Context, keyWritten: Boolean = false, block: (State) -> State) {
+        val current = _state.value
+        val next = current.revised(block(current), keyWritten)
         _state.value = next
         prefs(ctx).edit()
             .putBoolean(KEY_USE_OWN, next.useOwnKey)
