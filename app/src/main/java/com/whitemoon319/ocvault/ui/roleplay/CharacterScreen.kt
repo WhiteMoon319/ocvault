@@ -38,6 +38,7 @@ import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.timeline.StampDialog
 import com.whitemoon319.ocvault.ui.timeline.stampText
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
@@ -49,12 +50,14 @@ internal fun sliceRoute(project: String, id: String, stamp: Stamp?) =
     "slice/${Uri.encode(project)}/${Uri.encode(id)}/${Uri.encode(encodeStamp(stamp))}"
 
 private enum class Panel(val label: Int) {
-    Profile(R.string.slice_tab_profile), Knowledge(R.string.slice_tab_knowledge), Review(R.string.slice_tab_lint)
+    Profile(R.string.slice_tab_profile), Knowledge(R.string.slice_tab_knowledge),
+    Play(R.string.rp_tab), Review(R.string.slice_tab_lint)
 }
 
 @Composable
 internal fun CharacterScreen(
-    vm: VaultViewModel, projectId: String, id: String, initial: String, onBack: () -> Unit,
+    vm: VaultViewModel, projectId: String, id: String, initial: String,
+    onSetup: (SliceAnchor) -> Unit, onChat: (String) -> Unit, onBack: () -> Unit,
 ) = key(projectId, id) {
     val source = remember { vm.characters.observe(projectId, id) }
     val read by source.collectAsStateWithLifecycle(ArchiveRead.Loading)
@@ -83,13 +86,16 @@ internal fun CharacterScreen(
                 else -> R.string.slice_missing
             }), modifier.padding(Spacing.listHorizontal))
         } else {
-            CharacterContent(vm, archive, initial, modifier)
+            CharacterContent(vm, archive, initial, modifier, onSetup, onChat)
         }
     }
 }
 
 @Composable
-private fun CharacterContent(vm: VaultViewModel, archive: CharacterArchive, initial: String, modifier: Modifier) {
+private fun CharacterContent(
+    vm: VaultViewModel, archive: CharacterArchive, initial: String, modifier: Modifier,
+    onSetup: (SliceAnchor) -> Unit, onChat: (String) -> Unit,
+) {
     var panel by rememberSaveable { mutableStateOf(Panel.Profile) }
     var encoded by rememberSaveable { mutableStateOf(initial) }
     var before by rememberSaveable { mutableStateOf(false) }
@@ -101,6 +107,14 @@ private fun CharacterContent(vm: VaultViewModel, archive: CharacterArchive, init
     val anchor = at?.let { SliceAnchor(it, before) }
     val timeline = archive.timeline
     val reviewTab = panel == Panel.Review
+    val play = panel == Panel.Play
+    val history = if (play) remember(archive.project.id, archive.subject.id) {
+        vm.dialogue.store.sessions(archive.project.id, archive.subject.id)
+    }.collectAsStateWithLifecycle(initialValue = null).value else null
+    val generating = if (play) vm.dialogue.active.collectAsStateWithLifecycle().value else null
+    val busyId = generating?.takeIf { it.busy }?.sessionId
+    var removing by remember { mutableStateOf<RoleplaySession?>(null) }
+    val scope = rememberCoroutineScope()
     val allNotes = panel == Panel.Knowledge && managing && archive.knowledge.isNotEmpty()
     val result = if (reviewTab || allNotes) null else key(archive, anchor) {
         produceState<SliceResult?>(null) {
@@ -184,13 +198,35 @@ private fun CharacterContent(vm: VaultViewModel, archive: CharacterArchive, init
                 Text(tr(R.string.slice_partial), color = MaterialTheme.colorScheme.error)
             }
         }
-        if (panel == Panel.Knowledge) {
+        if (play) {
+            sessions(history, anchor, slice != null, busyId, { anchor?.let(onSetup) }, onChat, { removing = it })
+        } else if (panel == Panel.Knowledge) {
             knowledge(archive, at, slice?.known, allNotes, { managing = !allNotes }) { note ->
                 draft = note?.let { Json.encodeToString(KnowledgeNote.serializer(), it) }.orEmpty()
             }
         } else if (slice != null) {
             profile(archive, slice, at)
         }
+    }
+    removing?.let { target ->
+        var saving by remember(target) { mutableStateOf(false) }
+        var failed by remember(target) { mutableStateOf(false) }
+        OcDialog(
+            onDismissRequest = { if (!saving) removing = null },
+            title = { Text(tr(R.string.label_delete)) },
+            text = { Text(tr(if (failed) R.string.rp_stale else R.string.rp_remove)) },
+            confirmButton = {
+                OcTextButtonEx(tr(R.string.label_delete), {
+                    saving = true
+                    scope.launch {
+                        failed = !runCatching { vm.dialogue.store.remove(target) }.getOrDefault(false)
+                        if (!failed) removing = null
+                        saving = false
+                    }
+                }, enabled = !saving && !failed && target.id != busyId, contentColor = MaterialTheme.colorScheme.error)
+            },
+            dismissButton = { OcTextButtonEx(tr(R.string.label_cancel), { removing = null }, enabled = !saving) },
+        )
     }
     if (picking) StampDialog(
         initial = at, eras = timeline.eras,

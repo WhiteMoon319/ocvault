@@ -61,6 +61,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CancellationException
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import com.whitemoon319.ocvault.ui.roleplay.CharacterScreen
+import com.whitemoon319.ocvault.ui.roleplay.CastingScreen
+import com.whitemoon319.ocvault.ui.roleplay.DialogueScreen
+import com.whitemoon319.ocvault.ui.roleplay.setupRoute
+import android.net.Uri
 import com.whitemoon319.ocvault.ui.roleplay.sliceRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -628,11 +632,30 @@ fun VaultApp(
                     )
                 }
                 composable("slice/{project}/{id}/{anchor}") { back ->
+                    val project = back.arguments?.getString("project").orEmpty()
+                    val id = back.arguments?.getString("id").orEmpty()
                     CharacterScreen(
+                        vm, project, id, back.arguments?.getString("anchor").orEmpty(),
+                        onSetup = { nav.navigate(setupRoute(project, id, it)) },
+                        onChat = { nav.navigate("dialogue/${Uri.encode(it)}") },
+                    ) { nav.popBackStack() }
+                }
+                composable("casting/{project}/{id}/{anchor}/{before}") { back ->
+                    CastingScreen(
                         vm, back.arguments?.getString("project").orEmpty(),
                         back.arguments?.getString("id").orEmpty(),
                         back.arguments?.getString("anchor").orEmpty(),
-                    ) { nav.popBackStack() }
+                        back.arguments?.getString("before").toBoolean(),
+                        onBack = { nav.popBackStack() },
+                        onCreated = { id ->
+                            if (nav.currentBackStackEntry == back) nav.navigate("dialogue/${Uri.encode(id)}") {
+                                popUpTo("casting/{project}/{id}/{anchor}/{before}") { inclusive = true }
+                            }
+                        },
+                    )
+                }
+                composable("dialogue/{session}") { back ->
+                    DialogueScreen(vm, back.arguments?.getString("session").orEmpty()) { nav.popBackStack() }
                 }
                 composable("oc/{id}") { back ->
                     OcEditScreen(
