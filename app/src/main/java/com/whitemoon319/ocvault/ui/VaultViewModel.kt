@@ -155,6 +155,8 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     private val _timeline = MutableStateFlow(Timeline())
     val timeline: StateFlow<Timeline> = _timeline.asStateFlow()
 
+    private val _projectsReady = MutableStateFlow(false)
+    val projectsReady = _projectsReady.asStateFlow()
     private val _currentProjectId = MutableStateFlow("")
     val currentProjectId: StateFlow<String> = _currentProjectId.asStateFlow()
 
@@ -322,28 +324,28 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         scope.launch {
-            /*
-             * 启动顺序有讲究：
-             *   1. ensureProjectScope 会顺手把没有归属的旧数据挂到默认企划
-             *   2. 再读上次打开的企划；如果它已经被删了，退回第一个
-             */
-            val fallback = repo.ensureProjectScope()
-            val s = repo.loadSettings()
-            val all = repo.listProjects()
-            val saved = s.currentProjectId
-            val target = if (saved.isNotBlank() && all.any { it.id == saved }) saved else fallback
-
-            _currentProjectId.value = target
-            if (target != saved) {
-                val next = s.copy(currentProjectId = target)
-                repo.saveSettings(next)
-                _settings.value = next
-            } else {
-                _settings.value = s
-            }
             _settings.value = repo.touchActiveDay()
-            /* 时间轴跟着企划走：启动时把上次那个企划的时间轴读出来 */
-            _timeline.value = timelineEditor.load(target)
+            // 直接观察持久化列表，避免把 StateFlow 的初始空列表误当作删除。
+            var migrated = false
+            repo.observeProjects().collect { available ->
+                val ids = available.map { it.id }
+                val current = _currentProjectId.value
+                val target = selectProject(ids, current, _settings.value.currentProjectId)
+                if (target != current) {
+                    val request = projectRequest
+                    val loaded = timelineEditor.load(target)
+                    if (request != projectRequest) return@collect
+                    _timeline.value = loaded
+                    _currentProjectId.value = target
+                    ai.clearAi()
+                    if (current.isNotBlank()) commitSettings(_settings.value.copy(currentProjectId = target))
+                }
+                if (!migrated && target.isNotBlank()) {
+                    repo.adoptOrphans(target)
+                    migrated = true
+                }
+                _projectsReady.value = true
+            }
         }
         /*
          * 数据清理。
@@ -366,8 +368,9 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         settingsWrites.withLock {
             val synced = repo.loadSettings()
             // 同步期间不切走正在编辑的企划，也不覆盖等待写入的新设置。
-            if (_settings.value === before && _currentProjectId.value.isNotBlank()) {
-                _settings.value = synced.copy(currentProjectId = _currentProjectId.value)
+            if (_settings.value === before) {
+                _settings.value = if (_currentProjectId.value.isBlank()) synced
+                else synced.copy(currentProjectId = _currentProjectId.value)
             }
         }
     }
@@ -588,10 +591,6 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         deletedIds += id
         scope.launch {
             repo.deleteProject(id)
-            val rest = repo.listProjects()
-            if (_currentProjectId.value == id) {
-                setCurrentProject(rest.firstOrNull()?.id ?: repo.ensureProjectScope())
-            }
             onDone()
         }
     }
@@ -1069,4 +1068,10 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun restoreVersion(itemId: String, seq: Int, expectedPayload: String): Boolean =
         repo.versionStore.restoreVersion(itemId, seq, expectedPayload)
+}
+
+internal fun selectProject(ids: List<String>, current: String, saved: String): String = when {
+    current in ids -> current
+    saved in ids -> saved
+    else -> ids.firstOrNull().orEmpty()
 }

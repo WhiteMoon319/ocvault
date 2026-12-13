@@ -181,7 +181,9 @@ fun VaultApp(
      */
     var selectionMode by remember { mutableStateOf(false) }
     // 编辑页全屏，不显示底栏 —— 写东西的时候底部那排图标只是噪音
-    val showBar = TABS.any { it.route == route } && !selectionMode
+    val ready by vm.projectsReady.collectAsStateWithLifecycle()
+    val projectId by vm.currentProjectId.collectAsStateWithLifecycle()
+    val showBar = projectId.isNotBlank() && TABS.any { it.route == route } && !selectionMode
 
     /* 设计语言：Material 3 还是 MIUI X。切换即时生效，不重启 */
     val designLanguage by Design.language.collectAsStateWithLifecycle()
@@ -269,6 +271,12 @@ fun VaultApp(
                 popUpTo(nav.graph.findStartDestination().id) { inclusive = false }
                 launchSingleTop = true
             }
+        }
+    }
+
+    LaunchedEffect(ready, projectId, route) {
+        if (ready && projectId.isBlank() && route != "profile" && TABS.any { it.route == route }) {
+            onTabClick("profile")
         }
     }
 
@@ -581,6 +589,11 @@ fun VaultApp(
                 }
 
                 composable("profile") {
+                    if (!ready) return@composable
+                    if (projectId.isBlank()) {
+                        ProjectScreen(vm, onOpenProject = {}, onOpenSettings = { nav.navigate("settings") })
+                        return@composable
+                    }
                     ProfileScreen(
                         vm = vm,
                         onSlice = { project, id, stamp -> nav.navigate(sliceRoute(project, id, stamp)) },

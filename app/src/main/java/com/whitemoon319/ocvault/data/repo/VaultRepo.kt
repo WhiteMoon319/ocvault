@@ -685,28 +685,6 @@ class VaultRepo(
     }
 
     /**
-     * 保证至少有一个企划，并顺手把「没有归属」的数据挂进去。
-     *
-     * 这是从「没有企划概念」的版本升级过来的唯一迁移动作。因为所有字段都在
-     * payload 的 JSON 里、表结构一个字节没动，所以不需要 Room Migration，
-     * 只要把老记录的 projectId 补上。
-     *
-     * 每次启动都跑一遍 —— 用户手动删光了企划、或者某条数据因为异常没有归属，
-     * 都能自愈。
-     */
-    suspend fun ensureProjectScope(): String {
-        var projects = listProjects()
-        if (projects.isEmpty()) {
-            val auto = Project(name = "我的企划", summary = "第一次打开时自动创建")
-            saveProject(auto)
-            projects = listOf(auto)
-        }
-        val pid = projects.first().id
-        adoptOrphans(pid)
-        return pid
-    }
-
-    /**
      * 把 projectId 为空的数据挂到指定企划下。
      *
      * ── 为什么先 count 一遍 ────────────────────────────────────
@@ -717,7 +695,8 @@ class VaultRepo(
      *
      * 先用一次 LIKE 数一下（只扫 TEXT，不解析 JSON），为 0 就直接返回。
      */
-    private suspend fun adoptOrphans(projectId: String) {
+    internal suspend fun adoptOrphans(projectId: String) {
+        if (projectId.isBlank()) return
         if (items.countOrphans(uid, Kind.Oc.wire) > 0) {
             items.listKind(uid, Kind.Oc.wire).forEach { e ->
                 val oc = decodeOc(e) ?: return@forEach
