@@ -141,7 +141,7 @@ class CharacterSliceTest {
         val note = KnowledgeNote("note", "p", "a", fact)
         val subject = archive.copy(knowledge = listOf(note, note.copy(ocId = "b"), note.copy(projectId = "x")))
         assertTrue(subject.knownAt(SliceAnchor(at, true)).isEmpty())
-        assertEquals(listOf(KnownFact("我相信他", true)), subject.knownAt(SliceAnchor(at)))
+        assertEquals(listOf(KnownFact("我相信他", true, "note")), subject.knownAt(SliceAnchor(at)))
         assertEquals(1, subject.knownAt(SliceAnchor(future, true)).size)
         assertTrue(subject.knownAt(SliceAnchor(future)).isEmpty())
         assertFalse(fact.copy(from = Stamp(year = 18)).validFor(timeline))
@@ -150,6 +150,31 @@ class CharacterSliceTest {
         val changed = timeline.copy(events = listOf(events.first().copy(note = "另一种真相")))
         assertTrue(subject.copy(timeline = changed).knownAt(SliceAnchor(at)).isEmpty())
         assertTrue(fact.validFor(timeline.copy(events = listOf(events.first().copy(updatedAt = 1)))))
+    }
+
+    @Test fun recheckDoesNotSilentlyIncludeEditedExcludedOrNewDetails() {
+        val cast = archive.casting(SliceAnchor(at))!!
+        val selected = cast.defaults.filter { cast.options[it].text != "柔" }
+        val session = cast.freeze(selected, "初雪", Identity(IdentityMode.Character, contact = cast.contacts.first()))
+        val original = RoleplayPrompt.system(session)
+        assertFalse(session.compareWith(cast).changed)
+        val field = cast.options.first { it.text == "快" }
+        val next = cast.copy(options = cast.options.map {
+            if (it == field) it.copy(text = "新内容") else it
+        } + Detail(TraitKind.Field, "语气", "新字段", "3"))
+        assertEquals("新内容", session.compareWith(next).changes.single().current?.text)
+        val fresh = next.freeze(next.reselect(session), "")
+        assertTrue(fresh.persona.details.any { it.kind == TraitKind.Relation })
+        assertTrue(fresh.persona.details.none { it.kind == TraitKind.Field })
+        assertEquals(original, RoleplayPrompt.system(session))
+        assertTrue(session.compareWith(cast.copy(contacts = emptyList())).peerChanged)
+        assertTrue(session.compareWith(cast.copy(options = cast.options + field)).sourcesChanged)
+        assertNull(session.compareWith(cast.copy(era = cast.era.copy(startAbsolute = 2))).current)
+        val legacy = session.copy(template = 1, sourceDigest = null, identity = Identity(),
+            persona = session.persona.copy(details = listOf(field.copy(sourceId = null))))
+        assertFalse(legacy.compareWith(cast).changed)
+        assertNull(legacy.compareWith(next).changes.single().current)
+        assertTrue(next.reselect(legacy).isEmpty())
     }
 
     @Test fun authorReviewSeesAllStagesAndRelatedTextOnly() {

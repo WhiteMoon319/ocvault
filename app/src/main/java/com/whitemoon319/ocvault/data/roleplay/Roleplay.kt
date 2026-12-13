@@ -49,6 +49,7 @@ internal data class RoleplaySession(
     val identity: Identity = Identity(),
     val supplement: String = "",
     val memory: SessionMemory = SessionMemory(),
+    val sourceDigest: String? = null,
 )
 
 @Serializable
@@ -75,6 +76,7 @@ internal data class Casting(
     val contacts: List<Contact>,
 ) {
     // Indices refer to this exact immutable list, even for duplicate field labels.
+    private val digest by lazy { sourceDigest() }
     val defaults get() = options.indices.filter {
         options[it].kind !in setOf(TraitKind.World, TraitKind.Event)
     }
@@ -89,7 +91,7 @@ internal data class Casting(
         val indices = selected.toSet()
         val persona = Persona(name, age, options.filterIndexed { index, _ -> index in indices }, scene.trim())
         return RoleplaySession(newId(), projectId, ocId, anchor, era, persona, nowMs(),
-            template = 2, identity = identity, supplement = supplement.trim())
+            template = 2, identity = identity, supplement = supplement.trim(), sourceDigest = digest)
     }
 }
 
@@ -106,7 +108,7 @@ internal fun CharacterSlice.casting(projectId: String, ocId: String, at: SliceAn
         fields.filter { it.value.isNotBlank() }.forEach { add(Detail(TraitKind.Field, it.name, it.value, it.id)) }
         relations.forEach { add(Detail(TraitKind.Relation, it.name,
             (it.types + it.view).filter(String::isNotBlank).joinToString(" · "), it.id, it.peerId, it.intensity)) }
-        known.forEach { add(Detail(if (it.belief) TraitKind.Belief else TraitKind.Fact, it.text)) }
+        known.forEach { add(Detail(if (it.belief) TraitKind.Belief else TraitKind.Fact, it.text, sourceId = it.id)) }
         worlds.forEach { add(Detail(TraitKind.World, it.title, it.content, it.id)) }
         experiences.forEach { add(Detail(TraitKind.Event, it.title, it.action, it.id)) }
     }, contacts)

@@ -40,12 +40,12 @@ internal fun Perspective.validFor(timeline: Timeline): Boolean {
 }
 
 /** 角色只读到作者填写的主观文本。即使在场也不自动获知事件标题、备注和原因。 */
-internal data class KnownFact(val text: String, val belief: Boolean)
+internal data class KnownFact(val text: String, val belief: Boolean, val id: String)
 
 internal fun CharacterArchive.knownAt(anchor: SliceAnchor): List<KnownFact> {
     val clock = SliceClock(timeline.eras, anchor)
     if (!clock.active(subject.birth, subject.death)) return emptyList()
     return knowledge.filter { it.projectId == project.id && it.ocId == subject.id }
-        .map { it.fact }.filter { clock.active(it.from, it.until) && it.validFor(timeline) }
-        .sortedBy { clock.key(it.from) }.map { KnownFact(it.text, it.belief) }
+        .filter { clock.active(it.fact.from, it.fact.until) && it.fact.validFor(timeline) }
+        .sortedBy { clock.key(it.fact.from) }.map { KnownFact(it.fact.text, it.fact.belief, it.id) }
 }
