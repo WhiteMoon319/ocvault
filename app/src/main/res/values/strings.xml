@@ -1399,4 +1399,6 @@
     <string name="slice_lint_info_lit">提示</string>
     <string name="slice_lint_evidence">原文依据 · %1$s</string>
     <string name="slice_lint_evidence_lit">原文为据 · %1$s</string>
+    <string name="tl_era_move">删除纪元时，事件和关联资料将保留年月日，改用剩余的第一个纪元。绝对时间可能变化。</string>
+    <string name="tl_era_failed">时间轴已变化或资料存在冲突，请刷新并处理冲突后重试。</string>
 </resources>

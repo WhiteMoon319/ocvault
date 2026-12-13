@@ -340,6 +340,51 @@ class VaultRepo(
         return if (base.eras.isEmpty()) base.copy(eras = listOf(Timeline.DEFAULT_ERA)) else base
     }
 
+    internal suspend fun deleteEra(expected: Timeline, id: String): Timeline? = db.withTransaction {
+        val pid = expected.projectId
+        val tid = timelineId(pid)
+        val current = loadTimeline(pid)
+        if (pid.isBlank() || current.copy(updatedAt = expected.updatedAt) != expected ||
+            conflicts.hasOpen(tid) || current.eras.size <= 1 || current.eras.count { it.id == id } != 1)
+            return@withTransaction null
+        val migration = EraMigration(current, id)
+        val writes = mutableListOf<suspend () -> Unit>()
+        val kinds = listOf(Kind.Oc, Kind.Relation, Kind.World, Kind.Article, Kind.Knowledge)
+        val rows = items.archiveCandidates(uid, pid, kinds.map { it.wire })
+        for (row in rows) {
+            val count = writes.size
+            when (row.kind) {
+                Kind.Oc.wire -> decodeOc(row)?.takeIf { it.projectId == pid }?.let {
+                    val next = migration.migrate(it)
+                    if (next != it) writes += { saveOc(next) }
+                }
+                Kind.Relation.wire -> decodeRelation(row)?.takeIf { it.projectId == pid }?.let {
+                    val next = migration.migrate(it)
+                    if (next != it) writes += { saveRelation(next) }
+                }
+                Kind.World.wire -> decodeWorld(row)?.takeIf { it.projectId == pid }?.let {
+                    val next = migration.migrate(it)
+                    if (next != it) writes += { saveWorld(next) }
+                }
+                Kind.Article.wire -> decodeArticle(row)?.takeIf { it.projectId == pid }?.let {
+                    val next = migration.migrate(it)
+                    if (next != it) writes += { saveArticle(next, countWords = false) }
+                }
+                Kind.Knowledge.wire -> decodeNote(row)?.takeIf { it.projectId == pid }?.let {
+                    val next = migration.migrate(it)
+                    if (next != it) writes += {
+                        write(row.id, Kind.Knowledge, json.encodeToString(KnowledgeNote.serializer(), next), history = false)
+                    }
+                }
+            }
+            if (writes.size != count && conflicts.hasOpen(row.id)) return@withTransaction null
+        }
+        writes.forEach { it() }
+        val next = migration.timeline().copy(updatedAt = nowMs())
+        saveTimeline(next)
+        next
+    }
+
     suspend fun saveTimeline(timeline: Timeline) {
         if (timeline.projectId.isBlank()) return
         val safe = if (timeline.eras.isEmpty()) {

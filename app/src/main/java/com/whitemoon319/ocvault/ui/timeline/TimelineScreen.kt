@@ -494,15 +494,19 @@ private fun EraDialog(
     eras: List<Era>,
     onDismiss: () -> Unit,
     onUpsert: (Era) -> Unit,
-    onDelete: (String) -> Unit,
+    onDelete: (String, (Boolean) -> Unit) -> Unit,
 ) {
+    var deleting by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Era?>(null) }
 
     OcDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!deleting) onDismiss() },
         title = { Text(tr(R.string.tl_eras)) },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                if (eras.size > 1) Text(tr(R.string.tl_era_move))
+                if (failed) Text(tr(R.string.tl_era_failed), color = MaterialTheme.colorScheme.error)
                 eras.forEach { era ->
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = Spacing.tight),
@@ -516,18 +520,22 @@ private fun EraDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        IconButton(onClick = { editing = era }) {
+                        IconButton(enabled = !deleting, onClick = { editing = era }) {
                             Icon(Icons.Outlined.Edit, contentDescription = null)
                         }
                         IconButton(
-                            onClick = { onDelete(era.id) },
+                            onClick = {
+                                deleting = true
+                                onDelete(era.id) { ok -> deleting = false; failed = !ok }
+                            },
                             /* 只剩一个时按钮不出现 —— 而不是点了弹个「不能删」。能点却没用最烦人 */
-                            enabled = eras.size > 1,
+                            enabled = eras.size > 1 && !deleting && editing == null,
                         ) {
                             Icon(Icons.Outlined.Delete, contentDescription = tr(R.string.tl_delete))
                         }
                     }
                 }
+                if (deleting) return@Column
                 if (editing == null) {
                     androidx.compose.material3.TextButton(onClick = { editing = Era(id = newId()) }) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -579,7 +587,7 @@ private fun EraDialog(
                 }
             }
         },
-        confirmButton = { TextButton(tr(R.string.tl_save), onClick = onDismiss) },
+        confirmButton = { TextButton(tr(R.string.tl_save), enabled = !deleting, onClick = onDismiss) },
     )
 }
 

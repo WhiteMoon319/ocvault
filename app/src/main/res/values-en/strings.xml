@@ -1380,4 +1380,6 @@
     <string name="slice_lint_info_lit">Note</string>
     <string name="slice_lint_evidence">Evidence · %1$s</string>
     <string name="slice_lint_evidence_lit">Evidence · %1$s</string>
+    <string name="tl_era_move">Deleting an era moves events and linked dates to the first remaining era. Year, month and day stay the same. Absolute dates may change.</string>
+    <string name="tl_era_failed">The timeline changed or a record has a conflict. Refresh and resolve conflicts before trying again.</string>
 </resources>

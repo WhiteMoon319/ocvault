@@ -110,25 +110,14 @@ class TimelineEditor internal constructor(
         commitTimeline(cur.copy(eras = list))
     }
 
-    /**
-     * 删一个纪元。**至少留一个**，且把引用它的事件挪到剩下的第一个纪元上。
-     *
-     * 不挪的话，那些事件的时间点会指向一个不存在的纪元 —— `eraOf` 会回退到第一个，
-     * 表面上还能显示，但用户改纪元起点后这些事件的年份含义就悄悄变了。
-     * 显式改写、当场可见，比悄悄回退强。
-     */
-    fun deleteTimelineEra(id: String) {
-        val cur = _timeline.value
-        if (cur.eras.size <= 1) return
-        val rest = cur.eras.filterNot { it.id == id }
-        val fallback = rest.firstOrNull()?.id ?: return
-        commitTimeline(
-            cur.copy(
-                eras = rest,
-                events = cur.events.map { e ->
-                    if (e.stamp.eraId == id) e.copy(stamp = e.stamp.copy(eraId = fallback)) else e
-                },
-            )
-        )
+    fun deleteTimelineEra(id: String, onResult: (Boolean) -> Unit) {
+        val current = _timeline.value
+        scope.launch {
+            timelineWrites.withLock {
+                val next = repo.deleteEra(current, id)
+                if (next != null && _timeline.value === current) _timeline.value = next
+                onResult(next != null)
+            }
+        }
     }
 }
