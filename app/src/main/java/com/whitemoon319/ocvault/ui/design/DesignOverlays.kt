@@ -4,6 +4,8 @@ import com.whitemoon319.ocvault.ui.theme.Alphas
 import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.theme.Radius
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +56,7 @@ import androidx.compose.foundation.layout.width
  * 里出现 —— 显隐由调用点的条件控制，所以这里恒为 true。
  */
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 fun OcDialog(
     onDismissRequest: () -> Unit,
     confirmButton: @Composable () -> Unit,
@@ -70,14 +73,15 @@ fun OcDialog(
             modifier = modifier,
             onDismissRequest = onDismissRequest,
             content = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                     icon?.invoke()
                     title?.invoke()
-                    text?.invoke()
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                        verticalAlignment = Alignment.CenterVertically,
+                    // Reserve room for the actions before measuring a scrolling form.
+                    if (text != null) Box(Modifier.weight(1f, fill = false)) { text() }
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                     ) {
                         dismissButton?.invoke()
                         confirmButton()
