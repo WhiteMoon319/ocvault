@@ -234,6 +234,48 @@ class CharacterSliceTest {
         assertTrue("听说城门已开" in search.find(SliceTool.Knowledge, "城门").toString())
     }
 
+    @Test fun lookupPrioritizesBoundPartnerWithoutTreatingNamesakesAsThem() {
+        val cast = archive.casting(SliceAnchor(at))!!
+        val contact = cast.contacts.single()
+        val sameName = (1..4).map {
+            Detail(TraitKind.Relation, contact.name, "旁人$it", "other-$it", "peer-$it", 3)
+        }
+        val options = sameName + cast.options.single { it.kind == TraitKind.Relation }
+        val indices = options.indices.toList()
+        val selected = cast.copy(options = options).freeze(indices, "",
+            Identity(IdentityMode.Character, contact = contact), onDemand = indices)
+        val found = SliceSearch(selected).find(SliceTool.Relations, contact.name)
+        assertEquals(3, found.size)
+        assertTrue("信任" in found.first().toString())
+        assertEquals(1, found.count { "\"isPartner\":true" in it.toString() })
+        val stranger = SliceSearch(selected.copy(identity = Identity(IdentityMode.Stranger)))
+        assertFalse("\"isPartner\":true" in stranger.find(SliceTool.Relations, contact.name).toString())
+    }
+
+    @Test fun worldSearchHonorsSameInstantOverridesAndEndsWithoutSplittingEmoji() {
+        val body = "早年记录" + "🌙".repeat(401) + "渡船" + "🌙".repeat(401) + "结尾"
+        val world = archive.worlds.single { it.id == "w" }.copy(founded = old, ended = future, content = "尚无渡船")
+        val change = TimelineEvent(id = "w-change", stamp = at, overrides = mapOf("w" to mapOf("content" to body)))
+        val source = archive.copy(worlds = listOf(world), timeline = timeline.copy(events = events + change))
+        fun lookup(anchor: SliceAnchor): RoleplaySession {
+            val cast = source.casting(anchor)!!
+            val indices = cast.options.indices.filter { cast.options[it].kind == TraitKind.World }
+            return cast.freeze(indices, "", onDemand = indices)
+        }
+        val early = SliceSearch(lookup(SliceAnchor(at, true))).find(SliceTool.World, "渡船").toString()
+        assertTrue("尚无渡船" in early && "🌙" !in early)
+        val opened = lookup(SliceAnchor(at))
+        val hits = SliceSearch(opened).find(SliceTool.World, "渡船").toString()
+        assertTrue("渡船" in hits && "尚无" !in hits && "早年" !in hits && "结尾" !in hits)
+        assertEquals(hits, hits.toByteArray().decodeToString())
+        assertTrue(hits.length < 500)
+        assertTrue(lookup(SliceAnchor(future, true)).lookup.isNotEmpty())
+        assertTrue(lookup(SliceAnchor(future)).lookup.isEmpty())
+        val large = opened.copy(lookup = listOf(opened.lookup.single().copy(text = "长".repeat(MAX_LOOKUP))))
+        assertFalse(large.supported())
+        assertTrue(runCatching { RoleplayPrompt.build(large, emptyList(), "问") }.isFailure)
+    }
+
     @Test fun recheckDoesNotSilentlyIncludeEditedExcludedOrNewDetails() {
         val cast = archive.casting(SliceAnchor(at))!!
         val selected = cast.defaults.filter { cast.options[it].text != "柔" }
