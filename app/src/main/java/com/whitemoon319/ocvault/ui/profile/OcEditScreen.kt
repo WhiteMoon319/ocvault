@@ -3,6 +3,7 @@ package com.whitemoon319.ocvault.ui.profile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.FactCheck
 import com.whitemoon319.ocvault.ui.design.OcDialog
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.whitemoon319.ocvault.ui.design.OcAssistChip
 import com.whitemoon319.ocvault.ui.design.OcDropdownMenu
 import com.whitemoon319.ocvault.ui.design.OcDropdownMenuItem
@@ -96,6 +98,8 @@ fun OcEditScreen(
     onBack: () -> Unit,
     onOpenArticle: (String) -> Unit = {},
     onOpenRelation: (String) -> Unit = {},
+    openStructure: Boolean = false,
+    openCheck: Boolean = false,
 ) {
     /* 生日要用当前企划的纪元表来显示（「公元618年」而不是「618」） */
     val timeline by vm.timeline.collectAsStateWithLifecycle()
@@ -103,7 +107,8 @@ fun OcEditScreen(
     var loaded by remember(ocId) { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     // AI 结构化回填（M2）：贴一段人物小传，让服务端拆成字段
-    var showStructure by remember { mutableStateOf(false) }
+    var showStructure by rememberSaveable(ocId) { mutableStateOf(openStructure) }
+    var choosingCheck by rememberSaveable(ocId) { mutableStateOf(openCheck) }
     // AI 挑刺（M2）：拿这个角色和全档比对，找自相矛盾
     var showLint by remember { mutableStateOf(false) }
     // 版本历史（M3）：每保存一次记一版，可回滚
@@ -201,11 +206,11 @@ fun OcEditScreen(
      */
     LaunchedEffect(myStructure?.done, myStructure?.fields?.size) {
         val s = myStructure
-        if (s != null && s.done && s.fields.isNotEmpty()) showStructure = true
+        if (!choosingCheck && s != null && s.done && s.fields.isNotEmpty()) showStructure = true
     }
     LaunchedEffect(myLint?.done) {
         val s = myLint
-        if (s != null && s.done) showLint = true
+        if (!choosingCheck && !showStructure && s != null && s.done) showLint = true
     }
 
     val ctx = LocalContext.current
@@ -1110,6 +1115,32 @@ fun OcEditScreen(
      * 展示 issues。所以它没有「正在跑」的开窗形态，只有结果与失败。
      */
     val ocForLint = draft
+    if (choosingCheck && ocForLint != null) {
+        OcDialog(
+            onDismissRequest = { choosingCheck = false },
+            title = { Text(tr(R.string.rp_hub_lint)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    Text(ocForLint.name.ifBlank { tr(R.string.label_untitled) })
+                    Text(tr(R.string.rp_hub_cost))
+                    if (myLint != null) OcTextButtonEx(tr(if (myLint.busy) R.string.ed_lint_busy else R.string.rp_hub_result), {
+                        choosingCheck = false
+                        showLint = true
+                    })
+                    OcTextButtonEx(tr(R.string.ai_lint_moment), {
+                        choosingCheck = false
+                        vm.ai.startLint(ocForLint, allOcs, at = atStamp, worlds = worlds)
+                    }, enabled = lintState?.busy != true)
+                    if (moments.isEmpty()) Text(tr(R.string.rp_hub_no_moment))
+                    else OcTextButtonEx(tr(R.string.ai_lint_timeline), {
+                        choosingCheck = false
+                        vm.ai.startLint(ocForLint, allOcs, at = atStamp, mode = "timeline", worlds = worlds)
+                    }, enabled = lintState?.busy != true)
+                }
+            },
+            confirmButton = { OcTextButtonEx(tr(R.string.label_cancel), { choosingCheck = false }) },
+        )
+    }
     if (showLint && ocForLint != null) {
         LintDialog(
             stage = myLint,

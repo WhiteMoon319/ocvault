@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Info
 import com.whitemoon319.ocvault.ui.design.OcDialog
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
@@ -96,6 +97,7 @@ fun ArticleEditScreen(
     id: String,
     onBack: () -> Unit,
     onOpenOc: (String) -> Unit = {},
+    openPolish: Boolean = false,
 ) {
     var submitted by remember(id) { mutableStateOf<Article?>(null) }
     var draft by remember(id) { mutableStateOf<Article?>(null) }
@@ -107,7 +109,7 @@ fun ArticleEditScreen(
      * AI 面板默认收起。任务状态活在 ViewModel 里，所以用户关掉面板去别处，
      * 请求照样跑完、结果还在；回来点开就能接着看。
      */
-    var showAi by remember { mutableStateOf(false) }
+    var showAi by rememberSaveable(id) { mutableStateOf(openPolish) }
     var showExport by remember { mutableStateOf(false) }
     var showFind by remember { mutableStateOf(false) }
     var showOutline by remember { mutableStateOf(false) }
