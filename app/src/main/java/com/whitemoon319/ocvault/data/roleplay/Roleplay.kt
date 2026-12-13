@@ -115,6 +115,19 @@ internal fun CharacterSlice.casting(projectId: String, ocId: String, at: SliceAn
 
 internal data class Dialogue(val system: String, val history: List<RoleplayTurn>, val input: String)
 
+internal data class HistoryWindow(val turns: List<RoleplayTurn>, val total: Int, val shortened: Boolean) {
+    val limited get() = shortened || total > turns.size
+}
+
+private fun String.fitHistory(limit: Int): String {
+    if (length <= limit) return this
+    val gap = "\n[…中段省略…]\n"
+    val head = (limit - gap.length) / 3
+    val tail = limit - gap.length - head
+    return take(head).dropLastWhile { it.isHighSurrogate() } + gap +
+        takeLast(tail).dropWhile { it.isLowSurrogate() }
+}
+
 internal object RoleplayPrompt {
     const val MAX_INPUT = 4000
     const val MAX_SYSTEM = 12000
@@ -139,14 +152,29 @@ ${if (session.template == 1) Json.encodeToString(session.persona) else session.p
         val system = system(session)
         require(system.length <= MAX_SYSTEM && session.memory.fits() &&
             input.isNotBlank() && input.length <= MAX_INPUT)
+        return Dialogue(system + session.memory.prompt(), history(session, turns).turns, input)
+    }
+
+    fun history(session: RoleplaySession, turns: List<RoleplayTurn>): HistoryWindow {
+        val eligible = turns.filter { it.usableBy(session) }.sortedWith(turnOrder).asReversed()
         val recent = mutableListOf<RoleplayTurn>()
         var remaining = MAX_HISTORY
-        for (turn in turns.sortedWith(turnOrder).asReversed()) {
-            if (!turn.usableBy(session)) continue
-            remaining -= turn.input.length + turn.reply.length
-            if (remaining < 0 || recent.size == 24) break
-            recent += turn
+        var shortened = false
+        // Reserve space for two exchanges. Keep older exchanges whole and never edit stored turns.
+        for ((i, turn) in eligible.take(24).withIndex()) {
+            val reserved = if (i == 0 && eligible.size > 1)
+                minOf(MAX_HISTORY / 2, eligible[1].input.length + eligible[1].reply.length) else 0
+            val budget = remaining - reserved
+            val size = turn.input.length + turn.reply.length
+            if (size > budget && i >= 2) break
+            val next = if (size <= budget) turn else {
+                shortened = true
+                val request = turn.input.fitHistory(budget / 2)
+                turn.copy(input = request, reply = turn.reply.fitHistory(budget - request.length))
+            }
+            recent += next
+            remaining -= next.input.length + next.reply.length
         }
-        return Dialogue(system + session.memory.prompt(), recent.asReversed(), input)
+        return HistoryWindow(recent.asReversed(), eligible.size, shortened)
     }
 }

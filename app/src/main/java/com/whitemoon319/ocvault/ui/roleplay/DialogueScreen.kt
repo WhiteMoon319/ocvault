@@ -102,6 +102,7 @@ private fun Conversation(
     val session = chat.session
     val mine = active?.takeIf { it.sessionId == session.id }
     val busy = active?.busy == true
+    val history = remember(chat) { RoleplayPrompt.history(session, chat.turns) }
     val host = if (config.useOwnKey) AiConfig.chatEndpoint(config.baseUrl).toHttpUrlOrNull()?.host else null
     val provider = if (config.useOwnKey) {
         if (host != null && config.hasApiKey && config.model.isNotBlank()) "$host · ${config.model}" else null
@@ -138,6 +139,7 @@ private fun Conversation(
                     409 -> R.string.rp_stale
                     else -> R.string.rp_failed
                 }), color = MaterialTheme.colorScheme.error)
+                history.limited -> Hint(tr(R.string.rp_history_limit, history.turns.size, history.total))
                 else -> Hint(tr(R.string.slice_lint_provider, provider))
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -161,6 +163,7 @@ private fun Conversation(
                 Text(tr(R.string.slice_lint_provider, provider))
                 Text(moment(session))
                 Text(tr(R.string.rp_privacy))
+                if (history.limited) Hint(tr(R.string.rp_history_limit, history.turns.size, history.total))
                 if (session.memory != SessionMemory()) Hint(tr(R.string.rp_mem_notice))
             }
         },

@@ -775,6 +775,7 @@ internal object LiteraryMap {
         R.string.rp_diff_peer to R.string.rp_diff_peer_lit,
         R.string.rp_diff_new to R.string.rp_diff_new_lit,
         R.string.rp_diff_scope to R.string.rp_diff_scope_lit,
+        R.string.rp_history_limit to R.string.rp_history_limit_lit,
     )
     /** 没有雅言版本时返回 0，调用方退回白话 */
     fun litOf(plainId: Int): Int = map[plainId] ?: 0

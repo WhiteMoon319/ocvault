@@ -90,7 +90,10 @@ class CharacterSliceTest {
             turn.copy(state = TurnState.Failed), turn.copy(state = TurnState.Pending))
         assertEquals(listOf(turn, later), RoleplayPrompt.build(session, turns, "嗯").history)
         val long = later.copy(reply = "长".repeat(RoleplayPrompt.MAX_HISTORY))
-        assertTrue(RoleplayPrompt.build(session, listOf(turn, long), "嗯").history.isEmpty())
+        val recent = RoleplayPrompt.build(session, listOf(turn, long), "嗯").history
+        assertEquals(turn, recent.first())
+        assertEquals(long.input, recent.last().input)
+        assertTrue("省略" in recent.last().reply)
     }
 
     @Test fun excludesWholeMomentAndReversesIntervalEdges() {

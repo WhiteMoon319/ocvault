@@ -1599,4 +1599,6 @@
     <string name="rp_diff_new_lit">据新录另起一卷</string>
     <string name="rp_diff_scope">原会话保留不变。仅预选可确认未变化的条目，请重新核对身份和资料。不会复制历史和记忆。</string>
     <string name="rp_diff_scope_lit">旧卷如故。唯未改之录先取，身份与所用仍请审定。旧谈旧忆不随。</string>
+    <string name="rp_history_limit">带入最近 %1$d/%2$d 轮，过长内容会节选。可用书签保存重要约定。</string>
+    <string name="rp_history_limit_lit">近取 %1$d/%2$d 番，长篇节录。要约可存于书签。</string>
 </resources>

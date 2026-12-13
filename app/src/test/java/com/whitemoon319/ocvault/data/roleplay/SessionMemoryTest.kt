@@ -8,6 +8,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SessionMemoryTest {
+    @Test fun twoLongRepliesKeepBothSpeakersAndTheirEndingsWithoutChangingStorage() {
+        val long = turns.take(3).map { it.copy(input = "问".repeat(4000), reply = "头" + "🌙".repeat(10000) + "尾") }
+        val window = RoleplayPrompt.history(session, long.reversed() + turns.last().copy(state = TurnState.Pending))
+        assertEquals(3, window.total)
+        assertTrue(window.limited && window.shortened)
+        assertEquals(listOf("t2", "t3"), window.turns.map { it.id })
+        assertTrue(window.turns.sumOf { it.input.length + it.reply.length } <= RoleplayPrompt.MAX_HISTORY)
+        for (turn in window.turns) {
+            assertEquals(long.first().input, turn.input)
+            assertTrue(turn.reply.startsWith("头") && turn.reply.endsWith("尾"))
+            assertEquals(turn.reply, turn.reply.toByteArray().decodeToString())
+        }
+        assertEquals(20002, long.last().reply.length)
+        assertFalse(RoleplayPrompt.history(session, turns.take(24)).limited)
+        assertTrue(RoleplayPrompt.history(session, turns.take(25)).limited)
+    }
+
     private val session = RoleplaySession("s", "p", "a", SliceAnchor(Stamp(year = 2)),
         Timeline.DEFAULT_ERA, Persona("甲", null, emptyList(), "初遇"), 1)
     private val turns = (1L..60).map {
