@@ -55,6 +55,7 @@ internal data class RoleplaySession(
     val supplement: String = "",
     val memory: SessionMemory = SessionMemory(),
     val sourceDigest: String? = null,
+    val memoryTools: Boolean = false,
 )
 
 @Serializable
@@ -89,6 +90,7 @@ internal data class Casting(
     fun freeze(
         selected: Collection<Int>, scene: String,
         identity: Identity = Identity(), supplement: String = "",
+        memoryTools: Boolean = true,
     ): RoleplaySession {
         require(when (identity.mode) {
             IdentityMode.Character -> identity.contact != null && identity.contact in contacts
@@ -97,7 +99,8 @@ internal data class Casting(
         val indices = selected.toSet()
         val persona = Persona(name, age, options.filterIndexed { index, _ -> index in indices }, scene.trim())
         return RoleplaySession(newId(), projectId, ocId, anchor, era, persona, nowMs(),
-            template = if (persona.details.any { it.knowledgeMode != null }) 3 else 2,
+            memoryTools = memoryTools,
+            template = if (memoryTools || persona.details.any { it.knowledgeMode != null }) 3 else 2,
             identity = identity, supplement = supplement.trim(), sourceDigest = digest)
     }
 }
@@ -130,7 +133,10 @@ internal fun CharacterSlice.casting(projectId: String, ocId: String, at: SliceAn
         }
     }, contacts)
 
-internal data class Dialogue(val system: String, val history: List<RoleplayTurn>, val input: String)
+internal data class Dialogue(
+    val system: String, val history: List<RoleplayTurn>, val input: String,
+    val tools: MemoryTools? = null,
+)
 
 internal data class HistoryWindow(val turns: List<RoleplayTurn>, val total: Int, val shortened: Boolean) {
     val limited get() = shortened || total > turns.size
