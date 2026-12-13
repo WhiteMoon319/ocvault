@@ -14,6 +14,8 @@ import com.whitemoon319.ocvault.data.model.Question
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.Settings
 import com.whitemoon319.ocvault.data.model.Timeline
+import com.whitemoon319.ocvault.data.roleplay.KnowledgeNote
+import com.whitemoon319.ocvault.data.roleplay.validFor
 import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.WritingLog
 import com.whitemoon319.ocvault.data.model.logId
@@ -276,6 +278,38 @@ class VaultRepo(
      */
     private fun timelineId(projectId: String) = "timeline-$projectId"
 
+    private fun decodeNote(row: ItemEntity): KnowledgeNote? =
+        runCatching { json.decodeFromString(KnowledgeNote.serializer(), row.payload) }.getOrNull()
+
+    /** 编辑器打开后收到同步或删除时，拒绝用过期草稿覆盖新版本。 */
+    internal suspend fun changeKnowledge(old: KnowledgeNote?, next: KnowledgeNote?): Boolean = db.withTransaction {
+        val note = next ?: old ?: return@withTransaction false
+        val existing = items.get(uid, note.id)
+        if (old == null && existing != null) return@withTransaction false
+        if (old != null && (old.id != note.id || old.ocId != note.ocId || old.projectId != note.projectId ||
+                existing == null || existing.deleted || existing.kind != Kind.Knowledge.wire ||
+                decodeNote(existing) != old)) return@withTransaction false
+        val tid = timelineId(note.projectId)
+        if (listOf(note.id, tid, note.projectId, note.ocId).any { conflicts.hasOpen(it) }) return@withTransaction false
+        if (next == null) {
+            items.tombstone(uid, note.id, nowMs())
+            return@withTransaction true
+        }
+        val project = items.get(uid, note.projectId)
+        val oc = items.get(uid, note.ocId)
+        if (project == null || project.deleted || project.kind != Kind.Project.wire ||
+            oc == null || oc.deleted || oc.kind != Kind.Oc.wire ||
+            decodeOc(oc)?.projectId != note.projectId) return@withTransaction false
+        val row = items.get(uid, tid)
+        val timeline = if (row == null) Timeline(note.projectId) else {
+            if (row.deleted || row.kind != Kind.Timeline.wire) return@withTransaction false
+            runCatching { json.decodeFromString(Timeline.serializer(), row.payload) }.getOrNull()
+                ?: return@withTransaction false
+        }
+        if (timeline.projectId != note.projectId || !note.fact.validFor(timeline)) return@withTransaction false
+        write(note.id, Kind.Knowledge, json.encodeToString(KnowledgeNote.serializer(), note), history = false)
+    }
+
     /**
      * 读一个企划的时间轴。没写过就返回一个空时间轴（带默认「公元」）。
      *
@@ -398,6 +432,7 @@ class VaultRepo(
             Kind.Question.wire, Kind.QuestionQueue.wire ->
                 TrashItem(e.id, e.kind, str("text"), "", e.updatedAt)
             Kind.Answer.wire -> TrashItem(e.id, e.kind, str("question"), str("text"), e.updatedAt)
+            Kind.Knowledge.wire -> TrashItem(e.id, e.kind, decodeNote(e)?.fact?.text.orEmpty(), "", e.updatedAt)
             else -> TrashItem(e.id, e.kind, "", "", e.updatedAt)
         }
     }
@@ -746,6 +781,9 @@ class VaultRepo(
             if (decodeWritingLog(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
         }
         items.tombstone(uid, timelineId(projectId), nowMs())
+        items.listKind(uid, Kind.Knowledge.wire).forEach { e ->
+            if (decodeNote(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
+        }
         items.tombstone(uid, projectId, nowMs())
     }
 
