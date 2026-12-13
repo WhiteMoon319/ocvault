@@ -35,11 +35,30 @@ internal object RoleplayClient {
             else session?.takeIf { it.userId == account && it.isAlive() && !it.mock }?.token
         } ?: throw ApiException(409, "provider_changed", "")
         if (!custom) request.header("Idempotency-Key", turnId)
-        val call = http.newCall(request.header("Authorization", "Bearer $token")
+        val post = request.header("Authorization", "Bearer $token")
             .header("Accept", "text/event-stream")
-            .post(body.toRequestBody("application/json; charset=utf-8".toMediaType())).build())
+            .post(body.toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+        return stream(http, post, custom, append)
+    }
+
+    internal suspend fun stream(
+        client: Call.Factory, post: Request, custom: Boolean, append: (String) -> Unit,
+    ): TurnState {
+        val call = client.newCall(post)
         return suspendCancellableCoroutine { cont ->
-            cont.invokeOnCancellation { call.cancel() }
+            cont.invokeOnCancellation {
+                call.cancel()
+                // The built-in gateway can still be working before the first SSE frame.
+                // Only cancel the exact job, with the original account and no message body.
+                if (!custom && post.header("Idempotency-Key") != null) runCatching {
+                    val cancel = client.newCall(post.newBuilder().delete().removeHeader("Accept").build())
+                    cancel.timeout().timeout(10, TimeUnit.SECONDS)
+                    cancel.enqueue(object : Callback {
+                        override fun onFailure(call: Call, e: IOException) = Unit
+                        override fun onResponse(call: Call, response: Response) = response.close()
+                    })
+                }
+            }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) = cont.resumeWithException(e)
 
