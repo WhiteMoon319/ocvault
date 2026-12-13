@@ -63,7 +63,7 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
                     OcTextButtonEx(tr(if (changes.current != null) R.string.rp_diff else R.string.rp_diff_missing),
                         { details = true }, Modifier.fillMaxWidth())
                 }
-                Conversation(chat, active, config, account?.userId, Modifier.weight(1f), onStop = { controller.stop(id) },
+                Conversation(chat, active, config, account?.userId, vm.dialogueDrafts, Modifier.weight(1f), onStop = { controller.stop(id) },
                     onPin = { excerpt = it },
                     onSend = { input -> controller.send(chat, input, config, account?.userId) })
             }
@@ -96,7 +96,8 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
 
 @Composable
 private fun Conversation(
-    chat: Transcript, active: Generation?, config: AiConfig.State, account: String?, modifier: Modifier,
+    chat: Transcript, active: Generation?, config: AiConfig.State, account: String?,
+    drafts: DialogueDrafts, modifier: Modifier,
     onStop: () -> Unit, onPin: (String) -> Unit, onSend: (String) -> Boolean,
 ) {
     val session = chat.session
@@ -107,25 +108,20 @@ private fun Conversation(
     val provider = if (config.useOwnKey) {
         if (host != null && config.hasApiKey && config.model.isNotBlank()) "$host · ${config.model}" else null
     } else if (account != null) tr(R.string.slice_lint_builtin) else null
-    var input by rememberSaveable(session.id) { mutableStateOf("") }
+    val input = drafts[session.id]
+    DisposableEffect(session.id) { onDispose { drafts.flush(session.id) } }
     // Provider changes, restarts and new snapshots require explicit confirmation again.
     var confirmed by remember(session, config, account) { mutableStateOf(false) }
     var confirming by remember(session, config, account, chat.turns) { mutableStateOf(false) }
-    var submitted by rememberSaveable(session.id) { mutableStateOf<String?>(null) }
-    LaunchedEffect(mine?.turnId, busy, submitted) {
-        val message = submitted ?: return@LaunchedEffect
-        if (mine?.turnId != null && input.trim() == message) input = ""
-        if (!busy || mine?.turnId != null) submitted = null
-    }
+    val inserting = mine?.busy == true && mine.turnId == null
     fun submit() {
         if (input.isNotBlank() && !chat.blocked && provider != null && !busy && onSend(input.trim())) {
-            submitted = input.trim()
             confirmed = true
         }
         confirming = false
     }
     Column(modifier) {
-        History(chat, mine, input.isEmpty(), { input = it }, onPin, Modifier.weight(1f))
+        History(chat, mine, !inserting && input.isEmpty(), { drafts.edit(session.id, it) }, onPin, Modifier.weight(1f))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.listHorizontal, vertical = Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -143,8 +139,8 @@ private fun Conversation(
                 else -> Hint(tr(R.string.slice_lint_provider, provider))
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                TextField(input, { if (it.length <= RoleplayPrompt.MAX_INPUT) input = it },
-                    Modifier.weight(1f), label = tr(R.string.rp_input), enabled = submitted == null, maxLines = 4)
+                TextField(input, { if (it.length <= RoleplayPrompt.MAX_INPUT) drafts.edit(session.id, it) },
+                    Modifier.weight(1f), label = tr(R.string.rp_input), enabled = !inserting, maxLines = 4)
                 if (mine?.busy == true) {
                     OcTextButtonEx(tr(R.string.rp_stop), onStop, contentColor = MaterialTheme.colorScheme.error)
                 } else {

@@ -26,8 +26,10 @@ internal class DialogueController(
     private val finish: suspend (RoleplaySession, RoleplayTurn, String, TurnState) -> Boolean,
     private val generate: suspend (AiConfig.State, String?, String, Dialogue, (String) -> Unit) -> TurnState,
 ) {
-    constructor(app: OcApp, scope: CoroutineScope) : this(
-        scope, app.repo.roleplay::begin, app.repo.roleplay::finish,
+    constructor(app: OcApp, scope: CoroutineScope, drafts: DialogueDrafts) : this(
+        scope, { chat, input ->
+            app.repo.roleplay.begin(chat, input)?.also { drafts.accepted(chat.session.id, input) }
+        }, app.repo.roleplay::finish,
         { config, account, id, dialogue, append ->
             RoleplayClient.send(app, config, account, id, dialogue, append)
         },

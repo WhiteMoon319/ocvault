@@ -51,6 +51,9 @@ interface ItemDao {
     )
     fun observeDeleted(uid: String): Flow<List<ItemEntity>>
 
+    @Query("SELECT id FROM oc_item WHERE ownerUid = :uid AND deleted = 1 AND kind = :kind")
+    fun deletedIds(uid: String, kind: String): Flow<List<String>>
+
     @Query("SELECT * FROM oc_item WHERE ownerUid = :uid AND deleted = 1 AND kind = :kind AND clientUpdatedAt = :batch")
     suspend fun deletedInBatch(uid: String, kind: String, batch: Long): List<ItemEntity>
 
