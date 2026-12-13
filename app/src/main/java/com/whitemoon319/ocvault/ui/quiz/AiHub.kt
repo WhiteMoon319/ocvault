@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -89,7 +90,7 @@ internal fun AiHub(vm: VaultViewModel, navigate: (String) -> Unit) {
             }
             item {
                 ToolGroup(R.string.rp_hub_review) {
-                    ToolRow(Icons.Outlined.FactCheck, R.string.rp_hub_archive, R.string.rp_hub_archive_hint) {
+                    ToolRow(Icons.AutoMirrored.Outlined.FactCheck, R.string.rp_hub_archive, R.string.rp_hub_archive_hint) {
                         picking = AiTool.Review
                     }
                     ToolRow(Icons.Outlined.Timeline, R.string.rp_hub_lint, R.string.rp_hub_lint_hint) {
