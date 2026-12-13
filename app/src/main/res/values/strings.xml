@@ -381,8 +381,8 @@
     <string name="proj_empty_hint_lit">瞻物是至上层的一册：一册之下可有数界、人物任意。\n点右下角新开一册。</string>
     <string name="proj_delete_title">删除「%1$s」？</string>
     <string name="proj_delete_title_lit">删去「%1$s」？</string>
-    <string name="proj_delete_body">将删除本企划的 %1$d 个角色、%2$d 条设定、关系、文章、时间轴、认知标注、问答和写作统计。可在回收站逐条恢复。</string>
-    <string name="proj_delete_body_lit">此册之下的 %1$d 位人物、%2$d 条世设，连同交谊、文章、年表、所知、问答与笔耕记录皆将删去，可于弃档逐条复之。</string>
+    <string name="proj_delete_body">将删除本企划的 %1$d 个角色、%2$d 条设定、关系、文章、时间轴、认知标注、扮演会话及对话、问答和写作统计。可在回收站逐条恢复。</string>
+    <string name="proj_delete_body_lit">此册之下的 %1$d 位人物、%2$d 条世设，连同交谊、文章、年表、所知、对戏诸卷及言谈、问答与笔耕记录皆将删去，可于弃档逐条复之。</string>
     <string name="set_reminder_desc">每天 %1$d:00 提醒你答一问</string>
     <string name="set_reminder_desc_lit">每日 %1$d 时唤你答一问</string>
     <string name="set_count_projects">%1$d 个</string>
@@ -1401,4 +1401,8 @@
     <string name="slice_lint_evidence_lit">原文为据 · %1$s</string>
     <string name="tl_era_move">删除纪元时，事件和关联资料将保留年月日，改用剩余的第一个纪元。绝对时间可能变化。</string>
     <string name="tl_era_failed">时间轴已变化或资料存在冲突，请刷新并处理冲突后重试。</string>
+    <string name="rp_session">角色扮演会话</string>
+    <string name="rp_session_lit">对戏一卷</string>
+    <string name="rp_turn">对话轮次</string>
+    <string name="rp_turn_lit">一问一答</string>
 </resources>

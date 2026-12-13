@@ -180,6 +180,8 @@ private fun kindLabel(kind: String): Int = when (kind) {
     "project" -> R.string.label_project
     "timeline" -> R.string.label_timeline
     "knowledge" -> R.string.slice_knowledge
+    "roleplaySession" -> R.string.rp_session
+    "roleplayTurn" -> R.string.rp_turn
     else -> R.string.trash_kind_other
 }
 

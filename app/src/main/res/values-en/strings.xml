@@ -373,8 +373,8 @@
     <string name="proj_empty_hint_lit">A project is the top-level container: it can hold several worlds and any number of characters.\nTap the button to create one.</string>
     <string name="proj_delete_title">Delete “%1$s”?</string>
     <string name="proj_delete_title_lit">Delete “%1$s”?</string>
-    <string name="proj_delete_body">This deletes %1$d characters, %2$d lore entries, relationships, articles, the timeline, knowledge notes, answers and writing statistics for this project. You can restore items individually from Trash.</string>
-    <string name="proj_delete_body_lit">This deletes %1$d characters, %2$d lore entries, relationships, articles, the timeline, knowledge notes, answers and writing statistics for this project. You can restore items individually from Trash.</string>
+    <string name="proj_delete_body">This deletes %1$d characters, %2$d lore entries, relationships, articles, the timeline, knowledge notes, roleplay sessions and turns, answers and writing statistics for this project. You can restore items individually from Trash.</string>
+    <string name="proj_delete_body_lit">This deletes %1$d characters, %2$d lore entries, relationships, articles, the timeline, knowledge notes, roleplay sessions and turns, answers and writing statistics for this project. You can restore items individually from Trash.</string>
     <string name="set_reminder_desc">Reminds you every day at %1$d:00</string>
     <string name="set_reminder_desc_lit">Reminds you every day at %1$d:00</string>
     <string name="set_count_projects">%1$d</string>
@@ -1382,4 +1382,8 @@
     <string name="slice_lint_evidence_lit">Evidence · %1$s</string>
     <string name="tl_era_move">Deleting an era moves events and linked dates to the first remaining era. Year, month and day stay the same. Absolute dates may change.</string>
     <string name="tl_era_failed">The timeline changed or a record has a conflict. Refresh and resolve conflicts before trying again.</string>
+    <string name="rp_session">Roleplay session</string>
+    <string name="rp_session_lit">Roleplay session</string>
+    <string name="rp_turn">Dialogue turn</string>
+    <string name="rp_turn_lit">Dialogue turn</string>
 </resources>
