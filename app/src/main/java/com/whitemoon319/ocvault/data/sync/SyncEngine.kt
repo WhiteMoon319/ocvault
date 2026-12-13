@@ -37,7 +37,7 @@ data class SyncReport(
                 if (pushed > 0) add("推 $pushed")
                 if (pulled > 0) add("拉 $pulled")
                 if (conflicts > 0) add("冲突 $conflicts")
-                if (deferred > 0) add("服务端待升级，$deferred 条角色认知仍留在本机待推送")
+                if (deferred > 0) add("服务端待升级，$deferred 条记录仍留在本机待推送")
             }.joinToString(" · ").ifEmpty { "已是最新" }
         }
 }

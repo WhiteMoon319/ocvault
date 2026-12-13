@@ -33,7 +33,7 @@ import kotlinx.serialization.json.contentOrNull
 object ConflictMerge {
     // 认知正文、来源摘要和时间区间必须整体选择。
     fun allowsFieldMerge(kind: String): Boolean =
-        kind != Kind.Knowledge.wire
+        kind != Kind.Knowledge.wire && kind != Kind.RoleplaySession.wire && kind != Kind.RoleplayTurn.wire
 
     // 单例与按企划、日期寻址的记录不能通过随机 ID 读取。
     fun allowsCopy(kind: String): Boolean = kind in setOf(

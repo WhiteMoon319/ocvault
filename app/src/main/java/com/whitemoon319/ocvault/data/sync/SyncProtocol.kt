@@ -9,7 +9,12 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 
-internal fun SyncStatResponse.canPush(kind: String) = kind != Kind.Knowledge.wire || kind in kinds
+internal fun SyncStatResponse.canPush(kind: String) = when (kind) {
+    Kind.Knowledge.wire -> kind in kinds
+    Kind.RoleplaySession.wire, Kind.RoleplayTurn.wire ->
+        Kind.RoleplaySession.wire in kinds && Kind.RoleplayTurn.wire in kinds
+    else -> true
+}
 
 internal fun SyncStatResponse.pushProtocol(): Int = when {
     2 in protocols -> 2
@@ -19,7 +24,8 @@ internal fun SyncStatResponse.pushProtocol(): Int = when {
 
 internal fun ItemEntity.toSyncOp(baseJson: String?): SyncOp {
     val local = Json.parseToJsonElement(payload).jsonObject
-    val base = if (rev > 0 && !deleted && baseJson != null) {
+    val dialogue = kind == Kind.RoleplaySession.wire || kind == Kind.RoleplayTurn.wire
+    val base = if (!dialogue && rev > 0 && !deleted && baseJson != null) {
         runCatching { Json.parseToJsonElement(baseJson).jsonObject }.getOrNull()
     } else null
     // 两端都会自动刷新 updatedAt。让这个派生字段保持基准值，修改时间由外层传递。
