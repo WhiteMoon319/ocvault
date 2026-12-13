@@ -1268,4 +1268,6 @@
     <string name="slice_empty_lit">No records in this range</string>
     <string name="slice_unplaced">Excluded from this moment · Undated writing (%1$d), answers (%2$d)</string>
     <string name="slice_unplaced_lit">Excluded from this moment · Undated writing (%1$d), answers (%2$d)</string>
+    <string name="slice_entry">Slice</string>
+    <string name="slice_entry_lit">Slice</string>
 </resources>

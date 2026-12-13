@@ -25,7 +25,6 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.ManageSearch
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.outlined.Settings
@@ -725,7 +724,7 @@ private fun OcRow(
                     }
                 }
             }
-            Spacer(Modifier.height(7.dp))
+            if (selecting) Spacer(Modifier.height(Spacing.sm))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val total = oc.fields.size.coerceAtLeast(1)
                 val filled = oc.filledCount
@@ -749,10 +748,12 @@ private fun OcRow(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (!selecting) {
+                    Spacer(Modifier.width(Spacing.sm))
+                    OcTextButtonEx(tr(R.string.slice_entry), onClick = onSlice,
+                        contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.xs))
+                }
             }
-        }
-        if (!selecting) IconButton(onClick = onSlice) {
-            Icon(Icons.Outlined.ManageSearch, contentDescription = tr(R.string.slice_title))
         }
     }
 }

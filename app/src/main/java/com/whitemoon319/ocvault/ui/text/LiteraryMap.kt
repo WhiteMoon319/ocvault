@@ -620,6 +620,7 @@ internal object LiteraryMap {
         R.string.slice_articles to R.string.slice_articles_lit,
         R.string.slice_empty to R.string.slice_empty_lit,
         R.string.slice_unplaced to R.string.slice_unplaced_lit,
+        R.string.slice_entry to R.string.slice_entry_lit,
     )
     /** 没有雅言版本时返回 0，调用方退回白话 */
     fun litOf(plainId: Int): Int = map[plainId] ?: 0
