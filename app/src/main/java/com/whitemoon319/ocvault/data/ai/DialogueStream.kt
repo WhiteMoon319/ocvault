@@ -11,6 +11,7 @@ internal fun Dialogue.payload(customModel: String?) = buildJsonObject {
     put("model", customModel ?: "auto")
     put("stream", true)
     put("max_tokens", 2048)
+    if (tools != null) put("tools", memorySchemas(customModel != null))
     if (customModel == null) put("system", system)
     putJsonArray("messages") {
         fun line(role: String, text: String) = addJsonObject {
@@ -29,11 +30,27 @@ internal fun Dialogue.payload(customModel: String?) = buildJsonObject {
 private fun JsonObject.string(key: String) = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
 
 /** Consume SSE events, not TCP packets. Never expose thinking, tools or error bodies as dialogue. */
-internal fun readDialogue(source: BufferedSource, custom: Boolean, append: (String) -> Unit): TurnState {
+internal fun readDialogue(
+    source: BufferedSource, custom: Boolean, calls: MemoryCalls? = null, append: (String) -> Unit,
+): TurnState {
     var count = 0
     var visible = false
     var truncated = false
     var finished = false
+    var toolStop = false
+    var stopped = false
+    fun tools(): MemoryCalls = calls?.takeUnless { stopped } ?: throw IOException("unexpected_tool")
+    fun stop(reason: String?) {
+        if (reason == null) return
+        if (stopped) throw IOException("duplicate_finish")
+        when (reason) {
+            if (custom) "tool_calls" else "tool_use" -> toolStop = true
+            if (custom) "length" else "max_tokens", "model_context_window_exceeded" -> truncated = true
+            if (custom) "stop" else "end_turn", "stop_sequence" -> Unit
+            else -> throw IOException("unexpected_finish")
+        }
+        stopped = true
+    }
     fun text(delta: String?) {
         if (delta.isNullOrEmpty()) return
         count += delta.length
@@ -51,26 +68,23 @@ internal fun readDialogue(source: BufferedSource, custom: Boolean, append: (Stri
         if (custom) {
             val choices = obj.getValue("choices").jsonArray
             val choice = choices.firstOrNull()?.jsonObject ?: return
-            text((choice["delta"] as? JsonObject)?.string("content"))
-            when (choice.string("finish_reason")) {
-                "length" -> truncated = true
-                "stop", null -> Unit
-                else -> throw IOException("unexpected_finish")
-            }
+            val delta = choice["delta"] as? JsonObject
+            val list = delta?.get("tool_calls")
+            if (list != null && list != JsonNull && list.jsonArray.isNotEmpty()) tools().custom(list.jsonArray)
+            text(delta?.string("content"))
+            stop(choice.string("finish_reason"))
         } else when (obj.string("type")) {
             "content_block_start" -> {
                 val block = obj.getValue("content_block").jsonObject
+                if (block.string("type") == "tool_use") tools().start(obj, block)
                 if (block.string("type") == "text") text(block.string("text"))
             }
             "content_block_delta" -> {
                 val delta = obj.getValue("delta").jsonObject
+                if (delta.string("type") == "input_json_delta") tools().delta(obj, delta)
                 if (delta.string("type") == "text_delta") text(delta.string("text"))
             }
-            "message_delta" -> when (obj.getValue("delta").jsonObject.string("stop_reason")) {
-                "max_tokens", "model_context_window_exceeded" -> truncated = true
-                "end_turn", "stop_sequence", null -> Unit
-                else -> throw IOException("unexpected_finish")
-            }
+            "message_delta" -> stop(obj.getValue("delta").jsonObject.string("stop_reason"))
             "message_stop" -> finished = true
             "error" -> throw IOException("stream_error")
         }
@@ -89,6 +103,7 @@ internal fun readDialogue(source: BufferedSource, custom: Boolean, append: (Stri
         }
     }
     if (!finished && data.isNotEmpty()) event(data.toString().trim())
-    if (!finished || !visible) throw IOException("incomplete_stream")
+    if (!finished || toolStop != (calls?.started == true) || (!toolStop && !visible))
+        throw IOException("incomplete_stream")
     return if (truncated) TurnState.Truncated else TurnState.Complete
 }
