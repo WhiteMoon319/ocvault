@@ -63,8 +63,8 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) 
                 Text(moment(session))
                 Hint(tr(R.string.rp_frozen))
                 session.persona.age?.let { Hint(tr(R.string.slice_age, it)) }
-                if (session.persona.scene.isNotBlank()) Text(session.persona.scene)
-                session.persona.details.forEach { DetailText(it) }
+                IdentityDetails(session)
+                session.persona.details.forEach { DetailText(it, session.identity.contact?.id) }
             }
         },
         confirmButton = { OcTextButtonEx(tr(R.string.ed_close), { details = false }) },
@@ -179,7 +179,7 @@ private fun History(
                 val writing = live?.busy == true && live.turnId == turn.id
                 val reply = if (writing) live?.text.orEmpty() else turn.reply
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    Bubble(tr(R.string.rp_you), turn.input, true)
+                    Bubble(chat.session.identity.contact?.name ?: tr(R.string.rp_you), turn.input, true)
                     if (reply.isNotEmpty()) Bubble(name, reply, false)
                     if (writing) Hint(tr(R.string.rp_writing))
                     else if (turn.state != TurnState.Complete) {

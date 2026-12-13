@@ -58,6 +58,7 @@ internal fun LazyListScope.sessions(
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Text(moment(session), style = MaterialTheme.typography.titleMedium)
+                session.identity.contact?.let { Hint(tr(R.string.rp_identity) + " · " + it.name) }
                 Text(session.persona.scene.ifBlank { session.persona.name.ifBlank { tr(R.string.label_untitled) } },
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Hint(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(session.createdAt)))
@@ -77,12 +78,13 @@ internal fun DialogueBar(title: String, subtitle: String?, onBack: () -> Unit, a
 }
 
 @Composable
-internal fun DetailText(detail: Detail) {
+internal fun DetailText(detail: Detail, peerId: String? = null) {
     val label = when (detail.kind) {
         TraitKind.Role -> R.string.rp_role
         TraitKind.Subtitle -> R.string.rp_subtitle
         TraitKind.Field -> R.string.slice_profile
-        TraitKind.Relation -> R.string.slice_relations
+        TraitKind.Relation -> if (peerId != null && detail.peerId == peerId) R.string.rp_peer_relation
+            else R.string.slice_relations
         TraitKind.World -> R.string.slice_world
         TraitKind.Event -> R.string.slice_events
         TraitKind.Fact -> R.string.slice_fact
@@ -91,6 +93,7 @@ internal fun DetailText(detail: Detail) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Hint(tr(label))
         Entry(detail.label, detail.text)
+        detail.intensity?.let { Hint(tr(R.string.red_intensity, it)) }
     }
 }
 
@@ -140,10 +143,19 @@ internal fun CastingScreen(
 private fun CastingForm(casting: Casting, modifier: Modifier, ready: Boolean, create: suspend (RoleplaySession) -> Boolean) {
     val scope = rememberCoroutineScope()
     var scene by rememberSaveable { mutableStateOf("") }
+    var mode by rememberSaveable { mutableStateOf(IdentityMode.Free) }
+    var peerId by rememberSaveable { mutableStateOf<String?>(null) }
+    var description by rememberSaveable { mutableStateOf("") }
+    var supplement by rememberSaveable { mutableStateOf("") }
+    val peer = if (mode == IdentityMode.Character) casting.contacts.firstOrNull { it.id == peerId } else null
+    val valid = mode != IdentityMode.Character || peer != null
+    val identity = if (valid) Identity(mode, description.trim(), peer) else Identity()
     var selected by rememberSaveable(casting) { mutableStateOf<List<Int>>(casting.defaults) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
-    val snapshot = remember(casting, scene, selected) { casting.freeze(selected, scene) }
+    val snapshot = remember(casting, scene, selected, identity, supplement) {
+        casting.freeze(selected, scene, identity, supplement)
+    }
     val size = remember(snapshot) { RoleplayPrompt.system(snapshot).length }
     val fits = size <= RoleplayPrompt.MAX_SYSTEM
     LazyColumn(modifier, contentPadding = PaddingValues(Spacing.listHorizontal),
@@ -155,8 +167,18 @@ private fun CastingForm(casting: Casting, modifier: Modifier, ready: Boolean, cr
             Hint(tr(R.string.rp_scope))
         }
         item {
-            TextField(scene, { if (it.length <= RoleplayPrompt.MAX_INPUT) scene = it },
-                Modifier.fillMaxWidth(), label = tr(R.string.rp_scene), minLines = 2, enabled = !saving)
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                IdentityPicker(casting, mode, peer, !saving, { mode = it }, { peerId = it })
+                if (peer != null && snapshot.persona.details.none { it.peerId == peer.id })
+                    Hint(tr(R.string.rp_peer_no_relation))
+                TextField(description, { if (it.length <= RoleplayPrompt.MAX_INPUT) description = it },
+                    Modifier.fillMaxWidth(), label = tr(R.string.rp_description), enabled = !saving)
+                TextField(scene, { if (it.length <= RoleplayPrompt.MAX_INPUT) scene = it },
+                    Modifier.fillMaxWidth(), label = tr(R.string.rp_scene_only), minLines = 2, enabled = !saving)
+                TextField(supplement, { if (it.length <= RoleplayPrompt.MAX_INPUT) supplement = it },
+                    Modifier.fillMaxWidth(), label = tr(R.string.rp_extra), minLines = 2, enabled = !saving)
+                Hint(tr(R.string.rp_extra_hint))
+            }
         }
         items(casting.options.size) { index ->
             val checked = index in selected
@@ -164,7 +186,7 @@ private fun CastingForm(casting: Casting, modifier: Modifier, ready: Boolean, cr
                 selected = if (checked) selected - index else selected + index
             }.padding(vertical = Spacing.xs)) {
                 Checkbox(checked, null, enabled = !saving)
-                Column(Modifier.weight(1f)) { DetailText(casting.options[index]) }
+                Column(Modifier.weight(1f)) { DetailText(casting.options[index], peer?.id) }
             }
         }
         item {
@@ -182,7 +204,7 @@ private fun CastingForm(casting: Casting, modifier: Modifier, ready: Boolean, cr
                             saving = false
                         }
                     }
-                }, enabled = ready && fits && !saving, modifier = Modifier.fillMaxWidth()) { Text(tr(R.string.rp_create)) }
+                }, enabled = ready && valid && fits && !saving, modifier = Modifier.fillMaxWidth()) { Text(tr(R.string.rp_create)) }
             }
         }
     }
