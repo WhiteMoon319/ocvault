@@ -60,6 +60,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CancellationException
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import com.whitemoon319.ocvault.ui.roleplay.CharacterScreen
+import com.whitemoon319.ocvault.ui.roleplay.sliceRoute
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -581,6 +583,7 @@ fun VaultApp(
                 composable("profile") {
                     ProfileScreen(
                         vm = vm,
+                        onSlice = { project, id, stamp -> nav.navigate(sliceRoute(project, id, stamp)) },
                         onOpen = { nav.navigate("oc/$it") },
                         onSearch = { nav.navigate("search") },
                         /* 企划管理页不在底栏了，入口在标题下面那个下拉里 */
@@ -610,6 +613,13 @@ fun VaultApp(
                             if (route != null) vm.openInProject(projectId) { nav.navigate(route) }
                         },
                     )
+                }
+                composable("slice/{project}/{id}/{anchor}") { back ->
+                    CharacterScreen(
+                        vm, back.arguments?.getString("project").orEmpty(),
+                        back.arguments?.getString("id").orEmpty(),
+                        back.arguments?.getString("anchor").orEmpty(),
+                    ) { nav.popBackStack() }
                 }
                 composable("oc/{id}") { back ->
                     OcEditScreen(

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.ManageSearch
 import androidx.compose.material.icons.outlined.Settings
 import com.whitemoon319.ocvault.ui.design.OcDialog
 import com.whitemoon319.ocvault.ui.design.Button
@@ -86,6 +87,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
 fun ProfileScreen(
     vm: VaultViewModel,
     onOpen: (String) -> Unit,
+    onSlice: (String, String, Stamp?) -> Unit,
     onSearch: () -> Unit,
     onManageProjects: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -592,6 +594,7 @@ fun ProfileScreen(
                             projectName = projectName[oc.projectId],
                             selecting = selecting,
                             checked = oc.id in selected,
+                            onSlice = { onSlice(oc.projectId, oc.id, atStamp) },
                             onClick = {
                                 if (selecting) {
                                     if (oc.id in selected) selected.remove(oc.id) else selected.add(oc.id)
@@ -641,6 +644,7 @@ fun ProfileScreen(
 @Composable
 private fun OcRow(
     oc: Oc,
+    onSlice: () -> Unit,
     projectName: String?,
     selecting: Boolean,
     checked: Boolean,
@@ -743,6 +747,9 @@ private fun OcRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+        if (!selecting) IconButton(onClick = onSlice) {
+            Icon(Icons.Outlined.ManageSearch, contentDescription = tr(R.string.slice_title))
         }
     }
 }
