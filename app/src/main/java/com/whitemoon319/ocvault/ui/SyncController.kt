@@ -8,6 +8,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 
 class SyncController internal constructor(
     app: OcApp,
@@ -47,6 +50,17 @@ class SyncController internal constructor(
     private val _pendingTarget = MutableStateFlow<String?>(null)
     val pendingTarget = _pendingTarget.asStateFlow()
     fun dismissTarget() { _pendingTarget.value = null }
+
+    init {
+        scope.launch {
+            // Wait for the final local write even when leaving the page synced a pending turn.
+            repo.roleplay.localChanges.collectLatest {
+                delay(750)
+                awaitSyncSlot(syncBusy, ::remainingDelay)
+                autoSync()
+            }
+        }
+    }
 
     private suspend fun runSync(manual: Boolean, confirmed: String? = null) {
         val before = _timeline.value
@@ -103,9 +117,8 @@ class SyncController internal constructor(
         }
         if (!ready) return
 
-        val now = System.currentTimeMillis()
-        if (now - lastAutoSyncAt < AUTO_SYNC_MIN_GAP_MS) return
-        lastAutoSyncAt = now
+        if (remainingDelay() > 0) return
+        lastAutoSyncAt = android.os.SystemClock.elapsedRealtime()
 
         scope.launch {
             _syncBusy.value = true
@@ -113,7 +126,9 @@ class SyncController internal constructor(
         }
     }
 
-    private var lastAutoSyncAt = 0L
+    private var lastAutoSyncAt = -AUTO_SYNC_MIN_GAP_MS
+    private fun remainingDelay() =
+        lastAutoSyncAt + AUTO_SYNC_MIN_GAP_MS - android.os.SystemClock.elapsedRealtime()
 
     private companion object {
         /**
@@ -127,5 +142,14 @@ class SyncController internal constructor(
 
     fun clearSyncNote() {
         _syncNote.value = null
+    }
+}
+
+internal suspend fun awaitSyncSlot(busy: StateFlow<Boolean>, remaining: () -> Long) {
+    while (true) {
+        busy.first { !it }
+        val wait = remaining()
+        if (wait <= 0) return
+        delay(wait)
     }
 }

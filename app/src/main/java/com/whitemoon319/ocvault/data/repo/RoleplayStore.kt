@@ -6,6 +6,8 @@ import com.whitemoon319.ocvault.data.db.ItemEntity
 import com.whitemoon319.ocvault.data.model.*
 import com.whitemoon319.ocvault.data.roleplay.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -45,6 +47,11 @@ internal class RoleplayStore(
     private val save: suspend (String, Kind, String) -> Boolean,
 ) {
     private val items = db.items()
+    private val commits = Channel<Unit>(Channel.CONFLATED)
+    val localChanges = commits.receiveAsFlow()
+    private fun notifyCommit(saved: Boolean) {
+        if (saved) commits.trySend(Unit)
+    }
     private val changes get() = db.invalidationTracker.createFlow("oc_item", "oc_conflict")
 
     fun sessions(project: String, oc: String? = null) = changes.map {
@@ -80,7 +87,7 @@ internal class RoleplayStore(
             read.archive.casting(session.anchor) != expected ||
             RoleplayPrompt.system(session).length > RoleplayPrompt.MAX_SYSTEM) return@withTransaction false
         save(session.id, Kind.RoleplaySession, codec.encodeToString(session))
-    }
+    }.also(::notifyCommit)
 
     suspend fun updateMemory(expected: RoleplaySession, memory: SessionMemory): Boolean = db.withTransaction {
         val chat = read(expected.id) ?: return@withTransaction false
@@ -88,7 +95,7 @@ internal class RoleplayStore(
         if (chat.session != expected || chat.blocked || !next.fits()) return@withTransaction false
         if (next == expected.memory) return@withTransaction true
         save(expected.id, Kind.RoleplaySession, codec.encodeToString(expected.copy(memory = next)))
-    }
+    }.also(::notifyCommit)
 
     /** Require exactly the history that was on screen at send time. */
     suspend fun begin(expected: Transcript, input: String): RoleplayTurn? = db.withTransaction {
@@ -109,7 +116,7 @@ internal class RoleplayStore(
                 db.conflicts().hasOpen(pending.id) || db.conflicts().hasOpen(session.id)) return@withTransaction false
             val next = pending.copy(reply = reply, state = state)
             save(next.id, Kind.RoleplayTurn, codec.encodeToString(next))
-        }
+        }.also(::notifyCommit)
 
     suspend fun remove(session: RoleplaySession): Boolean = db.withTransaction {
         val chat = read(session.id) ?: return@withTransaction false
@@ -118,7 +125,7 @@ internal class RoleplayStore(
         chat.turns.forEach { items.tombstone(uid, it.id, now) }
         items.tombstone(uid, session.id, now)
         true
-    }
+    }.also(::notifyCommit)
 
     suspend fun deleteProject(id: String) {
         val now = nowMs()
