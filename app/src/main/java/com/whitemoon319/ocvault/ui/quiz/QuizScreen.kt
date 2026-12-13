@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -21,6 +23,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import com.whitemoon319.ocvault.ui.design.OcAssistChip
@@ -65,7 +68,7 @@ import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.ui.text.tr
 
 @Composable
-fun QuizScreen(vm: VaultViewModel) {
+fun QuizScreen(vm: VaultViewModel, onBack: () -> Unit) {
     val question by vm.todayQuestion.collectAsStateWithLifecycle()
     val todayAnswered by vm.todayAnswers.collectAsStateWithLifecycle()
     val allAnswers by vm.answers.collectAsStateWithLifecycle()
@@ -134,14 +137,17 @@ fun QuizScreen(vm: VaultViewModel) {
             OcTopAppBar(
                 title = tr(R.string.quiz_title),
                 subtitle = tr(R.string.quiz_streak, day, settings.streak),
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.label_back)) }
+                },
             )
         },
     ) { pad ->
         LazyColumn(
-            modifier = Modifier.padding(pad).fillMaxSize(),
+            modifier = Modifier.padding(pad).fillMaxSize().navigationBarsPadding().imePadding(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
                 start = 16.dp, end = 16.dp,
-                bottom = 40.dp + com.whitemoon319.ocvault.ui.components.LocalFloatingBarInset.current,
+                bottom = Spacing.sectionGap,
             ),
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {

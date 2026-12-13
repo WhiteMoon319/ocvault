@@ -47,10 +47,10 @@ internal class RoleplayStore(
     private val items = db.items()
     private val changes get() = db.invalidationTracker.createFlow("oc_item", "oc_conflict")
 
-    fun sessions(project: String, oc: String) = changes.map {
+    fun sessions(project: String, oc: String? = null) = changes.map {
         items.archiveCandidates(uid, project, listOf(Kind.RoleplaySession.wire))
     }.distinctUntilChanged().map { rows ->
-        rows.mapNotNull { it.session() }.filter { it.projectId == project && it.ocId == oc }
+        rows.mapNotNull { it.session() }.filter { it.projectId == project && (oc == null || it.ocId == oc) }
             .sortedByDescending { it.createdAt }
     }.flowOn(Dispatchers.Default)
 

@@ -49,7 +49,7 @@ internal fun decodeStamp(encoded: String) =
 internal fun sliceRoute(project: String, id: String, stamp: Stamp?) =
     "slice/${Uri.encode(project)}/${Uri.encode(id)}/${Uri.encode(encodeStamp(stamp))}"
 
-private enum class Panel(val label: Int) {
+internal enum class Panel(val label: Int) {
     Profile(R.string.slice_tab_profile), Knowledge(R.string.slice_tab_knowledge),
     Play(R.string.rp_tab), Review(R.string.slice_tab_lint)
 }
@@ -57,7 +57,8 @@ private enum class Panel(val label: Int) {
 @Composable
 internal fun CharacterScreen(
     vm: VaultViewModel, projectId: String, id: String, initial: String,
-    onSetup: (SliceAnchor) -> Unit, onChat: (String) -> Unit, onBack: () -> Unit,
+    onSetup: (SliceAnchor) -> Unit, onChat: (String) -> Unit, startPanel: Panel = Panel.Profile,
+    onBack: () -> Unit,
 ) = key(projectId, id) {
     val source = remember { vm.characters.observe(projectId, id) }
     val read by source.collectAsStateWithLifecycle(ArchiveRead.Loading)
@@ -86,7 +87,7 @@ internal fun CharacterScreen(
                 else -> R.string.slice_missing
             }), modifier.padding(Spacing.listHorizontal))
         } else {
-            CharacterContent(vm, archive, initial, modifier, onSetup, onChat)
+            CharacterContent(vm, archive, initial, modifier, onSetup, onChat, startPanel)
         }
     }
 }
@@ -94,9 +95,9 @@ internal fun CharacterScreen(
 @Composable
 private fun CharacterContent(
     vm: VaultViewModel, archive: CharacterArchive, initial: String, modifier: Modifier,
-    onSetup: (SliceAnchor) -> Unit, onChat: (String) -> Unit,
+    onSetup: (SliceAnchor) -> Unit, onChat: (String) -> Unit, startPanel: Panel,
 ) {
-    var panel by rememberSaveable { mutableStateOf(Panel.Profile) }
+    var panel by rememberSaveable { mutableStateOf(startPanel) }
     var encoded by rememberSaveable { mutableStateOf(initial) }
     var before by rememberSaveable { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf(false) }

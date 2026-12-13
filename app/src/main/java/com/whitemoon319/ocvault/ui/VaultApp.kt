@@ -76,6 +76,10 @@ import com.whitemoon319.ocvault.ui.article.ArticleScreen
 import com.whitemoon319.ocvault.ui.profile.ProfileScreen
 import com.whitemoon319.ocvault.ui.project.ProjectScreen
 import com.whitemoon319.ocvault.ui.quiz.QuizScreen
+import com.whitemoon319.ocvault.ui.quiz.AiHub
+import com.whitemoon319.ocvault.ui.quiz.AiTool
+import com.whitemoon319.ocvault.ui.roleplay.Panel
+import androidx.navigation.navArgument
 import com.whitemoon319.ocvault.ui.relation.RelationEditScreen
 import com.whitemoon319.ocvault.ui.relation.RelationScreen
 import com.whitemoon319.ocvault.ui.settings.SettingsScreen
@@ -86,6 +90,12 @@ import com.whitemoon319.ocvault.ui.settings.WallpaperSettingsScreen
 import com.whitemoon319.ocvault.ui.world.WorldEditScreen
 import com.whitemoon319.ocvault.ui.world.WorldScreen
 import com.whitemoon319.ocvault.ui.theme.LocalOpaqueColorScheme
+
+private val toolArgument = listOf(navArgument("tool") {
+    type = androidx.navigation.NavType.StringType
+    nullable = true
+    defaultValue = null
+})
 
 private data class Tab(
     val route: String,
@@ -631,13 +641,18 @@ fun VaultApp(
                         },
                     )
                 }
-                composable("slice/{project}/{id}/{anchor}") { back ->
+                composable("slice/{project}/{id}/{anchor}?tool={tool}", arguments = toolArgument) { back ->
                     val project = back.arguments?.getString("project").orEmpty()
                     val id = back.arguments?.getString("id").orEmpty()
                     CharacterScreen(
                         vm, project, id, back.arguments?.getString("anchor").orEmpty(),
                         onSetup = { nav.navigate(setupRoute(project, id, it)) },
                         onChat = { nav.navigate("dialogue/${Uri.encode(it)}") },
+                        startPanel = when (back.arguments?.getString("tool")) {
+                            AiTool.Play.name -> Panel.Play
+                            AiTool.Review.name -> Panel.Review
+                            else -> Panel.Profile
+                        },
                     ) { nav.popBackStack() }
                 }
                 composable("casting/{project}/{id}/{anchor}/{before}") { back ->
@@ -657,10 +672,12 @@ fun VaultApp(
                 composable("dialogue/{session}") { back ->
                     DialogueScreen(vm, back.arguments?.getString("session").orEmpty()) { nav.popBackStack() }
                 }
-                composable("oc/{id}") { back ->
+                composable("oc/{id}?tool={tool}", arguments = toolArgument) { back ->
                     OcEditScreen(
                         vm = vm,
                         ocId = back.arguments?.getString("id").orEmpty(),
+                        openStructure = back.arguments?.getString("tool") == AiTool.Structure.name,
+                        openCheck = back.arguments?.getString("tool") == AiTool.Lint.name,
                         onBack = { nav.popBackStack() },
                         onOpenArticle = { nav.navigate("article/$it") },
                         onOpenRelation = { nav.navigate("relation/$it") },
@@ -700,13 +717,15 @@ fun VaultApp(
                 composable("timeline") {
                     TimelineScreen(vm) { nav.navigate("article/$it") }
                 }
-                composable("quiz") { QuizScreen(vm) }
+                composable("quiz") { AiHub(vm) { nav.navigate(it) } }
+                composable("daily") { QuizScreen(vm) { nav.popBackStack() } }
                 composable("articles") {
                     ArticleScreen(vm, onOpen = { nav.navigate("article/$it") })
                 }
-                composable("article/{id}") { back ->
+                composable("article/{id}?tool={tool}", arguments = toolArgument) { back ->
                     ArticleEditScreen(
                         vm = vm,
+                        openPolish = back.arguments?.getString("tool") == AiTool.Polish.name,
                         id = back.arguments?.getString("id").orEmpty(),
                         onBack = { nav.popBackStack() },
                         /* 设定速查里点角色：直接进他的编辑页 */
