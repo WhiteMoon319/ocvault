@@ -26,6 +26,8 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.ManageSearch
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.material.icons.outlined.Settings
 import com.whitemoon319.ocvault.ui.design.OcDialog
 import com.whitemoon319.ocvault.ui.design.Button
@@ -84,6 +86,7 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.calculateEndPadding
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 fun ProfileScreen(
     vm: VaultViewModel,
     onOpen: (String) -> Unit,
@@ -444,12 +447,12 @@ fun ProfileScreen(
              * 现在统一成「一个维度一个按钮，点开是菜单」，和关系页一致：
              * 默认只占一行，当前值直接写在按钮上，不点开也知道筛的是什么。
              */
-            Row(
+            FlowRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = Spacing.lg),
+                    .padding(horizontal = Spacing.listHorizontal),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
                 /* ── 时刻 ── */
                 Box {
