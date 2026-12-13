@@ -432,7 +432,8 @@ class VaultRepo(
             Kind.Relation.wire -> TrashItem(e.id, e.kind, str("type"), "", e.updatedAt)
             Kind.Question.wire, Kind.QuestionQueue.wire ->
                 TrashItem(e.id, e.kind, str("text"), "", e.updatedAt)
-            Kind.Answer.wire -> TrashItem(e.id, e.kind, str("question"), str("text"), e.updatedAt)
+            Kind.Answer.wire -> TrashItem(e.id, e.kind, str("questionText"), str("answer"), e.updatedAt)
+            Kind.Article.wire -> TrashItem(e.id, e.kind, str("title"), str("book"), e.updatedAt)
             Kind.Knowledge.wire -> TrashItem(e.id, e.kind, decodeNote(e)?.fact?.text.orEmpty(), "", e.updatedAt)
             else -> TrashItem(e.id, e.kind, "", "", e.updatedAt)
         }
@@ -765,6 +766,9 @@ class VaultRepo(
             if (decodeWritingLog(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
         }
         items.tombstone(uid, timelineId(projectId), nowMs())
+        items.listKind(uid, Kind.Answer.wire).forEach { e ->
+            if (decodeAnswer(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
+        }
         items.listKind(uid, Kind.Knowledge.wire).forEach { e ->
             if (decodeNote(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
         }
