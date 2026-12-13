@@ -1,0 +1,122 @@
+package com.whitemoon319.ocvault.data.repo
+
+import androidx.room.withTransaction
+import com.whitemoon319.ocvault.data.db.AppDb
+import com.whitemoon319.ocvault.data.db.ItemEntity
+import com.whitemoon319.ocvault.data.model.*
+import com.whitemoon319.ocvault.data.roleplay.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+internal data class Transcript(
+    val session: RoleplaySession,
+    val turns: List<RoleplayTurn>,
+    val blocked: Boolean,
+)
+
+private val codec = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+private fun ItemEntity.session() = takeIf { !deleted && kind == Kind.RoleplaySession.wire }?.let {
+    runCatching { codec.decodeFromString<RoleplaySession>(payload) }.getOrNull()
+        ?.takeIf { it.id == id && it.template == 1 }
+}
+
+private fun ItemEntity.turn() = takeIf { !deleted && kind == Kind.RoleplayTurn.wire }?.let {
+    runCatching { codec.decodeFromString<RoleplayTurn>(payload) }.getOrNull()
+        ?.takeIf { it.id == id && it.sequence > 0 }
+}
+
+internal fun transcript(session: RoleplaySession, rows: List<ItemEntity>, conflicts: Set<String>): Transcript {
+    val turns = rows.mapNotNull { it.turn() }.filter {
+        it.projectId == session.projectId && it.sessionId == session.id
+    }.sortedWith(turnOrder)
+    val blocked = session.id in conflicts || session.projectId in conflicts || session.ocId in conflicts ||
+        turns.any { it.id in conflicts }
+    return Transcript(session, turns, blocked)
+}
+
+/** Room owns the snapshot and whole turns. Streaming deltas stay in memory. */
+internal class RoleplayStore(
+    private val db: AppDb, private val uid: String,
+    private val save: suspend (String, Kind, String) -> Boolean,
+) {
+    private val items = db.items()
+    private val changes get() = db.invalidationTracker.createFlow("oc_item", "oc_conflict")
+
+    fun sessions(project: String, oc: String) = changes.map {
+        items.archiveCandidates(uid, project, listOf(Kind.RoleplaySession.wire))
+    }.distinctUntilChanged().map { rows ->
+        rows.mapNotNull { it.session() }.filter { it.projectId == project && it.ocId == oc }
+            .sortedByDescending { it.createdAt }
+    }.flowOn(Dispatchers.Default)
+
+    private suspend fun validOwner(session: RoleplaySession): Boolean {
+        val project = items.get(uid, session.projectId) ?: return false
+        val row = items.get(uid, session.ocId) ?: return false
+        if (project.deleted || project.kind != Kind.Project.wire || row.deleted || row.kind != Kind.Oc.wire)
+            return false
+        val oc = runCatching { codec.decodeFromString<Oc>(row.payload) }.getOrNull()
+        return oc?.id == session.ocId && oc.projectId == session.projectId
+    }
+
+    private suspend fun read(id: String): Transcript? {
+        val session = items.get(uid, id)?.session() ?: return null
+        if (!validOwner(session)) return null
+        val rows = items.archiveCandidates(uid, session.id, listOf(Kind.RoleplayTurn.wire))
+        return transcript(session, rows, db.conflicts().openIds().toSet())
+    }
+
+    fun observe(id: String) = changes.map { db.withTransaction { read(id) } }
+        .distinctUntilChanged().flowOn(Dispatchers.Default)
+
+    suspend fun create(session: RoleplaySession): Boolean = db.withTransaction {
+        val conflicts = db.conflicts()
+        if (items.get(uid, session.id) != null || !validOwner(session) ||
+            listOf(session.projectId, session.ocId, "timeline-${session.projectId}").any { conflicts.hasOpen(it) } ||
+            RoleplayPrompt.system(session).length > RoleplayPrompt.MAX_SYSTEM) return@withTransaction false
+        save(session.id, Kind.RoleplaySession, codec.encodeToString(session))
+    }
+
+    /** Require exactly the history that was on screen at send time. */
+    suspend fun begin(expected: Transcript, input: String): RoleplayTurn? = db.withTransaction {
+        if (expected.blocked || input.isBlank() || input.length > RoleplayPrompt.MAX_INPUT ||
+            read(expected.session.id) != expected) return@withTransaction null
+        val sequence = (expected.turns.lastOrNull()?.sequence ?: 0L) + 1
+        if (sequence <= 0L) return@withTransaction null
+        val turn = RoleplayTurn(newId(), expected.session.projectId, expected.session.id, sequence, nowMs(), input)
+        if (save(turn.id, Kind.RoleplayTurn, codec.encodeToString(turn))) turn else null
+    }
+
+    suspend fun finish(session: RoleplaySession, pending: RoleplayTurn, reply: String, state: TurnState) =
+        db.withTransaction {
+            if (pending.sessionId != session.id || pending.projectId != session.projectId ||
+                pending.state != TurnState.Pending || state == TurnState.Pending ||
+                items.get(uid, session.id)?.session() != session || items.get(uid, pending.id)?.turn() != pending ||
+                db.conflicts().hasOpen(pending.id) || db.conflicts().hasOpen(session.id)) return@withTransaction false
+            val next = pending.copy(reply = reply, state = state)
+            save(next.id, Kind.RoleplayTurn, codec.encodeToString(next))
+        }
+
+    suspend fun remove(session: RoleplaySession): Boolean = db.withTransaction {
+        if (items.get(uid, session.id)?.session() != session) return@withTransaction false
+        val now = nowMs()
+        items.archiveCandidates(uid, session.id, listOf(Kind.RoleplayTurn.wire)).forEach { row ->
+            val turn = row.turn()
+            if (turn?.sessionId == session.id && turn.projectId == session.projectId)
+                items.tombstone(uid, row.id, now)
+        }
+        items.tombstone(uid, session.id, now)
+        true
+    }
+
+    suspend fun deleteProject(id: String) {
+        val now = nowMs()
+        items.archiveCandidates(uid, id, listOf(Kind.RoleplaySession.wire, Kind.RoleplayTurn.wire)).forEach {
+            if (it.session()?.projectId == id || it.turn()?.projectId == id) items.tombstone(uid, it.id, now)
+        }
+    }
+}

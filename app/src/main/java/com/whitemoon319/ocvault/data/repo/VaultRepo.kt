@@ -55,6 +55,9 @@ class VaultRepo(
     private val conflicts = db.conflicts()
     private val syncState = db.syncState()
     internal val syncStore = SyncStore(db, uid)
+    internal val roleplay = RoleplayStore(db, uid) { id, kind, payload ->
+        write(id, kind, payload, history = false)
+    }
     val versionStore = VersionHistory(db, uid, syncStore)
 
     private val json = Json {
@@ -494,6 +497,9 @@ class VaultRepo(
             Kind.Answer.wire -> TrashItem(e.id, e.kind, str("questionText"), str("answer"), e.updatedAt)
             Kind.Article.wire -> TrashItem(e.id, e.kind, str("title"), str("book"), e.updatedAt)
             Kind.Knowledge.wire -> TrashItem(e.id, e.kind, decodeNote(e)?.fact?.text.orEmpty(), "", e.updatedAt)
+            Kind.RoleplaySession.wire -> TrashItem(e.id, e.kind,
+                ((root?.get("persona") as? JsonObject)?.get("name") as? JsonPrimitive)?.content.orEmpty(), "", e.updatedAt)
+            Kind.RoleplayTurn.wire -> TrashItem(e.id, e.kind, str("input").take(80), "", e.updatedAt)
             else -> TrashItem(e.id, e.kind, "", "", e.updatedAt)
         }
     }
@@ -801,6 +807,7 @@ class VaultRepo(
     }
 
     suspend fun deleteProject(projectId: String) = db.withTransaction {
+        roleplay.deleteProject(projectId)
         items.listKind(uid, Kind.Oc.wire).forEach { e ->
             if (decodeOc(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
         }
