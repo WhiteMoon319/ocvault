@@ -82,6 +82,14 @@ internal class RoleplayStore(
         save(session.id, Kind.RoleplaySession, codec.encodeToString(session))
     }
 
+    suspend fun updateMemory(expected: RoleplaySession, memory: SessionMemory): Boolean = db.withTransaction {
+        val chat = read(expected.id) ?: return@withTransaction false
+        val next = memory.normalized()
+        if (chat.session != expected || chat.blocked || !next.fits()) return@withTransaction false
+        if (next == expected.memory) return@withTransaction true
+        save(expected.id, Kind.RoleplaySession, codec.encodeToString(expected.copy(memory = next)))
+    }
+
     /** Require exactly the history that was on screen at send time. */
     suspend fun begin(expected: Transcript, input: String): RoleplayTurn? = db.withTransaction {
         if (expected.blocked || input.isBlank() || input.length > RoleplayPrompt.MAX_INPUT ||
@@ -96,7 +104,8 @@ internal class RoleplayStore(
         db.withTransaction {
             if (pending.sessionId != session.id || pending.projectId != session.projectId ||
                 pending.state != TurnState.Pending || state == TurnState.Pending ||
-                items.get(uid, session.id)?.session() != session || items.get(uid, pending.id)?.turn() != pending ||
+                items.get(uid, session.id)?.session()?.copy(memory = session.memory) != session ||
+                items.get(uid, pending.id)?.turn() != pending ||
                 db.conflicts().hasOpen(pending.id) || db.conflicts().hasOpen(session.id)) return@withTransaction false
             val next = pending.copy(reply = reply, state = state)
             save(next.id, Kind.RoleplayTurn, codec.encodeToString(next))

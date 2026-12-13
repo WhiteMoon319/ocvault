@@ -1,0 +1,48 @@
+package com.whitemoon319.ocvault.data.roleplay
+
+import com.whitemoon319.ocvault.data.model.Stamp
+import com.whitemoon319.ocvault.data.model.Timeline
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.junit.Assert.*
+import org.junit.Test
+
+class SessionMemoryTest {
+    private val session = RoleplaySession("s", "p", "a", SliceAnchor(Stamp(year = 2)),
+        Timeline.DEFAULT_ERA, Persona("甲", null, emptyList(), "初遇"), 1)
+    private val turns = (1L..60).map {
+        RoleplayTurn("t$it", "p", "s", it, it, "第${it}问", "第${it}答", TurnState.Complete)
+    }
+
+    @Test fun authorNotesSurviveHistoryBudgetAndNeverCarryIntoAnotherSession() {
+        val plain = RoleplayPrompt.build(session, turns, "继续")
+        assertEquals(24, plain.history.size)
+        assertFalse(plain.history.contains(turns.first()))
+        val notes = SessionMemory("曾于桥边相识", "约定中秋见", "将信将疑")
+        val saved = session.copy(memory = notes)
+        val restored = Json.decodeFromString<RoleplaySession>(Json.encodeToString(saved))
+        val next = RoleplayPrompt.build(restored, turns, "继续")
+        assertEquals(plain.history, next.history)
+        for (text in listOf(notes.recap, notes.pinned, notes.attitude)) {
+            assertTrue(text in next.system)
+            assertFalse(text in RoleplayPrompt.build(session.copy(id = "b"), turns, "继续").system)
+        }
+        assertEquals(plain, RoleplayPrompt.build(restored.copy(memory = SessionMemory()), turns, "继续"))
+    }
+
+    @Test fun oldWireFormatAndLocalExcerptsKeepOnlyCompleteScopedTurns() {
+        val old = Json.encodeToString(session)
+        assertFalse("memory" in old || "identity" in old || "template" in old)
+        assertEquals(session, Json.decodeFromString<RoleplaySession>(old))
+        val bad = turns.first().copy(input = "不应摘录")
+        val draft = session.recapDraft(turns.reversed() + listOf(bad.copy(sessionId = "b"),
+            bad.copy(projectId = "z"), bad.copy(state = TurnState.Stopped)), "你", "甲")
+        assertTrue("第1问" in draft && "第60答" in draft)
+        assertFalse("不应摘录" in draft)
+        assertFalse("第1问" in RoleplayPrompt.build(session, turns, "继续").system)
+        assertFalse(SessionMemory(pinned = "a".repeat(4001)).fits())
+        assertFalse(SessionMemory(pinned = "\n".repeat(3200)).fits())
+        val text = turns.first().copy(input = "ab🌙").excerpt("你", "甲", 3)
+        assertTrue("ab…" in text)
+    }
+}

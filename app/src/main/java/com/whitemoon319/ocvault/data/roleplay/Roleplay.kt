@@ -48,6 +48,7 @@ internal data class RoleplaySession(
     val template: Int = 1,
     val identity: Identity = Identity(),
     val supplement: String = "",
+    val memory: SessionMemory = SessionMemory(),
 )
 
 @Serializable
@@ -134,16 +135,16 @@ ${if (session.template == 1) Json.encodeToString(session.persona) else session.p
 
     fun build(session: RoleplaySession, turns: List<RoleplayTurn>, input: String): Dialogue {
         val system = system(session)
-        require(system.length <= MAX_SYSTEM && input.isNotBlank() && input.length <= MAX_INPUT)
+        require(system.length <= MAX_SYSTEM && session.memory.fits() &&
+            input.isNotBlank() && input.length <= MAX_INPUT)
         val recent = mutableListOf<RoleplayTurn>()
         var remaining = MAX_HISTORY
         for (turn in turns.sortedWith(turnOrder).asReversed()) {
-            if (turn.sessionId != session.id || turn.projectId != session.projectId ||
-                turn.state != TurnState.Complete || turn.reply.isBlank() || turn.input.isBlank()) continue
+            if (!turn.usableBy(session)) continue
             remaining -= turn.input.length + turn.reply.length
             if (remaining < 0 || recent.size == 24) break
             recent += turn
         }
-        return Dialogue(system, recent.asReversed(), input)
+        return Dialogue(system + session.memory.prompt(), recent.asReversed(), input)
     }
 }
