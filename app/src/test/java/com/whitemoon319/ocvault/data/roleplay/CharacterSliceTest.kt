@@ -96,4 +96,31 @@ class CharacterSliceTest {
         assertTrue(subject.copy(timeline = changed).knownAt(SliceAnchor(at)).isEmpty())
         assertTrue(fact.validFor(timeline.copy(events = listOf(events.first().copy(updatedAt = 1)))))
     }
+
+    @Test fun authorReviewSeesAllStagesAndRelatedTextOnly() {
+        val answer = AnswerLog("answer", "p", ocId = "a", questionText = "问题", answer = "回答")
+        val full = (readArchive("p", "a", rows + listOf(
+            row("answer", Kind.Answer, answer),
+            row("foreign", Kind.Article, Article("foreign", "other", linkedOcIds = listOf("a"), body = "越界")),
+            row("extra", Kind.Article, Article("extra", "p", linkedOcIds = listOf("b"), body = "无关")),
+            row("note", Kind.Knowledge, KnowledgeNote("note", "p", "a", Perspective("主观内容", old))),
+        ), emptySet()) as ArchiveRead.Ready).archive
+        val req = full.lintPlan().requests.single()
+        val text = req.entry.values.single()
+        assertEquals("archive", req.mode)
+        listOf("未来", "秘密", "信任", "新城", "生平", "主观内容", "回答", "#1 语气", "#2 语气")
+            .forEach { assertTrue(it, it in text) }
+        listOf("越界", "无关", "binary").forEach { assertFalse(it in text) }
+    }
+
+    @Test fun longArticlesSplitWithoutDroppingTextOrBreakingEmoji() {
+        val value = "🌳".repeat(22000) + "终章"
+        val plan = archive.copy(articles = listOf(archive.articles.single().copy(body = value))).lintPlan()
+        assertTrue(plan.requests.size > 2)
+        val texts = plan.requests.map { it.entry.values.single() }
+        assertTrue(texts.all { it.length <= 12000 && it == it.toByteArray().decodeToString() })
+        assertEquals(22000, texts.sumOf { text -> text.count { it.isHighSurrogate() } })
+        assertTrue("终章" in texts.last())
+        assertTrue(plan.requests.drop(1).all { it.digest.values.single().contains("小林") })
+    }
 }
