@@ -139,14 +139,14 @@ internal fun KnowledgeEditor(
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Actions {
-                    OcFilterChip(!belief, { belief = false }, { Text(kind(false)) })
-                    OcFilterChip(belief, { belief = true }, { Text(kind(true)) })
+                    OcFilterChip(!belief, { belief = false }, { Text(kind(false)) }, enabled = !busy)
+                    OcFilterChip(belief, { belief = true }, { Text(kind(true)) }, enabled = !busy)
                 }
-                TextField(text, { text = it }, Modifier.fillMaxWidth(), label = tr(R.string.slice_perspective), minLines = 2)
+                TextField(text, { if (!busy) text = it }, Modifier.fillMaxWidth(), enabled = !busy, label = tr(R.string.slice_perspective), minLines = 2)
                 Box {
                     OcTextButtonEx(source?.let { stampText(eras, it.stamp) + " " + it.title }
-                        ?: tr(R.string.slice_source), onClick = { expanded = true })
-                    OcDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        ?: tr(R.string.slice_source), onClick = { expanded = true }, enabled = !busy)
+                    OcDropdownMenu(expanded = expanded && !busy, onDismissRequest = { expanded = false }) {
                         OcDropdownMenuItem(text = { Text(tr(R.string.slice_none)) },
                             onClick = { eventId = null; reviewedDigest = null; expanded = false })
                         events.forEach { event ->
@@ -161,8 +161,8 @@ internal fun KnowledgeEditor(
                     }
                 }
                 if (source != null) Hint(listOf(source.action, source.note).filter(String::isNotBlank).joinToString("\n"))
-                StampField(tr(R.string.slice_from), from, eras) { fromValue = encodeStamp(it) }
-                StampField(tr(R.string.slice_until), until, eras) { untilValue = encodeStamp(it) }
+                StampField(tr(R.string.slice_from), from, eras, enabled = !busy) { fromValue = encodeStamp(it) }
+                StampField(tr(R.string.slice_until), until, eras, enabled = !busy) { untilValue = encodeStamp(it) }
                 Hint(tr(R.string.slice_range_hint))
                 if (problem != null && (from != null || text.isNotBlank()))
                     Text(tr(problem), color = MaterialTheme.colorScheme.error)
