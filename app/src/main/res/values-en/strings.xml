@@ -1348,4 +1348,14 @@
     <string name="slice_tab_knowledge_lit">Knowledge</string>
     <string name="slice_tab_lint">AI review</string>
     <string name="slice_tab_lint_lit">AI review</string>
+    <string name="slice_need_time">Choose when the character learned this.</string>
+    <string name="slice_need_time_lit">Choose when the character learned this.</string>
+    <string name="slice_bad_range">The end must come after the start. Check the dates and eras.</string>
+    <string name="slice_bad_range_lit">The end must come after the start. Check the dates and eras.</string>
+    <string name="slice_bad_event">The event is missing or occurs later. Adjust the time or unlink the event.</string>
+    <string name="slice_bad_event_lit">The event is missing or occurs later. Adjust the time or unlink the event.</string>
+    <string name="slice_discard_question">Discard unsaved changes?</string>
+    <string name="slice_discard_question_lit">Discard unsaved changes?</string>
+    <string name="slice_discard">Discard</string>
+    <string name="slice_discard_lit">Discard</string>
 </resources>

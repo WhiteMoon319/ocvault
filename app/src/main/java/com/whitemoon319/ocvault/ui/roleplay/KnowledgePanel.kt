@@ -8,7 +8,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.*
 import com.whitemoon319.ocvault.data.roleplay.*
@@ -56,7 +56,7 @@ internal fun KnowledgePanel(vm: VaultViewModel, archive: CharacterArchive, at: S
         }
     }
     if (adding || editing != null) {
-        KnowledgeEditor(vm, archive, editing, at) { adding = false; editing = null }
+        KnowledgeEditor(archive, editing, at, vm::changeKnowledge) { adding = false; editing = null }
     }
 }
 
@@ -64,18 +64,23 @@ internal fun KnowledgePanel(vm: VaultViewModel, archive: CharacterArchive, at: S
 private fun kind(belief: Boolean) = tr(if (belief) R.string.slice_belief else R.string.slice_fact)
 
 @Composable
-private fun KnowledgeEditor(
-    vm: VaultViewModel, archive: CharacterArchive, old: KnowledgeNote?, at: Stamp?, close: () -> Unit,
+internal fun KnowledgeEditor(
+    archive: CharacterArchive, old: KnowledgeNote?, at: Stamp?,
+    onSubmit: suspend (KnowledgeNote?, KnowledgeNote?) -> Boolean, close: () -> Unit,
 ) {
     val timeline = archive.timeline
     val eras = timeline.eras
     val initial = old?.fact
-    val id = remember { old?.id ?: newId() }
-    var text by remember { mutableStateOf(initial?.text.orEmpty()) }
-    var belief by remember { mutableStateOf(initial?.belief ?: false) }
-    var from by remember { mutableStateOf(initial?.from ?: at) }
-    var until by remember { mutableStateOf(initial?.until) }
-    var eventId by remember { mutableStateOf(initial?.eventId) }
+    val id = rememberSaveable { old?.id ?: newId() }
+    var text by rememberSaveable { mutableStateOf(initial?.text.orEmpty()) }
+    var belief by rememberSaveable { mutableStateOf(initial?.belief ?: false) }
+    val start = initial?.from ?: at
+    var fromValue by rememberSaveable { mutableStateOf(encodeStamp(start)) }
+    var untilValue by rememberSaveable { mutableStateOf(encodeStamp(initial?.until)) }
+    val from = remember(fromValue) { decodeStamp(fromValue) }
+    val until = remember(untilValue) { decodeStamp(untilValue) }
+    var discard by remember { mutableStateOf(false) }
+    var eventId by rememberSaveable { mutableStateOf(initial?.eventId) }
     var expanded by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -85,19 +90,28 @@ private fun KnowledgeEditor(
     val source = events.firstOrNull { it.id == eventId }
     val digest = remember(source) { source?.digest() }
     val fact = from?.let { Perspective(text.trim(), it, until, belief, eventId, digest) }
-    val rangeValid = remember(from, until, source, timeline, eventId) {
-        val clock = from?.let { SliceClock(eras, SliceAnchor(it)) }
-        clock != null && clock.valid(from, until) &&
-            (eventId == null || (source != null && clock.includes(source.stamp)))
+    val clock = remember(from, eras) { from?.let { SliceClock(eras, SliceAnchor(it)) } }
+    val problem = when {
+        clock == null -> R.string.slice_need_time
+        !clock.valid(from, null) -> R.string.slice_invalid
+        !clock.valid(from, until) -> R.string.slice_bad_range
+        eventId != null && (source == null || !clock.includes(source.stamp)) -> R.string.slice_bad_event
+        else -> null
     }
-    val valid = text.isNotBlank() && rangeValid
+    val valid = text.isNotBlank() && problem == null
+    fun dismiss() {
+        if (busy) return
+        if (text != initial?.text.orEmpty() || belief != (initial?.belief ?: false) ||
+            from != start || until != initial?.until || eventId != initial?.eventId) discard = true
+        else close()
+    }
 
     fun submit(next: KnowledgeNote?) {
         if (busy) return
         busy = true
         scope.launch {
             val saved = try {
-                vm.changeKnowledge(old, next)
+                onSubmit(old, next)
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { false }
             busy = false
@@ -106,12 +120,12 @@ private fun KnowledgeEditor(
     }
 
     OcDialog(
-        onDismissRequest = { if (!busy) close() },
+        onDismissRequest = ::dismiss,
         title = { Text(tr(if (old == null) R.string.slice_add else R.string.slice_edit)) },
         text = {
-            Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()).imePadding(),
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Actions {
                     OcFilterChip(!belief, { belief = false }, { Text(kind(false)) })
                     OcFilterChip(belief, { belief = true }, { Text(kind(true)) })
                 }
@@ -126,7 +140,7 @@ private fun KnowledgeEditor(
                             OcDropdownMenuItem(text = { Text(stampText(eras, event.stamp) + " " + event.title) },
                                 onClick = {
                                     eventId = event.id
-                                    if (from == null) from = event.stamp
+                                    if (from == null) fromValue = encodeStamp(event.stamp)
                                     expanded = false
                                 })
                         }
@@ -135,9 +149,11 @@ private fun KnowledgeEditor(
                 if (source != null) Hint(listOf(source.action, source.note).filter(String::isNotBlank).joinToString("\n"))
                 if (initial != null && !remember(timeline, initial) { initial.validFor(timeline) })
                     Text(tr(R.string.slice_stale), color = MaterialTheme.colorScheme.error)
-                StampField(tr(R.string.slice_from), from, eras) { from = it }
-                StampField(tr(R.string.slice_until), until, eras) { until = it }
+                StampField(tr(R.string.slice_from), from, eras) { fromValue = encodeStamp(it) }
+                StampField(tr(R.string.slice_until), until, eras) { untilValue = encodeStamp(it) }
                 Hint(tr(R.string.slice_range_hint))
+                if (problem != null && (from != null || text.isNotBlank()))
+                    Text(tr(problem), color = MaterialTheme.colorScheme.error)
                 if (failed) Text(tr(R.string.slice_failed), color = MaterialTheme.colorScheme.error)
                 if (old != null) OcTextButtonEx(tr(R.string.label_delete), { confirmDelete = true },
                     enabled = !busy, contentColor = MaterialTheme.colorScheme.error)
@@ -148,7 +164,13 @@ private fun KnowledgeEditor(
                 if (fact != null) submit(KnowledgeNote(id, archive.project.id, archive.subject.id, fact))
             }, enabled = valid && !busy)
         },
-        dismissButton = { OcTextButtonEx(tr(R.string.label_cancel), close, enabled = !busy) },
+        dismissButton = { OcTextButtonEx(tr(R.string.label_cancel), ::dismiss, enabled = !busy) },
+    )
+    if (discard) OcDialog(
+        onDismissRequest = { discard = false },
+        title = { Text(tr(R.string.slice_discard_question)) },
+        confirmButton = { OcTextButtonEx(tr(R.string.slice_discard), close, contentColor = MaterialTheme.colorScheme.error) },
+        dismissButton = { OcTextButtonEx(tr(R.string.label_cancel), { discard = false }) },
     )
     if (confirmDelete) OcDialog(
         onDismissRequest = { confirmDelete = false },

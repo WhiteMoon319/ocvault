@@ -1367,4 +1367,14 @@
     <string name="slice_tab_knowledge_lit">所知</string>
     <string name="slice_tab_lint">AI 挑刺</string>
     <string name="slice_tab_lint_lit">AI 寻瑕</string>
+    <string name="slice_need_time">请选择获知时刻。</string>
+    <string name="slice_need_time_lit">请择得知之时。</string>
+    <string name="slice_bad_range">失效时刻须晚于获知时刻，请检查日期和纪元。</string>
+    <string name="slice_bad_range_lit">失效须在得知之后，请校时日与纪元。</string>
+    <string name="slice_bad_event">来源事件不存在或晚于获知时刻，请调整时间或解除关联。</string>
+    <string name="slice_bad_event_lit">所系之事已佚或晚于得知之时，请校时或解其关联。</string>
+    <string name="slice_discard_question">放弃未保存的修改？</string>
+    <string name="slice_discard_question_lit">所改未存，仍弃之？</string>
+    <string name="slice_discard">放弃修改</string>
+    <string name="slice_discard_lit">弃之</string>
 </resources>
