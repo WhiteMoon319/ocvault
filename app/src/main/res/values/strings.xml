@@ -1381,6 +1381,12 @@
     <string name="slice_discard_question_lit">所改未存，仍弃之？</string>
     <string name="slice_discard">放弃修改</string>
     <string name="slice_discard_lit">弃之</string>
+    <string name="slice_lint_prepare">核对发送内容</string>
+    <string name="slice_lint_prepare_lit">核对所送</string>
+    <string name="slice_lint_stopping">当前批次完成后停止。</string>
+    <string name="slice_lint_stopping_lit">此批阅毕即止。</string>
+    <string name="slice_lint_stopped">已停止发送后续批次。</string>
+    <string name="slice_lint_stopped_lit">已停送余批。</string>
     <string name="slice_lint_changed">账号或 AI 设置已变，请重新核对发送内容。</string>
     <string name="slice_lint_changed_lit">账号或 AI 设置有变，请重核所送。</string>
     <string name="slice_lint_format">AI 返回的内容无法解析，已停止检查。</string>

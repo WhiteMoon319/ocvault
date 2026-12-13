@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.data.ai.AiConfig
 import com.whitemoon319.ocvault.data.model.*
 import com.whitemoon319.ocvault.data.roleplay.*
 import com.whitemoon319.ocvault.ui.VaultViewModel
@@ -112,6 +113,18 @@ private fun CharacterContent(vm: VaultViewModel, archive: CharacterArchive, init
     val avatar = characters.firstOrNull {
         it.id == archive.subject.id && it.projectId == archive.project.id
     }?.avatar.orEmpty()
+    val controller = vm.archiveLint
+    val active by controller.review.collectAsStateWithLifecycle()
+    val config by AiConfig.state.collectAsStateWithLifecycle()
+    val session by vm.session.collectAsStateWithLifecycle()
+    val account = session?.userId
+    var confirming by remember(archive, config, account, panel) { mutableStateOf(false) }
+    val plan = if (confirming) key(archive) {
+        produceState<ArchiveLintPlan?>(null) {
+            value = withContext(Dispatchers.Default) { archive.lintPlan() }
+        }.value
+    } else null
+
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(horizontal = Spacing.listHorizontal, vertical = Spacing.sectionGap),
@@ -131,7 +144,15 @@ private fun CharacterContent(vm: VaultViewModel, archive: CharacterArchive, init
             }
         }
         if (reviewTab) {
-            item { ArchiveLintPanel(vm, archive) }
+            archiveReview(archive, active, config, account, confirming, plan,
+                onConfirm = { confirming = it },
+                onSend = {
+                    if (plan != null && confirming) {
+                        confirming = false
+                        controller.start(archive.project.id, archive.subject.id, plan, config, account)
+                    }
+                },
+                onClear = controller::clear, onStop = controller::stop)
             return@LazyColumn
         }
         if (!allNotes) item("moment") {

@@ -667,6 +667,9 @@ internal object LiteraryMap {
         R.string.slice_bad_event to R.string.slice_bad_event_lit,
         R.string.slice_discard_question to R.string.slice_discard_question_lit,
         R.string.slice_discard to R.string.slice_discard_lit,
+        R.string.slice_lint_prepare to R.string.slice_lint_prepare_lit,
+        R.string.slice_lint_stopping to R.string.slice_lint_stopping_lit,
+        R.string.slice_lint_stopped to R.string.slice_lint_stopped_lit,
         R.string.slice_lint_changed to R.string.slice_lint_changed_lit,
         R.string.slice_lint_format to R.string.slice_lint_format_lit,
     )
