@@ -19,6 +19,7 @@ internal data class Generation(
     val busy: Boolean = true,
     val error: Int? = null,
     val matches: Int? = null,
+    val lookups: Map<SliceTool, Int> = emptyMap(),
 )
 
 /** One paid generation at a time. The UI may leave and reattach without sending again. */
@@ -61,6 +62,7 @@ internal class DialogueController(
 
     fun send(
         chat: Transcript, input: String, config: AiConfig.State, account: String?, allowTools: Boolean = false,
+        allowLookup: Boolean = false,
     ): Boolean {
         if (!scope.isActive || state.value?.busy == true || chat.readOnly ||
             input.isBlank() || input.length > RoleplayPrompt.MAX_INPUT)
@@ -90,11 +92,14 @@ internal class DialogueController(
                     }
                 }
                 checkpoint = watchReply()
-                val tools = if (!allowTools || !session.memoryTools) null else DialogueTools(session, chat.turns) { result ->
+                val memory = allowTools && session.memoryTools
+                val lookup = allowLookup && session.lookup.isNotEmpty()
+                val tools = if (!memory && !lookup) null else DialogueTools(session, chat.turns, memory, lookup) { result ->
                     // A tool preamble is not the reply. Discard it before the second stream.
                     suggestion = result.proposal
                     checkpoint?.cancel()
-                    state.update { it?.copy(text = "", matches = result.hits?.size) }
+                    state.update { it?.copy(text = "", matches = result.hits?.size,
+                        lookups = result.excerpts.mapValues { entry -> entry.value.size }) }
                     recovery?.clear(turn)
                     checkpoint = watchReply()
                 }

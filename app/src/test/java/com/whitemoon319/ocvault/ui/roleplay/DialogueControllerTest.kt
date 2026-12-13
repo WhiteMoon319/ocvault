@@ -101,6 +101,26 @@ class DialogueControllerTest {
         }
     }
 
+    @Test fun lookupAndMemoryRequireIndependentConsent() = runBlocking {
+        val frozen = session.copy(template = 4, memoryTools = true,
+            lookup = listOf(Detail(TraitKind.World, "城", "背景", "w")))
+        val options = mutableListOf<Pair<Boolean, Boolean>>()
+        val controller = DialogueController(this, { _, _ -> pending }, { _, _, _, _ -> true }) {
+            _, _, _, d, append ->
+            assertFalse("背景" in d.system.substringAfter("本人资料 "))
+            val tools = d.tools
+            options += (tools?.memory == true) to !tools?.available.isNullOrEmpty()
+            append("好")
+            TurnState.Complete
+        }
+        val modes = listOf(false to false, true to false, false to true, true to true)
+        for ((memory, lookup) in modes) {
+            controller.send(chat.copy(session = frozen), "早", config, null, memory, lookup)
+            assertNull(controller.finished().error)
+        }
+        assertEquals(modes, options)
+    }
+
     @Test fun toolsRequireBothSessionChoiceAndSendConsent() = runBlocking {
         var requests = 0
         val controller = DialogueController(this, { _, _ -> pending }, { _, _, _, _ -> true }) {
