@@ -106,7 +106,13 @@ internal fun CharacterArchive.resolve(anchor: SliceAnchor?): SliceResult {
             clock?.includes(a.stamp) == true
         }
     }.map { it.title }
-    val age = anchor?.let { TimelineMath.ageAt(eras, oc.birth, null, it.stamp) }
+    val age = anchor?.let {
+        val birth = oc.birth ?: return@let null
+        val years = TimelineMath.ageYears(eras, birth, it.stamp) ?: return@let null
+        val birthday = birth.month > 0 && birth.day > 0 &&
+            birth.month == it.stamp.month && birth.day == it.stamp.day
+        if (it.before && birthday && years > 0) years - 1 else years
+    }
     return SliceResult.Ready(CharacterSlice(oc.name, oc.role, oc.subtitle, oc.fields, age,
         links, places, history, titles, anchor?.let(::knownAt).orEmpty(), missing))
 }

@@ -132,4 +132,15 @@ class CharacterSliceTest {
         assertFalse(reviewed.copy(text = "只改正文").validFor(updated))
         assertTrue(reviewed.copy(eventDigest = changed.digest()).validFor(updated))
     }
+
+    @Test fun birthdayOnlyCountsWhenSliceIncludesTheDay() {
+        val born = a.copy(birth = Stamp(year = 5, month = 6, day = 1))
+        val source = archive.copy(subject = born, cast = archive.cast + ("a" to born))
+        fun age(day: Int, before: Boolean) =
+            (source.resolve(SliceAnchor(at.copy(month = 6, day = day), before)) as SliceResult.Ready).value.age
+        assertEquals(14, age(1, true))
+        assertEquals(15, age(1, false))
+        assertEquals(15, age(2, true))
+        assertEquals(15, slice(true).age)
+    }
 }
