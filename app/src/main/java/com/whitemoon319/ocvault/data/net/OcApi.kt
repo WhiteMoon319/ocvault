@@ -10,6 +10,9 @@ import kotlinx.serialization.descriptors.SerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
@@ -224,6 +227,14 @@ data class LintIssue(
     val evidence: String = "",
 )
 
+internal fun validateArchiveResponse(result: JsonElement?) {
+    val issues = (result as? JsonObject)?.get("issues") as? JsonArray
+    if (issues == null || issues.any { issue ->
+            val message = (issue as? JsonObject)?.get("message") as? JsonPrimitive
+            message?.isString != true || message.content.isBlank()
+        }) throw ApiException(502, "ai_format", "无法读取全资料检查结果")
+}
+
 @Serializable
 data class LintResponse(
     val issues: List<LintIssue> = emptyList(),
@@ -432,6 +443,11 @@ object OcApi {
                 .post(body.toRequestBody(JSON_MEDIA))
                 .build()
         )
+        if (req.mode == "archive") {
+            val result = json.parseToJsonElement(text)
+            validateArchiveResponse(result)
+            return json.decodeFromJsonElement(LintResponse.serializer(), result)
+        }
         return json.decodeFromString(LintResponse.serializer(), text)
     }
 

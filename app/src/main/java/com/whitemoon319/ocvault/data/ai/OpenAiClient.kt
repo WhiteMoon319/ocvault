@@ -2,6 +2,7 @@ package com.whitemoon319.ocvault.data.ai
 
 import android.content.Context
 import com.whitemoon319.ocvault.data.net.ApiException
+import com.whitemoon319.ocvault.data.net.validateArchiveResponse
 import com.whitemoon319.ocvault.data.net.FieldSuggestion
 import com.whitemoon319.ocvault.data.net.LintIssue
 import com.whitemoon319.ocvault.data.net.LintRequest
@@ -336,10 +337,9 @@ object OpenAiClient {
         val (content, truncated) = chat(ctx, system, user, Prompts.OUT_TEXT, expected)
         val parsed = requireParsed(content, truncated, Prompts.OUT_TEXT)
 
+        if (req.mode == "archive") validateArchiveResponse(parsed)
         val issues = objects(parsed, "issues")
             .map {
-                if (req.mode == "archive" && str(it, "message").isBlank())
-                    throw ApiException(502, "ai_format", "无法读取全资料检查结果")
                 val lvl = str(it, "level")
                 LintIssue(
                     level = if (lvl in setOf("error", "warn", "info")) lvl else "info",
