@@ -55,8 +55,18 @@ internal fun LazyListScope.archiveReview(
         }
     }
     items(review.issues) { (batch, issue) ->
-        Text(tr(R.string.slice_lint_batch, batch) + " · " + issue.message, color = levelColor(issue.level))
-        Hint(if (issue.evidence.isBlank()) tr(R.string.ed_lint_no_evidence) else issue.evidence)
+        val level = when (issue.level) {
+            "error" -> R.string.slice_lint_error
+            "warn" -> R.string.slice_lint_warn
+            else -> R.string.slice_lint_info
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            Text(tr(level) + " · " + tr(R.string.slice_lint_batch, batch),
+                style = MaterialTheme.typography.titleSmall, color = levelColor(issue.level))
+            Text(issue.message, style = MaterialTheme.typography.bodyLarge)
+            Hint(if (issue.evidence.isBlank()) tr(R.string.ed_lint_no_evidence)
+                else tr(R.string.slice_lint_evidence, issue.evidence))
+        }
     }
 }
 

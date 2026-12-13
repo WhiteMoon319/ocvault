@@ -1391,4 +1391,12 @@
     <string name="slice_lint_changed_lit">账号或 AI 设置有变，请重核所送。</string>
     <string name="slice_lint_format">AI 返回的内容无法解析，已停止检查。</string>
     <string name="slice_lint_format_lit">AI 所答不可读，已止校阅。</string>
+    <string name="slice_lint_error">错误</string>
+    <string name="slice_lint_error_lit">舛误</string>
+    <string name="slice_lint_warn">警告</string>
+    <string name="slice_lint_warn_lit">存疑</string>
+    <string name="slice_lint_info">提示</string>
+    <string name="slice_lint_info_lit">提示</string>
+    <string name="slice_lint_evidence">原文依据 · %1$s</string>
+    <string name="slice_lint_evidence_lit">原文为据 · %1$s</string>
 </resources>

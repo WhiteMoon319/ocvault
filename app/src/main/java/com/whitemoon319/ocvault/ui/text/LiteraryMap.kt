@@ -672,6 +672,10 @@ internal object LiteraryMap {
         R.string.slice_lint_stopped to R.string.slice_lint_stopped_lit,
         R.string.slice_lint_changed to R.string.slice_lint_changed_lit,
         R.string.slice_lint_format to R.string.slice_lint_format_lit,
+        R.string.slice_lint_error to R.string.slice_lint_error_lit,
+        R.string.slice_lint_warn to R.string.slice_lint_warn_lit,
+        R.string.slice_lint_info to R.string.slice_lint_info_lit,
+        R.string.slice_lint_evidence to R.string.slice_lint_evidence_lit,
     )
     /** 没有雅言版本时返回 0，调用方退回白话 */
     fun litOf(plainId: Int): Int = map[plainId] ?: 0

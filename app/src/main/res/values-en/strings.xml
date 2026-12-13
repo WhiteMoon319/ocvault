@@ -1372,4 +1372,12 @@
     <string name="slice_lint_changed_lit">Account or AI settings changed. Review the details again.</string>
     <string name="slice_lint_format">The AI response could not be read. Review stopped.</string>
     <string name="slice_lint_format_lit">The AI response could not be read. Review stopped.</string>
+    <string name="slice_lint_error">Error</string>
+    <string name="slice_lint_error_lit">Error</string>
+    <string name="slice_lint_warn">Warning</string>
+    <string name="slice_lint_warn_lit">Warning</string>
+    <string name="slice_lint_info">Note</string>
+    <string name="slice_lint_info_lit">Note</string>
+    <string name="slice_lint_evidence">Evidence · %1$s</string>
+    <string name="slice_lint_evidence_lit">Evidence · %1$s</string>
 </resources>
