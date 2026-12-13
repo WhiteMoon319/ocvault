@@ -40,9 +40,14 @@ object AiGateway {
         if (AiConfig.isActive()) OpenAiClient.structure(ctx, rawText)
         else OcApi.structure(requireToken(token), rawText)
 
-    suspend fun lint(ctx: Context, token: String?, req: LintRequest): LintResponse =
-        if (AiConfig.isActive()) OpenAiClient.lint(ctx, req)
+    suspend fun lint(ctx: Context, token: String?, req: LintRequest, expected: AiConfig.State? = null): LintResponse {
+        val config = AiConfig.state.value
+        if (expected != null && config != expected) {
+            throw com.whitemoon319.ocvault.data.net.ApiException(409, "ai_config_changed", "AI 设置已变化，请重新确认")
+        }
+        return if (config.useOwnKey && config.hasApiKey) OpenAiClient.lint(ctx, req, expected)
         else OcApi.lint(requireToken(token), req)
+    }
 
     suspend fun polish(ctx: Context, token: String?, req: PolishRequest): PolishResponse =
         if (AiConfig.isActive()) OpenAiClient.polish(ctx, req)

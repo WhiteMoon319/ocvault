@@ -69,8 +69,10 @@ object OpenAiClient {
         system: String,
         user: String,
         maxTokens: Int,
+        expected: AiConfig.State? = null,
     ): Pair<String, Boolean> = withContext(Dispatchers.IO) {
         val st = AiConfig.state.value
+        if (expected != null && st != expected) throw ApiException(409, "ai_config_changed", "AI 设置已变化，请重新确认")
         val key = AiConfig.apiKey(ctx)
             ?: throw ApiException(401, "no_key", "还没有填 API Key")
 
@@ -309,7 +311,7 @@ object OpenAiClient {
 
     /* ─────────────────────── 一致性挑刺 ─────────────────────── */
 
-    suspend fun lint(ctx: Context, req: LintRequest): LintResponse {
+    suspend fun lint(ctx: Context, req: LintRequest, expected: AiConfig.State? = null): LintResponse {
         /*
          * 时间线模式：客户端把「这个人一生的变化」压好文本发上来。
          * 为什么不由这里拼：纪元是作者自定义的（公元 / 开元 / 第三纪元），
@@ -324,12 +326,18 @@ object OpenAiClient {
             rules = req.rules,
             timeline = timeline,
         )
-        val system = if (byTimeline) Prompts.LINT_TIMELINE_SYSTEM else Prompts.LINT_SYSTEM
-        val (content, truncated) = chat(ctx, system, user, Prompts.OUT_TEXT)
+        val system = when {
+            req.mode == "archive" -> Prompts.LINT_SYSTEM + "\n" + Prompts.ARCHIVE_GUIDE
+            byTimeline -> Prompts.LINT_TIMELINE_SYSTEM
+            else -> Prompts.LINT_SYSTEM
+        }
+        val (content, truncated) = chat(ctx, system, user, Prompts.OUT_TEXT, expected)
         val parsed = requireParsed(content, truncated, Prompts.OUT_TEXT)
 
         val issues = objects(parsed, "issues")
             .map {
+                if (req.mode == "archive" && str(it, "message").isBlank())
+                    throw ApiException(502, "ai_format", "无法读取全资料检查结果")
                 val lvl = str(it, "level")
                 LintIssue(
                     level = if (lvl in setOf("error", "warn", "info")) lvl else "info",
