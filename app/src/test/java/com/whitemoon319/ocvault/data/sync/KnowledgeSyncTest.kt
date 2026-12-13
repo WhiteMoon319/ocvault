@@ -3,8 +3,8 @@ package com.whitemoon319.ocvault.data.sync
 import com.whitemoon319.ocvault.data.db.ItemEntity
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.net.SyncStatResponse
-import com.whitemoon319.ocvault.data.roleplay.KnowledgeNote
-import com.whitemoon319.ocvault.data.roleplay.Perspective
+import com.whitemoon319.ocvault.data.model.Timeline
+import com.whitemoon319.ocvault.data.roleplay.*
 import com.whitemoon319.ocvault.data.webdav.*
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
@@ -64,16 +64,29 @@ class KnowledgeSyncTest {
         first.push("a", listOf(row.copy(rev = 1, deleted = true).toSyncOp(null)))
         assertTrue(second.pull(1, 100).changes.single().deleted)
         second.confirmPull()
-        val session = row.copy(id = "session_01", kind = "roleplaySession",
-            payload = """{"projectId":"p","ocId":"a","anchor":{"before":true}}""")
-        val turn = row.copy(id = "turn_0001", kind = "roleplayTurn",
-            payload = """{"sessionId":"session_01","input":"你好","reply":"早安"}""")
-        val turns = listOf(session, turn, turn.copy(id = "turn_0002"))
-        assertTrue(turns.all { first.capabilities().canPush(it.kind) })
-        first.push("a", turns.map { it.toSyncOp(null) })
+        val codec = Json { encodeDefaults = true }
+        val session = RoleplaySession("session_01", "p", "a", SliceAnchor(Stamp(year = 4), true),
+            Timeline.DEFAULT_ERA, Persona("甲", null, listOf(Detail(TraitKind.Fact, "初识")), "初雪"), 1)
+        val turn = RoleplayTurn("turn_0001", "p", session.id, 1, 2, "你好")
+        val other = turn.copy(id = "turn_0002", reply = "早安", state = TurnState.Complete)
+        fun record(t: RoleplayTurn) = row.copy(id = t.id, kind = "roleplayTurn", payload = codec.encodeToString(t))
+        val records = listOf(row.copy(id = session.id, kind = "roleplaySession", payload = codec.encodeToString(session)),
+            record(turn), record(other))
+        assertTrue(records.all { first.capabilities().canPush(it.kind) })
+        first.push("a", records.map { it.toSyncOp(null) })
         val synced = second.pull(2, 100).changes
-        assertEquals(turns.map { it.id }.toSet(), synced.map { it.id }.toSet())
-        assertTrue(synced.any { "早安" in it.payload.toString() })
+        assertEquals(records.map { it.id }.toSet(), synced.map { it.id }.toSet())
+        fun body(id: String) = synced.single { it.id == id }.payload.toString()
+        assertEquals(session, codec.decodeFromString<RoleplaySession>(body(session.id)))
+        assertEquals(turn, codec.decodeFromString<RoleplayTurn>(body(turn.id)))
+        assertEquals(other, codec.decodeFromString<RoleplayTurn>(body(other.id)))
+        second.confirmPull()
+        val done = turn.copy(reply = "你好呀", state = TurnState.Complete)
+        first.push("a", listOf(record(done).copy(rev = 1).toSyncOp(null)))
+        val updated = second.pull(3, 100).changes.single()
+        assertEquals(done, codec.decodeFromString<RoleplayTurn>(updated.payload.toString()))
+        val stale = record(turn.copy(state = TurnState.Stopped)).copy(rev = 1)
+        assertEquals("conflict", second.push("b", listOf(stale.toSyncOp(null))).results.single().status)
     }
 
     @Test fun existingFilesRequireStrongEtags() = runBlocking {
