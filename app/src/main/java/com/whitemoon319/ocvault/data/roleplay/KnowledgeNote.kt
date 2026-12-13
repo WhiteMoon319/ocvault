@@ -16,6 +16,11 @@ internal data class KnowledgeNote(
 )
 
 @Serializable
+internal enum class KnowledgeMode { Known, Belief, Rumor, Secret }
+
+internal fun KnowledgeNote.normalized() = copy(fact = fact.normalized())
+
+@Serializable
 internal data class Perspective(
     val text: String,
     val from: Stamp,
@@ -23,7 +28,17 @@ internal data class Perspective(
     val belief: Boolean = false,
     val eventId: String? = null,
     val eventDigest: String? = null,
+    /** New records can distinguish hearsay and deliberate concealment. */
+    val mode: KnowledgeMode = KnowledgeMode.Known,
 )
+
+internal val Perspective.effectiveMode: KnowledgeMode
+    get() = if (mode == KnowledgeMode.Known && belief) KnowledgeMode.Belief else mode
+
+internal fun Perspective.normalized(): Perspective {
+    val resolved = effectiveMode
+    return copy(mode = resolved, belief = resolved == KnowledgeMode.Belief)
+}
 
 internal fun TimelineEvent.digest(): String {
     val stable = copy(updatedAt = 0, overrides = overrides.toSortedMap().mapValues { it.value.toSortedMap() })
@@ -40,12 +55,18 @@ internal fun Perspective.validFor(timeline: Timeline): Boolean {
 }
 
 /** 角色只读到作者填写的主观文本。即使在场也不自动获知事件标题、备注和原因。 */
-internal data class KnownFact(val text: String, val belief: Boolean, val id: String)
+internal data class KnownFact(
+    val text: String, val belief: Boolean, val id: String,
+    val mode: KnowledgeMode = if (belief) KnowledgeMode.Belief else KnowledgeMode.Known,
+)
 
 internal fun CharacterArchive.knownAt(anchor: SliceAnchor): List<KnownFact> {
     val clock = SliceClock(timeline.eras, anchor)
     if (!clock.active(subject.birth, subject.death)) return emptyList()
     return knowledge.filter { it.projectId == project.id && it.ocId == subject.id }
         .filter { clock.active(it.fact.from, it.fact.until) && it.fact.validFor(timeline) }
-        .sortedBy { clock.key(it.fact.from) }.map { KnownFact(it.fact.text, it.fact.belief, it.id) }
+        .sortedBy { clock.key(it.fact.from) }.map {
+            val fact = it.fact.normalized()
+            KnownFact(fact.text, fact.belief, it.id, fact.effectiveMode)
+        }
 }

@@ -110,7 +110,12 @@ internal fun CharacterArchive.lintPlan(): ArchiveLintPlan {
     knowledge.forEach { note ->
         val f = note.fact
         val status = if (f.validFor(timeline)) "" else "待复核，已停用"
-        val type = if (f.belief) "主观判断" else "已知"
+        val type = when (f.effectiveMode) {
+            KnowledgeMode.Known -> "已知"
+            KnowledgeMode.Belief -> "主观判断"
+            KnowledgeMode.Rumor -> "传闻"
+            KnowledgeMode.Secret -> "隐瞒"
+        }
         record("$type · $status · ${period(f.from, f.until)} · ${byId[f.eventId]?.title.orEmpty()}", f.text)
     }
     answers.forEachIndexed { i, a ->

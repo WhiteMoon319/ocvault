@@ -15,6 +15,7 @@ import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.Settings
 import com.whitemoon319.ocvault.data.model.Timeline
 import com.whitemoon319.ocvault.data.roleplay.KnowledgeNote
+import com.whitemoon319.ocvault.data.roleplay.normalized
 import com.whitemoon319.ocvault.data.roleplay.validFor
 import com.whitemoon319.ocvault.data.sync.ConflictMerge
 import com.whitemoon319.ocvault.data.model.WorldEntry
@@ -297,7 +298,7 @@ class VaultRepo(
     private fun timelineId(projectId: String) = "timeline-$projectId"
 
     private fun decodeNote(row: ItemEntity): KnowledgeNote? =
-        runCatching { json.decodeFromString(KnowledgeNote.serializer(), row.payload) }.getOrNull()
+        runCatching { json.decodeFromString(KnowledgeNote.serializer(), row.payload).normalized() }.getOrNull()
 
     /** 编辑器打开后收到同步或删除时，拒绝用过期草稿覆盖新版本。 */
     internal suspend fun changeKnowledge(old: KnowledgeNote?, next: KnowledgeNote?): Boolean = db.withTransaction {
@@ -325,7 +326,8 @@ class VaultRepo(
                 ?: return@withTransaction false
         }
         if (timeline.projectId != note.projectId || !note.fact.validFor(timeline)) return@withTransaction false
-        write(note.id, Kind.Knowledge, json.encodeToString(KnowledgeNote.serializer(), note), history = false)
+        write(note.id, Kind.Knowledge,
+            json.encodeToString(KnowledgeNote.serializer(), note.copy(fact = note.fact.normalized())), history = false)
     }
 
     /**

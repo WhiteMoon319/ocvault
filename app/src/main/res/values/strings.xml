@@ -1305,6 +1305,10 @@
     <string name="slice_fact_lit">确知</string>
     <string name="slice_belief">主观判断</string>
     <string name="slice_belief_lit">己见</string>
+    <string name="slice_rumor">传闻</string>
+    <string name="slice_rumor_lit">耳闻</string>
+    <string name="slice_secret">隐瞒</string>
+    <string name="slice_secret_lit">秘而不宣</string>
     <string name="slice_perspective">从角色视角描述所知或所信</string>
     <string name="slice_perspective_lit">以其口吻述所知所信</string>
     <string name="slice_source">关联事件（可选）</string>
@@ -1599,6 +1603,8 @@
     <string name="rp_diff_new_lit">据新录另起一卷</string>
     <string name="rp_diff_scope">原会话保留不变。仅预选可确认未变化的条目，请重新核对身份和资料。不会复制历史和记忆。</string>
     <string name="rp_diff_scope_lit">旧卷如故。唯未改之录先取，身份与所用仍请审定。旧谈旧忆不随。</string>
+    <string name="slice_secret_hint">隐瞒内容默认不选。勾选后会发给 AI，模型可能泄露。全资料挑刺也包含此内容。</string>
+    <string name="slice_secret_hint_lit">隐情原不选。选则付与 AI，仍恐泄露。通卷审阅亦及此条。</string>
     <string name="rp_all">全部会话</string>
     <string name="rp_all_lit">旧谈总览</string>
     <string name="rp_all_hint">按最近对话排列，搜索本企划的历史记录</string>

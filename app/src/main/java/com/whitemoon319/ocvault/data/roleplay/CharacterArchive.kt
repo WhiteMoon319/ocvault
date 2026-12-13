@@ -125,7 +125,7 @@ internal fun readArchive(
         .filter { ocId in it.linkedOcIds }
     val answers = decode(Kind.Answer, { archiveJson.decodeFromString<AnswerLog>(it) }, AnswerLog::id, AnswerLog::projectId)
         .filter { it.ocId == ocId }
-    val knowledge = decode(Kind.Knowledge, { archiveJson.decodeFromString<KnowledgeNote>(it) }, KnowledgeNote::id, KnowledgeNote::projectId)
+    val knowledge = decode(Kind.Knowledge, { archiveJson.decodeFromString<KnowledgeNote>(it).normalized() }, KnowledgeNote::id, KnowledgeNote::projectId)
         .filter { it.ocId == ocId }
     return ArchiveRead.Ready(CharacterArchive(project, subject, cast, timeline, relations,
         worlds.values.toList(), articles, answers, knowledge, incomplete))

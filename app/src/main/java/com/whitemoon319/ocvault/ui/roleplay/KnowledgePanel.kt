@@ -42,7 +42,7 @@ internal fun LazyListScope.knowledge(
             Hint(tr(if (at == null) R.string.slice_known_base else R.string.slice_known_hint))
             if (at != null && known?.isEmpty() == true) Hint(tr(R.string.slice_known_empty))
         }
-        if (at != null && known != null) items(known) { Entry(kind(it.belief), it.text) }
+        if (at != null && known != null) items(known) { Entry(knowledgeLabel(it.mode), it.text) }
         return
     }
     item("all") {
@@ -56,7 +56,7 @@ internal fun LazyListScope.knowledge(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 val end = fact.until?.let { stampText(timeline.eras, it) } ?: tr(R.string.slice_ongoing)
                 Hint(stampText(timeline.eras, fact.from) + " → " + end)
-                Entry(kind(fact.belief), fact.text)
+                Entry(knowledgeLabel(fact.effectiveMode), fact.text)
                 fact.eventId?.let { id ->
                     timeline.events.firstOrNull { it.id == id }?.let {
                         Hint(tr(R.string.slice_event, it.title.ifBlank { stampText(timeline.eras, it.stamp) }))
@@ -71,7 +71,12 @@ internal fun LazyListScope.knowledge(
 }
 
 @Composable
-private fun kind(belief: Boolean) = tr(if (belief) R.string.slice_belief else R.string.slice_fact)
+internal fun knowledgeLabel(mode: KnowledgeMode) = tr(when (mode) {
+    KnowledgeMode.Known -> R.string.slice_fact
+    KnowledgeMode.Belief -> R.string.slice_belief
+    KnowledgeMode.Rumor -> R.string.slice_rumor
+    KnowledgeMode.Secret -> R.string.slice_secret
+})
 
 @Composable
 internal fun KnowledgeEditor(
@@ -83,7 +88,7 @@ internal fun KnowledgeEditor(
     val initial = old?.fact
     val id = rememberSaveable { old?.id ?: newId() }
     var text by rememberSaveable { mutableStateOf(initial?.text.orEmpty()) }
-    var belief by rememberSaveable { mutableStateOf(initial?.belief ?: false) }
+    var mode by rememberSaveable { mutableStateOf(initial?.effectiveMode ?: KnowledgeMode.Known) }
     val start = initial?.from ?: at
     var fromValue by rememberSaveable { mutableStateOf(encodeStamp(start)) }
     var untilValue by rememberSaveable { mutableStateOf(encodeStamp(initial?.until)) }
@@ -100,7 +105,9 @@ internal fun KnowledgeEditor(
     val events = remember(timeline) { TimelineMath.sorted(eras, timeline.events) }
     val source = events.firstOrNull { it.id == eventId }
     val sourceChanged = eventId != null && reviewedDigest != remember(source) { source?.digest() }
-    val fact = from?.let { Perspective(text.trim(), it, until, belief, eventId, reviewedDigest) }
+    val fact = from?.let {
+        Perspective(text.trim(), it, until, mode == KnowledgeMode.Belief, eventId, reviewedDigest, mode)
+    }
     val clock = remember(from, eras) { from?.let { SliceClock(eras, SliceAnchor(it)) } }
     val problem = when {
         clock == null -> R.string.slice_need_time
@@ -113,7 +120,7 @@ internal fun KnowledgeEditor(
     val valid = text.isNotBlank() && problem == null
     fun dismiss() {
         if (busy) return
-        if (text != initial?.text.orEmpty() || belief != (initial?.belief ?: false) ||
+        if (text != initial?.text.orEmpty() || mode != (initial?.effectiveMode ?: KnowledgeMode.Known) ||
             from != start || until != initial?.until || eventId != initial?.eventId ||
             reviewedDigest != initial?.eventDigest) discard = true
         else close()
@@ -139,9 +146,11 @@ internal fun KnowledgeEditor(
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Actions {
-                    OcFilterChip(!belief, { belief = false }, { Text(kind(false)) }, enabled = !busy)
-                    OcFilterChip(belief, { belief = true }, { Text(kind(true)) }, enabled = !busy)
+                    KnowledgeMode.entries.forEach { choice ->
+                        OcFilterChip(mode == choice, { mode = choice }, { Text(knowledgeLabel(choice)) }, enabled = !busy)
+                    }
                 }
+                if (mode == KnowledgeMode.Secret) Hint(tr(R.string.slice_secret_hint))
                 TextField(text, { if (!busy) text = it }, Modifier.fillMaxWidth(), enabled = !busy, label = tr(R.string.slice_perspective), minLines = 2)
                 Box {
                     OcTextButtonEx(source?.let { stampText(eras, it.stamp) + " " + it.title }
