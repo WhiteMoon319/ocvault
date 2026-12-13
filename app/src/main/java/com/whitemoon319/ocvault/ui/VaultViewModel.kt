@@ -56,6 +56,7 @@ import kotlinx.coroutines.sync.withLock
 class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     private val repo = (app as OcApp).repo
+    internal val characters = com.whitemoon319.ocvault.data.roleplay.CharacterSource((app as OcApp).db, repo.uid)
     private val auth = (app as OcApp).auth
     private val syncEngine = (app as OcApp).sync
     private val scope = viewModelScope

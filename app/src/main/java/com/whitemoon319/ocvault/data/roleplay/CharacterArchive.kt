@@ -1,0 +1,106 @@
+package com.whitemoon319.ocvault.data.roleplay
+
+import androidx.room.withTransaction
+import com.whitemoon319.ocvault.data.db.AppDb
+import com.whitemoon319.ocvault.data.db.ItemEntity
+import com.whitemoon319.ocvault.data.model.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
+
+/** 作者资料。包含基线、未来和作者私有信息，不能直接用作人物记忆。 */
+internal data class CharacterArchive(
+    val project: Project,
+    val subject: Oc,
+    val cast: Map<String, Oc>,
+    val timeline: Timeline,
+    val relations: List<Relation>,
+    val worlds: List<WorldEntry>,
+    val articles: List<Article>,
+    val answers: List<AnswerLog>,
+    val incomplete: Boolean,
+)
+
+internal sealed interface ArchiveRead {
+    data object Loading : ArchiveRead
+    data object Unavailable : ArchiveRead
+    data object TimelineError : ArchiveRead
+    data object Conflict : ArchiveRead
+    data class Ready(val archive: CharacterArchive) : ArchiveRead
+}
+
+internal class CharacterSource(private val db: AppDb, private val uid: String) {
+    fun observe(projectId: String, ocId: String) =
+        db.invalidationTracker.createFlow("oc_item", "oc_conflict").map {
+            val timelineId = "timeline-$projectId"
+            val (rows, conflicts) = db.withTransaction {
+                val items = db.items()
+                val rows = listOfNotNull(items.get(uid, projectId), items.get(uid, timelineId)) +
+                    listOf(Kind.Oc, Kind.Relation, Kind.World, Kind.Article, Kind.Answer)
+                        .flatMap { items.listKind(uid, it.wire) }
+                rows to db.conflicts().listOpen().mapTo(mutableSetOf()) { it.itemId }
+            }
+            readArchive(projectId, ocId, rows, conflicts)
+        }.flowOn(Dispatchers.Default)
+}
+
+private val archiveJson = Json { ignoreUnknownKeys = true }
+
+internal fun readArchive(
+    projectId: String, ocId: String, rows: List<ItemEntity>, conflicts: Set<String>,
+): ArchiveRead {
+    val timelineId = "timeline-$projectId"
+    if (listOf(projectId, ocId, timelineId).any { it in conflicts }) return ArchiveRead.Conflict
+    val active = rows.filterNot { it.deleted }.groupBy { it.kind }
+    var incomplete = false
+    fun <T> decode(kind: Kind, parse: (String) -> T, id: (T) -> String): List<T> =
+        active[kind.wire].orEmpty().mapNotNull { row ->
+            val value = runCatching { parse(row.payload) }.getOrNull()
+            if (value == null || id(value) != row.id || row.id in conflicts) {
+                incomplete = true
+                null
+            } else value
+        }
+
+    val project = decode(Kind.Project, { archiveJson.decodeFromString<Project>(it) }, Project::id)
+        .singleOrNull { it.id == projectId } ?: return ArchiveRead.Unavailable
+    val cast = decode(Kind.Oc, { archiveJson.decodeFromString<Oc>(it).copy(gallery = emptyList(), avatar = "") }, Oc::id)
+        .filter { it.projectId == projectId }.associateBy { it.id }
+    val subject = cast[ocId] ?: return ArchiveRead.Unavailable
+    val row = rows.firstOrNull { it.id == timelineId }
+    val timeline = if (row == null) Timeline(projectId = projectId, updatedAt = 0) else {
+        if (row.deleted || row.kind != Kind.Timeline.wire) return ArchiveRead.TimelineError
+        runCatching { archiveJson.decodeFromString<Timeline>(row.payload) }.getOrNull()
+            ?.takeIf { it.projectId == projectId && it.eras.isNotEmpty() &&
+                it.eras.distinctBy(Era::id).size == it.eras.size &&
+                it.events.distinctBy(TimelineEvent::id).size == it.events.size }
+            ?: return ArchiveRead.TimelineError
+    }
+    val relations = decode(Kind.Relation, { archiveJson.decodeFromString<Relation>(it) }, Relation::id)
+        .filter { it.projectId == projectId && (it.fromId == ocId || it.toId == ocId) }
+        .filter { (it.fromId in cast && it.toId in cast).also { ok -> if (!ok) incomplete = true } }
+    val allWorlds = decode(Kind.World, { archiveJson.decodeFromString<WorldEntry>(it) }, WorldEntry::id)
+        .filter { it.projectId == projectId }.associateBy { it.id }
+    val worlds = linkedMapOf<String, WorldEntry>()
+    for (entry in allWorlds.values.filter { ocId in it.linkedOcIds }) {
+        var next: String? = entry.id
+        val visited = mutableSetOf<String>()
+        while (next != null) {
+            val world = allWorlds[next]
+            if (world == null || !visited.add(next)) {
+                incomplete = true
+                break
+            }
+            if (world.id in worlds) break
+            worlds[world.id] = world
+            next = world.parentId
+        }
+    }
+    val articles = decode(Kind.Article, { archiveJson.decodeFromString<Article>(it) }, Article::id)
+        .filter { it.projectId == projectId && ocId in it.linkedOcIds }
+    val answers = decode(Kind.Answer, { archiveJson.decodeFromString<AnswerLog>(it) }, AnswerLog::id)
+        .filter { it.projectId == projectId && it.ocId == ocId }
+    return ArchiveRead.Ready(CharacterArchive(project, subject, cast, timeline, relations,
+        worlds.values.toList(), articles, answers, incomplete))
+}
