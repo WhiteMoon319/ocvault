@@ -99,10 +99,10 @@ private fun ConflictBlock(
     onKeepBoth: (ConflictEntity) -> Unit,
     onMerge: (ConflictEntity, String) -> Unit,
 ) {
-    val rows = remember(c.id) { PayloadDiff.diff(c.localPayload, c.serverPayload) }
-    val title = remember(c.id) { PayloadDiff.displayName(c.serverPayload) }
-    val shown = remember(c.id) { foldContext(rows) }
-    val changed = remember(c.id) { PayloadDiff.changedCount(rows) }
+    val rows = remember(c) { PayloadDiff.diff(c.localPayload, c.serverPayload) }
+    val title = remember(c) { PayloadDiff.displayName(c.serverPayload) }
+    val shown = remember(c) { foldContext(rows) }
+    val changed = remember(c) { PayloadDiff.changedCount(rows) }
 
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.snug)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -218,7 +218,7 @@ private fun MergePicks(
     onMerge: (ConflictEntity, String) -> Unit,
 ) {
     /* key → 是否取本地值 */
-    var picks by remember(c.id) { mutableStateOf(emptySet<String>()) }
+    var picks by remember(c) { mutableStateOf(emptySet<String>()) }
     val shown = choices.take(6)
 
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

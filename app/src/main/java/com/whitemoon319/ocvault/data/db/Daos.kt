@@ -169,6 +169,9 @@ interface ConflictDao {
     @Query("SELECT EXISTS(SELECT 1 FROM oc_conflict WHERE itemId = :id AND resolved = 0)")
     suspend fun hasOpen(id: String): Boolean
 
+    @Query("SELECT * FROM oc_conflict WHERE itemId = :id AND resolved = 0 ORDER BY serverRev DESC LIMIT 1")
+    suspend fun openFor(id: String): ConflictEntity?
+
 
     /** 未处理的冲突。UI 上给一个角标，点进去逐条选 */
     @Query("SELECT * FROM oc_conflict WHERE resolved = 0 ORDER BY createdAt DESC")

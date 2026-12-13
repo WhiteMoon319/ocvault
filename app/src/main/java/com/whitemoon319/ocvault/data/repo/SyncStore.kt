@@ -44,8 +44,13 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
         var n = 0
         conflicts.listOpen().forEach { c ->
             if (c.localDeleted == c.serverDeleted && identical(c.localPayload, c.serverPayload)) {
-                conflicts.markResolved(c.id)
-                n++
+                db.withTransaction {
+                    if (conflicts.openFor(c.itemId) != c) return@withTransaction
+                    val row = items.get(uid, c.itemId) ?: return@withTransaction
+                    items.upsert(row.copy(rev = c.serverRev, serverSeq = c.serverSeq))
+                    conflicts.markResolved(c.id)
+                    n++
+                }
             }
         }
         return n
@@ -87,7 +92,12 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
          * Room 的写事务是串行的，事务内 get 到的 dirty 和随后的 upsert 之间
          * 插不进第三条写。
          */
-        if (conflicts.hasOpen(rec.id)) return@withTransaction false
+        // 在确认游标或 ETag 前保存新的远端版本，保留用户尚未处理的本地内容。
+        conflicts.openFor(rec.id)?.let { open ->
+            val updated = open.withRemote(rec)
+            if (updated != open) conflicts.insert(updated)
+            return@withTransaction false
+        }
         val remotePayload = rec.payload.toString()
         val prev = items.get(uid, rec.id)
 
@@ -215,4 +225,11 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
     }
 
     suspend fun clearResolvedConflicts() = conflicts.clearResolved()
+}
+
+internal fun ConflictEntity.withRemote(record: SyncRecord): ConflictEntity {
+    require(record.id == itemId && record.kind == kind) { "冲突记录类型不匹配" }
+    if (record.rev <= serverRev) return this
+    return copy(serverRev = record.rev, serverSeq = record.serverSeq,
+        serverPayload = record.payload.toString(), serverDeleted = record.deleted)
 }

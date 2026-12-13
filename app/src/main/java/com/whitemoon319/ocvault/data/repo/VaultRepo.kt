@@ -479,6 +479,7 @@ class VaultRepo(
 
     /** 冲突处置：留本地版本（覆盖服务端）或留服务端版本（丢弃本地改动） */
     suspend fun resolveConflict(conflict: ConflictEntity, keepLocal: Boolean) = db.withTransaction {
+        if (conflicts.openFor(conflict.itemId) != conflict) return@withTransaction
         if (keepLocal) {
             // 保留本地 payload，但把 rev 抬到服务端之上，下次推送才不会又被判冲突
             val prev = items.get(uid, conflict.itemId)
@@ -522,6 +523,7 @@ class VaultRepo(
      * - `dirty = true`：合并结果是**没推过**的新内容，必须让同步送上去。
      */
     suspend fun resolveConflictWith(conflict: ConflictEntity, payload: String) = db.withTransaction {
+        if (conflicts.openFor(conflict.itemId) != conflict) return@withTransaction
         if (!ConflictMerge.allowsFieldMerge(conflict.kind)) return@withTransaction
         val prev = items.get(uid, conflict.itemId) ?: run {
             conflicts.markResolved(conflict.id)
@@ -837,6 +839,7 @@ class VaultRepo(
      * 年龄，两台设备各自同步了其中一半。让他二选一，等于逼他放弃另一半。
      */
     suspend fun keepBothConflicts(conflict: ConflictEntity) = db.withTransaction {
+        if (conflicts.openFor(conflict.itemId) != conflict) return@withTransaction
         val obj = runCatching {
             json.parseToJsonElement(conflict.localPayload) as? JsonObject
         }.getOrNull()
