@@ -78,6 +78,7 @@ import com.whitemoon319.ocvault.ui.profile.ProfileScreen
 import com.whitemoon319.ocvault.ui.project.ProjectScreen
 import com.whitemoon319.ocvault.ui.quiz.QuizScreen
 import com.whitemoon319.ocvault.ui.quiz.AiHub
+import com.whitemoon319.ocvault.ui.quiz.TargetPicker
 import com.whitemoon319.ocvault.ui.quiz.AiTool
 import com.whitemoon319.ocvault.ui.roleplay.Panel
 import androidx.navigation.navArgument
@@ -727,6 +728,14 @@ fun VaultApp(
                     TimelineScreen(vm) { nav.navigate("article/$it") }
                 }
                 composable("quiz") { AiHub(vm) { nav.navigate(it) } }
+                composable("ai-pick/{tool}") { back ->
+                    val tool = AiTool.valueOf(requireNotNull(back.arguments?.getString("tool")))
+                    TargetPicker(vm, tool, { nav.popBackStack() }) { destination ->
+                        if (nav.currentBackStackEntry == back) nav.navigate(destination) {
+                            popUpTo("ai-pick/{tool}") { inclusive = true }
+                        }
+                    }
+                }
                 composable("daily") { QuizScreen(vm) { nav.popBackStack() } }
                 composable("articles") {
                     ArticleScreen(vm, onOpen = { nav.navigate("article/$it") })

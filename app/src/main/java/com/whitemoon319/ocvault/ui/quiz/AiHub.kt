@@ -12,8 +12,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,7 +49,7 @@ internal fun AiHub(vm: VaultViewModel, navigate: (String) -> Unit) {
     val project by vm.currentProject.collectAsStateWithLifecycle()
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val characters = remember(ocs, projectId) { ocs.filter { it.projectId == projectId } }
-    var picking by rememberSaveable(projectId) { mutableStateOf<AiTool?>(null) }
+    fun pick(tool: AiTool) = navigate("ai-pick/${tool.name}")
     val sessions by remember(projectId) { vm.roleplay.sessions(projectId) }
         .collectAsStateWithLifecycle(emptyList())
     val active by vm.dialogue.active.collectAsStateWithLifecycle()
@@ -78,30 +78,30 @@ internal fun AiHub(vm: VaultViewModel, navigate: (String) -> Unit) {
             item {
                 ToolGroup(R.string.rp_hub_characters) {
                     ToolRow(Icons.Outlined.Psychology, R.string.rp_hub_play, R.string.rp_hub_play_hint) {
-                        picking = AiTool.Play
+                        pick(AiTool.Play)
                     }
                     ToolRow(Icons.Outlined.AutoAwesome, R.string.rp_hub_daily, R.string.rp_hub_daily_hint) {
                         navigate("daily")
                     }
                     ToolRow(Icons.Outlined.Person, R.string.rp_hub_structure, R.string.rp_hub_structure_hint) {
-                        picking = AiTool.Structure
+                        pick(AiTool.Structure)
                     }
                 }
             }
             item {
                 ToolGroup(R.string.rp_hub_review) {
                     ToolRow(Icons.AutoMirrored.Outlined.FactCheck, R.string.rp_hub_archive, R.string.rp_hub_archive_hint) {
-                        picking = AiTool.Review
+                        pick(AiTool.Review)
                     }
                     ToolRow(Icons.Outlined.Timeline, R.string.rp_hub_lint, R.string.rp_hub_lint_hint) {
-                        picking = AiTool.Lint
+                        pick(AiTool.Lint)
                     }
                 }
             }
             item {
                 ToolGroup(R.string.rp_hub_writing) {
                     ToolRow(Icons.Outlined.EditNote, R.string.rp_hub_proof, R.string.rp_hub_proof_hint) {
-                        picking = AiTool.Polish
+                        pick(AiTool.Polish)
                     }
                 }
             }
@@ -117,19 +117,63 @@ internal fun AiHub(vm: VaultViewModel, navigate: (String) -> Unit) {
             }
         }
     }
-    picking?.let { tool ->
-        val articles = tool == AiTool.Polish
-        val choices = if (articles) {
-            val docs by vm.articles.collectAsStateWithLifecycle()
-            remember(docs, projectId) {
-                docs.filter { it.projectId == projectId }.map { Target(it.id, it.title, it.book.ifBlank { it.category }) }
-            }
-        } else remember(characters) {
-            characters.map { Target(it.id, it.name, it.role.ifBlank { it.subtitle }) }
+}
+
+@Composable
+internal fun TargetPicker(vm: VaultViewModel, tool: AiTool, close: () -> Unit, open: (String) -> Unit) {
+    val projectId by vm.currentProjectId.collectAsStateWithLifecycle()
+    val article = tool == AiTool.Polish
+    val choices = if (article) {
+        val docs by vm.articles.collectAsStateWithLifecycle()
+        remember(docs, projectId) {
+            docs.filter { it.projectId == projectId }
+                .map { Target(it.id, it.title, it.book.ifBlank { it.category }) }
         }
-        TargetPicker(tool, choices, { picking = null }) { id ->
-            picking = null
-            if (vm.currentProjectId.value == projectId) navigate(tool.route(projectId, id))
+    } else {
+        val ocs by vm.ocs.collectAsStateWithLifecycle()
+        remember(ocs, projectId) {
+            ocs.filter { it.projectId == projectId }
+                .map { Target(it.id, it.name, it.role.ifBlank { it.subtitle }) }
+        }
+    }
+    var search by rememberSaveable(projectId, tool) { mutableStateOf("") }
+    val shown = remember(search, choices) {
+        choices.filter { it.name.contains(search.trim(), true) || it.subtitle.contains(search.trim(), true) }
+    }
+    val label = when (tool) {
+        AiTool.Play -> R.string.rp_hub_play
+        AiTool.Structure -> R.string.rp_hub_structure
+        AiTool.Review -> R.string.rp_hub_archive
+        AiTool.Lint -> R.string.rp_hub_lint
+        AiTool.Polish -> R.string.rp_hub_proof
+    }
+    Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            OcTopAppBar(title = tr(if (article) R.string.rp_hub_pick_article else R.string.rp_hub_pick_oc),
+                subtitle = tr(label), navigationIcon = {
+                    IconButton(onClick = close) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, tr(R.string.label_back)) }
+                })
+        },
+    ) { pad ->
+        Column(Modifier.fillMaxSize().padding(pad).navigationBarsPadding().imePadding()
+            .padding(horizontal = Spacing.listHorizontal), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+            TextField(search, { search = it }, Modifier.fillMaxWidth(),
+                label = tr(R.string.search_title), singleLine = true)
+            if (choices.isEmpty()) Hint(tr(if (article) R.string.rp_hub_no_article else R.string.rp_hub_no_oc))
+            else if (shown.isEmpty()) Hint(tr(R.string.search_empty_hint))
+            LazyColumn(Modifier.weight(1f)) {
+                items(shown, key = { it.id }) { target ->
+                    Column(Modifier.fillMaxWidth().clickable {
+                        if (vm.currentProjectId.value == projectId) open(tool.route(projectId, target.id))
+                    }.padding(vertical = Spacing.md)) {
+                        Text(target.name.ifBlank { tr(R.string.label_untitled) }, style = MaterialTheme.typography.titleMedium)
+                        if (target.subtitle.isNotBlank()) Hint(target.subtitle)
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+            }
         }
     }
 }
@@ -158,36 +202,4 @@ private fun ToolRow(icon: ImageVector, title: String, hint: String, open: () -> 
         }
         Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-}
-
-@Composable
-private fun TargetPicker(tool: AiTool, choices: List<Target>, close: () -> Unit, pick: (String) -> Unit) {
-    var search by rememberSaveable(tool) { mutableStateOf("") }
-    val article = tool == AiTool.Polish
-    val shown = remember(search, choices) {
-        choices.filter { it.name.contains(search.trim(), true) || it.subtitle.contains(search.trim(), true) }
-    }
-    OcDialog(onDismissRequest = close,
-        title = { Text(tr(if (article) R.string.rp_hub_pick_article else R.string.rp_hub_pick_oc)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                if (choices.isEmpty()) Hint(tr(if (article) R.string.rp_hub_no_article else R.string.rp_hub_no_oc))
-                else {
-                    TextField(search, { search = it }, Modifier.fillMaxWidth(),
-                        label = tr(R.string.search_title), singleLine = true)
-                    if (shown.isEmpty()) Hint(tr(R.string.search_empty_hint))
-                    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                        shown.forEach { target ->
-                            Column(Modifier.fillMaxWidth().clickable { pick(target.id) }.padding(vertical = Spacing.md)) {
-                                Text(target.name.ifBlank { tr(R.string.label_untitled) },
-                                    style = MaterialTheme.typography.titleMedium)
-                                if (target.subtitle.isNotBlank()) Hint(target.subtitle)
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { OcTextButtonEx(tr(R.string.label_cancel), close) },
-    )
 }
