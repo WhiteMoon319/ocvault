@@ -29,7 +29,7 @@ private val codec = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
 private fun ItemEntity.session() = takeIf { !deleted && kind == Kind.RoleplaySession.wire }?.let {
     runCatching { codec.decodeFromString<RoleplaySession>(payload) }.getOrNull()
-        ?.takeIf { it.id == id && it.template in 1..3 }
+        ?.takeIf { it.id == id && it.supported() }
 }
 
 private fun ItemEntity.turn() = takeIf { !deleted && kind == Kind.RoleplayTurn.wire }?.let {
@@ -153,7 +153,8 @@ internal class RoleplayStore(
     suspend fun create(session: RoleplaySession, expected: Casting): Boolean = db.withTransaction {
         // A sync may have committed after the last UI emission. Validate inside the insert transaction.
         val read = CharacterSource(db, uid).current(session.projectId, session.ocId)
-        if (items.get(uid, session.id) != null || read !is ArchiveRead.Ready ||
+        if (!session.supported() || session.lookup.any { it !in expected.options } ||
+            items.get(uid, session.id) != null || read !is ArchiveRead.Ready ||
             read.archive.casting(session.anchor) != expected ||
             RoleplayPrompt.system(session).length > RoleplayPrompt.MAX_SYSTEM) return@withTransaction false
         save(session.id, Kind.RoleplaySession, codec.encodeToString(session))

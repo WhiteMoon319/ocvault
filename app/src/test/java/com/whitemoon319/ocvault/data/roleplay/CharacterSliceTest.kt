@@ -187,6 +187,53 @@ class CharacterSliceTest {
             """{"text":"旧判断","from":{"year":1},"belief":true}""").effectiveMode)
     }
 
+    @Test fun lookupIsAFrozenTimeBoundProjectionWithNoReverseViewOrSecret() {
+        val source = archive.copy(knowledge = listOf(
+            KnowledgeNote("past", "p", "a", Perspective("旧时猜测", old, at, belief = true)),
+            KnowledgeNote("rumor", "p", "a", Perspective("听说城门已开", at, mode = KnowledgeMode.Rumor)),
+            KnowledgeNote("secret", "p", "a", Perspective("隐瞒的消息", old, mode = KnowledgeMode.Secret)),
+            KnowledgeNote("later", "p", "a", Perspective("未来消息", future)),
+            KnowledgeNote("other", "p", "b", Perspective("他人消息", old)),
+        ))
+        fun snapshot(before: Boolean): RoleplaySession {
+            val cast = source.casting(SliceAnchor(at, before))!!
+            val selected = cast.options.indices.filter { cast.options[it].sliceTool != null && cast.options[it].sourceId != "parent" }
+            val partner = Identity(IdentityMode.Character, contact = cast.contacts.single())
+            val frozen = cast.freeze(selected, "", partner, onDemand = selected)
+            val secret = cast.options.indexOfFirst { it.knowledgeMode == KnowledgeMode.Secret }
+            assertTrue(secret >= 0)
+            assertTrue(runCatching { cast.freeze(listOf(secret), "", onDemand = listOf(secret)) }.isFailure)
+            assertTrue(runCatching { cast.freeze(emptyList(), "", onDemand = selected) }.isFailure)
+            assertFalse(frozen.compareWith(cast).changed)
+            assertEquals(selected, cast.reselect(frozen, lookupOnly = true))
+            assertEquals(4, frozen.template)
+            assertTrue(frozen.persona.details.isEmpty())
+            assertFalse(frozen.copy(template = 3).supported())
+            return Json.decodeFromString<RoleplaySession>(Json.encodeToString(frozen))
+        }
+        val early = SliceSearch(snapshot(true))
+        assertFalse(SliceTool.World in early.available)
+        assertTrue("Belief" in early.find(SliceTool.Knowledge, "猜测").toString())
+        assertTrue(early.find(SliceTool.Knowledge, "城门").isEmpty())
+        assertTrue(early.find(SliceTool.Relations, "新名").isEmpty())
+        val later = snapshot(false)
+        val search = SliceSearch(later)
+        assertTrue("Rumor" in search.find(SliceTool.Knowledge, "城门").toString())
+        assertTrue(search.find(SliceTool.Knowledge, "消息").isEmpty())
+        assertTrue(search.find(SliceTool.Knowledge, "猜测").isEmpty())
+        assertTrue(search.find(SliceTool.World, "国家").isEmpty())
+        assertTrue("新城" in search.find(SliceTool.World, "城").toString())
+        val relation = search.find(SliceTool.Relations, "新名").toString()
+        assertTrue("信任" in relation && "\"isPartner\":true" in relation)
+        listOf("秘密", "peerId", "sourceId").forEach { assertFalse(it in relation) }
+        val prompt = RoleplayPrompt.system(later)
+        listOf("听说城门已开", "新城", "隐瞒的消息").forEach { assertFalse(it in prompt) }
+        val changed = source.copy(knowledge = emptyList()).casting(SliceAnchor(at))!!
+        assertTrue(later.compareWith(changed).changed)
+        assertTrue(changed.reselect(later, true).none { changed.options[it].kind == TraitKind.Belief })
+        assertTrue("听说城门已开" in search.find(SliceTool.Knowledge, "城门").toString())
+    }
+
     @Test fun recheckDoesNotSilentlyIncludeEditedExcludedOrNewDetails() {
         val cast = archive.casting(SliceAnchor(at))!!
         val selected = cast.defaults.filter { cast.options[it].text != "柔" }

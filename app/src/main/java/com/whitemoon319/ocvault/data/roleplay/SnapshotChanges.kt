@@ -37,7 +37,7 @@ internal fun RoleplaySession.compareWith(cast: Casting?): SnapshotChanges {
     if (cast == null || projectId != cast.projectId || ocId != cast.ocId ||
         anchor != cast.anchor || era.id != cast.era.id || era.startAbsolute != cast.era.startAbsolute)
         return SnapshotChanges(null)
-    val changes = persona.details.mapNotNull { old ->
+    val changes = (persona.details + lookup).mapNotNull { old ->
         if (cast.options.any { it.matches(old) }) null
         else DetailChange(old, cast.options.singleOrNull { old.sameSource(it) })
     }
@@ -50,9 +50,10 @@ internal fun RoleplaySession.compareWith(cast: Casting?): SnapshotChanges {
 }
 
 // Only reselect an exact, unambiguous match. Never preselect new or edited content.
-internal fun Casting.reselect(previous: RoleplaySession): List<Int> {
+internal fun Casting.reselect(previous: RoleplaySession, lookupOnly: Boolean = false): List<Int> {
     if (previous.compareWith(this).current == null) return emptyList()
-    return previous.persona.details.mapNotNull { old ->
+    val oldDetails = if (lookupOnly) previous.lookup else previous.persona.details + previous.lookup
+    return oldDetails.mapNotNull { old ->
         options.indices.singleOrNull { options[it] == old }
     }.distinct()
 }

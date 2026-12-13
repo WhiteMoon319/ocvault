@@ -56,6 +56,7 @@ internal data class RoleplaySession(
     val memory: SessionMemory = SessionMemory(),
     val sourceDigest: String? = null,
     val memoryTools: Boolean = false,
+    val lookup: List<Detail> = emptyList(),
 )
 
 @Serializable
@@ -91,16 +92,24 @@ internal data class Casting(
         selected: Collection<Int>, scene: String,
         identity: Identity = Identity(), supplement: String = "",
         memoryTools: Boolean = true,
+        onDemand: Collection<Int> = emptyList(),
     ): RoleplaySession {
         require(when (identity.mode) {
             IdentityMode.Character -> identity.contact != null && identity.contact in contacts
             else -> identity.contact == null
         })
         val indices = selected.toSet()
-        val persona = Persona(name, age, options.filterIndexed { index, _ -> index in indices }, scene.trim())
+        val deferred = onDemand.toSet()
+        require(deferred.all { it in indices && options.getOrNull(it)?.sliceTool != null })
+        val persona = Persona(name, age, options.filterIndexed { index, _ -> index in indices && index !in deferred }, scene.trim())
         return RoleplaySession(newId(), projectId, ocId, anchor, era, persona, nowMs(),
             memoryTools = memoryTools,
-            template = if (memoryTools || persona.details.any { it.knowledgeMode != null }) 3 else 2,
+            lookup = options.filterIndexed { index, _ -> index in deferred },
+            template = when {
+                deferred.isNotEmpty() -> 4
+                memoryTools || persona.details.any { it.knowledgeMode != null } -> 3
+                else -> 2
+            },
             identity = identity, supplement = supplement.trim(), sourceDigest = digest)
     }
 }
@@ -158,7 +167,7 @@ internal object RoleplayPrompt {
     const val MAX_REPLY = 24000
 
     fun system(session: RoleplaySession): String {
-        require(session.template in 1..3)
+        require(session.template in 1..4)
         val stamp = session.anchor.stamp
         val point = listOf(stamp.year.toString(), stamp.month.takeIf { it > 0 }, stamp.day.takeIf { it > 0 })
             .filterNotNull().joinToString("-")
@@ -173,7 +182,7 @@ ${if (session.template == 1) Json.encodeToString(session.persona) else session.p
 
     fun build(session: RoleplaySession, turns: List<RoleplayTurn>, input: String): Dialogue {
         val system = system(session)
-        require(system.length <= MAX_SYSTEM && session.memory.fits() &&
+        require(session.supported() && system.length <= MAX_SYSTEM && session.memory.fits() &&
             input.isNotBlank() && input.length <= MAX_INPUT)
         return Dialogue(system + session.memory.prompt(), history(session, turns).turns, input)
     }

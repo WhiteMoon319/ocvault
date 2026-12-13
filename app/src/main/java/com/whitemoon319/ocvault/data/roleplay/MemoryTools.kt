@@ -51,12 +51,4 @@ internal class MemoryTools(
         return MemoryResult(hits, action.proposal)
     }
 
-    private fun String.around(query: String): String {
-        val at = indexOf(query, ignoreCase = true)
-        val start = (at - 80).coerceIn(0, (length - 240).coerceAtLeast(0))
-        val end = minOf(start + 240, length)
-        return (if (start > 0) "…" else "") +
-            substring(start, end).dropWhile { it.isLowSurrogate() }.dropLastWhile { it.isHighSurrogate() } +
-            (if (end < length) "…" else "")
-    }
 }
