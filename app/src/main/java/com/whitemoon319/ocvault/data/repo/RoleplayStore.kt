@@ -73,10 +73,11 @@ internal class RoleplayStore(
     fun observe(id: String) = changes.map { db.withTransaction { read(id) } }
         .distinctUntilChanged().flowOn(Dispatchers.Default)
 
-    suspend fun create(session: RoleplaySession): Boolean = db.withTransaction {
-        val conflicts = db.conflicts()
-        if (items.get(uid, session.id) != null || !validOwner(session) ||
-            listOf(session.projectId, session.ocId, "timeline-${session.projectId}").any { conflicts.hasOpen(it) } ||
+    suspend fun create(session: RoleplaySession, expected: Casting): Boolean = db.withTransaction {
+        // A sync may have committed after the last UI emission. Validate inside the insert transaction.
+        val read = CharacterSource(db, uid).current(session.projectId, session.ocId)
+        if (items.get(uid, session.id) != null || read !is ArchiveRead.Ready ||
+            read.archive.casting(session.anchor) != expected ||
             RoleplayPrompt.system(session).length > RoleplayPrompt.MAX_SYSTEM) return@withTransaction false
         save(session.id, Kind.RoleplaySession, codec.encodeToString(session))
     }
@@ -102,13 +103,10 @@ internal class RoleplayStore(
         }
 
     suspend fun remove(session: RoleplaySession): Boolean = db.withTransaction {
-        if (items.get(uid, session.id)?.session() != session) return@withTransaction false
+        val chat = read(session.id) ?: return@withTransaction false
+        if (chat.session != session || chat.blocked) return@withTransaction false
         val now = nowMs()
-        items.archiveCandidates(uid, session.id, listOf(Kind.RoleplayTurn.wire)).forEach { row ->
-            val turn = row.turn()
-            if (turn?.sessionId == session.id && turn.projectId == session.projectId)
-                items.tombstone(uid, row.id, now)
-        }
+        chat.turns.forEach { items.tombstone(uid, it.id, now) }
         items.tombstone(uid, session.id, now)
         true
     }

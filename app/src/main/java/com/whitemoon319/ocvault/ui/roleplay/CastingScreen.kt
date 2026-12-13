@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
-import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.data.roleplay.*
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.design.*
@@ -110,9 +109,7 @@ internal fun CastingScreen(
     LaunchedEffect(archive) {
         val next = withContext(Dispatchers.Default) {
             if (archive != null && anchor != null) {
-                val era = TimelineMath.eraOf(archive.timeline.eras, anchor.stamp.eraId) ?: return@withContext null
-                val slice = (archive.resolve(anchor) as? SliceResult.Ready)?.value ?: return@withContext null
-                val cast = slice.casting(project, oc, anchor, era)
+                val cast = archive.casting(anchor) ?: return@withContext null
                 val digest = MessageDigest.getInstance("SHA-256")
                     .digest(Json.encodeToString(Casting.serializer(), cast).toByteArray())
                 cast to digest.joinToString(".")
@@ -133,7 +130,7 @@ internal fun CastingScreen(
                 body.padding(Spacing.listHorizontal))
         } else {
             CastingForm(casting, body, loaded) { session ->
-                vm.dialogue.store.create(session).also { if (it) onCreated(session.id) }
+                vm.dialogue.store.create(session, casting).also { if (it) onCreated(session.id) }
             }
         }
     }
@@ -143,7 +140,7 @@ internal fun CastingScreen(
 private fun CastingForm(casting: Casting, modifier: Modifier, ready: Boolean, create: suspend (RoleplaySession) -> Boolean) {
     val scope = rememberCoroutineScope()
     var scene by rememberSaveable { mutableStateOf("") }
-    var selected by rememberSaveable(casting) { mutableStateOf(ArrayList(casting.defaults)) }
+    var selected by rememberSaveable(casting) { mutableStateOf<List<Int>>(casting.defaults) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     val snapshot = remember(casting, scene, selected) { casting.freeze(selected, scene) }
@@ -164,7 +161,7 @@ private fun CastingForm(casting: Casting, modifier: Modifier, ready: Boolean, cr
         items(casting.options.size) { index ->
             val checked = index in selected
             Row(Modifier.fillMaxWidth().clickable(enabled = !saving) {
-                selected = ArrayList(selected).apply { if (checked) remove(index) else add(index) }
+                selected = if (checked) selected - index else selected + index
             }.padding(vertical = Spacing.xs)) {
                 Checkbox(checked, null, enabled = !saving)
                 Column(Modifier.weight(1f)) { DetailText(casting.options[index]) }

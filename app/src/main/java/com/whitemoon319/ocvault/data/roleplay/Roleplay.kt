@@ -1,6 +1,7 @@
 package com.whitemoon319.ocvault.data.roleplay
 
 import com.whitemoon319.ocvault.data.model.Era
+import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.data.model.nowMs
 import kotlinx.serialization.Serializable
@@ -62,8 +63,16 @@ internal data class Casting(
     }
     fun freeze(selected: Collection<Int>, scene: String) = RoleplaySession(
         newId(), projectId, ocId, anchor, era,
-        Persona(name, age, options.filterIndexed { index, _ -> index in selected }, scene.trim()), nowMs(),
+        Persona(name, age, selected.toSet().let { indices ->
+            options.filterIndexed { index, _ -> index in indices }
+        }, scene.trim()), nowMs(),
     )
+}
+
+internal fun CharacterArchive.casting(at: SliceAnchor): Casting? {
+    val era = TimelineMath.eraOf(timeline.eras, at.stamp.eraId) ?: return null
+    val slice = (resolve(at) as? SliceResult.Ready)?.value ?: return null
+    return slice.casting(project.id, subject.id, at, era)
 }
 
 internal fun CharacterSlice.casting(projectId: String, ocId: String, at: SliceAnchor, era: Era) =

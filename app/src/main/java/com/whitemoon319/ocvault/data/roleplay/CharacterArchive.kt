@@ -35,16 +35,23 @@ internal sealed interface ArchiveRead {
 }
 
 internal class CharacterSource(private val db: AppDb, private val uid: String) {
+    private suspend fun rows(projectId: String, ocId: String) = db.withTransaction {
+        val timelineId = "timeline-$projectId"
+        val items = db.items()
+        val rows = listOfNotNull(items.get(uid, projectId), items.get(uid, timelineId)) +
+            items.archiveCandidates(uid, projectId, archiveKinds)
+        val ids = rows.mapTo(mutableSetOf(projectId, timelineId, ocId)) { it.id }
+        rows to db.conflicts().openIds().intersect(ids)
+    }
+
+    suspend fun current(projectId: String, ocId: String): ArchiveRead {
+        val (rows, conflicts) = rows(projectId, ocId)
+        return readArchive(projectId, ocId, rows, conflicts)
+    }
+
     fun observe(projectId: String, ocId: String) =
         db.invalidationTracker.createFlow("oc_item", "oc_conflict").map {
-            val timelineId = "timeline-$projectId"
-            db.withTransaction {
-                val items = db.items()
-                val rows = listOfNotNull(items.get(uid, projectId), items.get(uid, timelineId)) +
-                    items.archiveCandidates(uid, projectId, archiveKinds)
-                val ids = rows.mapTo(mutableSetOf(projectId, timelineId, ocId)) { it.id }
-                rows to db.conflicts().openIds().intersect(ids)
-            }
+            rows(projectId, ocId)
         }.distinctUntilChanged().map { (rows, conflicts) ->
             readArchive(projectId, ocId, rows, conflicts)
         }.flowOn(Dispatchers.Default)

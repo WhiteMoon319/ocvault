@@ -40,6 +40,10 @@ class CharacterSliceTest {
 
     @Test fun castingIsAnExplicitSnapshotNotAnArchive() {
         val cast = slice(false).casting("p", "a", SliceAnchor(at), timeline.eras.first())
+        assertEquals(cast, archive.casting(SliceAnchor(at)))
+        assertNotEquals(cast, archive.copy(relations = emptyList()).casting(SliceAnchor(at)))
+        assertNull(archive.casting(SliceAnchor(at.copy(eraId = "removed"))))
+        assertNull(archive.casting(SliceAnchor(Stamp(year = 1))))
         val selected = cast.defaults.filterNot { cast.options[it].text == "柔" }
         val session = cast.freeze(selected, "初见")
         val text = RoleplayPrompt.system(session)
