@@ -166,7 +166,8 @@ private fun ConflictBlock(
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             ActionButton(tr(R.string.conf_keep_local)) { onKeepLocal(c) }
             ActionButton(tr(R.string.conf_keep_server)) { onKeepServer(c) }
-            if (!c.localDeleted && !c.serverDeleted) ActionButton(tr(R.string.conf_keep_both)) { onKeepBoth(c) }
+            if (!c.localDeleted && !c.serverDeleted && ConflictMerge.allowsCopy(c.kind))
+                ActionButton(tr(R.string.conf_keep_both)) { onKeepBoth(c) }
         }
     }
 }

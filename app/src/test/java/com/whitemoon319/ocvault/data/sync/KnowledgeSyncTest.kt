@@ -72,4 +72,11 @@ class KnowledgeSyncTest {
             assertTrue(result.exceptionOrNull() is DavException)
         }
     }
+
+    @Test fun fixedIdsCannotBeCopied() {
+        for (kind in listOf("timeline", "writingLog", "setting", "questionQueue"))
+            assertFalse(ConflictMerge.allowsCopy(kind))
+        assertTrue(ConflictMerge.allowsCopy("knowledge"))
+        assertTrue(ConflictMerge.allowsCopy("article"))
+    }
 }

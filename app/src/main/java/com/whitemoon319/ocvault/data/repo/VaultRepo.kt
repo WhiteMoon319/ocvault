@@ -840,11 +840,13 @@ class VaultRepo(
      */
     suspend fun keepBothConflicts(conflict: ConflictEntity) = db.withTransaction {
         if (conflicts.openFor(conflict.itemId) != conflict) return@withTransaction
+        if (!ConflictMerge.allowsCopy(conflict.kind) || conflict.localDeleted || conflict.serverDeleted)
+            return@withTransaction
         val obj = runCatching {
             json.parseToJsonElement(conflict.localPayload) as? JsonObject
-        }.getOrNull()
+        }.getOrNull() ?: return@withTransaction
 
-        if (obj != null) {
+        run {
             val copyId = newId()
             val map = obj.toMutableMap()
             map["id"] = JsonPrimitive(copyId)
