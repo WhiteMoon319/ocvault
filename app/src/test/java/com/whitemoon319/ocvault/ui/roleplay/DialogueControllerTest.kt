@@ -74,6 +74,49 @@ class DialogueControllerTest {
         active.first { it?.busy == false }!!
     }
 
+    @Test fun proposalsRemainLocalAndBoundToSavedReplyUntilReviewed() = runBlocking {
+        val suggestion = MemoryProposal(MemoryField.attitude, "有些信任")
+        val enabled = chat.copy(session = session.copy(memoryTools = true))
+        for (status in listOf(TurnState.Complete, TurnState.Truncated, TurnState.Failed)) {
+            val controller = DialogueController(this, { _, _ -> pending }, { s, _, text, _ ->
+                assertEquals(SessionMemory(), s.memory)
+                assertEquals("正文", text)
+                true
+            }, storage()) { _, _, _, dialogue, append ->
+                append("前言")
+                dialogue.tools!!.onResult(MemoryResult(null, suggestion))
+                append("正文")
+                status
+            }
+            assertTrue(controller.send(enabled, "早", config, null, true))
+            assertEquals("正文", controller.finished().text)
+            val turn = pending.copy(state = status, reply = "正文")
+            assertNull(storage().suggestion(turn.copy(sessionId = "别场")))
+            assertNull(storage().suggestion(turn.copy(reply = "改写")))
+            if (status == TurnState.Complete) {
+                assertEquals(suggestion, storage().suggestion(turn))
+                controller.dismiss(turn)
+            }
+            assertTrue(disk.isEmpty())
+        }
+    }
+
+    @Test fun toolsRequireBothSessionChoiceAndSendConsent() = runBlocking {
+        var requests = 0
+        val controller = DialogueController(this, { _, _ -> pending }, { _, _, _, _ -> true }) {
+            _, _, _, d, append ->
+            assertNull(d.tools)
+            requests++
+            append("好")
+            TurnState.Complete
+        }
+        controller.send(chat, "早", config, null, true)
+        controller.finished()
+        controller.send(chat.copy(session = session.copy(memoryTools = true)), "早", config, null)
+        controller.finished()
+        assertEquals(2, requests)
+    }
+
     @Test fun stoppingRetainsPartialTextAndRejectsDoubleSubmission() = runBlocking {
         val saved = mutableListOf<RoleplayTurn>()
         val controller = DialogueController(this, { _, _ -> pending }, { _, turn, text, state ->

@@ -1,9 +1,11 @@
 package com.whitemoon319.ocvault.data.roleplay
 
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 
 internal enum class MemoryField { recap, pinned, attitude }
 
+@Serializable
 internal data class MemoryProposal(val field: MemoryField, val text: String) {
     fun preview(notes: SessionMemory): SessionMemory {
         fun append(old: String) = listOf(old, text).filter(String::isNotBlank).joinToString("\n")

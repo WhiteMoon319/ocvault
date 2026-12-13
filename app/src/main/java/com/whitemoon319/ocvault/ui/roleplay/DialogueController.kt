@@ -18,6 +18,7 @@ internal data class Generation(
     val text: String = "",
     val busy: Boolean = true,
     val error: Int? = null,
+    val matches: Int? = null,
 )
 
 /** One paid generation at a time. The UI may leave and reattach without sending again. */
@@ -45,6 +46,8 @@ internal class DialogueController(
     }
 
     fun checkpoint(turn: RoleplayTurn): SavedReply? = recovery?.load(turn)
+    fun suggestion(turn: RoleplayTurn) = recovery?.suggestion(turn)
+    fun dismiss(turn: RoleplayTurn) { recovery?.dismiss(turn) }
 
     suspend fun restoreReply(chat: Transcript, turn: RoleplayTurn): Boolean {
         if (chat.readOnly || turn !in chat.turns || state.value?.busy == true ||
@@ -56,7 +59,9 @@ internal class DialogueController(
         return true
     }
 
-    fun send(chat: Transcript, input: String, config: AiConfig.State, account: String?): Boolean {
+    fun send(
+        chat: Transcript, input: String, config: AiConfig.State, account: String?, allowTools: Boolean = false,
+    ): Boolean {
         if (!scope.isActive || state.value?.busy == true || chat.readOnly ||
             input.isBlank() || input.length > RoleplayPrompt.MAX_INPUT)
             return false
@@ -67,6 +72,7 @@ internal class DialogueController(
             var end = TurnState.Failed
             var failure: Int? = null
             var checkpoint: Job? = null
+            var suggestion: MemoryProposal? = null
             try {
                 val dialogue = withContext(Dispatchers.Default) { RoleplayPrompt.build(session, chat.turns, input) }
                 // Don't lose the pending id if Stop is tapped as the transaction commits.
@@ -74,7 +80,7 @@ internal class DialogueController(
                 val turn = pending ?: throw ApiException(409, "stale", "")
                 state.value = Generation(session.id, turn.id)
                 ensureActive()
-                if (recovery != null) checkpoint = launch {
+                fun watchReply() = if (recovery == null) null else launch {
                     var previous = ""
                     while (isActive) {
                         val text = active.first { it?.text != null && it.text != previous }!!.text
@@ -83,7 +89,16 @@ internal class DialogueController(
                         delay(2000)
                     }
                 }
-                end = generate(config, account, turn.id, dialogue) { part ->
+                checkpoint = watchReply()
+                val tools = if (!allowTools || !session.memoryTools) null else MemoryTools(session, chat.turns) { result ->
+                    // A tool preamble is not the reply. Discard it before the second stream.
+                    suggestion = result.proposal
+                    checkpoint?.cancel()
+                    state.update { it?.copy(text = "", matches = result.hits?.size) }
+                    recovery?.clear(turn)
+                    checkpoint = watchReply()
+                }
+                end = generate(config, account, turn.id, dialogue.copy(tools = tools)) { part ->
                     state.update { current ->
                         if (current?.turnId == turn.id && current.busy) current.copy(text = current.text + part)
                         else current
@@ -101,7 +116,12 @@ internal class DialogueController(
                     pending?.let { turn ->
                         val text = last?.text.orEmpty()
                         val saved = runCatching { finish(session, turn, text, end) }
-                        if (saved.getOrNull() == true) recovery?.clear(turn)
+                        if (saved.getOrNull() == true) {
+                            recovery?.clear(turn)
+                            if (end == TurnState.Complete) suggestion?.let {
+                                recovery?.suggest(turn.copy(reply = text, state = end), it)
+                            }
+                        }
                         else {
                             failure = 409
                             recovery?.save(turn, text, end)

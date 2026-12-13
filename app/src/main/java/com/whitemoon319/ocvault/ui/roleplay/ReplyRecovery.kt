@@ -11,6 +11,13 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.security.MessageDigest
+
+@Serializable
+private data class PendingMemory(val fingerprint: String, val proposal: MemoryProposal)
+
+private fun RoleplayTurn.fingerprint() =
+    MessageDigest.getInstance("SHA-256").digest(Json.encodeToString(this).toByteArray()).joinToString(",")
 
 @Serializable
 internal data class SavedReply(val pending: RoleplayTurn, val text: String, val state: TurnState)
@@ -37,13 +44,27 @@ internal class ReplyRecovery(
 
     fun clear(turn: RoleplayTurn) = write(turn.id, null)
 
+    fun suggest(turn: RoleplayTurn, proposal: MemoryProposal) {
+        if (turn.state != TurnState.Complete || turn.reply.isBlank()) return
+        write("proposal/${turn.id}", Json.encodeToString(PendingMemory(turn.fingerprint(), proposal)))
+    }
+
+    fun suggestion(turn: RoleplayTurn): MemoryProposal? {
+        if (turn.state != TurnState.Complete) return null
+        val raw = read("proposal/${turn.id}") ?: return null
+        val draft = runCatching { Json.decodeFromString<PendingMemory>(raw) }.getOrNull() ?: return null
+        return draft.proposal.takeIf { draft.fingerprint == turn.fingerprint() }
+    }
+
+    fun dismiss(turn: RoleplayTurn) = write("proposal/${turn.id}", null)
+
     companion object {
         fun create(app: OcApp, scope: CoroutineScope): ReplyRecovery {
             val uid = app.repo.uid
             val prefs = app.getSharedPreferences("dialogue_recovery_$uid", Context.MODE_PRIVATE)
             scope.launch {
                 app.db.items().deletedIds(uid, Kind.RoleplayTurn.wire).distinctUntilChanged().collect { ids ->
-                    val obsolete = ids.filter { prefs.contains(it) }
+                    val obsolete = ids.flatMap { listOf(it, "proposal/$it") }.filter { prefs.contains(it) }
                     if (obsolete.isNotEmpty()) prefs.edit { obsolete.forEach { remove(it) } }
                 }
             }
