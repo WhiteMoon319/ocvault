@@ -1,0 +1,83 @@
+package com.whitemoon319.ocvault.data.roleplay
+
+import com.whitemoon319.ocvault.data.db.ItemEntity
+import com.whitemoon319.ocvault.data.model.*
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import org.junit.Assert.*
+import org.junit.Test
+
+class CharacterSliceTest {
+    private val at = Stamp(year = 20)
+    private val old = Stamp(year = 19)
+    private val future = Stamp(year = 21)
+    private val a = Oc(id = "a", projectId = "p", name = "小林", birth = Stamp(year = 5),
+        gallery = listOf("binary"), fields = listOf(OcField("1", "语气", "慢"), OcField("2", "语气", "柔")))
+    private val events = listOf(
+        TimelineEvent(id = "1", stamp = old, actorIds = listOf("a"), action = "出发", note = "秘密"),
+        TimelineEvent(id = "2", stamp = at, overrides = mapOf("a" to mapOf("f:1" to "快"),
+            "b" to mapOf("name" to "新名"), "w" to mapOf("title" to "新城"))),
+        TimelineEvent(id = "3", stamp = at, overrides = mapOf("a" to mapOf("role" to "医师"))),
+        TimelineEvent(id = "4", stamp = future, actorIds = listOf("a"), action = "未来"),
+    )
+    private inline fun <reified T> row(id: String, kind: Kind, value: T) =
+        ItemEntity("local", id, kind.wire, payload = Json.encodeToString(value))
+    private val timeline = Timeline("p", events = events)
+    private val rows = listOf(
+        row("p", Kind.Project, Project(id = "p")), row("a", Kind.Oc, a),
+        row("b", Kind.Oc, Oc(id = "b", name = "旧名", projectId = "p")),
+        row("timeline-p", Kind.Timeline, timeline),
+        row("r", Kind.Relation, Relation("r", "p", "b", "a", fromView = "秘密", toView = "信任", since = at)),
+        row("s", Kind.Relation, Relation("s", "p", "a", "b", until = at)),
+        row("w", Kind.World, WorldEntry("w", "p", parentId = "parent", linkedOcIds = listOf("a"), founded = at)),
+        row("parent", Kind.World, WorldEntry("parent", "p", title = "国家")),
+        row("doc", Kind.Article, Article("doc", "p", title = "生平", linkedOcIds = listOf("a"), body = "秘密")),
+        row("q", Kind.Answer, AnswerLog("q", "other", ocId = "a", answer = "秘密")),
+    )
+    private val archive = (readArchive("p", "a", rows, emptySet()) as ArchiveRead.Ready).archive
+    private fun slice(before: Boolean) =
+        (archive.resolve(SliceAnchor(at, before)) as SliceResult.Ready).value
+
+    @Test fun excludesWholeMomentAndReversesIntervalEdges() {
+        val before = slice(true)
+        assertEquals("主角", before.role)
+        assertEquals("旧名", before.relations.single().name)
+        assertEquals("国家", before.worlds.single().title)
+        assertEquals(listOf("出发"), before.experiences.map { it.action })
+        val after = slice(false)
+        assertEquals("医师", after.role)
+        assertEquals(15, after.age)
+        assertEquals(listOf("快", "柔"), after.fields.map { it.value })
+        assertEquals("新名", after.relations.single().name)
+        assertEquals("信任", after.relations.single().view)
+        assertEquals("新城", after.worlds.first().title)
+        assertEquals(3, after.experiences.size)
+        assertFalse("秘密" in after.toString() || "未来" in after.toString())
+        assertTrue(after.articleTitles.isEmpty())
+        assertTrue(archive.answers.isEmpty() && archive.subject.gallery.isEmpty())
+    }
+
+    @Test fun invalidSourcesNeverFallBackToBasicProfile() {
+        assertEquals(ArchiveRead.Conflict, readArchive("p", "a", rows, setOf("timeline-p")))
+        assertEquals(ArchiveRead.TimelineError, readArchive("p", "a", rows.map {
+            if (it.kind == "timeline") it.copy(payload = "{") else it
+        }, emptySet()))
+        assertEquals(ArchiveRead.Unavailable, readArchive("p", "a", rows.map {
+            if (it.id == "a") it.copy(deleted = true) else it
+        }, emptySet()))
+        assertTrue(archive.resolve(SliceAnchor(at.copy(eraId = "lost"))) is SliceResult.Blocked)
+        assertTrue(archive.resolve(SliceAnchor(at.copy(year = Long.MAX_VALUE))) is SliceResult.Blocked)
+    }
+
+    @Test fun lifecycleAndCalendarBoundaries() {
+        val second = Era("second", "新历", 20)
+        val clock = SliceClock(timeline.eras + second, SliceAnchor(Stamp("second", 1)))
+        assertTrue(clock.includes(at))
+        assertFalse(clock.includes(future))
+        assertFalse(clock.active(old, at.copy(eraId = "lost")))
+        assertTrue(archive.resolve(SliceAnchor(a.birth!!, true)) is SliceResult.Blocked)
+        val dead = archive.copy(subject = a.copy(death = at))
+        assertTrue(dead.resolve(SliceAnchor(at)) is SliceResult.Blocked)
+        assertTrue(dead.resolve(SliceAnchor(at, true)) is SliceResult.Ready)
+    }
+}
