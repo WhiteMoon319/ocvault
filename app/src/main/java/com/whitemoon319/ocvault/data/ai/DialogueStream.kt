@@ -1,0 +1,94 @@
+package com.whitemoon319.ocvault.data.ai
+
+import com.whitemoon319.ocvault.data.roleplay.Dialogue
+import com.whitemoon319.ocvault.data.roleplay.RoleplayPrompt
+import com.whitemoon319.ocvault.data.roleplay.TurnState
+import java.io.IOException
+import kotlinx.serialization.json.*
+import okio.BufferedSource
+
+internal fun Dialogue.payload(customModel: String?) = buildJsonObject {
+    put("model", customModel ?: "auto")
+    put("stream", true)
+    put("max_tokens", 2048)
+    if (customModel == null) put("system", system)
+    putJsonArray("messages") {
+        fun line(role: String, text: String) = addJsonObject {
+            put("role", role)
+            put("content", text)
+        }
+        if (customModel != null) line("system", system)
+        history.forEach {
+            line("user", it.input)
+            line("assistant", it.reply)
+        }
+        line("user", input)
+    }
+}
+
+private fun JsonObject.string(key: String) = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
+
+/** Consume SSE events, not TCP packets. Never expose thinking, tools or error bodies as dialogue. */
+internal fun readDialogue(source: BufferedSource, custom: Boolean, append: (String) -> Unit): TurnState {
+    var count = 0
+    var visible = false
+    var truncated = false
+    var finished = false
+    fun text(delta: String?) {
+        if (delta.isNullOrEmpty()) return
+        count += delta.length
+        if (count > RoleplayPrompt.MAX_REPLY) throw IOException("reply_limit")
+        if (delta.isNotBlank()) visible = true
+        append(delta)
+    }
+    fun event(data: String) {
+        if (custom && data == "[DONE]") {
+            finished = true
+            return
+        }
+        val obj = Json.parseToJsonElement(data).jsonObject
+        if ("error" in obj) throw IOException("stream_error")
+        if (custom) {
+            val choices = obj.getValue("choices").jsonArray
+            val choice = choices.firstOrNull()?.jsonObject ?: return
+            text((choice["delta"] as? JsonObject)?.string("content"))
+            when (choice.string("finish_reason")) {
+                "length" -> truncated = true
+                "stop", null -> Unit
+                else -> throw IOException("unexpected_finish")
+            }
+        } else when (obj.string("type")) {
+            "content_block_start" -> {
+                val block = obj.getValue("content_block").jsonObject
+                if (block.string("type") == "text") text(block.string("text"))
+            }
+            "content_block_delta" -> {
+                val delta = obj.getValue("delta").jsonObject
+                if (delta.string("type") == "text_delta") text(delta.string("text"))
+            }
+            "message_delta" -> when (obj.getValue("delta").jsonObject.string("stop_reason")) {
+                "max_tokens", "model_context_window_exceeded" -> truncated = true
+                "end_turn", "stop_sequence", null -> Unit
+                else -> throw IOException("unexpected_finish")
+            }
+            "message_stop" -> finished = true
+            "error" -> throw IOException("stream_error")
+        }
+    }
+
+    val data = StringBuilder()
+    while (!finished && !source.exhausted()) {
+        val line = source.readUtf8LineStrict(256L * 1024)
+        if (line.isEmpty() && data.isNotEmpty()) {
+            event(data.toString().trim())
+            data.clear()
+        } else if (line.startsWith("data:")) {
+            if (data.isNotEmpty()) data.append('\n')
+            data.append(line.substring(5).removePrefix(" "))
+            if (data.length > 256 * 1024) throw IOException("event_limit")
+        }
+    }
+    if (!finished && data.isNotEmpty()) event(data.toString().trim())
+    if (!finished || !visible) throw IOException("incomplete_stream")
+    return if (truncated) TurnState.Truncated else TurnState.Complete
+}
