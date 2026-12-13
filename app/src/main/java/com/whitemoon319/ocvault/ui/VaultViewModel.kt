@@ -317,6 +317,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     val timelineEditor = TimelineEditor(repo, scope, _timeline)
     val sync = SyncController(app as OcApp, scope, currentProjectId, _timeline, timelineEditor, ::reloadSyncedSettings)
     val ai = AiController(app as OcApp, scope, currentProjectId, timeline, ocs, answers)
+    internal val archiveLint = com.whitemoon319.ocvault.ui.roleplay.ArchiveLintController(app as OcApp, scope)
 
     init {
         scope.launch {
