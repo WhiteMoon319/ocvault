@@ -61,6 +61,16 @@ interface ItemDao {
     @Query("SELECT * FROM oc_item WHERE ownerUid = :uid AND kind = :kind AND deleted = 0")
     suspend fun listKind(uid: String, kind: String): List<ItemEntity>
 
+    // 老版 SQLite 不依赖 JSON1。这里只粗筛，转义或缺少归属字段时留给 Kotlin 核验。
+    @Query("""
+        SELECT * FROM oc_item
+        WHERE ownerUid = :uid AND deleted = 0 AND kind IN (:kinds)
+          AND (instr(payload, :projectId) > 0 OR instr(payload, '"projectId"') = 0
+               OR instr(payload, char(92) || 'u') > 0)
+        ORDER BY kind, id
+    """)
+    suspend fun archiveCandidates(uid: String, projectId: String, kinds: List<String>): List<ItemEntity>
+
     /**
      * 整档导出用：所有未删的记录。
      *
@@ -170,6 +180,9 @@ interface ConflictDao {
     /** 一次性取未处理的冲突。同步开始时用来清理「内容其实一样」的历史假冲突 */
     @Query("SELECT * FROM oc_conflict WHERE resolved = 0")
     suspend fun listOpen(): List<ConflictEntity>
+
+    @Query("SELECT itemId FROM oc_conflict WHERE resolved = 0")
+    suspend fun openIds(): List<String>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(conflict: ConflictEntity)

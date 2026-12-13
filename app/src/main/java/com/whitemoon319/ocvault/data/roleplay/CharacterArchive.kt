@@ -5,6 +5,7 @@ import com.whitemoon319.ocvault.data.db.AppDb
 import com.whitemoon319.ocvault.data.db.ItemEntity
 import com.whitemoon319.ocvault.data.model.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
@@ -37,16 +38,20 @@ internal class CharacterSource(private val db: AppDb, private val uid: String) {
     fun observe(projectId: String, ocId: String) =
         db.invalidationTracker.createFlow("oc_item", "oc_conflict").map {
             val timelineId = "timeline-$projectId"
-            val (rows, conflicts) = db.withTransaction {
+            db.withTransaction {
                 val items = db.items()
                 val rows = listOfNotNull(items.get(uid, projectId), items.get(uid, timelineId)) +
-                    listOf(Kind.Oc, Kind.Relation, Kind.World, Kind.Article, Kind.Answer, Kind.Knowledge)
-                        .flatMap { items.listKind(uid, it.wire) }
-                rows to db.conflicts().listOpen().mapTo(mutableSetOf()) { it.itemId }
+                    items.archiveCandidates(uid, projectId, archiveKinds)
+                val ids = rows.mapTo(mutableSetOf(projectId, timelineId, ocId)) { it.id }
+                rows to db.conflicts().openIds().intersect(ids)
             }
+        }.distinctUntilChanged().map { (rows, conflicts) ->
             readArchive(projectId, ocId, rows, conflicts)
         }.flowOn(Dispatchers.Default)
 }
+
+private val archiveKinds = listOf(Kind.Oc, Kind.Relation, Kind.World, Kind.Article, Kind.Answer, Kind.Knowledge)
+    .map { it.wire }
 
 private val archiveJson = Json { ignoreUnknownKeys = true }
 
