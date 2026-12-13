@@ -1,6 +1,7 @@
 package com.whitemoon319.ocvault.ui.roleplay
 
 import android.content.Context
+import androidx.core.content.edit
 import com.whitemoon319.ocvault.OcApp
 import com.whitemoon319.ocvault.data.model.Kind
 import com.whitemoon319.ocvault.data.roleplay.*
@@ -43,11 +44,11 @@ internal class ReplyRecovery(
             scope.launch {
                 app.db.items().deletedIds(uid, Kind.RoleplayTurn.wire).distinctUntilChanged().collect { ids ->
                     val obsolete = ids.filter { prefs.contains(it) }
-                    if (obsolete.isNotEmpty()) prefs.edit().also { edit -> obsolete.forEach { edit.remove(it) } }.apply()
+                    if (obsolete.isNotEmpty()) prefs.edit { obsolete.forEach { remove(it) } }
                 }
             }
             return ReplyRecovery({ prefs.getString(it, null) }) { id, data ->
-                prefs.edit().putString(id, data).apply()
+                prefs.edit { putString(id, data) }
             }
         }
     }

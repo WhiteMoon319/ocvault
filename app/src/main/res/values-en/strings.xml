@@ -1596,10 +1596,10 @@
     <string name="rp_unsaved_partial_lit">An interrupted reply was saved on this device. Restoring it will sync the fragment but exclude it from future turns.</string>
     <string name="rp_save_reply">Restore to chat</string>
     <string name="rp_save_reply_lit">Restore to chat</string>
-    <string name="rp_restore">Restore the setup, memory and %2$d turns deleted with “%1$s”?</string>
-    <string name="rp_restore_lit">Restore the setup, memory and %2$d turns deleted with “%1$s”?</string>
+    <string name="rp_restore">Restore “%1$s” with its setup and memory?\nTurns to restore · %2$d</string>
+    <string name="rp_restore_lit">Restore “%1$s” with its setup and memory?\nTurns to restore · %2$d</string>
     <string name="rp_restore_failed">Check that the project still exists, resolve conflicts and check the trash again.</string>
     <string name="rp_restore_failed_lit">Check that the project still exists, resolve conflicts and check the trash again.</string>
-    <string name="rp_history_limit">Using the latest %1$d of %2$d turns. Long replies may be shortened. Bookmark important details.</string>
-    <string name="rp_history_limit_lit">Using the latest %1$d of %2$d turns. Long replies may be shortened. Bookmark important details.</string>
+    <string name="rp_history_limit">Recent turns included · %1$d/%2$d. Long replies may be shortened. Bookmark important details.</string>
+    <string name="rp_history_limit_lit">Recent turns included · %1$d/%2$d. Long replies may be shortened. Bookmark important details.</string>
 </resources>
