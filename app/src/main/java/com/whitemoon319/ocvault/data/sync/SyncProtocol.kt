@@ -1,12 +1,15 @@
 package com.whitemoon319.ocvault.data.sync
 
 import com.whitemoon319.ocvault.data.db.ItemEntity
+import com.whitemoon319.ocvault.data.model.Kind
 import com.whitemoon319.ocvault.data.net.SyncOp
 import com.whitemoon319.ocvault.data.net.SyncOpResult
 import com.whitemoon319.ocvault.data.net.SyncStatResponse
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+
+internal fun SyncStatResponse.canPush(kind: String) = kind != Kind.Knowledge.wire || kind in kinds
 
 internal fun SyncStatResponse.pushProtocol(): Int = when {
     2 in protocols -> 2

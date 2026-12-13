@@ -24,18 +24,20 @@ data class SyncReport(
     val conflicts: Int = 0,
     val error: String? = null,
     val pendingTarget: String? = null,
+    val deferred: Int = 0,
 ) {
-    val ok: Boolean get() = error == null
+    val ok: Boolean get() = error == null && deferred == 0
 
     /** 一句话摘要，给设置页那行 InfoRow 用 */
     val summary: String
-        get() = if (!ok) {
+        get() = if (error != null) {
             error.orEmpty()
         } else {
             buildList {
                 if (pushed > 0) add("推 $pushed")
                 if (pulled > 0) add("拉 $pulled")
                 if (conflicts > 0) add("冲突 $conflicts")
+                if (deferred > 0) add("服务端待升级，$deferred 条角色认知仍留在本机待推送")
             }.joinToString(" · ").ifEmpty { "已是最新" }
         }
 }
@@ -120,7 +122,7 @@ class SyncEngine(
             pushed = p.pushed
             conflicts = p.conflicts
             pulled = pull(transport).pulled
-            return SyncReport(pushed = pushed, pulled = pulled, conflicts = conflicts)
+            return SyncReport(pushed = pushed, pulled = pulled, conflicts = conflicts, deferred = p.deferred)
         /*
          * 取消不算同步失败。
          *
@@ -147,7 +149,7 @@ class SyncEngine(
 
     /* ═════════════════════ ① 推 ═════════════════════ */
 
-    private data class PushOutcome(val pushed: Int, val conflicts: Int)
+    private data class PushOutcome(val pushed: Int, val conflicts: Int, val deferred: Int = 0)
 
     /**
      * 把本地 dirty 的记录送上去。
@@ -166,6 +168,8 @@ class SyncEngine(
         val dirty = repo.dirtyItems()
         if (dirty.isEmpty()) return PushOutcome(0, 0)
         val stat = transport.capabilities()
+        val pending = dirty.filter { stat.canPush(it.kind) }
+        if (pending.isEmpty()) return PushOutcome(0, 0, dirty.size)
         val v2 = stat.pushProtocol() == 2
         val limit = stat.maxPushOps.coerceIn(1, MAX_OPS_PER_PUSH)
         val batch = mutableListOf<ItemEntity>()
@@ -211,7 +215,7 @@ class SyncEngine(
 
         withContext(Dispatchers.Default) {
             var bytes = 0L
-            for (row in dirty) {
+            for (row in pending) {
                 val base = if (v2) repo.syncStore.baseFor(row) else null
                 val op = row.toSyncOp(base)
                 val size = op.encodedBytes()
@@ -226,7 +230,7 @@ class SyncEngine(
             flush()
         }
         repo.syncStore.savePushed(nowMs())
-        return PushOutcome(pushed, conflicts)
+        return PushOutcome(pushed, conflicts, dirty.size - pending.size)
     }
 
     /* ═════════════════════ ② 拉 ═════════════════════ */

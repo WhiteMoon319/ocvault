@@ -77,6 +77,7 @@ data class SyncPullResponse(
 
 @Serializable
 data class SyncStatResponse(
+    val kinds: List<String> = emptyList(),
     val records: Int = 0,
     val protocols: List<Int> = listOf(1),
     val maxPushOps: Int = 200,
