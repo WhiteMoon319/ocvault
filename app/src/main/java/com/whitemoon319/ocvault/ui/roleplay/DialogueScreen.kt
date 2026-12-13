@@ -31,7 +31,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 @Composable
 internal fun DialogueScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) = key(id) {
     val controller = vm.dialogue
-    val observed = remember { controller.store.observe(id).map { true to it } }
+    val observed = remember { vm.roleplay.observe(id).map { true to it } }
     val read by observed.collectAsStateWithLifecycle(false to null)
     val chat = read.second
     val active by controller.active.collectAsStateWithLifecycle()

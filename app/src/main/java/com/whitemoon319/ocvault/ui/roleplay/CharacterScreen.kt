@@ -109,7 +109,7 @@ private fun CharacterContent(
     val reviewTab = panel == Panel.Review
     val play = panel == Panel.Play
     val history = if (play) remember(archive.project.id, archive.subject.id) {
-        vm.dialogue.store.sessions(archive.project.id, archive.subject.id)
+        vm.roleplay.sessions(archive.project.id, archive.subject.id)
     }.collectAsStateWithLifecycle(initialValue = null).value else null
     val generating = if (play) vm.dialogue.active.collectAsStateWithLifecycle().value else null
     val busyId = generating?.takeIf { it.busy }?.sessionId
@@ -219,7 +219,7 @@ private fun CharacterContent(
                 OcTextButtonEx(tr(R.string.label_delete), {
                     saving = true
                     scope.launch {
-                        failed = !runCatching { vm.dialogue.store.remove(target) }.getOrDefault(false)
+                        failed = !runCatching { vm.roleplay.remove(target) }.getOrDefault(false)
                         if (!failed) removing = null
                         saving = false
                     }

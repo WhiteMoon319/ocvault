@@ -130,7 +130,7 @@ internal fun CastingScreen(
                 body.padding(Spacing.listHorizontal))
         } else {
             CastingForm(casting, body, loaded) { session ->
-                vm.dialogue.store.create(session, casting).also { if (it) onCreated(session.id) }
+                vm.roleplay.create(session, casting).also { if (it) onCreated(session.id) }
             }
         }
     }

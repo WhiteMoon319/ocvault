@@ -20,8 +20,18 @@ internal data class Generation(
 )
 
 /** One paid generation at a time. The UI may leave and reattach without sending again. */
-internal class DialogueController(private val app: OcApp, private val scope: CoroutineScope) {
-    val store = app.repo.roleplay
+internal class DialogueController(
+    private val scope: CoroutineScope,
+    private val begin: suspend (Transcript, String) -> RoleplayTurn?,
+    private val finish: suspend (RoleplaySession, RoleplayTurn, String, TurnState) -> Boolean,
+    private val generate: suspend (AiConfig.State, String?, String, Dialogue, (String) -> Unit) -> TurnState,
+) {
+    constructor(app: OcApp, scope: CoroutineScope) : this(
+        scope, app.repo.roleplay::begin, app.repo.roleplay::finish,
+        { config, account, id, dialogue, append ->
+            RoleplayClient.send(app, config, account, id, dialogue, append)
+        },
+    )
     private val state = MutableStateFlow<Generation?>(null)
     val active = state.asStateFlow()
     private var job: Job? = null
@@ -31,22 +41,23 @@ internal class DialogueController(private val app: OcApp, private val scope: Cor
     }
 
     fun send(chat: Transcript, input: String, config: AiConfig.State, account: String?): Boolean {
-        if (state.value?.busy == true || chat.blocked || input.isBlank() || input.length > RoleplayPrompt.MAX_INPUT)
+        if (!scope.isActive || state.value?.busy == true || chat.blocked ||
+            input.isBlank() || input.length > RoleplayPrompt.MAX_INPUT)
             return false
         val session = chat.session
         state.value = Generation(session.id)
-        job = scope.launch {
+        job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             var pending: RoleplayTurn? = null
             var end = TurnState.Failed
             var failure: Int? = null
             try {
                 val dialogue = withContext(Dispatchers.Default) { RoleplayPrompt.build(session, chat.turns, input) }
                 // Don't lose the pending id if Stop is tapped as the transaction commits.
-                withContext(NonCancellable) { pending = store.begin(chat, input) }
+                withContext(NonCancellable) { pending = begin(chat, input) }
                 val turn = pending ?: throw ApiException(409, "stale", "")
                 state.value = Generation(session.id, turn.id)
                 ensureActive()
-                end = RoleplayClient.send(app, config, account, turn.id, dialogue) { part ->
+                end = generate(config, account, turn.id, dialogue) { part ->
                     state.update { current ->
                         if (current?.turnId == turn.id && current.busy) current.copy(text = current.text + part)
                         else current
@@ -61,7 +72,7 @@ internal class DialogueController(private val app: OcApp, private val scope: Cor
                 withContext(NonCancellable) {
                     val last = state.value
                     pending?.let { turn ->
-                        val saved = runCatching { store.finish(session, turn, last?.text.orEmpty(), end) }
+                        val saved = runCatching { finish(session, turn, last?.text.orEmpty(), end) }
                         if (saved.getOrNull() != true) failure = 409
                     }
                     state.value = last?.copy(busy = false, error = failure)
