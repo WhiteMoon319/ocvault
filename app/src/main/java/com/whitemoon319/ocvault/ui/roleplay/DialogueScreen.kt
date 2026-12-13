@@ -45,6 +45,9 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
     var useTools by remember(session?.memoryTools, config, account?.userId) {
         mutableStateOf(session?.memoryTools == true)
     }
+    var useLookup by remember(session?.lookup, config, account?.userId) {
+        mutableStateOf(!session?.lookup.isNullOrEmpty())
+    }
     val changes = chat?.takeUnless { it.archived }?.let { observeChanges(vm, it.session) }
     val name = session?.persona?.name?.ifBlank { tr(R.string.label_untitled) } ?: tr(R.string.rp_session)
     Scaffold(contentWindowInsets = WindowInsets(0,0,0,0), containerColor = MaterialTheme.colorScheme.background,
@@ -70,7 +73,8 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
                 Conversation(chat, active, config, account?.userId, vm.dialogueDrafts, controller, Modifier.weight(1f), onStop = { controller.stop(id) },
                     onPin = { excerpt = it },
                     useTools = useTools, setTools = { useTools = it }, save = vm.roleplay::updateMemory,
-                    onSend = { input -> controller.send(chat, input, config, account?.userId, useTools) })
+                    useLookup = useLookup, setLookup = { useLookup = it },
+                    onSend = { input -> controller.send(chat, input, config, account?.userId, useTools, useLookup) })
             }
         }
     }
@@ -87,6 +91,9 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
                 if (session.memoryTools && !chat.archived) {
                     MemoryToolChoice(useTools, active?.busy != true, temporary = true) { useTools = it }
                 }
+                if (session.lookup.isNotEmpty() && !chat.archived) {
+                    LookupChoice(session, useLookup, active?.busy != true) { useLookup = it }
+                }
                 changes?.let { diff ->
                     ChangedDetails(session, diff) {
                         details = false
@@ -95,7 +102,12 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
                 }
                 session.persona.age?.let { Hint(tr(R.string.slice_age, it)) }
                 IdentityDetails(session)
+                if (session.lookup.isNotEmpty()) SectionTitle(tr(R.string.rp_lookup_always))
                 session.persona.details.forEach { DetailText(it, session.identity.contact?.id) }
+                if (session.lookup.isNotEmpty()) {
+                    SectionTitle(tr(R.string.rp_lookup_mode))
+                    session.lookup.forEach { DetailText(it, session.identity.contact?.id) }
+                }
             }
         },
         confirmButton = { OcTextButtonEx(tr(R.string.ed_close), { details = false }) },
@@ -107,6 +119,7 @@ private fun Conversation(
     chat: Transcript, active: Generation?, config: AiConfig.State, account: String?,
     drafts: DialogueDrafts, controller: DialogueController, modifier: Modifier,
     useTools: Boolean, setTools: (Boolean) -> Unit,
+    useLookup: Boolean, setLookup: (Boolean) -> Unit,
     save: suspend (RoleplaySession, SessionMemory) -> Boolean,
     onStop: () -> Unit, onPin: (String) -> Unit, onSend: (String) -> Boolean,
 ) {
@@ -131,7 +144,7 @@ private fun Conversation(
     val input = drafts[session.id]
     DisposableEffect(session.id) { onDispose { drafts.flush(session.id) } }
     // Provider changes, restarts and new snapshots require explicit confirmation again.
-    var confirmed by remember(session, config, account, useTools) { mutableStateOf(false) }
+    var confirmed by remember(session, config, account, useTools, useLookup) { mutableStateOf(false) }
     var confirming by remember(session, config, account, chat.turns) { mutableStateOf(false) }
     val inserting = mine?.busy == true && mine.turnId == null
     fun submit() {
@@ -153,7 +166,7 @@ private fun Conversation(
                     401, 403 -> R.string.rp_unavailable
                     402, 429 -> R.string.rp_quota
                     409 -> R.string.rp_stale
-                    else -> if (useTools) R.string.rp_tools_retry else R.string.rp_failed
+                    else -> if (useTools || useLookup) R.string.rp_tools_retry else R.string.rp_failed
                 }), color = MaterialTheme.colorScheme.error)
                 history.limited -> Hint(tr(R.string.rp_history_limit, history.turns.size, history.total))
                 else -> Hint(tr(R.string.slice_lint_provider, provider))
@@ -182,6 +195,7 @@ private fun Conversation(
                 if (history.limited) Hint(tr(R.string.rp_history_limit, history.turns.size, history.total))
                 if (session.memory != SessionMemory()) Hint(tr(R.string.rp_mem_notice))
                 if (session.memoryTools) MemoryToolChoice(useTools, !busy, temporary = true, setTools)
+                if (session.lookup.isNotEmpty()) LookupChoice(session, useLookup, !busy, setLookup)
             }
         },
         confirmButton = { OcTextButtonEx(tr(R.string.rp_send), ::submit) },
@@ -231,7 +245,12 @@ private fun History(
                     val user = chat.session.identity.contact?.name ?: tr(R.string.rp_you)
                     Bubble(user, turn.input, true)
                     if (reply.isNotEmpty()) Bubble(name, reply, false)
-                    if (live?.turnId == turn.id) live.matches?.let { Hint(tr(R.string.rp_tools_matches, it)) }
+                    if (live?.turnId == turn.id) {
+                        live.matches?.let { Hint(tr(R.string.rp_tools_matches, it)) }
+                        live.lookups.forEach { (kind, count) ->
+                            Hint(tr(R.string.rp_lookup_matches, sliceToolName(kind), count))
+                        }
+                    }
                     if (writing) Hint(tr(R.string.rp_writing))
                     else if (checkpoint != null && !chat.archived) {
                         val scope = rememberCoroutineScope()
