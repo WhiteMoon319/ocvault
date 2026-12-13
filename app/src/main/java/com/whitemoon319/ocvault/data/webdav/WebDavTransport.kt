@@ -81,7 +81,10 @@ class WebDavTransport internal constructor(
             /* 现有那份（可能没有） */
             val response = client.getVersioned(path)
             val existingBytes = response?.first
-            val existing = existingBytes?.let { parseRecord(it) }
+            val existing = existingBytes?.let {
+                parseRecord(it)?.takeIf { record -> record.id == op.id && record.kind == op.kind }
+                    ?: throw DavException(409, "远端记录损坏或不匹配，已停止写入")
+            }
             val existingEtag = response?.second
 
             if (existing != null && existing.rev != op.baseRev) {
@@ -102,6 +105,9 @@ class WebDavTransport internal constructor(
                 continue
             }
 
+            if (existing != null && (existingEtag.isNullOrBlank() || existingEtag.startsWith("W/"))) {
+                throw DavException(409, "WebDAV 未提供可用于条件写入的 ETag，已停止覆盖")
+            }
             val nextRev = op.baseRev + 1
             val record = SyncRecord(
                 id = op.id,

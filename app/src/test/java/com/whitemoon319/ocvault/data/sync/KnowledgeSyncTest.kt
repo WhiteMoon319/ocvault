@@ -55,4 +55,21 @@ class KnowledgeSyncTest {
         first.push("a", listOf(row.copy(rev = 1, deleted = true).toSyncOp(null)))
         assertTrue(second.pull(1, 100).changes.single().deleted)
     }
+
+    @Test fun existingFilesRequireStrongEtags() = runBlocking {
+        for (tag in listOf(null, "", "W/\"old\"")) {
+            val client = object : DavFiles {
+                override suspend fun list(path: String) = emptyList<DavEntry>()
+                override suspend fun get(path: String) = error("unexpected GET")
+                override suspend fun getVersioned(path: String) =
+                    """{"id":"a","kind":"knowledge","rev":1}""".toByteArray() to tag
+                override suspend fun put(path: String, bytes: ByteArray, ifMatch: String?, createOnly: Boolean) =
+                    error("unsafe PUT")
+            }
+            val dav = WebDavTransport(client, { "" }, { _, _ -> })
+            val row = ItemEntity("local", "a", "knowledge", rev = 1)
+            val result = runCatching { dav.push("a", listOf(row.toSyncOp(null))) }
+            assertTrue(result.exceptionOrNull() is DavException)
+        }
+    }
 }
