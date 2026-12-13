@@ -1599,6 +1599,14 @@
     <string name="rp_diff_new_lit">据新录另起一卷</string>
     <string name="rp_diff_scope">原会话保留不变。仅预选可确认未变化的条目，请重新核对身份和资料。不会复制历史和记忆。</string>
     <string name="rp_diff_scope_lit">旧卷如故。唯未改之录先取，身份与所用仍请审定。旧谈旧忆不随。</string>
+    <string name="rp_all">全部会话</string>
+    <string name="rp_all_lit">旧谈总览</string>
+    <string name="rp_all_hint">按最近对话排列，搜索本企划的历史记录</string>
+    <string name="rp_all_hint_lit">依近谈为序，可寻本卷旧语</string>
+    <string name="rp_find">搜索角色、身份、开场或对话正文</string>
+    <string name="rp_find_lit">寻人物、身份、开篇或往来言语</string>
+    <string name="rp_created">创建于 %1$s</string>
+    <string name="rp_created_lit">始于 %1$s</string>
     <string name="rp_archived">角色已移出本企划或暂不可用。可查看历史，角色恢复后可继续对话。</string>
     <string name="rp_archived_lit">人物已离本卷或暂缺。旧谈可阅，待其归来再续。</string>
     <string name="rp_unsaved_full">这条完整回复仅保存在本机。恢复后会同步并计入后续对话，无需再次请求 AI。</string>

@@ -1580,6 +1580,14 @@
     <string name="rp_diff_new_lit">Start with updated details</string>
     <string name="rp_diff_scope">Your original chat stays intact. Only verified unchanged details are preselected. Check identity and details. History and memory stay behind.</string>
     <string name="rp_diff_scope_lit">Your original chat stays intact. Only verified unchanged details are preselected. Check identity and details. History and memory stay behind.</string>
+    <string name="rp_all">All chats</string>
+    <string name="rp_all_lit">All chats</string>
+    <string name="rp_all_hint">Search this project, sorted by latest exchange</string>
+    <string name="rp_all_hint_lit">Search this project, sorted by latest exchange</string>
+    <string name="rp_find">Search characters, identities, scenes or messages</string>
+    <string name="rp_find_lit">Search characters, identities, scenes or messages</string>
+    <string name="rp_created">Created %1$s</string>
+    <string name="rp_created_lit">Created %1$s</string>
     <string name="rp_archived">This character is unavailable in this project. History is read-only until the character returns.</string>
     <string name="rp_archived_lit">This character is unavailable in this project. History is read-only until the character returns.</string>
     <string name="rp_unsaved_full">This full reply is local only. Restore it to sync and include it in future turns without a new AI request.</string>

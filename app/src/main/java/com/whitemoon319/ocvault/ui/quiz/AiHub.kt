@@ -106,13 +106,16 @@ internal fun AiHub(vm: VaultViewModel, navigate: (String) -> Unit) {
                     }
                 }
             }
-            if (recent.isNotEmpty()) item {
+            if (sessions.any { it.projectId == projectId }) item {
                 ToolGroup(R.string.rp_hub_recent) {
                     recent.forEach { session ->
                         val scene = session.persona.scene.ifBlank { moment(session) }
                         ToolRow(Icons.Outlined.History, session.persona.name.ifBlank { tr(R.string.label_untitled) },
                             if (active?.sessionId == session.id && active?.busy == true) tr(R.string.rp_writing)
                             else scene) { navigate("dialogue/${Uri.encode(session.id)}") }
+                    }
+                    ToolRow(Icons.Outlined.ManageSearch, R.string.rp_all, R.string.rp_all_hint) {
+                        navigate("dialogues/${Uri.encode(projectId)}")
                     }
                 }
             }

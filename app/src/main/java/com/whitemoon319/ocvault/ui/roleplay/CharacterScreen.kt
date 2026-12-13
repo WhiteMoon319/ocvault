@@ -38,7 +38,6 @@ import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.timeline.StampDialog
 import com.whitemoon319.ocvault.ui.timeline.stampText
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
@@ -115,7 +114,6 @@ private fun CharacterContent(
     val generating = if (play) vm.dialogue.active.collectAsStateWithLifecycle().value else null
     val busyId = generating?.takeIf { it.busy }?.sessionId
     var removing by remember { mutableStateOf<RoleplaySession?>(null) }
-    val scope = rememberCoroutineScope()
     val allNotes = panel == Panel.Knowledge && managing && archive.knowledge.isNotEmpty()
     val result = if (reviewTab || allNotes) null else key(archive, anchor) {
         produceState<SliceResult?>(null) {
@@ -209,26 +207,7 @@ private fun CharacterContent(
             profile(archive, slice, at)
         }
     }
-    removing?.let { target ->
-        var saving by remember(target) { mutableStateOf(false) }
-        var failed by remember(target) { mutableStateOf(false) }
-        OcDialog(
-            onDismissRequest = { if (!saving) removing = null },
-            title = { Text(tr(R.string.label_delete)) },
-            text = { Text(tr(if (failed) R.string.rp_stale else R.string.rp_remove)) },
-            confirmButton = {
-                OcTextButtonEx(tr(R.string.label_delete), {
-                    saving = true
-                    scope.launch {
-                        failed = !runCatching { vm.roleplay.remove(target) }.getOrDefault(false)
-                        if (!failed) removing = null
-                        saving = false
-                    }
-                }, enabled = !saving && !failed && target.id != busyId, contentColor = MaterialTheme.colorScheme.error)
-            },
-            dismissButton = { OcTextButtonEx(tr(R.string.label_cancel), { removing = null }, enabled = !saving) },
-        )
-    }
+    removing?.let { DeleteSessionDialog(vm, it, busyId) { removing = null } }
     if (picking) StampDialog(
         initial = at, eras = timeline.eras,
         suggestions = remember(timeline) { TimelineMath.sorted(timeline.eras, timeline.events) },

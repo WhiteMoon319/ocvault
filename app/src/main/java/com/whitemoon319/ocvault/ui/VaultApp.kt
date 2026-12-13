@@ -64,6 +64,7 @@ import com.whitemoon319.ocvault.ui.roleplay.CharacterScreen
 import com.whitemoon319.ocvault.ui.roleplay.CastingScreen
 import com.whitemoon319.ocvault.ui.roleplay.RecastScreen
 import com.whitemoon319.ocvault.ui.roleplay.DialogueScreen
+import com.whitemoon319.ocvault.ui.roleplay.SessionHistoryScreen
 import com.whitemoon319.ocvault.ui.roleplay.setupRoute
 import android.net.Uri
 import com.whitemoon319.ocvault.ui.roleplay.sliceRoute
@@ -670,6 +671,12 @@ fun VaultApp(
                             }
                         },
                     )
+                }
+                composable("dialogues/{project}") { back ->
+                    val project = requireNotNull(back.arguments?.getString("project"))
+                    SessionHistoryScreen(vm, project, { nav.popBackStack() }) { id ->
+                        if (nav.currentBackStackEntry == back) nav.navigate("dialogue/${Uri.encode(id)}")
+                    }
                 }
                 composable("dialogue/{session}") { back ->
                     val id = back.arguments?.getString("session").orEmpty()
