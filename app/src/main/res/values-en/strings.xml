@@ -1412,8 +1412,8 @@
     <string name="rp_too_long_lit">Too much context. Deselect some items or shorten the scene.</string>
     <string name="rp_size">%1$d selected · About %2$d / %3$d characters</string>
     <string name="rp_size_lit">%1$d selected · About %2$d / %3$d characters</string>
-    <string name="rp_remove">Move this session and its turns to Trash? They can be restored individually.</string>
-    <string name="rp_remove_lit">Move this session and its turns to Trash? They can be restored individually.</string>
+    <string name="rp_remove">Move this chat, memory and turns to Trash? They can be restored together. Local drafts and unsaved reply fragments will be cleared.</string>
+    <string name="rp_remove_lit">Move this chat, memory and turns to Trash? They can be restored together. Local drafts and unsaved reply fragments will be cleared.</string>
     <string name="rp_stale">Records changed or saving failed. Reopen to review.</string>
     <string name="rp_stale_lit">Records changed or saving failed. Reopen to review.</string>
     <string name="rp_role">Role</string>
@@ -1580,6 +1580,8 @@
     <string name="rp_diff_new_lit">Start with updated details</string>
     <string name="rp_diff_scope">Your original chat stays intact. Only verified unchanged details are preselected. Check identity and details. History and memory stay behind.</string>
     <string name="rp_diff_scope_lit">Your original chat stays intact. Only verified unchanged details are preselected. Check identity and details. History and memory stay behind.</string>
+    <string name="rp_archived">This character is unavailable in this project. History is read-only until the character returns.</string>
+    <string name="rp_archived_lit">This character is unavailable in this project. History is read-only until the character returns.</string>
     <string name="rp_unsaved_full">This full reply is local only. Restore it to sync and include it in future turns without a new AI request.</string>
     <string name="rp_unsaved_full_lit">This full reply is local only. Restore it to sync and include it in future turns without a new AI request.</string>
     <string name="rp_unsaved_partial">An interrupted reply was saved on this device. Restoring it will sync the fragment but exclude it from future turns.</string>
@@ -1588,8 +1590,8 @@
     <string name="rp_save_reply_lit">Restore to chat</string>
     <string name="rp_restore">Restore the setup, memory and %2$d turns deleted with “%1$s”?</string>
     <string name="rp_restore_lit">Restore the setup, memory and %2$d turns deleted with “%1$s”?</string>
-    <string name="rp_restore_failed">Restore the original project and character, resolve any conflicts, then check the trash again.</string>
-    <string name="rp_restore_failed_lit">Restore the original project and character, resolve any conflicts, then check the trash again.</string>
+    <string name="rp_restore_failed">Check that the project still exists, resolve conflicts and check the trash again.</string>
+    <string name="rp_restore_failed_lit">Check that the project still exists, resolve conflicts and check the trash again.</string>
     <string name="rp_history_limit">Using the latest %1$d of %2$d turns. Long replies may be shortened. Bookmark important details.</string>
     <string name="rp_history_limit_lit">Using the latest %1$d of %2$d turns. Long replies may be shortened. Bookmark important details.</string>
 </resources>

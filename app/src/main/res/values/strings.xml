@@ -1431,8 +1431,8 @@
     <string name="rp_too_long_lit">所选过长，请删减。</string>
     <string name="rp_size">已选 %1$d 项 · 设定约 %2$d / %3$d 字符</string>
     <string name="rp_size_lit">已取 %1$d 项 · 约 %2$d / %3$d 字符</string>
-    <string name="rp_remove">将这段会话和所有轮次移至回收站？可逐条恢复。</string>
-    <string name="rp_remove_lit">此卷与所录言谈皆移入弃档？可逐条复之。</string>
+    <string name="rp_remove">将会话、记忆和所有轮次移至回收站？可整场恢复。本机草稿和未恢复的回复片段将被清除。</string>
+    <string name="rp_remove_lit">将此卷、所忆与言谈移入弃档？可整卷复之。本机草稿与未复残篇将清去。</string>
     <string name="rp_stale">资料已变化或保存失败，请重新打开。</string>
     <string name="rp_stale_lit">原卷有变或未存，请重开。</string>
     <string name="rp_role">定位</string>
@@ -1599,6 +1599,8 @@
     <string name="rp_diff_new_lit">据新录另起一卷</string>
     <string name="rp_diff_scope">原会话保留不变。仅预选可确认未变化的条目，请重新核对身份和资料。不会复制历史和记忆。</string>
     <string name="rp_diff_scope_lit">旧卷如故。唯未改之录先取，身份与所用仍请审定。旧谈旧忆不随。</string>
+    <string name="rp_archived">角色已移出本企划或暂不可用。可查看历史，角色恢复后可继续对话。</string>
+    <string name="rp_archived_lit">人物已离本卷或暂缺。旧谈可阅，待其归来再续。</string>
     <string name="rp_unsaved_full">这条完整回复仅保存在本机。恢复后会同步并计入后续对话，无需再次请求 AI。</string>
     <string name="rp_unsaved_full_lit">此答仅存本机。复入卷中，即可同步续谈，无须再问。</string>
     <string name="rp_unsaved_partial">本机保留了一段中断的回复。恢复后会同步，片段不计入后续对话。</string>
@@ -1607,8 +1609,8 @@
     <string name="rp_save_reply_lit">复入旧谈</string>
     <string name="rp_restore">恢复「%1$s」的会话设定、记忆及同批删除的 %2$d 轮对话？</string>
     <string name="rp_restore_lit">复「%1$s」旧卷、所忆及同删之 %2$d 番问答？</string>
-    <string name="rp_restore_failed">无法恢复。请先恢复原企划和角色，处理同步冲突后重新核对回收站。</string>
-    <string name="rp_restore_failed_lit">旧卷未复。请先还原企划与人物，理清同步异同，再查回收站。</string>
+    <string name="rp_restore_failed">无法恢复。请确认原企划仍在，处理同步冲突后重新核对回收站。</string>
+    <string name="rp_restore_failed_lit">旧卷未复。请查企划尚在，理清同步异同，再查回收站。</string>
     <string name="rp_history_limit">带入最近 %1$d/%2$d 轮，过长内容会节选。可用书签保存重要约定。</string>
     <string name="rp_history_limit_lit">近取 %1$d/%2$d 番，长篇节录。要约可存于书签。</string>
 </resources>

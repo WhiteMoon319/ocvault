@@ -20,7 +20,10 @@ internal data class Transcript(
     val session: RoleplaySession,
     val turns: List<RoleplayTurn>,
     val blocked: Boolean,
-)
+    val archived: Boolean = false,
+) {
+    val readOnly get() = blocked || archived
+}
 
 private val codec = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -125,20 +128,23 @@ internal class RoleplayStore(
         }
     }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
-    private suspend fun validOwner(session: RoleplaySession): Boolean {
+    private suspend fun validProject(session: RoleplaySession): Boolean {
         val project = items.get(uid, session.projectId) ?: return false
+        return !project.deleted && project.kind == Kind.Project.wire
+    }
+
+    private suspend fun validCharacter(session: RoleplaySession): Boolean {
         val row = items.get(uid, session.ocId) ?: return false
-        if (project.deleted || project.kind != Kind.Project.wire || row.deleted || row.kind != Kind.Oc.wire)
-            return false
+        if (row.deleted || row.kind != Kind.Oc.wire) return false
         val oc = runCatching { codec.decodeFromString<Oc>(row.payload) }.getOrNull()
         return oc?.id == session.ocId && oc.projectId == session.projectId
     }
 
     private suspend fun read(id: String): Transcript? {
         val session = items.get(uid, id)?.session() ?: return null
-        if (!validOwner(session)) return null
+        if (!validProject(session)) return null
         val rows = items.archiveCandidates(uid, session.id, listOf(Kind.RoleplayTurn.wire))
-        return transcript(session, rows, db.conflicts().openIds().toSet())
+        return transcript(session, rows, db.conflicts().openIds().toSet()).copy(archived = !validCharacter(session))
     }
 
     fun observe(id: String) = changes.map { db.withTransaction { read(id) } }
@@ -156,14 +162,14 @@ internal class RoleplayStore(
     suspend fun updateMemory(expected: RoleplaySession, memory: SessionMemory): Boolean = db.withTransaction {
         val chat = read(expected.id) ?: return@withTransaction false
         val next = memory.normalized()
-        if (chat.session != expected || chat.blocked || !next.fits()) return@withTransaction false
+        if (chat.session != expected || chat.readOnly || !next.fits()) return@withTransaction false
         if (next == expected.memory) return@withTransaction true
         save(expected.id, Kind.RoleplaySession, codec.encodeToString(expected.copy(memory = next)))
     }.also(::notifyCommit)
 
     /** Require exactly the history that was on screen at send time. */
     suspend fun begin(expected: Transcript, input: String): RoleplayTurn? = db.withTransaction {
-        if (expected.blocked || input.isBlank() || input.length > RoleplayPrompt.MAX_INPUT ||
+        if (expected.readOnly || input.isBlank() || input.length > RoleplayPrompt.MAX_INPUT ||
             read(expected.session.id) != expected) return@withTransaction null
         val sequence = (expected.turns.lastOrNull()?.sequence ?: 0L) + 1
         if (sequence <= 0L) return@withTransaction null
@@ -175,7 +181,8 @@ internal class RoleplayStore(
         db.withTransaction {
             if (pending.sessionId != session.id || pending.projectId != session.projectId ||
                 pending.state != TurnState.Pending || state == TurnState.Pending ||
-                !validOwner(session) || db.conflicts().hasOpen(session.ocId) || db.conflicts().hasOpen(session.projectId) ||
+                !validProject(session) || !validCharacter(session) ||
+                db.conflicts().hasOpen(session.ocId) || db.conflicts().hasOpen(session.projectId) ||
                 items.get(uid, session.id)?.session()?.copy(memory = session.memory) != session ||
                 items.get(uid, pending.id)?.turn() != pending ||
                 db.conflicts().hasOpen(pending.id) || db.conflicts().hasOpen(session.id)) return@withTransaction false
@@ -197,7 +204,7 @@ internal class RoleplayStore(
         if (!parent.deleted || parent.updatedAt != expected.at || parent.kind != Kind.RoleplaySession.wire)
             return@withTransaction false
         val session = parent.copy(deleted = false).session() ?: return@withTransaction false
-        if (!validOwner(session)) return@withTransaction false
+        if (!validProject(session)) return@withTransaction false
         val conflicts = db.conflicts().openIds().toSet()
         if (session.ocId in conflicts || session.projectId in conflicts) return@withTransaction false
         val candidates = items.deletedInBatch(uid, Kind.RoleplayTurn.wire, parent.clientUpdatedAt)

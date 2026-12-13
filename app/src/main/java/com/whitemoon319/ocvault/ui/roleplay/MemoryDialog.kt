@@ -42,12 +42,12 @@ internal fun MemoryDialog(
         title = { Text(tr(R.string.rp_mem)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                Hint(tr(R.string.rp_mem_hint))
+                Hint(tr(if (chat.archived) R.string.rp_archived else R.string.rp_mem_hint))
                 TextField(pinned, { if (it.length <= SessionMemory.MAX_TEXT || it.length < pinned.length) pinned = it },
                     Modifier.fillMaxWidth(), label = tr(R.string.rp_pinned), minLines = 2, enabled = enabled)
                 TextField(recap, { if (it.length <= SessionMemory.MAX_TEXT || it.length < recap.length) recap = it },
                     Modifier.fillMaxWidth(), label = tr(R.string.rp_recap), minLines = 2, enabled = enabled)
-                if (recap.isBlank() && chat.turns.any { it.usableBy(session) }) {
+                if (!chat.archived && recap.isBlank() && chat.turns.any { it.usableBy(session) }) {
                     OcTextButtonEx(tr(R.string.rp_suggest), {
                         recap = session.recapDraft(chat.turns, user, character)
                     }, enabled = enabled)
@@ -57,7 +57,7 @@ internal fun MemoryDialog(
                     Modifier.fillMaxWidth(), label = tr(R.string.rp_attitude), minLines = 2, enabled = enabled)
                 when {
                     stale || failed -> Text(tr(R.string.rp_stale), color = MaterialTheme.colorScheme.error)
-                    locked -> Hint(tr(R.string.rp_mem_locked))
+                    locked && !chat.archived -> Hint(tr(R.string.rp_mem_locked))
                     !fits -> Text(tr(R.string.rp_mem_long), color = MaterialTheme.colorScheme.error)
                 }
             }

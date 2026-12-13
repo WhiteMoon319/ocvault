@@ -47,7 +47,7 @@ internal class DialogueController(
     fun checkpoint(turn: RoleplayTurn): SavedReply? = recovery?.load(turn)
 
     suspend fun restoreReply(chat: Transcript, turn: RoleplayTurn): Boolean {
-        if (chat.blocked || turn !in chat.turns || state.value?.busy == true ||
+        if (chat.readOnly || turn !in chat.turns || state.value?.busy == true ||
             chat.session.id != turn.sessionId || chat.session.projectId != turn.projectId) return false
         val saved = recovery?.load(turn) ?: return false
         if (!finish(chat.session, turn, saved.text, saved.state)) return false
@@ -57,7 +57,7 @@ internal class DialogueController(
     }
 
     fun send(chat: Transcript, input: String, config: AiConfig.State, account: String?): Boolean {
-        if (!scope.isActive || state.value?.busy == true || chat.blocked ||
+        if (!scope.isActive || state.value?.busy == true || chat.readOnly ||
             input.isBlank() || input.length > RoleplayPrompt.MAX_INPUT)
             return false
         val session = chat.session

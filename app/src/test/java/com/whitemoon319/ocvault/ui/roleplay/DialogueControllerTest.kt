@@ -124,6 +124,7 @@ class DialogueControllerTest {
             TurnState.Complete
         }
         assertFalse(controller.send(chat.copy(blocked = true), "早", config, null))
+        assertFalse(controller.send(chat.copy(archived = true), "早", config, null))
         assertTrue(controller.send(chat, "早", config, null))
         assertNull(controller.finished().error)
         assertTrue(controller.send(chat, "过时", config, null))

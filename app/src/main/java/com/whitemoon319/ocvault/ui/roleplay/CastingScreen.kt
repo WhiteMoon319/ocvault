@@ -103,7 +103,7 @@ internal fun RecastScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, on
     val result by remember(id) { vm.roleplay.observe(id).map { true to it } }
         .collectAsStateWithLifecycle(false to null)
     val chat = result.second
-    if (chat == null || chat.blocked) {
+    if (chat == null || chat.readOnly) {
         Scaffold(topBar = { DialogueBar(tr(R.string.rp_setup), null, onBack) }) { pad ->
             Text(tr(when {
                 !result.first -> R.string.slice_loading

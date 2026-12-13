@@ -775,6 +775,7 @@ internal object LiteraryMap {
         R.string.rp_diff_peer to R.string.rp_diff_peer_lit,
         R.string.rp_diff_new to R.string.rp_diff_new_lit,
         R.string.rp_diff_scope to R.string.rp_diff_scope_lit,
+        R.string.rp_archived to R.string.rp_archived_lit,
         R.string.rp_unsaved_full to R.string.rp_unsaved_full_lit,
         R.string.rp_unsaved_partial to R.string.rp_unsaved_partial_lit,
         R.string.rp_save_reply to R.string.rp_save_reply_lit,

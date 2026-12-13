@@ -42,7 +42,7 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
     var details by rememberSaveable { mutableStateOf(false) }
     var excerpt by rememberSaveable { mutableStateOf<String?>(null) }
     val session = chat?.session
-    val changes = session?.let { observeChanges(vm, it) }
+    val changes = chat?.takeUnless { it.archived }?.let { observeChanges(vm, it.session) }
     val name = session?.persona?.name?.ifBlank { tr(R.string.label_untitled) } ?: tr(R.string.rp_session)
     Scaffold(contentWindowInsets = WindowInsets(0,0,0,0), containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -71,7 +71,7 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
         }
     }
     if (chat != null) excerpt?.let {
-        MemoryDialog(chat, chat.blocked || (active?.sessionId == id && active?.busy == true),
+        MemoryDialog(chat, chat.readOnly || (active?.sessionId == id && active?.busy == true),
             it, { excerpt = null }, vm.roleplay::updateMemory)
     }
     if (details && session != null) OcDialog(
@@ -104,6 +104,16 @@ private fun Conversation(
     val session = chat.session
     val mine = active?.takeIf { it.sessionId == session.id }
     val busy = active?.busy == true
+    if (chat.archived) {
+        Column(modifier) {
+            History(chat, mine, controller, busy, false, {}, {}, Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth().padding(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { Hint(tr(R.string.rp_archived)) }
+                if (mine?.busy == true) OcTextButtonEx(tr(R.string.rp_stop), onStop)
+            }
+        }
+        return
+    }
     val history = remember(chat) { RoleplayPrompt.history(session, chat.turns) }
     val host = if (config.useOwnKey) AiConfig.chatEndpoint(config.baseUrl).toHttpUrlOrNull()?.host else null
     val provider = if (config.useOwnKey) {
@@ -212,7 +222,7 @@ private fun History(
                     Bubble(user, turn.input, true)
                     if (reply.isNotEmpty()) Bubble(name, reply, false)
                     if (writing) Hint(tr(R.string.rp_writing))
-                    else if (checkpoint != null) {
+                    else if (checkpoint != null && !chat.archived) {
                         val scope = rememberCoroutineScope()
                         var failed by remember(turn) { mutableStateOf(false) }
                         var saving by remember(turn) { mutableStateOf(false) }
@@ -237,7 +247,7 @@ private fun History(
                             else -> R.string.rp_incomplete
                         }))
                         if (canReuse) OcTextButtonEx(tr(R.string.rp_reuse), { reuse(turn.input) })
-                    } else if (turn.usableBy(chat.session)) {
+                    } else if (!chat.archived && turn.usableBy(chat.session)) {
                         OcTextButtonEx(tr(R.string.rp_pin), { onPin(turn.excerpt(user, name, limit = 300)) },
                             enabled = live?.busy != true && !chat.blocked)
                     }
