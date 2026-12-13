@@ -16,6 +16,60 @@ class DialogueControllerTest {
     private val chat = Transcript(session, emptyList(), false)
     private val pending = RoleplayTurn("turn", "p", "s", 1, 2, "早")
     private val config = AiConfig.State()
+    private val disk = mutableMapOf<String, String>()
+    private fun storage() = ReplyRecovery(disk::get) { key, value ->
+        if (value == null) disk.remove(key) else disk[key] = value
+    }
+
+    @Test fun failedSaveCanBeRecoveredWithoutPayingAgain() = runBlocking {
+        var requests = 0
+        val controller = DialogueController(this, { _, _ -> pending }, { _, _, _, _ -> false }, storage()) {
+            _, _, _, _, append ->
+            requests++
+            append("完整回应")
+            TurnState.Complete
+        }
+        controller.send(chat, "早", config, null)
+        assertEquals(409, controller.finished().error)
+        val reopened = DialogueController(this, { _, _ -> error("unexpected insert") }, { _, turn, text, end ->
+            assertEquals(pending, turn)
+            assertEquals("完整回应", text)
+            assertEquals(TurnState.Complete, end)
+            true
+        }, storage()) { _, _, _, _, _ -> error("unexpected request") }
+        val history = chat.copy(turns = listOf(pending))
+        assertNull(reopened.checkpoint(pending.copy(input = "已改")))
+        assertFalse(reopened.restoreReply(history.copy(blocked = true), pending))
+        assertTrue(reopened.restoreReply(history, pending))
+        assertFalse(reopened.restoreReply(history, pending))
+        assertTrue(disk.isEmpty())
+        assertEquals(1, requests)
+    }
+
+    @Test fun interruptedCheckpointIsNeverCompleteAndNormalStopClearsIt() = runBlocking {
+        val ready = CompletableDeferred<Unit>()
+        val checkpoints = ReplyRecovery(disk::get) { key, value ->
+            if (value == null) disk.remove(key) else {
+                disk[key] = value
+                ready.complete(Unit)
+            }
+        }
+        val controller = DialogueController(this, { _, _ -> pending }, { _, _, _, _ -> true }, checkpoints) {
+            _, _, _, _, append ->
+            append("前半句")
+            awaitCancellation()
+        }
+        controller.send(chat, "早", config, null)
+        withTimeout(5000) { ready.await() }
+        val saved = storage().load(pending)!!
+        assertEquals("前半句", saved.text)
+        assertEquals(TurnState.Stopped, saved.state)
+        assertFalse(controller.restoreReply(chat.copy(turns = listOf(pending)), pending))
+        controller.stop("s")
+        assertNull(controller.finished().error)
+        assertTrue(disk.isEmpty())
+    }
+
     private suspend fun DialogueController.finished() = withTimeout(5000) {
         active.first { it?.busy == false }!!
     }

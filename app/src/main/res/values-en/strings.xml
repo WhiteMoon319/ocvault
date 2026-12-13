@@ -1580,6 +1580,12 @@
     <string name="rp_diff_new_lit">Start with updated details</string>
     <string name="rp_diff_scope">Your original chat stays intact. Only verified unchanged details are preselected. Check identity and details. History and memory stay behind.</string>
     <string name="rp_diff_scope_lit">Your original chat stays intact. Only verified unchanged details are preselected. Check identity and details. History and memory stay behind.</string>
+    <string name="rp_unsaved_full">This full reply is local only. Restore it to sync and include it in future turns without a new AI request.</string>
+    <string name="rp_unsaved_full_lit">This full reply is local only. Restore it to sync and include it in future turns without a new AI request.</string>
+    <string name="rp_unsaved_partial">An interrupted reply was saved on this device. Restoring it will sync the fragment but exclude it from future turns.</string>
+    <string name="rp_unsaved_partial_lit">An interrupted reply was saved on this device. Restoring it will sync the fragment but exclude it from future turns.</string>
+    <string name="rp_save_reply">Restore to chat</string>
+    <string name="rp_save_reply_lit">Restore to chat</string>
     <string name="rp_restore">Restore the setup, memory and %2$d turns deleted with “%1$s”?</string>
     <string name="rp_restore_lit">Restore the setup, memory and %2$d turns deleted with “%1$s”?</string>
     <string name="rp_restore_failed">Restore the original project and character, resolve any conflicts, then check the trash again.</string>

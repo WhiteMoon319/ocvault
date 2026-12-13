@@ -136,6 +136,7 @@ internal class RoleplayStore(
         db.withTransaction {
             if (pending.sessionId != session.id || pending.projectId != session.projectId ||
                 pending.state != TurnState.Pending || state == TurnState.Pending ||
+                !validOwner(session) || db.conflicts().hasOpen(session.ocId) || db.conflicts().hasOpen(session.projectId) ||
                 items.get(uid, session.id)?.session()?.copy(memory = session.memory) != session ||
                 items.get(uid, pending.id)?.turn() != pending ||
                 db.conflicts().hasOpen(pending.id) || db.conflicts().hasOpen(session.id)) return@withTransaction false

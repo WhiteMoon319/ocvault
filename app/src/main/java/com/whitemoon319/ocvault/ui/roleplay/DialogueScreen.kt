@@ -27,6 +27,7 @@ import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.theme.Radius
 import com.whitemoon319.ocvault.ui.theme.Spacing
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 @Composable
@@ -63,7 +64,7 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
                     OcTextButtonEx(tr(if (changes.current != null) R.string.rp_diff else R.string.rp_diff_missing),
                         { details = true }, Modifier.fillMaxWidth())
                 }
-                Conversation(chat, active, config, account?.userId, vm.dialogueDrafts, Modifier.weight(1f), onStop = { controller.stop(id) },
+                Conversation(chat, active, config, account?.userId, vm.dialogueDrafts, controller, Modifier.weight(1f), onStop = { controller.stop(id) },
                     onPin = { excerpt = it },
                     onSend = { input -> controller.send(chat, input, config, account?.userId) })
             }
@@ -97,7 +98,7 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
 @Composable
 private fun Conversation(
     chat: Transcript, active: Generation?, config: AiConfig.State, account: String?,
-    drafts: DialogueDrafts, modifier: Modifier,
+    drafts: DialogueDrafts, controller: DialogueController, modifier: Modifier,
     onStop: () -> Unit, onPin: (String) -> Unit, onSend: (String) -> Boolean,
 ) {
     val session = chat.session
@@ -121,7 +122,7 @@ private fun Conversation(
         confirming = false
     }
     Column(modifier) {
-        History(chat, mine, !inserting && input.isEmpty(), { drafts.edit(session.id, it) }, onPin, Modifier.weight(1f))
+        History(chat, mine, controller, busy, !inserting && input.isEmpty(), { drafts.edit(session.id, it) }, onPin, Modifier.weight(1f))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.listHorizontal, vertical = Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -170,7 +171,8 @@ private fun Conversation(
 
 @Composable
 private fun History(
-    chat: Transcript, live: Generation?, canReuse: Boolean, reuse: (String) -> Unit,
+    chat: Transcript, live: Generation?, controller: DialogueController, busy: Boolean,
+    canReuse: Boolean, reuse: (String) -> Unit,
     onPin: (String) -> Unit, modifier: Modifier,
 ) {
     val scroll = rememberLazyListState()
@@ -201,12 +203,32 @@ private fun History(
             }
             items(turns, key = { "turn-${it.id}" }) { turn ->
                 val writing = live?.busy == true && live.turnId == turn.id
-                val reply = if (writing) live?.text.orEmpty() else turn.reply
+                val checkpoint = remember(turn, writing) {
+                    if (writing) null else controller.checkpoint(turn)
+                }
+                val reply = if (writing) live.text else checkpoint?.text ?: turn.reply
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     val user = chat.session.identity.contact?.name ?: tr(R.string.rp_you)
                     Bubble(user, turn.input, true)
                     if (reply.isNotEmpty()) Bubble(name, reply, false)
                     if (writing) Hint(tr(R.string.rp_writing))
+                    else if (checkpoint != null) {
+                        val scope = rememberCoroutineScope()
+                        var failed by remember(turn) { mutableStateOf(false) }
+                        var saving by remember(turn) { mutableStateOf(false) }
+                        Hint(tr(when {
+                            failed -> R.string.rp_stale
+                            checkpoint.state == TurnState.Complete -> R.string.rp_unsaved_full
+                            else -> R.string.rp_unsaved_partial
+                        }))
+                        OcTextButtonEx(tr(R.string.rp_save_reply), {
+                            saving = true
+                            scope.launch {
+                                failed = !runCatching { controller.restoreReply(chat, turn) }.getOrDefault(false)
+                                saving = false
+                            }
+                        }, enabled = !saving && !busy && !chat.blocked)
+                    }
                     else if (turn.state != TurnState.Complete) {
                         Hint(tr(when (turn.state) {
                             TurnState.Truncated -> R.string.rp_cut
