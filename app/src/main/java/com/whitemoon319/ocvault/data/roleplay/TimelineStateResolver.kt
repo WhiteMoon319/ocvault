@@ -12,7 +12,7 @@ internal data class Connection(
 )
 @kotlinx.serialization.Serializable
 internal data class Contact(val id: String, val name: String, val age: Int?)
-internal data class Experience(val id: String, val stamp: Stamp, val title: String, val action: String)
+internal data class Experience(val id: String, val stamp: Stamp, val title: String, val action: String, val eraName: String)
 internal data class SettingAt(val id: String, val title: String, val category: String, val content: String)
 internal data class CharacterSlice(
     val name: String,
@@ -100,7 +100,8 @@ internal fun CharacterArchive.resolve(anchor: SliceAnchor?): SliceResult {
         SettingAt(w.id, w.title, w.category, w.content)
     }
     val history = events.filter { oc.id in it.actorIds || oc.id in it.overrides }.map {
-        Experience(it.id, it.stamp, it.title, if (oc.id in it.actorIds) it.action else "")
+        Experience(it.id, it.stamp, it.title, if (oc.id in it.actorIds) it.action else "",
+            requireNotNull(TimelineMath.eraOf(eras, it.stamp.eraId)).name)
     }
     val titles = articles.filter { a ->
         if (a.stamp == null) anchor == null else {

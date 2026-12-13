@@ -92,8 +92,15 @@ internal fun DetailText(detail: Detail, peerId: String? = null) {
         TraitKind.Belief -> R.string.slice_belief
     }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        Hint(tr(label))
-        if (detail.time.isNotBlank()) Hint(detail.time)
+        Hint(detail.knowledgeMode?.let { knowledgeLabel(it) } ?: tr(label))
+        if (detail.knowledgeMode == KnowledgeMode.Secret) Hint(tr(R.string.slice_secret_hint))
+        detail.time?.let { date ->
+            Hint(when {
+                date.day > 0 -> tr(R.string.tl_d_ymd, date.era, date.year, date.month, date.day)
+                date.month > 0 -> tr(R.string.tl_d_ym, date.era, date.year, date.month)
+                else -> tr(R.string.tl_d_y, date.era, date.year)
+            })
+        }
         Entry(detail.label, detail.text)
         detail.intensity?.let { Hint(tr(R.string.red_intensity, it)) }
     }

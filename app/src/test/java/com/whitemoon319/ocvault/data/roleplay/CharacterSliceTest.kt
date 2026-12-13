@@ -104,7 +104,7 @@ class CharacterSliceTest {
         assertEquals(listOf("出发"), before.experiences.map { it.action })
         val event = before.casting("p", "a", SliceAnchor(at, true), timeline.eras.first())
             .options.single { it.kind == TraitKind.Event }
-        assertTrue(event.time.contains("5"))
+        assertEquals(EventTime("公元", 19), event.time)
         val after = slice(false)
         assertEquals("医师", after.role)
         assertEquals(15, after.age)
@@ -132,6 +132,14 @@ class CharacterSliceTest {
 
     @Test fun lifecycleAndCalendarBoundaries() {
         val second = Era("second", "新历", 20)
+        val source = archive.copy(timeline = timeline.copy(eras = timeline.eras + second))
+        val cast = source.casting(SliceAnchor(Stamp("second", 1), true))!!
+        val session = cast.freeze(cast.options.indices.toList(), "")
+        assertEquals(EventTime("公元", 19), session.persona.details.single { it.kind == TraitKind.Event }.time)
+        val prompt = RoleplayPrompt.system(session)
+        assertTrue("公元" in prompt && "新历" in prompt && "second" !in prompt)
+        assertFalse(session.persona.details.any { it.text == "未来" })
+        assertEquals(session, Json.decodeFromString<RoleplaySession>(Json.encodeToString(session)))
         val clock = SliceClock(timeline.eras + second, SliceAnchor(Stamp("second", 1)))
         assertTrue(clock.includes(at))
         assertFalse(clock.includes(future))
@@ -156,6 +164,27 @@ class CharacterSliceTest {
         val changed = timeline.copy(events = listOf(events.first().copy(note = "另一种真相")))
         assertTrue(subject.copy(timeline = changed).knownAt(SliceAnchor(at)).isEmpty())
         assertTrue(fact.validFor(timeline.copy(events = listOf(events.first().copy(updatedAt = 1)))))
+    }
+
+    @Test fun knowledgeModesSurviveLegacyBeliefAndReachTheRoleplayProjection() {
+        val rumor = KnowledgeNote("rumor", "p", "a", Perspective("听说他还活着", at, mode = KnowledgeMode.Rumor))
+        val secret = KnowledgeNote("secret", "p", "a", Perspective("我不会告诉他", at, mode = KnowledgeMode.Secret))
+        val oldBelief = KnowledgeNote("old", "p", "a", Perspective("我猜是这样", at, belief = true))
+        val source = archive.copy(knowledge = listOf(rumor, secret, oldBelief))
+        val known = source.knownAt(SliceAnchor(at))
+        assertEquals(listOf(KnowledgeMode.Rumor, KnowledgeMode.Secret, KnowledgeMode.Belief), known.map { it.mode })
+        val cast = source.casting(SliceAnchor(at))!!
+        val details = cast.options.filter { it.knowledgeMode != null }
+        assertEquals(setOf(KnowledgeMode.Rumor, KnowledgeMode.Secret),
+            details.mapNotNull { it.knowledgeMode }.toSet())
+        val prompt = RoleplayPrompt.system(cast.freeze(cast.defaults, ""))
+        assertTrue("Rumor" in prompt && "我猜是这样" in prompt && "我不会告诉他" !in prompt)
+        val selected = cast.freeze(cast.options.indices.toList(), "")
+        assertEquals(3, selected.template)
+        assertTrue("Secret" in RoleplayPrompt.system(selected) && "我不会告诉他" in RoleplayPrompt.system(selected))
+        assertEquals(selected, Json.decodeFromString<RoleplaySession>(Json.encodeToString(selected)))
+        assertEquals(KnowledgeMode.Belief, Json.decodeFromString<Perspective>(
+            """{"text":"旧判断","from":{"year":1},"belief":true}""").effectiveMode)
     }
 
     @Test fun recheckDoesNotSilentlyIncludeEditedExcludedOrNewDetails() {

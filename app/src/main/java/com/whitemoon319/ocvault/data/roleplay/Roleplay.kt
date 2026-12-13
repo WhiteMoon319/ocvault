@@ -12,11 +12,14 @@ import kotlinx.serialization.json.Json
 internal enum class TraitKind { Role, Subtitle, Field, Relation, Fact, Belief, World, Event }
 
 @Serializable
+internal data class EventTime(val era: String, val year: Long, val month: Int = 0, val day: Int = 0)
+
+@Serializable
 internal data class Detail(
     val kind: TraitKind, val label: String, val text: String = "",
     val sourceId: String? = null, val peerId: String? = null, val intensity: Int? = null,
-    /** A human-readable event time. Older snapshots omit it and remain valid. */
-    val time: String = "",
+    val time: EventTime? = null,
+    val knowledgeMode: KnowledgeMode? = null,
 )
 
 @Serializable
@@ -80,7 +83,8 @@ internal data class Casting(
     // Indices refer to this exact immutable list, even for duplicate field labels.
     private val digest by lazy { sourceDigest() }
     val defaults get() = options.indices.filter {
-        options[it].kind !in setOf(TraitKind.World, TraitKind.Event)
+        options[it].kind !in setOf(TraitKind.World, TraitKind.Event) &&
+            options[it].knowledgeMode != KnowledgeMode.Secret
     }
     fun freeze(
         selected: Collection<Int>, scene: String,
@@ -93,7 +97,8 @@ internal data class Casting(
         val indices = selected.toSet()
         val persona = Persona(name, age, options.filterIndexed { index, _ -> index in indices }, scene.trim())
         return RoleplaySession(newId(), projectId, ocId, anchor, era, persona, nowMs(),
-            template = 2, identity = identity, supplement = supplement.trim(), sourceDigest = digest)
+            template = if (persona.details.any { it.knowledgeMode != null }) 3 else 2,
+            identity = identity, supplement = supplement.trim(), sourceDigest = digest)
     }
 }
 
@@ -110,11 +115,18 @@ internal fun CharacterSlice.casting(projectId: String, ocId: String, at: SliceAn
         fields.filter { it.value.isNotBlank() }.forEach { add(Detail(TraitKind.Field, it.name, it.value, it.id)) }
         relations.forEach { add(Detail(TraitKind.Relation, it.name,
             (it.types + it.view).filter(String::isNotBlank).joinToString(" · "), it.id, it.peerId, it.intensity)) }
-        known.forEach { add(Detail(if (it.belief) TraitKind.Belief else TraitKind.Fact, it.text, sourceId = it.id)) }
+        known.forEach {
+            val mode = it.mode
+            add(Detail(
+                if (mode == KnowledgeMode.Belief || mode == KnowledgeMode.Rumor) TraitKind.Belief else TraitKind.Fact,
+                it.text, sourceId = it.id,
+                knowledgeMode = mode.takeIf { it == KnowledgeMode.Secret || it == KnowledgeMode.Rumor },
+            ))
+        }
         worlds.forEach { add(Detail(TraitKind.World, it.title, it.content, it.id)) }
         experiences.forEach {
             add(Detail(TraitKind.Event, it.title, it.action, it.id,
-                time = TimelineMath.timelineStampLabel(listOf(era), it.stamp)))
+                time = EventTime(it.eraName, it.stamp.year, it.stamp.month, it.stamp.day)))
         }
     }, contacts)
 
@@ -140,7 +152,7 @@ internal object RoleplayPrompt {
     const val MAX_REPLY = 24000
 
     fun system(session: RoleplaySession): String {
-        require(session.template in 1..2)
+        require(session.template in 1..3)
         val stamp = session.anchor.stamp
         val point = listOf(stamp.year.toString(), stamp.month.takeIf { it > 0 }, stamp.day.takeIf { it > 0 })
             .filterNotNull().joinToString("-")
