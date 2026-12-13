@@ -26,12 +26,19 @@ internal class MemoryTools(
     private val turns: List<RoleplayTurn>,
     val onResult: (MemoryResult) -> Unit,
 ) {
+    private fun omitted(history: List<RoleplayTurn>): Sequence<RoleplayTurn> {
+        val included = history.associateBy { it.id }
+        return turns.asSequence().filter { it.usableBy(session) && included[it.id] != it }
+    }
+
+    fun canSearch(history: List<RoleplayTurn>) = omitted(history).any()
+
     fun run(action: MemoryAction, history: List<RoleplayTurn>): MemoryResult {
         val hits = action.query?.let { query ->
-            val included = history.associateBy { it.id }
-            val matches = turns.asSequence().filter { it.usableBy(session) && included[it.id] != it }
-                .sortedWith(turnOrder.reversed())
+            require(canSearch(history))
+            val matches = omitted(history)
                 .filter { it.input.contains(query, true) || it.reply.contains(query, true) }
+                .sortedWith(turnOrder.reversed())
                 .take(3)
             buildJsonArray {
                 for (turn in matches) addJsonObject {

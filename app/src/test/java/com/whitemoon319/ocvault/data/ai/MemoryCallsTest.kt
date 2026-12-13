@@ -45,7 +45,7 @@ class MemoryCallsTest {
 
     @Test fun customInterleavedCallsHandleSplitNamesAndArgumentsWithoutLeakingDrafts() = runBlocking {
         var result: MemoryResult? = null
-        val d = Dialogue("设定", emptyList(), "好", MemoryTools(session, emptyList()) { result = it })
+        val d = Dialogue("设定", emptyList(), "好", MemoryTools(session, listOf(past.copy(input = "灯"))) { result = it })
         assertTrue("parameters" in d.payload("own").toString())
         var count = 0
         RoleplayClient.exchange("t", d) { _, msg, calls ->
@@ -61,11 +61,11 @@ class MemoryCallsTest {
         }
         assertEquals(2, count)
         assertEquals(0, result!!.hits!!.size)
-        assertEquals(MemoryProposal(MemoryField.pinned, "草稿"), result!!.proposal)
+        assertEquals(MemoryProposal(MemoryField.pinned, "草稿"), result.proposal)
     }
 
     @Test fun incompleteInvalidAndUnrequestedToolsDoNotTriggerAnotherRequest() = runBlocking {
-        val d = Dialogue("设定", emptyList(), "好", MemoryTools(session, emptyList()) { fail() })
+        val d = Dialogue("设定", emptyList(), "好", MemoryTools(session, listOf(past)) { fail() })
         for (bad in listOf(events(start, args, stop), events(start, args, done), events(start, stop, done),
             events(start, args, stop.replace("tool_use", "max_tokens"), done),
             events(start.replace("search_memory", "unknown"), args, stop, done),
@@ -82,6 +82,25 @@ class MemoryCallsTest {
             assertEquals(1, count)
         }
         assertTrue(runCatching { readDialogue(events(start, args, stop, done), false) {} }.isFailure)
+    }
+
+    @Test fun noRedundantSearchWhenAllCompleteTurnsAreAlreadyVisible() = runBlocking {
+        val tools = MemoryTools(session, listOf(past, past.copy(id = "b", state = TurnState.Failed))) { fail() }
+        val d = Dialogue("设定", listOf(past), "好", tools)
+        for (model in listOf(null, "model")) {
+            val schema = d.payload(model).getValue("tools").toString()
+            assertTrue("propose_memory" in schema && "search_memory" !in schema)
+            assertTrue("search_memory" in d.copy(history = listOf(past.copy(reply = "…"))).payload(model).toString())
+            assertFalse("tools" in d.copy(tools = null).payload(model))
+        }
+        var count = 0
+        assertTrue(runCatching {
+            RoleplayClient.exchange("t", d) { _, _, calls ->
+                count++
+                readDialogue(events(start, args, stop, done), false, calls) { fail() }
+            }
+        }.isFailure)
+        assertEquals(1, count)
     }
 
     @Test fun plainResponsesCostOneRequestAndCancellationPreventsContinuation() = runBlocking {

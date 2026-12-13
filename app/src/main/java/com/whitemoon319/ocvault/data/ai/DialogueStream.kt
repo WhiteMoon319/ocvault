@@ -11,14 +11,17 @@ internal fun Dialogue.payload(customModel: String?) = buildJsonObject {
     put("model", customModel ?: "auto")
     put("stream", true)
     put("max_tokens", 2048)
-    if (tools != null) put("tools", memorySchemas(customModel != null))
-    if (customModel == null) put("system", system)
+    val instructions = if (tools == null) system else {
+        put("tools", memorySchemas(customModel != null, tools.canSearch(history)))
+        system + "\n通常直接以角色身份回应。确有需要才调用记忆工具，每种最多一次，须在同一轮提出。调用时不要输出前言。记忆提议未经作者确认，不视为已保存。"
+    }
+    if (customModel == null) put("system", instructions)
     putJsonArray("messages") {
         fun line(role: String, text: String) = addJsonObject {
             put("role", role)
             put("content", text)
         }
-        if (customModel != null) line("system", system)
+        if (customModel != null) line("system", instructions)
         history.forEach {
             line("user", it.input)
             line("assistant", it.reply)

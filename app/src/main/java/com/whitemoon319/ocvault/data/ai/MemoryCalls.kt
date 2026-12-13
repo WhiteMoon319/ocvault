@@ -7,7 +7,7 @@ import kotlinx.serialization.json.*
 private const val SEARCH = "search_memory"
 private const val PROPOSE = "propose_memory"
 
-internal fun memorySchemas(custom: Boolean) = buildJsonArray {
+internal fun memorySchemas(custom: Boolean, canSearch: Boolean) = buildJsonArray {
     fun tool(name: String, description: String, vararg properties: String) {
         val schema = buildJsonObject {
             put("name", name)
@@ -33,7 +33,7 @@ internal fun memorySchemas(custom: Boolean) = buildJsonArray {
             put("function", schema)
         }
     }
-    tool(SEARCH, "确需回忆上下文之外的旧事时，提供一个简短的原文关键词，查找本场更早的完整对话。每轮至多一次。", "query")
+    if (canSearch) tool(SEARCH, "确需回忆上下文之外的旧事时，提供一个简短的原文关键词，查找本场更早的完整对话。每轮至多一次。", "query")
     tool(PROPOSE, "仅在值得长期记住时提议一条短记忆，保留说话者，不臆测，不重复已有内容。recap 为经过，pinned 为约定，attitude 为态度变化。需作者确认，每轮至多一次。", "category", "text")
 }
 
