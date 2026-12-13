@@ -9,6 +9,27 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RoleplayStoreTest {
+    @Test fun restoreGroupsOnlySameBatchAndRechecksConflictsAndMembership() {
+        val session = RoleplaySession("s", "p", "a", SliceAnchor(Stamp(year = 4)), Era(),
+            Persona("甲", null, emptyList(), ""), 0)
+        val parent = ItemEntity("local", "s", "roleplaySession", rev = 5, deleted = true,
+            payload = Json.encodeToString(session), clientUpdatedAt = 42, updatedAt = 100, dirty = false)
+        fun turn(id: String, project: String = "p", chat: String = "s") =
+            parent.copy(id = id, kind = "roleplayTurn", rev = 3, updatedAt = 200,
+                payload = Json.encodeToString(RoleplayTurn(id, project, chat, 1, 2, "问")))
+        val candidates = listOf(turn("a"), turn("b"), turn("c", "elsewhere"), turn("d", chat = "other"),
+            turn("e").copy(ownerUid = "foreign"), turn("f").copy(clientUpdatedAt = 41),
+            turn("g").copy(deleted = false), turn("h").copy(payload = "{}"))
+        val ids = setOf("a", "b")
+        val restored = restoreChatRows(parent, candidates, ids, emptySet(), 300)!!
+        assertEquals(listOf("a", "b", "s"), restored.map { it.id })
+        assertTrue(restored.all { !it.deleted && it.dirty && it.clientUpdatedAt == 300L })
+        assertEquals(listOf(3, 3, 5), restored.map { it.rev })
+        assertNull(restoreChatRows(parent, candidates, ids, setOf("a"), 300))
+        assertNull(restoreChatRows(parent, candidates, ids, setOf("s"), 300))
+        assertNull(restoreChatRows(parent, candidates, setOf("a"), emptySet(), 300))
+    }
+
     @Test fun mixedSyncPagesDoNotMixSessionsAndConcurrentTurnsHaveStableOrder() {
         val session = RoleplaySession("s", "p", "a", SliceAnchor(Stamp(year = 4)), Era(),
             Persona("甲", null, emptyList(), ""), 0)

@@ -408,7 +408,16 @@ class VaultRepo(
     /** 墓碑列表。解出的是标题，不是整份 payload */
     fun observeTrash(): Flow<List<TrashItem>> =
         items.observeDeleted(uid)
-            .map { rows -> rows.filterNot { it.payload == "{}" }.map { trashOf(it) } }
+            .map { rows ->
+                val groups = deletedChats(rows)
+                val grouped = groups.values.flatten().mapTo(hashSetOf()) { it.id }
+                rows.filterNot { it.payload == "{}" || it.id in grouped }.map { row ->
+                    val item = trashOf(row)
+                    groups[row.id]?.let { turns ->
+                        item.copy(turnIds = turns.mapTo(mutableSetOf()) { it.id })
+                    } ?: item
+                }
+            }
             .flowOn(Dispatchers.Default)
 
     /*
@@ -524,6 +533,7 @@ class VaultRepo(
      */
     suspend fun restoreItem(id: String): Boolean = db.withTransaction {
         val cur = items.get(uid, id) ?: return@withTransaction false
+        if (cur.kind == Kind.RoleplaySession.wire) return@withTransaction false
         if (!cur.deleted) return@withTransaction true
         if (cur.payload == "{}") return@withTransaction false
         val ts = nowMs()
@@ -1052,6 +1062,7 @@ data class TrashItem(
     val title: String,
     val subtitle: String,
     val at: Long,
+    val turnIds: Set<String> = emptySet(),
 )
 
 /**

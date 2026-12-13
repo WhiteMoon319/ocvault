@@ -41,6 +41,31 @@ internal fun transcript(session: RoleplaySession, rows: List<ItemEntity>, confli
     return Transcript(session, turns, blocked)
 }
 
+/** Only group turns tombstoned in the same operation. Server update times vary per row. */
+internal fun deletedChats(rows: List<ItemEntity>): Map<String, List<ItemEntity>> {
+    val sessions = rows.filter { it.deleted && it.kind == Kind.RoleplaySession.wire }
+        .mapNotNull { row -> row.copy(deleted = false).session()?.let { it.id to (it to row) } }.toMap()
+    val groups = sessions.keys.associateWith { mutableListOf<ItemEntity>() }
+    for (row in rows) {
+        if (!row.deleted || row.kind != Kind.RoleplayTurn.wire) continue
+        val turn = row.copy(deleted = false).turn() ?: continue
+        val (session, parent) = sessions[turn.sessionId] ?: continue
+        if (turn.projectId == session.projectId && row.ownerUid == parent.ownerUid &&
+            row.clientUpdatedAt == parent.clientUpdatedAt && row.clientUpdatedAt > 0)
+            groups.getValue(session.id).add(row)
+    }
+    return groups
+}
+
+internal fun restoreChatRows(
+    parent: ItemEntity, candidates: List<ItemEntity>, expected: Set<String>, conflicts: Set<String>, now: Long,
+): List<ItemEntity>? {
+    val children = deletedChats(candidates + parent)[parent.id] ?: return null
+    if (children.map { it.id }.toSet() != expected || parent.id in conflicts || expected.any { it in conflicts })
+        return null
+    return (children + parent).map { it.copy(deleted = false, dirty = true, clientUpdatedAt = now, updatedAt = now) }
+}
+
 /** Room owns the snapshot and whole turns. Streaming deltas stay in memory. */
 internal class RoleplayStore(
     private val db: AppDb, private val uid: String,
@@ -124,6 +149,21 @@ internal class RoleplayStore(
         val now = nowMs()
         chat.turns.forEach { items.tombstone(uid, it.id, now) }
         items.tombstone(uid, session.id, now)
+        true
+    }.also(::notifyCommit)
+
+    suspend fun restore(expected: TrashItem): Boolean = db.withTransaction {
+        val parent = items.get(uid, expected.id) ?: return@withTransaction false
+        if (!parent.deleted || parent.updatedAt != expected.at || parent.kind != Kind.RoleplaySession.wire)
+            return@withTransaction false
+        val session = parent.copy(deleted = false).session() ?: return@withTransaction false
+        if (!validOwner(session)) return@withTransaction false
+        val conflicts = db.conflicts().openIds().toSet()
+        if (session.ocId in conflicts || session.projectId in conflicts) return@withTransaction false
+        val candidates = items.deletedInBatch(uid, Kind.RoleplayTurn.wire, parent.clientUpdatedAt)
+        val rows = restoreChatRows(parent, candidates, expected.turnIds, conflicts, nowMs())
+            ?: return@withTransaction false
+        items.upsertAll(rows)
         true
     }.also(::notifyCommit)
 

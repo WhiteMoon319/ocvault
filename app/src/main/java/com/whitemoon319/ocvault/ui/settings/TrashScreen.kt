@@ -25,6 +25,13 @@ import com.whitemoon319.ocvault.ui.design.TextButton
 import com.whitemoon319.ocvault.ui.design.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import com.whitemoon319.ocvault.data.model.Kind
+import com.whitemoon319.ocvault.ui.design.OcDialog
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -59,6 +66,31 @@ import java.util.Date
 @Composable
 fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
     val rows by vm.trash.collectAsStateWithLifecycle()
+    var restoring by remember { mutableStateOf<TrashItem?>(null) }
+    val scope = rememberCoroutineScope()
+    restoring?.let { row ->
+        var failed by remember(row) { mutableStateOf(false) }
+        var saving by remember(row) { mutableStateOf(false) }
+        OcDialog(
+            onDismissRequest = { if (!saving) restoring = null },
+            title = { Text(tr(R.string.trash_restore)) },
+            text = {
+                Text(if (failed) tr(R.string.rp_restore_failed)
+                    else tr(R.string.rp_restore, row.title.ifBlank { tr(R.string.label_untitled) }, row.turnIds.size))
+            },
+            confirmButton = {
+                TextButton(tr(R.string.trash_restore), onClick = {
+                    saving = true
+                    scope.launch {
+                        failed = !runCatching { vm.roleplay.restore(row) }.getOrDefault(false)
+                        saving = false
+                        if (!failed) restoring = null
+                    }
+                }, enabled = !saving && !failed)
+            },
+            dismissButton = { TextButton(tr(R.string.label_cancel), onClick = { restoring = null }, enabled = !saving) },
+        )
+    }
 
     SettingsPageScaffold(
         title = tr(R.string.trash_title),
@@ -111,7 +143,9 @@ fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
                 )
             }
             items(rows, key = { it.id }) { row ->
-                TrashRow(row = row, onRestore = { vm.restoreFromTrash(row.id) })
+                TrashRow(row = row, onRestore = {
+                    if (row.kind == Kind.RoleplaySession.wire) restoring = row else vm.restoreFromTrash(row.id)
+                })
                 ListItemDivider()
             }
         }
