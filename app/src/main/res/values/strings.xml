@@ -381,8 +381,8 @@
     <string name="proj_empty_hint_lit">瞻物是至上层的一册：一册之下可有数界、人物任意。\n点右下角新开一册。</string>
     <string name="proj_delete_title">删除「%1$s」？</string>
     <string name="proj_delete_title_lit">删去「%1$s」？</string>
-    <string name="proj_delete_body">这个企划下的 %1$d 个角色、%2$d 条设定，以及它们之间的关系都会一起删掉。删除会留墓碑，但界面上看不到了。</string>
-    <string name="proj_delete_body_lit">此册之下的 %1$d 位人物、%2$d 条世设，连同其间交谊皆将删去。删者留碑，而纸上不可再见。</string>
+    <string name="proj_delete_body">将删除本企划的 %1$d 个角色、%2$d 条设定、关系、文章、时间轴、认知标注、问答和写作统计。可在回收站逐条恢复。</string>
+    <string name="proj_delete_body_lit">此册之下的 %1$d 位人物、%2$d 条世设，连同交谊、文章、年表、所知、问答与笔耕记录皆将删去，可于弃档逐条复之。</string>
     <string name="set_reminder_desc">每天 %1$d:00 提醒你答一问</string>
     <string name="set_reminder_desc_lit">每日 %1$d 时唤你答一问</string>
     <string name="set_count_projects">%1$d 个</string>

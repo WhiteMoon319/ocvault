@@ -373,8 +373,8 @@
     <string name="proj_empty_hint_lit">A project is the top-level container: it can hold several worlds and any number of characters.\nTap the button to create one.</string>
     <string name="proj_delete_title">Delete “%1$s”?</string>
     <string name="proj_delete_title_lit">Delete “%1$s”?</string>
-    <string name="proj_delete_body">This will delete %1$d characters, %2$d lore entries and the relations between them. Tombstones are kept, but nothing shows in the UI.</string>
-    <string name="proj_delete_body_lit">This will delete %1$d characters, %2$d lore entries and the relations between them. Tombstones are kept, but nothing shows in the UI.</string>
+    <string name="proj_delete_body">This deletes %1$d characters, %2$d lore entries, relationships, articles, the timeline, knowledge notes, answers and writing statistics for this project. You can restore items individually from Trash.</string>
+    <string name="proj_delete_body_lit">This deletes %1$d characters, %2$d lore entries, relationships, articles, the timeline, knowledge notes, answers and writing statistics for this project. You can restore items individually from Trash.</string>
     <string name="set_reminder_desc">Reminds you every day at %1$d:00</string>
     <string name="set_reminder_desc_lit">Reminds you every day at %1$d:00</string>
     <string name="set_count_projects">%1$d</string>
