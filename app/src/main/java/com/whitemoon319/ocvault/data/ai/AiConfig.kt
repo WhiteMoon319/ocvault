@@ -115,7 +115,8 @@ object AiConfig {
             if (value.isBlank()) secure(ctx).edit().remove(KEY_API_KEY).apply()
             else secure(ctx).edit().putString(KEY_API_KEY, value.trim()).apply()
         }
-        update(ctx) { it }
+        val available = !apiKey(ctx).isNullOrBlank()
+        update(ctx) { it.copy(hasApiKey = available) }
     }
 
     private fun update(ctx: Context, block: (State) -> State) {
