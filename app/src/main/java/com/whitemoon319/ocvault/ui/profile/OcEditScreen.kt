@@ -67,6 +67,8 @@ import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.normalizedAccent
 import com.whitemoon319.ocvault.data.model.OcField
 import com.whitemoon319.ocvault.data.model.Stamp
+import com.whitemoon319.ocvault.ui.roleplay.encodeStamp
+import com.whitemoon319.ocvault.ui.roleplay.decodeStamp
 import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.OcAvatar
@@ -123,7 +125,8 @@ fun OcEditScreen(
      * 基线一个字都不动 —— 这是同一个人在不同时间的样子，不该互相覆盖。
      */
     var base by remember(ocId) { mutableStateOf<Oc?>(null) }
-    var atStamp by remember(ocId) { mutableStateOf<Stamp?>(null) }
+    var momentKey by rememberSaveable(ocId) { mutableStateOf(encodeStamp(null)) }
+    val atStamp = remember(momentKey) { decodeStamp(momentKey) }
     var showMomentPicker by remember { mutableStateOf(false) }
     /* 删掉当前这个时刻（只摘掉这个角色那一份覆盖）要确认一次 */
     var confirmClearMoment by remember { mutableStateOf(false) }
@@ -286,21 +289,16 @@ fun OcEditScreen(
     var submitted by remember(ocId) { mutableStateOf<Oc?>(null) }
 
     fun resetBaseline(value: Oc?) {
-        atStamp = null
+        momentKey = encodeStamp(null)
         base = value
         submitted = value
         draft = value
     }
 
-    LaunchedEffect(ocId) {
-        resetBaseline(vm.loadOc(ocId))
-        loaded = true
-    }
-
     fun persistDraft(d: Oc) {
         if (d == submitted) return
         val b = base ?: return
-        val st = atStamp
+        val st = decodeStamp(momentKey)
         if (st == null) {
             base = d
             vm.saveOc(d)
@@ -322,9 +320,26 @@ fun OcEditScreen(
         val projected = if (next == null) b else TimelineMath.applyOverrides(
             b, TimelineMath.overridesAt(tl.eras, tl.events, next, ocId),
         )
-        atStamp = next
+        momentKey = encodeStamp(next)
         submitted = projected
         draft = projected
+    }
+
+    LaunchedEffect(ocId) {
+        val original = vm.loadOc(ocId)
+        val stamp = decodeStamp(momentKey)
+        val tl = vm.timeline.value
+        val point = stamp?.let { TimelineMath.orderKey(tl.eras, it) }
+        if (original != null && stamp != null && tl.projectId == original.projectId &&
+            point != null && tl.events.any { TimelineMath.orderKey(tl.eras, it.stamp) == point }) {
+            base = original
+            selectMoment(stamp, discard = true)
+        } else {
+            // Never apply a restored time-specific selection to the baseline.
+            if (stamp != null) showStructure = false
+            resetBaseline(original)
+        }
+        loaded = true
     }
 
     val latestDraft by rememberUpdatedState(draft)
