@@ -13,11 +13,15 @@
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3F6B58?style=flat-square" alt="MIT 许可证"></a>
 </p>
 
-<p><a href="https://github.com/WhiteMoon319/ocvault/releases/latest"><strong>下载正式版</strong></a> · <a href="#安装与升级">安装与升级</a> · <a href="#数据与备份">数据与备份</a> · <a href="docs/DEVELOPING.md">参与开发</a></p>
+<p><a href="https://github.com/WhiteMoon319/ocvault/releases/tag/v2.0.0-rc.1"><strong>下载 v2.0.0-rc.1</strong></a> · <a href="#安装与升级">安装与升级</a> · <a href="#数据与备份">数据与备份</a> · <a href="docs/DEVELOPING.md">参与开发</a></p>
 
 <p><sub>函绵邈于尺素，吐滂沛乎寸心。—— 陆机《文赋》</sub></p>
 
 </div>
+
+## 当前版本
+
+`v2.0.0-rc.1` 已完成 Android 真机验收、单元测试、Debug 构建和 Release CI。RC 版本适合在升级前保留备份，并继续反馈设备、同步和 AI 服务相关问题。正式版功能以[发布说明](https://github.com/WhiteMoon319/ocvault/releases)为准。
 
 ## 从一封信开始
 
@@ -31,7 +35,7 @@
 | :---: | :---: | :---: | :---: |
 | [![雾港的四位角色及标签](docs/screenshots/cast.png)](docs/screenshots/cast.png) | [![角色之间的五条关系](docs/screenshots/relations.png)](docs/screenshots/relations.png) | [![从点灯到收到回信的四个时刻](docs/screenshots/timeline.png)](docs/screenshots/timeline.png) | [![正在编辑第一章海上来信](docs/screenshots/editor.png)](docs/screenshots/editor.png) |
 
-截图来自 Android 真机上的 `dev` 构建，使用虚构企划《潮汐来信》和中文雅言文风。点击可查看原图。正式版功能以[发布说明](https://github.com/WhiteMoon319/ocvault/releases)为准。
+截图来自 Android 真机验收构建，使用虚构企划《潮汐来信》和中文雅言文风。点击可查看原图。功能以[发布说明](https://github.com/WhiteMoon319/ocvault/releases)为准。
 
 ## 开始创作
 
@@ -56,7 +60,7 @@
 
 点「管理全部标注」再点某条可编辑或删除。关联事件被修改或删除后，失效标注仍可在这里复核。标注按企划和角色隔离，移动角色不会把旧世界的认知带到新企划。标注可通过 WebDAV 或支持 `knowledge` 的 OCService 同步，旧服务会保留本机待上传标记。
 
-## AI 问答（2.0 开发版）
+## AI 问答（2.0 RC）
 
 底栏「AI 问答」集中显示当前企划的工具。右上角齿轮可切换内置服务或自定义接口。在这里选中角色或文章只会打开工具，发送前仍请核对目标和资料范围。
 
@@ -67,7 +71,7 @@
 | 文章写作 | 选择文章后校对或润色，可转到后台继续写作，各篇结果分开保留。期间修改过正文，采用前需要再次确认覆盖。停止会取消本机请求，服务商可能已计费 |
 | 继续对话 | 回到最近交谈的会话，或点「全部会话」搜索本企划的角色、对话身份、开场和消息正文 |
 
-## 角色扮演（2.0 开发版）
+## 角色扮演（2.0 RC）
 
 1. 在「AI 问答 → 角色扮演」选择角色，或从「角色切片 → 扮演」进入。选故事时刻和边界，点「新建会话」。例如要和刚出发的角色交谈，可以选出发当天的「含此刻」。
 2. 选择自定义、陌生人或同企划已有 OC 作为自己的对话身份。已有 OC 使用当时的姓名和年龄，模型只扮演最初选择的角色。身份说明、开场和本场补充设定分别填写。
@@ -124,8 +128,9 @@
 
 ## 安装与升级
 
-- **正式版**适用于 Android 8.0（API 26）及以上。在 [最新发布页](https://github.com/WhiteMoon319/ocvault/releases/latest) 的 Assets 中选择 `chisu-版本号.apk`，按系统提示安装。
-- **开发版**供尝鲜与测试。在 [dev 构建记录](https://github.com/WhiteMoon319/ocvault/actions/workflows/build-dev.yml) 中选择成功的构建，下载 `dev-apk-构建号` 并解压。它与正式版使用相同包名，可能覆盖现有安装或因签名不同无法安装。
+- **RC 版**适用于 Android 8.0（API 26）及以上。在 [v2.0.0-rc.1 发布页](https://github.com/WhiteMoon319/ocvault/releases/tag/v2.0.0-rc.1) 的 Assets 中下载 `chisu-2.0.0-rc.1.apk`，按系统提示安装。
+- **稳定版**可以在[最新正式发布页](https://github.com/WhiteMoon319/ocvault/releases/latest) 的 Assets 中选择 `chisu-版本号.apk`。
+- **开发版**供尝鲜与测试。在 [dev 构建记录](https://github.com/WhiteMoon319/ocvault/actions/workflows/build-dev.yml) 中选择成功的构建，下载 `dev-apk-构建号` 并解压。它与 RC 版使用相同包名，可能覆盖现有安装或因签名不同无法安装。
 - **本地调试版**使用独立的 `.dbg` 包名和数据目录，适合与正式版并存。构建步骤见[开发指南](docs/DEVELOPING.md)。
 
 **升级前先备份，再覆盖安装。** 如果系统提示签名冲突或版本过低，请保留原应用，核对安装包来源和版本。卸载会删除本机数据。
