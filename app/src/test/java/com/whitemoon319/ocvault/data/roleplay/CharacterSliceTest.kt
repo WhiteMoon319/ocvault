@@ -407,4 +407,18 @@ class CharacterSliceTest {
         assertTrue(ready.archive.answers.isEmpty())
         assertFalse(ready.archive.incomplete)
     }
+
+    @Test fun boundDetailsNeedFreshOptInEvenWhenRecastingAsTheSamePartner() {
+        val original = archive.authorCasting(SliceAnchor(at))!!
+        val partner = Identity(IdentityMode.Character, contact = original.contacts.single())
+        val index = original.options.indexOfFirst { it.sourceId == "w" }
+        val restricted = original.copy(audiences = mapOf(original.options[index].ruleKey to partner.contact!!.id))
+        for (deferred in listOf(emptyList(), listOf(index))) {
+            val session = original.freeze(listOf(index), "", partner, onDemand = deferred)
+            assertTrue(session.compareWith(restricted).changed)
+            assertTrue(restricted.reselect(session).isEmpty())
+            assertTrue(restricted.reselect(session, true).isEmpty())
+            assertTrue(restricted.reselect(restricted.freeze(listOf(index), "", partner)).isEmpty())
+        }
+    }
 }

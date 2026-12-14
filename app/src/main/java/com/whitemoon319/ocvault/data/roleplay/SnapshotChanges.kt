@@ -7,7 +7,11 @@ import kotlinx.serialization.json.Json
 /** Detect changes in the available sources without storing unselected text or IDs. */
 internal fun Casting.sourceDigest(): String {
     val keys = options.map { it.kind.name + "/" + it.sourceId.orEmpty() }.sorted()
-    return MessageDigest.getInstance("SHA-256").digest(Json.encodeToString(keys).toByteArray())
+    val digest = MessageDigest.getInstance("SHA-256")
+    digest.update(Json.encodeToString(keys).toByteArray())
+    // Maintain previous digests for unrestricted sessions.
+    if (audiences.isNotEmpty()) digest.update(Json.encodeToString(audiences.toSortedMap().toMap()).toByteArray())
+    return digest.digest()
         .joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }
 }
 
@@ -55,6 +59,6 @@ internal fun Casting.reselect(previous: RoleplaySession, lookupOnly: Boolean = f
     if (previous.compareWith(this).current == null) return emptyList()
     val oldDetails = if (lookupOnly) previous.lookup else previous.persona.details + previous.lookup
     return oldDetails.mapNotNull { old ->
-        options.indices.singleOrNull { options[it] == old && permits(old, previous.identity) }
+        options.indices.singleOrNull { options[it] == old && old.ruleKey !in audiences && permits(old, previous.identity) }
     }.distinct()
 }
