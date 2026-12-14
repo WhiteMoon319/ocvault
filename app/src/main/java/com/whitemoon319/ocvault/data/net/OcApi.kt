@@ -339,24 +339,24 @@ object OcApi {
      * 状态码，只用接异常 —— 少一次 forgot-to-check。
      */
     private suspend fun exec(req: Request): String = withContext(Dispatchers.IO) {
-        http.newCall(req).execute().use { resp ->
-            val text = try {
-                resp.body?.string().orEmpty()
-            } catch (e: Exception) {
-                ""
-            }
-            if (!resp.isSuccessful) {
-                val err = runCatching {
-                    json.decodeFromString(ErrorBody.serializer(), text)
-                }.getOrNull()
-                throw ApiException(
-                    status = resp.code,
-                    code = err?.error?.ifBlank { null } ?: "http_${resp.code}",
-                    message = err?.message?.ifBlank { null } ?: "请求失败（HTTP ${resp.code}）",
-                )
-            }
-            text
+        http.newCall(req).execute().use(::readResponse)
+    }
+
+    private fun readResponse(resp: okhttp3.Response): String {
+        val text = try {
+            resp.body?.string().orEmpty()
+        } catch (e: Exception) {
+            ""
         }
+        if (!resp.isSuccessful) {
+            val err = runCatching { json.decodeFromString(ErrorBody.serializer(), text) }.getOrNull()
+            throw ApiException(
+                status = resp.code,
+                code = err?.error?.ifBlank { null } ?: "http_${resp.code}",
+                message = err?.message?.ifBlank { null } ?: "请求失败（HTTP ${resp.code}）",
+            )
+        }
+        return text
     }
 
     private fun authBuilder(path: String, token: String?) =
@@ -470,11 +470,11 @@ object OcApi {
      */
     suspend fun polish(token: String, req: PolishRequest): PolishResponse {
         val body = json.encodeToString(PolishRequest.serializer(), req)
-        val text = exec(
+        val text = http.newCall(
             authBuilder("/oc/ai/polish", token)
                 .post(body.toRequestBody(JSON_MEDIA))
                 .build()
-        )
+        ).awaitBody(::readResponse)
         val result = json.parseToJsonElement(text)
         requirePolishText(result)
         return json.decodeFromJsonElement(PolishResponse.serializer(), result)

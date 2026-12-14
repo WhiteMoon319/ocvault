@@ -13,6 +13,7 @@ import com.whitemoon319.ocvault.data.net.QuizQuestion
 import com.whitemoon319.ocvault.data.net.QuizRequest
 import com.whitemoon319.ocvault.data.net.QuizResponse
 import com.whitemoon319.ocvault.data.net.StructureResponse
+import com.whitemoon319.ocvault.data.net.awaitBody
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -103,11 +104,13 @@ object OpenAiClient {
             .build()
 
         val text = try {
-            http.newCall(req).execute().use { resp ->
+            http.newCall(req).awaitBody { resp ->
                 val body = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) throw mapError(resp.code, body)
                 body
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: ApiException) {
             throw e
         } catch (e: Exception) {

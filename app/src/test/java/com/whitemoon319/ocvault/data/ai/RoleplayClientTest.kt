@@ -1,6 +1,7 @@
 package com.whitemoon319.ocvault.data.ai
 
 import com.whitemoon319.ocvault.data.net.ApiException
+import com.whitemoon319.ocvault.data.net.awaitBody
 import com.whitemoon319.ocvault.data.roleplay.TurnState
 import kotlinx.coroutines.*
 import okhttp3.*
@@ -77,6 +78,28 @@ class RoleplayClientTest {
             assertEquals(listOf("hi"), parts)
             assertEquals(2, count)
         } finally {
+            client.dispatcher.executorService.shutdown()
+        }
+    }
+
+    @Test fun stopPolishCancelsOnlyTheActiveHttpCall() = runBlocking {
+        val entered = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            entered.complete(Unit)
+            release.await(5, TimeUnit.SECONDS)
+            response(chain.request(), "body")
+        }.build()
+        val call = client.newCall(post)
+        try {
+            val work = launch { call.awaitBody { it.body!!.string() } }
+            withTimeout(5000) { entered.await() }
+            work.cancelAndJoin()
+            assertTrue(call.isCanceled())
+            release.countDown()
+            assertEquals("body", client.newCall(post).awaitBody { it.body!!.string() })
+        } finally {
+            release.countDown()
             client.dispatcher.executorService.shutdown()
         }
     }
