@@ -509,6 +509,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      * 从库直接订阅，不在内存里再存一份：「今天多少字」必须跟着每次保存
      * 实时变，缓存 + 手动失效只多一个可能出错的地方。
      */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val writingLogs: StateFlow<List<WritingLog>> =
         currentProjectId.flatMapLatest { pid ->
             if (pid.isBlank()) flowOf(emptyList()) else repo.observeWritingLogs(pid)
