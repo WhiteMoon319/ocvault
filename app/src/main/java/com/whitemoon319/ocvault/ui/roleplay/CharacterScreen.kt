@@ -67,6 +67,7 @@ internal fun CharacterScreen(
     onSetup: (SliceAnchor) -> Unit, onChat: (String) -> Unit, startPanel: Panel = Panel.Profile,
     onBack: () -> Unit,
 ) = key(projectId, id) {
+    val savedContent = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val source = remember { vm.characters.observe(projectId, id) }
     val read by source.collectAsStateWithLifecycle(ArchiveRead.Loading)
     val archive = (read as? ArchiveRead.Ready)?.archive
@@ -94,7 +95,9 @@ internal fun CharacterScreen(
                 else -> R.string.slice_missing
             }), modifier.padding(Spacing.listHorizontal))
         } else {
-            CharacterContent(vm, archive, initial, modifier, onSetup, onChat, startPanel)
+            savedContent.SaveableStateProvider(id) {
+                CharacterContent(vm, archive, initial, modifier, onSetup, onChat, startPanel)
+            }
         }
     }
 }
