@@ -69,20 +69,24 @@ fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
     var restoring by remember { mutableStateOf<TrashItem?>(null) }
     val scope = rememberCoroutineScope()
     restoring?.let { row ->
+        val singleTurn = row.kind == Kind.RoleplayTurn.wire
         var failed by remember(row) { mutableStateOf(false) }
         var saving by remember(row) { mutableStateOf(false) }
         OcDialog(
             onDismissRequest = { if (!saving) restoring = null },
             title = { Text(tr(R.string.trash_restore)) },
             text = {
-                Text(if (failed) tr(R.string.rp_restore_failed)
+                Text(if (failed) tr(if (singleTurn) R.string.rp_restore_turn_failed else R.string.rp_restore_failed)
+                    else if (singleTurn) tr(R.string.rp_restore_turn)
                     else tr(R.string.rp_restore, row.title.ifBlank { tr(R.string.label_untitled) }, row.turnIds.size))
             },
             confirmButton = {
                 TextButton(tr(R.string.trash_restore), onClick = {
                     saving = true
                     scope.launch {
-                        failed = !runCatching { vm.roleplay.restore(row) }.getOrDefault(false)
+                        failed = !runCatching {
+                            if (singleTurn) vm.roleplay.restoreTurn(row) else vm.roleplay.restore(row)
+                        }.getOrDefault(false)
                         saving = false
                         if (!failed) restoring = null
                     }
@@ -144,7 +148,8 @@ fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
             }
             items(rows, key = { it.id }) { row ->
                 TrashRow(row = row, onRestore = {
-                    if (row.kind == Kind.RoleplaySession.wire) restoring = row else vm.restoreFromTrash(row.id)
+                    if (row.kind == Kind.RoleplaySession.wire || row.kind == Kind.RoleplayTurn.wire)
+                        restoring = row else vm.restoreFromTrash(row.id)
                 })
                 ListItemDivider()
             }

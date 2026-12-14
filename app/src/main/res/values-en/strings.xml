@@ -1584,6 +1584,10 @@
     <string name="rp_diff_new_lit">Start with updated details</string>
     <string name="rp_diff_scope">Your original chat stays intact. Only verified unchanged details are preselected. Check identity and details. History and memory stay behind.</string>
     <string name="rp_diff_scope_lit">Your original chat stays intact. Only verified unchanged details are preselected. Check identity and details. History and memory stay behind.</string>
+    <string name="rp_restore_turn">Restore this exchange to its chat? Complete turns can be used in future replies again.</string>
+    <string name="rp_restore_turn_lit">Restore this exchange to its chat? Complete turns can be used in future replies again.</string>
+    <string name="rp_restore_turn_failed">Restore the original project, character and chat first, then check for sync conflicts.</string>
+    <string name="rp_restore_turn_failed_lit">Restore the original project, character and chat first, then check for sync conflicts.</string>
     <string name="rp_lookup">Allow AI to search this snapshot</string>
     <string name="rp_lookup_lit">Allow AI to search this snapshot</string>
     <string name="rp_lookup_hint">AI can search only on-demand entries from this fixed moment. Up to 3 excerpts per category may be sent. All tools share one follow-up. Both requests may incur charges. Turning search off keeps these entries out of the request.</string>

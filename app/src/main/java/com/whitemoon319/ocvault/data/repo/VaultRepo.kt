@@ -538,7 +538,7 @@ class VaultRepo(
      */
     suspend fun restoreItem(id: String): Boolean = db.withTransaction {
         val cur = items.get(uid, id) ?: return@withTransaction false
-        if (cur.kind == Kind.RoleplaySession.wire) return@withTransaction false
+        if (cur.kind == Kind.RoleplaySession.wire || cur.kind == Kind.RoleplayTurn.wire) return@withTransaction false
         if (!cur.deleted) return@withTransaction true
         if (cur.payload == "{}") return@withTransaction false
         val ts = nowMs()

@@ -777,6 +777,8 @@ internal object LiteraryMap {
         R.string.rp_diff_peer to R.string.rp_diff_peer_lit,
         R.string.rp_diff_new to R.string.rp_diff_new_lit,
         R.string.rp_diff_scope to R.string.rp_diff_scope_lit,
+        R.string.rp_restore_turn to R.string.rp_restore_turn_lit,
+        R.string.rp_restore_turn_failed to R.string.rp_restore_turn_failed_lit,
         R.string.rp_lookup to R.string.rp_lookup_lit,
         R.string.rp_lookup_hint to R.string.rp_lookup_hint_lit,
         R.string.rp_lookup_mode to R.string.rp_lookup_mode_lit,

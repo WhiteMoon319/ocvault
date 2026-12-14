@@ -1603,6 +1603,10 @@
     <string name="rp_diff_new_lit">据新录另起一卷</string>
     <string name="rp_diff_scope">原会话保留不变。仅预选可确认未变化的条目，请重新核对身份和资料。不会复制历史和记忆。</string>
     <string name="rp_diff_scope_lit">旧卷如故。唯未改之录先取，身份与所用仍请审定。旧谈旧忆不随。</string>
+    <string name="rp_restore_turn">将这轮问答恢复到原会话？完整问答会重新参与后续对话。</string>
+    <string name="rp_restore_turn_lit">复此番问答于原卷？全者可供续谈。</string>
+    <string name="rp_restore_turn_failed">无法恢复。请先恢复原企划、角色和会话，再检查同步冲突。</string>
+    <string name="rp_restore_turn_failed_lit">未能复之。请先复原卷、人物与旧谈，再核同步异同。</string>
     <string name="rp_lookup">允许 AI 检索切片资料</string>
     <string name="rp_lookup_lit">许其按时检卷</string>
     <string name="rp_lookup_hint">只有设为「按需检索」的条目可查。AI 可在本场固定时刻按关键词检索，每类最多发送 3 条节选。工具共用一次续答，两次请求都可能收费。关闭后这些条目不会发送。</string>

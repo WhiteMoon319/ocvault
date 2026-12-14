@@ -209,6 +209,25 @@ internal class RoleplayStore(
         true
     }.also(::notifyCommit)
 
+    suspend fun removeTurn(expected: Transcript, turn: RoleplayTurn): Boolean = db.withTransaction {
+        if (expected.readOnly || turn !in expected.turns || read(expected.session.id) != expected)
+            return@withTransaction false
+        items.tombstone(uid, turn.id, nowMs())
+        true
+    }.also(::notifyCommit)
+
+    suspend fun restoreTurn(expected: TrashItem): Boolean = db.withTransaction {
+        val row = items.get(uid, expected.id) ?: return@withTransaction false
+        if (!row.deleted || row.updatedAt != expected.at || db.conflicts().hasOpen(row.id))
+            return@withTransaction false
+        val turn = row.copy(deleted = false).turn() ?: return@withTransaction false
+        val chat = read(turn.sessionId) ?: return@withTransaction false
+        if (chat.readOnly || chat.session.projectId != turn.projectId) return@withTransaction false
+        val now = nowMs()
+        items.upsert(row.copy(deleted = false, dirty = true, clientUpdatedAt = now, updatedAt = now))
+        true
+    }.also(::notifyCommit)
+
     suspend fun restore(expected: TrashItem): Boolean = db.withTransaction {
         val parent = items.get(uid, expected.id) ?: return@withTransaction false
         if (!parent.deleted || parent.updatedAt != expected.at || parent.kind != Kind.RoleplaySession.wire)
