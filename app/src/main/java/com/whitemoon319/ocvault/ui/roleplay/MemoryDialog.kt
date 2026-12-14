@@ -87,12 +87,15 @@ internal fun MemoryDialog(
     save: suspend (RoleplaySession, SessionMemory) -> Boolean,
     proposal: MemoryProposal? = null,
     organize: (() -> Unit)? = null,
+    sourceChanged: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val session = chat.session
     val notes = session.memory
     val original = rememberSaveable { Json.encodeToString(notes) }
-    val stale = original != Json.encodeToString(notes)
+    val casting = remember(session) { session.castingFingerprint() }
+    val initialCasting = rememberSaveable { casting }
+    val stale = sourceChanged || initialCasting != casting || original != Json.encodeToString(notes)
     val preview = proposal?.preview(notes) ?: notes
     var recap by rememberSaveable { mutableStateOf(preview.recap) }
     var pinned by rememberSaveable { mutableStateOf(listOf(preview.pinned, excerpt).filter { it.isNotBlank() }.joinToString("\n")) }
@@ -104,11 +107,23 @@ internal fun MemoryDialog(
     val fits = next.fits()
     val user = session.identity.contact?.name ?: tr(R.string.rp_you)
     val character = session.persona.name.ifBlank { tr(R.string.label_untitled) }
+    val dismiss = guardedExit(next != notes, saving, close = close)
     OcDialog(
-        onDismissRequest = { if (!saving) close() },
+        onDismissRequest = dismiss,
         title = { Text(tr(R.string.rp_mem)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                if (stale) {
+                    Text(tr(R.string.rp_stale), color = MaterialTheme.colorScheme.error)
+                    for ((label, text) in listOf(R.string.rp_pinned to pinned, R.string.rp_recap to recap,
+                        R.string.rp_attitude to attitude)) {
+                        if (text.isNotBlank()) {
+                            Text(tr(label))
+                            androidx.compose.foundation.text.selection.SelectionContainer { Text(text) }
+                        }
+                    }
+                    return@Column
+                }
                 if (proposal == null) Hint(tr(if (chat.archived) R.string.rp_archived else R.string.rp_mem_hint))
                 else {
                     val label = tr(when (proposal.field) {
@@ -137,7 +152,7 @@ internal fun MemoryDialog(
                 TextField(attitude, { if (it.length <= SessionMemory.MAX_TEXT || it.length < attitude.length) attitude = it },
                     Modifier.fillMaxWidth(), label = tr(R.string.rp_attitude), minLines = 2, enabled = enabled)
                 when {
-                    stale || failed -> Text(tr(R.string.rp_stale), color = MaterialTheme.colorScheme.error)
+                    failed -> Text(tr(R.string.rp_stale), color = MaterialTheme.colorScheme.error)
                     locked && !chat.archived -> Hint(tr(R.string.rp_mem_locked))
                     !fits -> Text(tr(R.string.rp_mem_long), color = MaterialTheme.colorScheme.error)
                 }
@@ -153,6 +168,6 @@ internal fun MemoryDialog(
                 }
             }, enabled = enabled && fits && next != notes)
         },
-        dismissButton = { OcTextButtonEx(tr(R.string.label_cancel), close, enabled = !saving) },
+        dismissButton = { OcTextButtonEx(tr(R.string.label_cancel), dismiss, enabled = !saving) },
     )
 }
