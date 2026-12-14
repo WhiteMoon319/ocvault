@@ -1807,4 +1807,8 @@
     <string name="rp_remove_count_lit">将移问答共 %1$d 轮</string>
     <string name="rp_recovery_changed">无法核实生成时的会话设定。可复制此回复，不能恢复到记录。</string>
     <string name="rp_recovery_changed_lit">原设难考，可抄其言，不可入卷。</string>
+    <string name="rp_active_request">会话正在生成回复。</string>
+    <string name="rp_active_request_lit">一卷正待回音。</string>
+    <string name="rp_confirm_stop">停止正在进行的请求？</string>
+    <string name="rp_confirm_stop_lit">止此请乎？</string>
 </resources>

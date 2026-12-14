@@ -48,7 +48,7 @@ class DialogueControllerTest {
         assertTrue(controller.active.value!!.summarizing)
         assertFalse(controller.send(full, "不能并发", config, null))
         assertTrue(runCatching { controller.summarize(full, page, config, null) }.isFailure)
-        controller.stop(session.id)
+        controller.stop(controller.active.value!!)
         running.join()
         assertTrue(running.isCancelled)
         assertNull(controller.active.value)
@@ -106,7 +106,7 @@ class DialogueControllerTest {
         assertEquals("前半句", saved.text)
         assertEquals(TurnState.Stopped, saved.state)
         assertFalse(controller.restoreReply(chat.copy(turns = listOf(pending)), pending))
-        controller.stop("s")
+        controller.stop(controller.active.value!!)
         assertNull(controller.finished().error)
         assertTrue(disk.isEmpty())
     }
@@ -190,9 +190,9 @@ class DialogueControllerTest {
         }
         assertTrue(controller.send(chat, "早", config, null))
         withTimeout(5000) { controller.active.first { it?.text == "你好" } }
-        controller.stop("other")
+        controller.stop(controller.active.value!!.copy(sessionId = "other"))
         assertFalse(controller.send(chat, "再发", config, null))
-        controller.stop("s")
+        controller.stop(controller.active.value!!)
         assertNull(controller.finished().error)
         assertEquals(listOf(pending.copy(reply = "你好", state = TurnState.Stopped)), saved)
     }
@@ -208,7 +208,7 @@ class DialogueControllerTest {
         }, { _, _, _, end -> state = end; true }) { _, _, _, _, _ -> error("unexpected request") }
         controller.send(chat, "早", config, null)
         withTimeout(5000) { inserting.await() }
-        controller.stop("s")
+        controller.stop(controller.active.value!!)
         commit.complete(Unit)
         assertNull(controller.finished().error)
         assertEquals(TurnState.Stopped, state)
@@ -286,6 +286,25 @@ class DialogueControllerTest {
         request.submit("other") { inserts++; true }
         assertEquals("s", request.state.value.created)
         assertEquals(1, inserts)
+    }
+
+    @Test fun oldStopConfirmationCannotCancelNextRequestInSameSession() = runBlocking {
+        val controller = DialogueController(this, { _, _ -> pending }, { _, _, _, _ -> true }) {
+            _, _, _, _, append -> append("ok"); awaitCancellation()
+        }
+        assertTrue(controller.send(chat, "1", config, null))
+        val first = controller.active.value!!
+        withTimeout(5000) { controller.active.first { it?.text == "ok" } }
+        controller.stop(first)
+        controller.finished()
+        assertTrue(controller.send(chat, "2", config, null))
+        val second = withTimeout(5000) { controller.active.first { it?.text == "ok" }!! }
+        controller.stop(first)
+        yield()
+        assertTrue(controller.active.value!!.busy)
+        controller.stop(second)
+        controller.finished()
+        Unit
     }
 
     @Test fun deletedTurnRejectsLateCheckpointsUntilRestored() {

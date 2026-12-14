@@ -38,6 +38,7 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
     val read by observed.collectAsStateWithLifecycle(false to null)
     val chat = read.second
     val active by controller.active.collectAsStateWithLifecycle()
+    val running = active?.takeIf { it.busy }
     val config by AiConfig.state.collectAsStateWithLifecycle()
     val account by vm.session.collectAsStateWithLifecycle()
     var details by rememberSaveable { mutableStateOf(false) }
@@ -68,14 +69,20 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
         }) { pad ->
         val body = Modifier.fillMaxSize().padding(pad).navigationBarsPadding().imePadding()
         if (chat == null) {
-            Text(tr(if (read.first) R.string.rp_missing else R.string.slice_loading), body.padding(Spacing.listHorizontal))
+            Column(body.padding(Spacing.listHorizontal)) {
+                Text(tr(if (read.first) R.string.rp_missing else R.string.slice_loading))
+                if (running?.sessionId == id) BackgroundGeneration(running, controller)
+            }
         } else {
             Column(body) {
+                if (running != null && (running.sessionId != id || running.summarizing)) {
+                    BackgroundGeneration(running, controller, Modifier.padding(horizontal = Spacing.listHorizontal))
+                }
                 if (changes?.changed == true) {
                     OcTextButtonEx(tr(if (changes.current != null) R.string.rp_diff else R.string.rp_diff_missing),
                         { details = true }, Modifier.fillMaxWidth())
                 }
-                Conversation(chat, active, config, account?.userId, vm.dialogueDrafts, controller, Modifier.weight(1f), onStop = { controller.stop(id) },
+                Conversation(chat, active, config, account?.userId, vm.dialogueDrafts, controller, Modifier.weight(1f), onStop = { running?.let(controller::stop) },
                     onPin = { excerpt = it }, reviewing = reviewing, onReview = { reviewing = it },
                     useTools = useTools, setTools = { toolsChoice = it }, store = vm.roleplay,
                     useLookup = useLookup, setLookup = { lookupChoice = it },
@@ -139,6 +146,28 @@ internal fun dialogueProvider(config: AiConfig.State, account: String?): String?
 }
 
 @Composable
+internal fun BackgroundGeneration(
+    running: Generation, controller: DialogueController, modifier: Modifier = Modifier,
+) {
+    var confirming by remember(running.requestId) { mutableStateOf(false) }
+    val message = tr(if (running.summarizing) R.string.rp_digest_busy else R.string.rp_active_request)
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) { Hint(message) }
+        OcTextButtonEx(tr(R.string.rp_stop), { confirming = true })
+    }
+    if (confirming) OcDialog(
+        onDismissRequest = { confirming = false },
+        title = { Text(tr(R.string.rp_confirm_stop)) },
+        text = { Text(message) },
+        confirmButton = { OcTextButtonEx(tr(R.string.rp_stop), {
+            confirming = false
+            controller.stop(running)
+        }, contentColor = MaterialTheme.colorScheme.error) },
+        dismissButton = { OcTextButtonEx(tr(R.string.label_cancel), { confirming = false }) },
+    )
+}
+
+@Composable
 private fun Conversation(
     chat: Transcript, active: Generation?, config: AiConfig.State, account: String?,
     drafts: DialogueDrafts, controller: DialogueController, modifier: Modifier,
@@ -182,8 +211,7 @@ private fun Conversation(
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             when {
                 chat.blocked -> Text(tr(R.string.rp_conflict), color = MaterialTheme.colorScheme.error)
-                active?.summarizing == true -> Hint(tr(R.string.rp_digest_busy))
-                busy && mine == null -> Hint(tr(R.string.rp_another))
+                busy && mine == null -> Unit
                 provider == null -> Hint(tr(R.string.rp_unavailable))
                 mine?.error != null -> Text(tr(when (mine.error) {
                     401, 403 -> R.string.rp_unavailable

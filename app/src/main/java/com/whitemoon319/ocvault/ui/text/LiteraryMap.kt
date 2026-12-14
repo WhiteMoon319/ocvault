@@ -876,6 +876,8 @@ internal object LiteraryMap {
         R.string.rp_filter_event to R.string.rp_filter_event_lit,
         R.string.rp_chat_source to R.string.rp_chat_source_lit,
         R.string.rp_review_exit to R.string.rp_review_exit_lit,
+        R.string.rp_active_request to R.string.rp_active_request_lit,
+        R.string.rp_confirm_stop to R.string.rp_confirm_stop_lit,
         R.string.rp_recovery_changed to R.string.rp_recovery_changed_lit,
         R.string.rp_remove_count to R.string.rp_remove_count_lit,
         R.string.rp_history_limit to R.string.rp_history_limit_lit,

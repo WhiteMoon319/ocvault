@@ -22,6 +22,7 @@ internal data class Generation(
     val matches: Int? = null,
     val lookups: Map<SliceTool, Int> = emptyMap(),
     val summarizing: Boolean = false,
+    val requestId: String = newId(),
 )
 
 /** One paid generation at a time. The UI may leave and reattach without sending again. */
@@ -46,8 +47,11 @@ internal class DialogueController(
     val active = state.asStateFlow()
     private var job: Job? = null
 
-    fun stop(id: String) {
-        if (state.value?.sessionId == id) job?.cancel()
+    fun stop(expected: Generation) {
+        val current = state.value ?: return
+        if (current.busy && current.requestId == expected.requestId && current.sessionId == expected.sessionId) {
+            job?.cancel()
+        }
     }
 
     fun checkpoint(turn: RoleplayTurn): SavedReply? = recovery?.load(turn)
@@ -102,7 +106,8 @@ internal class DialogueController(
             input.isBlank() || input.length > RoleplayPrompt.MAX_INPUT)
             return false
         val session = chat.session
-        state.value = Generation(session.id)
+        val running = Generation(session.id)
+        state.value = running
         job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val casting by lazy { session.castingFingerprint() }
             var pending: RoleplayTurn? = null
@@ -115,7 +120,7 @@ internal class DialogueController(
                 // Don't lose the pending id if Stop is tapped as the transaction commits.
                 withContext(NonCancellable) { pending = begin(chat, input) }
                 val turn = pending ?: throw ApiException(409, "stale", "")
-                state.value = Generation(session.id, turn.id)
+                state.value = running.copy(turnId = turn.id)
                 ensureActive()
                 fun watchReply() = if (recovery == null) null else launch {
                     var previous = ""

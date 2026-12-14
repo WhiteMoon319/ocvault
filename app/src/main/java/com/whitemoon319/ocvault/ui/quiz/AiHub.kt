@@ -22,6 +22,7 @@ import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.LocalFloatingBarInset
 import com.whitemoon319.ocvault.ui.design.*
+import com.whitemoon319.ocvault.ui.roleplay.BackgroundGeneration
 import com.whitemoon319.ocvault.ui.roleplay.Hint
 import com.whitemoon319.ocvault.ui.roleplay.SectionTitle
 import com.whitemoon319.ocvault.ui.roleplay.moment
@@ -77,6 +78,9 @@ internal fun AiHub(vm: VaultViewModel, navigate: (String) -> Unit) {
                 top = Spacing.sm, bottom = Spacing.sectionGap + LocalFloatingBarInset.current),
             verticalArrangement = Arrangement.spacedBy(Spacing.sectionGap),
         ) {
+            active?.takeIf { it.busy }?.let { running ->
+                item(key = "active") { BackgroundGeneration(running, vm.dialogue) }
+            }
             item {
                 ToolGroup(R.string.rp_hub_characters) {
                     ToolRow(Icons.Outlined.Psychology, R.string.rp_hub_play, R.string.rp_hub_play_hint) {
