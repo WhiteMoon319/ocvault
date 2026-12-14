@@ -95,12 +95,13 @@ internal data class Casting(
     val projectId: String, val ocId: String, val anchor: SliceAnchor, val era: Era,
     val name: String, val age: Int?, val options: List<Detail>,
     val contacts: List<Contact>,
+    val audiences: Map<String, String> = emptyMap(),
 ) {
     // Indices refer to this exact immutable list, even for duplicate field labels.
     private val digest by lazy { sourceDigest() }
     val defaults get() = options.indices.filter {
         options[it].kind !in setOf(TraitKind.World, TraitKind.Event) &&
-            options[it].knowledgeMode != KnowledgeMode.Secret
+            options[it].knowledgeMode != KnowledgeMode.Secret && permits(options[it], Identity())
     }
     fun freeze(
         selected: Collection<Int>, scene: String,
@@ -113,6 +114,7 @@ internal data class Casting(
             else -> identity.contact == null
         })
         val indices = selected.toSet()
+        require(indices.all { it in options.indices && permits(options[it], identity) })
         val deferred = onDemand.toSet()
         require(deferred.all { it in indices && options.getOrNull(it)?.sliceTool != null })
         val persona = Persona(name, age, options.filterIndexed { index, _ -> index in indices && index !in deferred }, scene.trim())
@@ -128,11 +130,14 @@ internal data class Casting(
     }
 }
 
-internal fun CharacterArchive.casting(at: SliceAnchor): Casting? {
+internal fun CharacterArchive.authorCasting(at: SliceAnchor): Casting? {
     val era = TimelineMath.eraOf(timeline.eras, at.stamp.eraId) ?: return null
     val slice = (resolve(at) as? SliceResult.Ready)?.value ?: return null
     return slice.casting(project.id, subject.id, at, era)
 }
+
+internal fun CharacterArchive.casting(at: SliceAnchor): Casting? =
+    authorCasting(at)?.restrict(subject.playVisibility, SliceClock(timeline.eras, at))
 
 internal fun CharacterSlice.casting(projectId: String, ocId: String, at: SliceAnchor, era: Era) =
     Casting(projectId, ocId, at, era, name, age, buildList {

@@ -18,6 +18,9 @@ import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.roleplay.KnowledgeNote
+import com.whitemoon319.ocvault.data.model.PlayVisibility
+import com.whitemoon319.ocvault.data.roleplay.CharacterArchive
+import com.whitemoon319.ocvault.data.roleplay.SliceAnchor
 import com.whitemoon319.ocvault.data.model.Project
 import com.whitemoon319.ocvault.data.model.Question
 import com.whitemoon319.ocvault.data.model.Relation
@@ -61,6 +64,8 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     internal val characters = com.whitemoon319.ocvault.data.roleplay.CharacterSource((app as OcApp).db, repo.uid)
     internal suspend fun changeKnowledge(old: KnowledgeNote?, next: KnowledgeNote?) =
         repo.changeKnowledge(old, next)
+    internal suspend fun changeVisibility(archive: CharacterArchive, at: SliceAnchor, key: String, rule: PlayVisibility) =
+        repo.changeVisibility(archive, at, key, rule).also { if (it) sync.autoSync() }
     private val auth = (app as OcApp).auth
     private val syncEngine = (app as OcApp).sync
     private val scope = viewModelScope

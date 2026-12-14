@@ -179,11 +179,13 @@ private fun CastingForm(
     var onDemand by rememberSaveable(casting) {
         mutableStateOf(previous?.let { casting.reselect(it, lookupOnly = true) }.orEmpty())
     }
-    val eligible = remember(casting, selected) { selected.filter { casting.options[it].sliceTool != null } }
+    val visible = remember(casting, identity) { casting.options.indices.filter { casting.permits(casting.options[it], identity) } }
+    val allowed = remember(visible, selected) { visible.filter { it in selected } }
+    val eligible = remember(casting, allowed) { allowed.filter { casting.options[it].sliceTool != null } }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     val snapshot = remember(casting, scene, selected, identity, supplement, memoryTools, onDemand) {
-        casting.freeze(selected, scene, identity, supplement, memoryTools, onDemand)
+        casting.freeze(allowed, scene, identity, supplement, memoryTools, onDemand.filter { it in allowed })
     }
     val size = remember(snapshot) { RoleplayPrompt.system(snapshot).length }
     val lookupSize = remember(snapshot.lookup) { snapshot.lookupSize }
@@ -215,14 +217,14 @@ private fun CastingForm(
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 Hint(tr(R.string.rp_lookup_choose))
                 if (eligible.isNotEmpty()) {
-                    val all = eligible.size == onDemand.size
+                    val all = eligible.size == snapshot.lookup.size
                     OcTextButtonEx(tr(if (all) R.string.rp_lookup_reset else R.string.rp_lookup_bulk),
                         { onDemand = if (all) emptyList() else eligible }, enabled = !saving)
                 }
-                if (onDemand.isNotEmpty()) LookupSummary(snapshot)
+                if (snapshot.lookup.isNotEmpty()) LookupSummary(snapshot)
             }
         }
-        items(casting.options.size) { index ->
+        items(visible, key = { "option-$it" }) { index ->
             val checked = index in selected
             val detail = casting.options[index]
             Column {
@@ -247,7 +249,7 @@ private fun CastingForm(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Text(tr(R.string.rp_size, snapshot.persona.details.size, size, RoleplayPrompt.MAX_SYSTEM))
-                if (onDemand.isNotEmpty()) Text(tr(R.string.rp_lookup_size, onDemand.size, lookupSize, MAX_LOOKUP))
+                if (snapshot.lookup.isNotEmpty()) Text(tr(R.string.rp_lookup_size, snapshot.lookup.size, lookupSize, MAX_LOOKUP))
                 Hint(tr(R.string.rp_sync))
                 if (size > RoleplayPrompt.MAX_SYSTEM) Text(tr(R.string.rp_too_long), color = MaterialTheme.colorScheme.error)
                 if (lookupSize > MAX_LOOKUP) Text(tr(R.string.rp_lookup_long), color = MaterialTheme.colorScheme.error)

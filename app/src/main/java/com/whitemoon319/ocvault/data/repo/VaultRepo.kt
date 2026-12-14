@@ -15,6 +15,14 @@ import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.Settings
 import com.whitemoon319.ocvault.data.model.Timeline
 import com.whitemoon319.ocvault.data.roleplay.KnowledgeNote
+import com.whitemoon319.ocvault.data.model.PlayVisibility
+import com.whitemoon319.ocvault.data.roleplay.ArchiveRead
+import com.whitemoon319.ocvault.data.roleplay.CharacterArchive
+import com.whitemoon319.ocvault.data.roleplay.CharacterSource
+import com.whitemoon319.ocvault.data.roleplay.SliceAnchor
+import com.whitemoon319.ocvault.data.roleplay.SliceClock
+import com.whitemoon319.ocvault.data.roleplay.authorCasting
+import com.whitemoon319.ocvault.data.roleplay.ruleKey
 import com.whitemoon319.ocvault.data.roleplay.normalized
 import com.whitemoon319.ocvault.data.roleplay.validFor
 import com.whitemoon319.ocvault.data.sync.ConflictMerge
@@ -191,6 +199,23 @@ class VaultRepo(
     suspend fun saveOc(oc: Oc) {
         val next = oc.copy(updatedAt = nowMs())
         write(next.id, Kind.Oc, json.encodeToString(Oc.serializer(), next))
+    }
+
+    internal suspend fun changeVisibility(
+        expected: CharacterArchive, at: SliceAnchor, key: String, rule: PlayVisibility,
+    ): Boolean = db.withTransaction {
+        val current = CharacterSource(db, uid).current(expected.project.id, expected.subject.id)
+        if (current !is ArchiveRead.Ready || current.archive != expected) return@withTransaction false
+        val cast = expected.authorCasting(at) ?: return@withTransaction false
+        if (cast.options.none { it.ruleKey == key } ||
+            !SliceClock(expected.timeline.eras, at).valid(rule.from, rule.until) ||
+            (rule.partnerId != null && cast.contacts.none { it.id == rule.partnerId })) return@withTransaction false
+        // Archive projections deliberately omit the avatar and gallery. Edit the original row.
+        val original = getOc(expected.subject.id) ?: return@withTransaction false
+        val rules = if (rule == PlayVisibility()) original.playVisibility - key
+            else original.playVisibility + (key to rule)
+        saveOc(original.copy(playVisibility = rules))
+        true
     }
 
     /**

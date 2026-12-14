@@ -276,6 +276,40 @@ class CharacterSliceTest {
         assertTrue(runCatching { RoleplayPrompt.build(large, emptyList(), "问") }.isFailure)
     }
 
+    @Test fun visibilityPrecedesSelectionAndRetrievalWithoutChangingAuthorViews() {
+        val raw = archive.authorCasting(SliceAnchor(at))!!
+        val rules = mapOf(
+            "Field/1" to PlayVisibility(from = at, until = future),
+            "Field/2" to PlayVisibility(hidden = true),
+            "role" to PlayVisibility(from = at.copy(eraId = "lost")),
+            "World/w" to PlayVisibility(partnerId = "b"),
+            "Relation/r" to PlayVisibility(partnerId = "missing"),
+        )
+        val oc = a.copy(playVisibility = rules)
+        assertEquals(oc, Json.decodeFromString<Oc>(Json.encodeToString(oc)))
+        val source = archive.copy(subject = oc, cast = archive.cast + ("a" to oc))
+        assertEquals(raw, source.authorCasting(SliceAnchor(at)))
+        fun atTime(s: Stamp, before: Boolean) = source.casting(SliceAnchor(s, before))!!
+        assertTrue(atTime(at, true).options.none { it.kind == TraitKind.Field })
+        assertEquals("快", atTime(future, true).options.single { it.kind == TraitKind.Field }.text)
+        assertTrue(atTime(future, false).options.none { it.kind == TraitKind.Field })
+        val cast = atTime(at, false)
+        assertTrue(cast.options.none { it.kind == TraitKind.Role || it.kind == TraitKind.Relation })
+        val world = cast.options.indexOfFirst { it.sourceId == "w" }
+        assertTrue(world >= 0)
+        val partner = Identity(IdentityMode.Character, contact = cast.contacts.single())
+        val shown = cast.freeze(listOf(world), "", partner, onDemand = listOf(world))
+        assertTrue(cast.accepts(shown))
+        assertFalse(cast.accepts(shown.copy(identity = Identity())))
+        assertTrue(runCatching { cast.freeze(listOf(world), "", Identity(IdentityMode.Stranger)) }.isFailure)
+        assertTrue(runCatching { cast.freeze(listOf(world), "", onDemand = listOf(world)) }.isFailure)
+        val previous = raw.freeze(raw.options.indices.toList(), "")
+        assertTrue(previous.compareWith(cast).changed)
+        assertFalse(world in cast.reselect(previous))
+        assertFalse(cast.accepts(previous))
+        assertFalse("柔" in RoleplayPrompt.system(cast.freeze(cast.defaults, "")))
+    }
+
     @Test fun recheckDoesNotSilentlyIncludeEditedExcludedOrNewDetails() {
         val cast = archive.casting(SliceAnchor(at))!!
         val selected = cast.defaults.filter { cast.options[it].text != "柔" }

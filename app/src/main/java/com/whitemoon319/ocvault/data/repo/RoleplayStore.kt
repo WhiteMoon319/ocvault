@@ -154,7 +154,7 @@ internal class RoleplayStore(
     suspend fun create(session: RoleplaySession, expected: Casting): Boolean = db.withTransaction {
         // A sync may have committed after the last UI emission. Validate inside the insert transaction.
         val read = CharacterSource(db, uid).current(session.projectId, session.ocId)
-        if (!session.supported() || session.lookup.any { it !in expected.options } ||
+        if (!session.supported() || !expected.accepts(session) ||
             items.get(uid, session.id) != null || read !is ArchiveRead.Ready ||
             read.archive.casting(session.anchor) != expected ||
             RoleplayPrompt.system(session).length > RoleplayPrompt.MAX_SYSTEM) return@withTransaction false
