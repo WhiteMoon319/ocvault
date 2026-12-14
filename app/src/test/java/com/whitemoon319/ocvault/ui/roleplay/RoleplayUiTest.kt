@@ -43,6 +43,13 @@ class RoleplayUiTest {
         assertNotEquals(detailVersion(first), detailVersion(first.copy(sourceId = "other")))
     }
 
+    @Test fun absentSessionNeverGrantsToolsAndAnOptOutSurvivesReload() {
+        assertFalse(toolEnabled(false, true))
+        assertFalse(toolEnabled(false, null))
+        assertTrue(toolEnabled(true, null))
+        assertFalse(toolEnabled(true, false))
+    }
+
     @Test fun sessionEditorRequiresItsOriginalRevisionEvenAfterListChanges() {
         val session = RoleplaySession("a", "p", "oc", SliceAnchor(Stamp(year = 1)),
             com.whitemoon319.ocvault.data.model.Era(), Persona("A", null, emptyList(), ""), 1, title = "old")

@@ -43,12 +43,11 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
     var details by rememberSaveable { mutableStateOf(false) }
     var excerpt by rememberSaveable { mutableStateOf<String?>(null) }
     val session = chat?.session
-    var useTools by remember(session?.memoryTools, config, account?.userId) {
-        mutableStateOf(session?.memoryTools == true)
-    }
-    var useLookup by remember(session?.lookup, config, account?.userId) {
-        mutableStateOf(!session?.lookup.isNullOrEmpty())
-    }
+    // Loading initially yields a null session. Keep explicit opt-outs across recreation.
+    var toolsChoice by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var lookupChoice by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    val useTools = toolEnabled(session?.memoryTools == true, toolsChoice)
+    val useLookup = toolEnabled(!session?.lookup.isNullOrEmpty(), lookupChoice)
     val changes = chat?.takeUnless { it.archived }?.let { observeChanges(vm, it.session) }
     val name = session?.persona?.name?.ifBlank { tr(R.string.label_untitled) } ?: tr(R.string.rp_session)
     Scaffold(contentWindowInsets = WindowInsets(0,0,0,0), containerColor = MaterialTheme.colorScheme.background,
@@ -76,8 +75,8 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
                 }
                 Conversation(chat, active, config, account?.userId, vm.dialogueDrafts, controller, Modifier.weight(1f), onStop = { controller.stop(id) },
                     onPin = { excerpt = it },
-                    useTools = useTools, setTools = { useTools = it }, store = vm.roleplay,
-                    useLookup = useLookup, setLookup = { useLookup = it },
+                    useTools = useTools, setTools = { toolsChoice = it }, store = vm.roleplay,
+                    useLookup = useLookup, setLookup = { lookupChoice = it },
                     onSend = { input -> controller.send(chat, input, config, account?.userId, useTools, useLookup) })
             }
         }
@@ -99,10 +98,10 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
                 Text(moment(session))
                 Hint(tr(R.string.rp_frozen))
                 if (session.memoryTools && !chat.archived) {
-                    MemoryToolChoice(useTools, active?.busy != true, temporary = true) { useTools = it }
+                    MemoryToolChoice(useTools, active?.busy != true, temporary = true) { toolsChoice = it }
                 }
                 if (session.lookup.isNotEmpty() && !chat.archived) {
-                    LookupChoice(session, useLookup, active?.busy != true) { useLookup = it }
+                    LookupChoice(session, useLookup, active?.busy != true) { lookupChoice = it }
                 }
                 changes?.let { diff ->
                     ChangedDetails(session, diff) {
@@ -333,6 +332,8 @@ private fun Bubble(author: String, content: String, mine: Boolean) {
         }
     }
 }
+
+internal fun toolEnabled(available: Boolean, choice: Boolean?): Boolean = available && choice != false
 
 @Composable
 internal fun InputLimitHint(input: String, rejected: Boolean) {
