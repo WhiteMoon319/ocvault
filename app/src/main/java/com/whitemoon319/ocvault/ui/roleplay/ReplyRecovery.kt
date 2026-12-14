@@ -36,10 +36,26 @@ internal class ReplyRecovery(
     private val read: (String) -> String?,
     private val write: (String, String?) -> Unit,
 ) {
+    private var deleted = emptySet<String>()
+
+    @Synchronized
+    fun updateDeleted(ids: List<String>) {
+        deleted = ids.toSet()
+        for (id in deleted) {
+            if (read(id) != null) write(id, null)
+            if (read("proposal/$id") != null) write("proposal/$id", null)
+        }
+    }
+
+    @Synchronized
+    private fun keep(id: String, key: String, value: String) {
+        if (id !in deleted) write(key, value)
+    }
+
     fun save(turn: RoleplayTurn, text: String, casting: String, state: TurnState = TurnState.Stopped) {
         if (text.isBlank() || turn.state != TurnState.Pending || state == TurnState.Pending) return
         val safe = text.dropLastWhile { it.isHighSurrogate() }
-        write(turn.id, Json.encodeToString(SavedReply(turn, safe, state, casting)))
+        keep(turn.id, turn.id, Json.encodeToString(SavedReply(turn, safe, state, casting)))
     }
 
     fun load(turn: RoleplayTurn): SavedReply? {
@@ -55,7 +71,7 @@ internal class ReplyRecovery(
 
     fun suggest(turn: RoleplayTurn, proposal: MemoryProposal) {
         if (turn.state != TurnState.Complete || turn.reply.isBlank()) return
-        write("proposal/${turn.id}", Json.encodeToString(PendingMemory(turn.fingerprint(), proposal)))
+        keep(turn.id, "proposal/${turn.id}", Json.encodeToString(PendingMemory(turn.fingerprint(), proposal)))
     }
 
     fun suggestion(turn: RoleplayTurn): MemoryProposal? {
@@ -71,15 +87,14 @@ internal class ReplyRecovery(
         fun create(app: OcApp, scope: CoroutineScope): ReplyRecovery {
             val uid = app.repo.uid
             val prefs = app.getSharedPreferences("dialogue_recovery_$uid", Context.MODE_PRIVATE)
-            scope.launch {
-                app.db.items().deletedIds(uid, Kind.RoleplayTurn.wire).distinctUntilChanged().collect { ids ->
-                    val obsolete = ids.flatMap { listOf(it, "proposal/$it") }.filter { prefs.contains(it) }
-                    if (obsolete.isNotEmpty()) prefs.edit { obsolete.forEach { remove(it) } }
-                }
-            }
-            return ReplyRecovery({ prefs.getString(it, null) }) { id, data ->
+            val recovery = ReplyRecovery({ prefs.getString(it, null) }) { id, data ->
                 prefs.edit { putString(id, data) }
             }
+            scope.launch {
+                app.db.items().deletedIds(uid, Kind.RoleplayTurn.wire).distinctUntilChanged()
+                    .collect { recovery.updateDeleted(it) }
+            }
+            return recovery
         }
     }
 }

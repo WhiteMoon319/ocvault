@@ -256,4 +256,15 @@ class DialogueControllerTest {
         assertEquals("s", request.state.value.created)
         assertEquals(1, inserts)
     }
+
+    @Test fun deletedTurnRejectsLateCheckpointsUntilRestored() {
+        val checkpoints = storage()
+        checkpoints.save(pending, "draft", "cast")
+        checkpoints.updateDeleted(listOf(pending.id))
+        checkpoints.save(pending, "late", "cast")
+        assertNull(checkpoints.load(pending))
+        checkpoints.updateDeleted(emptyList())
+        checkpoints.save(pending, "restored", "cast")
+        assertEquals("restored", checkpoints.load(pending)?.text)
+    }
 }
