@@ -34,4 +34,11 @@ class ChatTextTest {
         assertNotEquals(chat.digest(), chat.copy(turns = listOf(complete.copy(reply = "改了"))).digest())
         assertEquals(chat.digest(), chat.copy(session = session.copy(memory = SessionMemory(), pinned = true)).digest())
     }
+
+    @Test fun pickerApprovalBindsActualAnchorEvenWithCachedLabel() {
+        val moved = session.copy(anchor = session.anchor.copy(before = true))
+        val renamed = session.copy(era = session.era.copy(name = "Next"))
+        assertNotEquals(chat.digest(), chat.copy(session = moved).digest())
+        assertNotEquals(chat.digest(), chat.copy(session = renamed).digest())
+    }
 }
