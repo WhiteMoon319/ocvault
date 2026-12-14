@@ -51,7 +51,7 @@ internal fun LookupChoice(session: RoleplaySession, checked: Boolean, enabled: B
 }
 
 @Composable
-private fun ToolChoice(label: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
+internal fun ToolChoice(label: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().toggleable(checked, enabled, Role.Checkbox, onValueChange = change),
         verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked, null, enabled = enabled)
@@ -86,6 +86,7 @@ internal fun MemoryDialog(
     chat: Transcript, locked: Boolean, excerpt: String, close: () -> Unit,
     save: suspend (RoleplaySession, SessionMemory) -> Boolean,
     proposal: MemoryProposal? = null,
+    organize: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val session = chat.session
@@ -117,6 +118,11 @@ internal fun MemoryDialog(
                     })
                     Hint(tr(R.string.rp_tools_pending, label))
                     Text(proposal.text)
+                }
+                if (organize != null && !chat.readOnly && excerpt.isEmpty() &&
+                    chat.turns.any { it.usableBy(session) }) {
+                    OcTextButtonEx(tr(R.string.rp_digest), organize, enabled = enabled && next == notes)
+                    if (next != notes) Hint(tr(R.string.rp_digest_save_first))
                 }
                 TextField(pinned, { if (it.length <= SessionMemory.MAX_TEXT || it.length < pinned.length) pinned = it },
                     Modifier.fillMaxWidth(), label = tr(R.string.rp_pinned), minLines = 2, enabled = enabled)

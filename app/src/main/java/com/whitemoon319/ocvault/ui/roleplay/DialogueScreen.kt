@@ -82,9 +82,15 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
             }
         }
     }
-    if (chat != null) excerpt?.let {
+    var organize by rememberSaveable { mutableStateOf(false) }
+    if (chat != null && organize) {
+        MemoryAssistant(vm, chat, config, account?.userId, active?.busy == true) { organize = false }
+    } else if (chat != null) excerpt?.let {
         MemoryDialog(chat, chat.readOnly || (active?.sessionId == id && active?.busy == true),
-            it, { excerpt = null }, vm.roleplay::updateMemory)
+            it, { excerpt = null }, vm.roleplay::updateMemory, organize = {
+                excerpt = null
+                organize = true
+            })
     }
     if (details && session != null) OcDialog(
         onDismissRequest = { details = false }, title = { Text(tr(R.string.rp_details)) },
@@ -119,6 +125,14 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
 }
 
 @Composable
+internal fun dialogueProvider(config: AiConfig.State, account: String?): String? {
+    val host = if (config.useOwnKey) AiConfig.chatEndpoint(config.baseUrl).toHttpUrlOrNull()?.host else null
+    return if (config.useOwnKey) {
+        if (host != null && config.hasApiKey && config.model.isNotBlank()) "$host · ${config.model}" else null
+    } else if (account != null) tr(R.string.slice_lint_builtin) else null
+}
+
+@Composable
 private fun Conversation(
     chat: Transcript, active: Generation?, config: AiConfig.State, account: String?,
     drafts: DialogueDrafts, controller: DialogueController, modifier: Modifier,
@@ -128,7 +142,7 @@ private fun Conversation(
     onStop: () -> Unit, onPin: (String) -> Unit, onSend: (String) -> Boolean,
 ) {
     val session = chat.session
-    val mine = active?.takeIf { it.sessionId == session.id }
+    val mine = active?.takeIf { it.sessionId == session.id && !it.summarizing }
     val busy = active?.busy == true
     if (chat.archived) {
         Column(modifier) {
@@ -141,10 +155,7 @@ private fun Conversation(
         return
     }
     val history = remember(chat) { RoleplayPrompt.history(session, chat.turns) }
-    val host = if (config.useOwnKey) AiConfig.chatEndpoint(config.baseUrl).toHttpUrlOrNull()?.host else null
-    val provider = if (config.useOwnKey) {
-        if (host != null && config.hasApiKey && config.model.isNotBlank()) "$host · ${config.model}" else null
-    } else if (account != null) tr(R.string.slice_lint_builtin) else null
+    val provider = dialogueProvider(config, account)
     val input = drafts[session.id]
     DisposableEffect(session.id) { onDispose { drafts.flush(session.id) } }
     // Provider changes, restarts and new snapshots require explicit confirmation again.
@@ -164,6 +175,7 @@ private fun Conversation(
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             when {
                 chat.blocked -> Text(tr(R.string.rp_conflict), color = MaterialTheme.colorScheme.error)
+                active?.summarizing == true -> Hint(tr(R.string.rp_digest_busy))
                 busy && mine == null -> Hint(tr(R.string.rp_another))
                 provider == null -> Hint(tr(R.string.rp_unavailable))
                 mine?.error != null -> Text(tr(when (mine.error) {
