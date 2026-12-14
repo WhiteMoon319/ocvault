@@ -626,11 +626,3 @@ private fun AnswerEditDialog(
         },
     )
 }
-
-internal data class AnswerDraftKey(
-    val projectId: String,
-    val date: String,
-    val questionId: String?,
-    val generated: QuizQuestion?,
-    val ocId: String?,
-)

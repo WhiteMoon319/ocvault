@@ -69,4 +69,42 @@ class ModuleBehaviorTest {
         assertFalse(validStampInput("2", "1", "1", listOf(era), "e"))
         assertFalse(validStampInput("2", "1", "1", listOf(era), "missing"))
     }
+
+    @Test fun generatedDraftRequiresItsOriginalProjectAndDay() {
+        val drafts = com.whitemoon319.ocvault.ui.quiz.AnswerDrafts()
+        val selected = AnswerDraftKey("p", "today", null, QuizQuestion(text = "AI"), "oc")
+        drafts.select(selected)
+        drafts.edit(selected, "kept")
+        assertEquals(selected, drafts.current("p", "today", "local"))
+        assertNull(drafts.current("p", "tomorrow", "local").generated)
+        assertNull(drafts.current("other", "today", "local").ocId)
+        assertEquals(listOf(selected), drafts.unfinished("p", "today"))
+        assertTrue(drafts.unfinished("other", "today").isEmpty())
+    }
+
+    @Test fun quizDraftClearsOnlyAfterSuccessfulWriteAndNeverTwice() = kotlinx.coroutines.runBlocking {
+        val drafts = com.whitemoon319.ocvault.ui.quiz.AnswerDrafts()
+        val key = AnswerDraftKey("p", "today", "q", null, "oc")
+        drafts.select(key)
+        drafts.edit(key, "first")
+        drafts.submit(key, "first") { error("disk") }
+        assertEquals(key, drafts.failed)
+        assertEquals("first", drafts[key])
+        drafts.submit(key, "first") { false }
+        assertEquals("first", drafts[key])
+        var writes = 0
+        drafts.submit(key, "first") {
+            drafts.submit(key, "first") { writes++; true }
+            drafts.edit(key, "new draft")
+            writes++
+            true
+        }
+        assertEquals(1, writes)
+        assertEquals("new draft", drafts[key])
+        drafts.submit(key, "new draft") { true }
+        assertNull(drafts.pending)
+        assertNull(drafts.failed)
+        assertEquals("", drafts[key])
+        assertNull(drafts.current("p", "today", "q").ocId)
+    }
 }
