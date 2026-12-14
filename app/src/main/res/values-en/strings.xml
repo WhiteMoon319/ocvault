@@ -1592,8 +1592,8 @@
     <string name="rp_digest_lit">Organize memory with AI</string>
     <string name="rp_digest_save_first">Save your edits before using AI.</string>
     <string name="rp_digest_save_first_lit">Save your edits before using AI.</string>
-    <string name="rp_digest_range">Exchanges %1$d–%2$d of %3$d complete exchanges</string>
-    <string name="rp_digest_range_lit">Exchanges %1$d–%2$d of %3$d complete exchanges</string>
+    <string name="rp_digest_range">Complete exchanges · %1$d–%2$d of %3$d</string>
+    <string name="rp_digest_range_lit">Complete exchanges · %1$d–%2$d of %3$d</string>
     <string name="rp_digest_older">Older</string>
     <string name="rp_digest_older_lit">Older</string>
     <string name="rp_digest_newer">Newer</string>
