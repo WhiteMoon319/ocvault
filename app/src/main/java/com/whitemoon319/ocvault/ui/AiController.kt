@@ -62,7 +62,10 @@ class AiController internal constructor(
     private val _aiNote = MutableStateFlow<String?>(null)
     val aiNote: StateFlow<String?> = _aiNote.asStateFlow()
 
+    private var quizRevision = 0L
+
     fun clearAi() {
+        quizRevision++
         _aiQuestions.value = emptyList()
         _aiNote.value = null
     }
@@ -75,65 +78,65 @@ class AiController internal constructor(
      */
     fun requestAiQuestions(count: Int = 5) {
         if (_aiBusy.value) return
+        val sourceProject = currentProjectId.value
+        val revision = quizRevision
+        fun current() = revision == quizRevision && currentProjectId.value == sourceProject
+        _aiBusy.value = true
         scope.launch {
-            _aiBusy.value = true
-            _aiNote.value = null
+            try {
+                _aiNote.value = null
 
-            val s = auth.current()
-            if (s == null && !AiConfig.isActive()) {
-                _aiNote.value = "请先在设置里登录云端账号"
-                _aiBusy.value = false
-                return@launch
-            }
+                val s = auth.current()
+                if (!current()) return@launch
+                if (s == null && !AiConfig.isActive()) {
+                    _aiNote.value = "请先在设置里登录云端账号"
+                    return@launch
+                }
 
-            val sourceProject = currentProjectId.value
-            val ocList = ocs.value.filter { it.projectId == sourceProject }
-            if (ocList.isEmpty()) {
-                _aiNote.value = "当前企划还没有角色，AI 没有可读的档案"
-                _aiBusy.value = false
-                return@launch
-            }
+                val ocList = ocs.value.filter { it.projectId == sourceProject }
+                if (ocList.isEmpty()) {
+                    _aiNote.value = "当前企划还没有角色，AI 没有可读的档案"
+                    return@launch
+                }
 
-            /*
-             * digest 是扁平的「字段名 → 值」，服务端直接 Object.entries() 摊成行。
-             * 多个角色靠「角色名·字段名」做前缀区分 —— 不这样的话第二个角色的
-             * 「弱点」会覆盖第一个的，模型看到的是残缺档案。
-             */
-            /*
-             * 重名处理。
-             *
-             * 两个角色都叫「未命名」时，digest 的 key 会撞：`who·弱点` 只有
-             * 一个位置，第二个角色的同名字段会覆盖第一个 —— 模型看到的是
-             * 残缺档案，还会把两个不同的人当成同一个。给重名的加序号。
-             */
-            val nameOf = quizLabels(ocList.map { it.id to it.name })
-            val digest = buildMap {
-                ocList.forEach { oc ->
-                    val who = nameOf[oc.id] ?: "未命名"
-                    if (oc.subtitle.isNotBlank()) put("$who·定位", oc.subtitle)
-                    oc.fields.forEach { f ->
-                        if (f.name.isNotBlank() && f.value.isNotBlank()) {
-                            put("$who·${f.name}", f.value)
+                /*
+                 * digest 是扁平的「字段名 → 值」，服务端直接 Object.entries() 摊成行。
+                 * 多个角色靠「角色名·字段名」做前缀区分 —— 不这样的话第二个角色的
+                 * 「弱点」会覆盖第一个的，模型看到的是残缺档案。
+                 */
+                /*
+                 * 重名处理。
+                 *
+                 * 两个角色都叫「未命名」时，digest 的 key 会撞：`who·弱点` 只有
+                 * 一个位置，第二个角色的同名字段会覆盖第一个 —— 模型看到的是
+                 * 残缺档案，还会把两个不同的人当成同一个。给重名的加序号。
+                 */
+                val nameOf = quizLabels(ocList.map { it.id to it.name })
+                val digest = buildMap {
+                    ocList.forEach { oc ->
+                        val who = nameOf[oc.id] ?: "未命名"
+                        if (oc.subtitle.isNotBlank()) put("$who·定位", oc.subtitle)
+                        oc.fields.forEach { f ->
+                            if (f.name.isNotBlank() && f.value.isNotBlank()) {
+                                put("$who·${f.name}", f.value)
+                            }
                         }
                     }
                 }
-            }
-            /*
-             * 一个字段都没有就直接说清楚，不再发这次请求。
-             *
-             * 实测（2026-12-06，真实接口）：digest 为空时服务端返回
-             * `{"questions":[],"dropped":0,"usage":{"inTok":257,"outTok":131}}`
-             * —— 它不报错，只是没素材可出。客户端拿到空列表再说「没给出能用的
-             * 题」，用户会以为是 AI 坏了或者登录有问题。而且这次调用已经花掉
-             * 257 输入 token 和十秒钟。
-             */
-            if (digest.isEmpty()) {
-                _aiNote.value = "档案里还没有任何内容。AI 只能基于你写下的字段出题 —— " +
-                    "先在角色里填几项（名字、定位、弱点都行），再来。"
-                _aiBusy.value = false
-                return@launch
-            }
-            try {
+                /*
+                 * 一个字段都没有就直接说清楚，不再发这次请求。
+                 *
+                 * 实测（2026-12-06，真实接口）：digest 为空时服务端返回
+                 * `{"questions":[],"dropped":0,"usage":{"inTok":257,"outTok":131}}`
+                 * —— 它不报错，只是没素材可出。客户端拿到空列表再说「没给出能用的
+                 * 题」，用户会以为是 AI 坏了或者登录有问题。而且这次调用已经花掉
+                 * 257 输入 token 和十秒钟。
+                 */
+                if (digest.isEmpty()) {
+                    _aiNote.value = "档案里还没有任何内容。AI 只能基于你写下的字段出题 —— " +
+                        "先在角色里填几项（名字、定位、弱点都行），再来。"
+                    return@launch
+                }
                 val relDto = app.repo.observeRelations(sourceProject).first().mapNotNull { r ->
                     val a = nameOf[r.fromId] ?: return@mapNotNull null
                     val b = nameOf[r.toId] ?: return@mapNotNull null
@@ -155,8 +158,9 @@ class AiController internal constructor(
                  * OcApi.quiz 直接返回 QuizResponse，失败是抛 ApiException ——
                  * 不是 Result，不能接 onSuccess/onFailure（那套只有 Result 才有）。
                  */
+                if (!current()) return@launch
                 val r = AiGateway.quiz(app, s?.token, req)
-                if (currentProjectId.value != sourceProject) return@launch
+                if (!current()) return@launch
                 val idByName = nameOf.entries.associate { it.value to it.key }
                 _aiQuestions.value = r.questions.map { question ->
                     val target = question.targetOcId
@@ -192,6 +196,7 @@ class AiController internal constructor(
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (!current()) return@launch
                 /* 同上：e.message 是给开发者看的，用户只需要知道「为什么失败」 */
                 val why = friendlyMessage(e)
                 _aiQuestions.value = emptyList()
