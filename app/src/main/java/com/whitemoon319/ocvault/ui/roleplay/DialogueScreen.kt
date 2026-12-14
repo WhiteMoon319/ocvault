@@ -43,6 +43,8 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
     var details by rememberSaveable { mutableStateOf(false) }
     var excerpt by rememberSaveable { mutableStateOf<String?>(null) }
     val session = chat?.session
+    val savedDialogs = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    var reviewing by rememberSaveable { mutableStateOf<String?>(null) }
     // Loading initially yields a null session. Keep explicit opt-outs across recreation.
     var toolsChoice by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var lookupChoice by rememberSaveable { mutableStateOf<Boolean?>(null) }
@@ -74,7 +76,7 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
                         { details = true }, Modifier.fillMaxWidth())
                 }
                 Conversation(chat, active, config, account?.userId, vm.dialogueDrafts, controller, Modifier.weight(1f), onStop = { controller.stop(id) },
-                    onPin = { excerpt = it },
+                    onPin = { excerpt = it }, reviewing = reviewing, onReview = { reviewing = it },
                     useTools = useTools, setTools = { toolsChoice = it }, store = vm.roleplay,
                     useLookup = useLookup, setLookup = { lookupChoice = it },
                     onSend = { input -> controller.send(chat, input, config, account?.userId, useTools, useLookup) })
@@ -82,14 +84,19 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
         }
     }
     var organize by rememberSaveable { mutableStateOf(false) }
-    if (chat != null && organize) {
-        MemoryAssistant(vm, chat, config, account?.userId, active?.busy == true) { organize = false }
-    } else if (chat != null) excerpt?.let {
-        MemoryDialog(chat, chat.readOnly || (active?.sessionId == id && active?.busy == true),
-            it, { excerpt = null }, vm.roleplay::updateMemory, organize = {
-                excerpt = null
-                organize = true
-            })
+    if (chat != null) savedDialogs.SaveableStateProvider(id) {
+        val review = reviewing
+        if (review != null) {
+            ProposalEditor(chat, review, controller, active?.busy == true, vm.roleplay) { reviewing = null }
+        } else if (organize) {
+            MemoryAssistant(vm, chat, config, account?.userId, active?.busy == true) { organize = false }
+        } else excerpt?.let {
+            MemoryDialog(chat, chat.readOnly || (active?.sessionId == id && active?.busy == true),
+                it, { excerpt = null }, vm.roleplay::updateMemory, organize = {
+                    excerpt = null
+                    organize = true
+                })
+        }
     }
     if (details && session != null) OcDialog(
         onDismissRequest = { details = false }, title = { Text(tr(R.string.rp_details)) },
@@ -137,7 +144,7 @@ private fun Conversation(
     drafts: DialogueDrafts, controller: DialogueController, modifier: Modifier,
     useTools: Boolean, setTools: (Boolean) -> Unit,
     useLookup: Boolean, setLookup: (Boolean) -> Unit,
-    store: RoleplayStore,
+    store: RoleplayStore, reviewing: String?, onReview: (String) -> Unit,
     onStop: () -> Unit, onPin: (String) -> Unit, onSend: (String) -> Boolean,
 ) {
     val session = chat.session
@@ -145,7 +152,7 @@ private fun Conversation(
     val busy = active?.busy == true
     if (chat.archived) {
         Column(modifier) {
-            History(chat, mine, controller, busy, false, {}, {}, store, Modifier.weight(1f))
+            History(chat, mine, controller, busy, false, {}, {}, store, Modifier.weight(1f), null, {})
             Row(Modifier.fillMaxWidth().padding(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Hint(tr(R.string.rp_archived)) }
                 if (mine?.busy == true) OcTextButtonEx(tr(R.string.rp_stop), onStop)
@@ -169,7 +176,7 @@ private fun Conversation(
         confirming = false
     }
     Column(modifier) {
-        History(chat, mine, controller, busy, !inserting && input.isEmpty(), { drafts.edit(session.id, it) }, onPin, store, Modifier.weight(1f))
+        History(chat, mine, controller, busy, !inserting && input.isEmpty(), { drafts.edit(session.id, it) }, onPin, store, Modifier.weight(1f), reviewing, onReview)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.listHorizontal, vertical = Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -228,6 +235,7 @@ private fun History(
     chat: Transcript, live: Generation?, controller: DialogueController, busy: Boolean,
     canReuse: Boolean, reuse: (String) -> Unit,
     onPin: (String) -> Unit, store: RoleplayStore, modifier: Modifier,
+    reviewing: String?, onReview: (String) -> Unit,
 ) {
     val scroll = rememberLazyListState()
     val turns = chat.turns
@@ -303,7 +311,7 @@ private fun History(
                         if (canReuse && !busy && !chat.readOnly && turn.input.length <= RoleplayPrompt.MAX_INPUT)
                             OcTextButtonEx(tr(R.string.rp_reuse), { reuse(turn.input) })
                     } else if (!chat.archived && turn.usableBy(chat.session)) {
-                        ProposalReview(chat, turn, controller, busy, store::updateMemory)
+                        ProposalReview(chat, turn, controller, busy, reviewing, onReview)
                     }
                 }
             }

@@ -62,23 +62,39 @@ internal fun ToolChoice(label: String, checked: Boolean, enabled: Boolean, chang
 @Composable
 internal fun ProposalReview(
     chat: Transcript, turn: RoleplayTurn, controller: DialogueController, busy: Boolean,
-    save: suspend (RoleplaySession, SessionMemory) -> Boolean,
+    reviewing: String?, onReview: (String) -> Unit,
 ) {
-    var draft by remember(turn) { mutableStateOf(controller.suggestion(turn)) }
-    val proposal = draft ?: return
-    var open by rememberSaveable(turn.id) { mutableStateOf(false) }
-    fun discard() {
-        controller.dismiss(turn)
-        draft = null
-    }
+    var dismissed by remember(turn) { mutableStateOf(false) }
+    val proposal = remember(turn, reviewing, busy) { controller.suggestion(turn) }
+    if (proposal == null || dismissed) return
     val locked = busy || chat.readOnly
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        OcTextButtonEx(tr(R.string.rp_tools_review), { open = true }, enabled = !locked)
-        OcTextButtonEx(tr(R.string.rp_tools_discard), { discard() }, enabled = !locked)
+        OcTextButtonEx(tr(R.string.rp_tools_review), { onReview(turn.id) }, enabled = !locked)
+        OcTextButtonEx(tr(R.string.rp_tools_discard), {
+            controller.dismiss(turn)
+            dismissed = true
+        }, enabled = !locked)
     }
-    if (open) MemoryDialog(chat, locked, "", { open = false }, { expected, next ->
-        save(expected, next).also { if (it) discard() }
-    }, proposal)
+}
+
+@Composable
+internal fun ProposalEditor(
+    chat: Transcript, id: String, controller: DialogueController, busy: Boolean,
+    store: com.whitemoon319.ocvault.data.repo.RoleplayStore, close: () -> Unit,
+) {
+    val turn = remember(chat, id) { chat.turns.firstOrNull { it.id == id } }
+    val current = remember(turn) { turn?.let(controller::suggestion) }
+    val raw = rememberSaveable(id) { current?.let { Json.encodeToString(it) }.orEmpty() }
+    val proposal = remember(raw) { raw.takeIf { it.isNotEmpty() }?.let { Json.decodeFromString<MemoryProposal>(it) } }
+    val original = rememberSaveable(id) { turn?.fingerprint().orEmpty() }
+    val changed = remember(turn, current, proposal) {
+        turn == null || original != turn.fingerprint() || current == null || current != proposal
+    }
+    MemoryDialog(chat, busy || chat.readOnly, "", close, { expected, next ->
+        !changed && turn != null && store.updateMemory(expected, next, chat.turns).also {
+            if (it) controller.dismiss(turn)
+        }
+    }, proposal, sourceChanged = changed)
 }
 
 @Composable
