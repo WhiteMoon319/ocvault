@@ -24,6 +24,11 @@ import com.whitemoon319.ocvault.ui.design.Text
 import com.whitemoon319.ocvault.ui.design.TextButton
 import com.whitemoon319.ocvault.ui.design.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.whitemoon319.ocvault.ui.roleplay.moment
+import com.whitemoon319.ocvault.data.roleplay.RoleplaySession
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,15 +75,27 @@ fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     restoring?.let { row ->
         val singleTurn = row.kind == Kind.RoleplayTurn.wire
+        val parent by produceState<RoleplaySession?>(null, row) {
+            if (singleTurn) value = vm.roleplay.turnParent(row)
+        }
         var failed by remember(row) { mutableStateOf(false) }
         var saving by remember(row) { mutableStateOf(false) }
         OcDialog(
             onDismissRequest = { if (!saving) restoring = null },
             title = { Text(tr(R.string.trash_restore)) },
             text = {
-                Text(if (failed) tr(if (singleTurn) R.string.rp_restore_turn_failed else R.string.rp_restore_failed)
-                    else if (singleTurn) tr(R.string.rp_restore_turn)
-                    else tr(R.string.rp_restore, row.title.ifBlank { tr(R.string.label_untitled) }, row.turnIds.size))
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    if (singleTurn) {
+                        parent?.let { chat ->
+                            Text(tr(R.string.rp_chat_source, chat.title.ifBlank { chat.persona.name }))
+                            Text(listOfNotNull(chat.persona.name, chat.identity.contact?.name, moment(chat)).joinToString(" · "))
+                        }
+                        Text(row.title)
+                    }
+                    Text(if (failed) tr(if (singleTurn) R.string.rp_restore_turn_failed else R.string.rp_restore_failed)
+                        else if (singleTurn) tr(R.string.rp_restore_turn)
+                        else tr(R.string.rp_restore, row.title.ifBlank { tr(R.string.label_untitled) }, row.turnIds.size))
+                }
             },
             confirmButton = {
                 TextButton(tr(R.string.trash_restore), onClick = {

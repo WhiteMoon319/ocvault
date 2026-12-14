@@ -231,6 +231,13 @@ internal class RoleplayStore(
         true
     }.also(::notifyCommit)
 
+    suspend fun turnParent(expected: TrashItem): RoleplaySession? = db.withTransaction {
+        val row = items.get(uid, expected.id) ?: return@withTransaction null
+        if (!row.deleted || row.updatedAt != expected.at) return@withTransaction null
+        val turn = row.copy(deleted = false).turn() ?: return@withTransaction null
+        items.get(uid, turn.sessionId)?.copy(deleted = false)?.session()?.takeIf { it.projectId == turn.projectId }
+    }
+
     suspend fun restoreTurn(expected: TrashItem): Boolean = db.withTransaction {
         val row = items.get(uid, expected.id) ?: return@withTransaction false
         if (!row.deleted || row.updatedAt != expected.at || db.conflicts().hasOpen(row.id))
