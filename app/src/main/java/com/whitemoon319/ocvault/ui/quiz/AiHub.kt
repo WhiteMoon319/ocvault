@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
+import androidx.compose.material.icons.automirrored.outlined.ManageSearch
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -109,12 +110,16 @@ internal fun AiHub(vm: VaultViewModel, navigate: (String) -> Unit) {
             if (sessions.any { it.projectId == projectId }) item {
                 ToolGroup(R.string.rp_hub_recent) {
                     recent.forEach { session ->
-                        val scene = session.persona.scene.ifBlank { moment(session) }
-                        ToolRow(Icons.Outlined.History, session.persona.name.ifBlank { tr(R.string.label_untitled) },
+                        val name = session.persona.name.ifBlank { tr(R.string.label_untitled) }
+                        val title = session.title.ifBlank { name }
+                        val prefix = if (session.pinned) tr(R.string.rp_top) + " · " else ""
+                        val detail = listOfNotNull(name.takeIf { session.title.isNotBlank() },
+                            session.identity.contact?.name, moment(session), session.persona.scene.takeIf { it.isNotBlank() })
+                        ToolRow(Icons.Outlined.History, prefix + title,
                             if (active?.sessionId == session.id && active?.busy == true) tr(R.string.rp_writing)
-                            else scene) { navigate("dialogue/${Uri.encode(session.id)}") }
+                            else detail.joinToString(" · ")) { navigate("dialogue/${Uri.encode(session.id)}") }
                     }
-                    ToolRow(Icons.Outlined.ManageSearch, R.string.rp_all, R.string.rp_all_hint) {
+                    ToolRow(Icons.AutoMirrored.Outlined.ManageSearch, R.string.rp_all, R.string.rp_all_hint) {
                         navigate("dialogues/${Uri.encode(projectId)}")
                     }
                 }
