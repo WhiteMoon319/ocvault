@@ -1,6 +1,16 @@
 package com.whitemoon319.ocvault.ui.roleplay
 
 import android.net.Uri
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -23,8 +33,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.selected
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.ai.AiConfig
@@ -77,7 +85,7 @@ internal fun CharacterScreen(
             )
         },
     ) { padding ->
-        val modifier = Modifier.fillMaxSize().padding(padding).navigationBarsPadding()
+        val modifier = Modifier.fillMaxSize().padding(padding).navigationBarsPadding().imePadding()
         if (archive == null) {
             Text(tr(when (read) {
                 ArchiveRead.Loading -> R.string.slice_loading
@@ -154,13 +162,9 @@ private fun CharacterContent(
             CharacterHeader(archive.subject.copy(avatar = avatar), slice)
         }
         item("tabs") {
-            Actions {
-                Panel.entries.forEach { option ->
-                    OcFilterChip(panel == option, {
-                        if (panel != option) managing = false
-                        panel = option
-                    }, { Text(tr(option.label)) }, Modifier.semantics { selected = panel == option })
-                }
+            PanelTabs(panel) { option ->
+                if (panel != option) managing = false
+                panel = option
             }
         }
         if (reviewTab) {
@@ -298,4 +302,31 @@ internal fun Actions(content: @Composable () -> Unit) {
 @Composable
 internal fun Hint(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PanelTabs(panel: Panel, select: (Panel) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = RoundedCornerShape(16.dp), color = colors.surfaceVariant) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val columns = if (maxWidth < 416.dp * LocalDensity.current.fontScale) 2 else 4
+            FlowRow(Modifier.fillMaxWidth().selectableGroup().padding(4.dp), maxItemsInEachRow = columns,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Panel.entries.forEach { option ->
+                    val chosen = panel == option
+                    Surface(Modifier.weight(1f), shape = RoundedCornerShape(12.dp),
+                        color = if (chosen) colors.primary else colors.surfaceVariant,
+                        contentColor = if (chosen) colors.onPrimary else colors.onSurfaceVariant) {
+                        androidx.compose.foundation.layout.Box(
+                            Modifier.selectable(chosen, role = Role.Tab) { select(option) }
+                                .heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(tr(option.label), style = MaterialTheme.typography.titleSmall) }
+                    }
+                }
+            }
+        }
+    }
 }
