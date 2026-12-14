@@ -146,8 +146,10 @@ internal fun TargetPicker(vm: VaultViewModel, tool: AiTool, close: () -> Unit, o
         }
     }
     var search by rememberSaveable(projectId, tool) { mutableStateOf("") }
+    val duplicates = remember(choices) { choices.groupingBy { it.name }.eachCount() }
     val shown = remember(search, choices) {
-        choices.filter { it.name.contains(search.trim(), true) || it.subtitle.contains(search.trim(), true) }
+        choices.filter { it.name.contains(search.trim(), true) || it.subtitle.contains(search.trim(), true) ||
+            it.id.endsWith(search.trim(), ignoreCase = true) }
     }
     val label = when (tool) {
         AiTool.Play -> R.string.rp_hub_play
@@ -179,6 +181,7 @@ internal fun TargetPicker(vm: VaultViewModel, tool: AiTool, close: () -> Unit, o
                     }.padding(vertical = Spacing.md)) {
                         Text(target.name.ifBlank { tr(R.string.label_untitled) }, style = MaterialTheme.typography.titleMedium)
                         if (target.subtitle.isNotBlank()) Hint(target.subtitle)
+                        if (duplicates.getValue(target.name) > 1) Hint("№ " + target.id.takeLast(8))
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
