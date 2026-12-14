@@ -157,6 +157,7 @@ private fun Conversation(
     val history = remember(chat) { RoleplayPrompt.history(session, chat.turns) }
     val provider = dialogueProvider(config, account)
     val input = drafts[session.id]
+    var rejected by remember(input) { mutableStateOf(false) }
     DisposableEffect(session.id) { onDispose { drafts.flush(session.id) } }
     // Provider changes, restarts and new snapshots require explicit confirmation again.
     var confirmed by remember(session, config, account, useTools, useLookup) { mutableStateOf(false) }
@@ -187,8 +188,12 @@ private fun Conversation(
                 history.limited -> Hint(tr(R.string.rp_history_limit, history.turns.size, history.total))
                 else -> Hint(tr(R.string.slice_lint_provider, provider))
             }
+            InputLimitHint(input, rejected)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                TextField(input, { if (it.length <= RoleplayPrompt.MAX_INPUT) drafts.edit(session.id, it) },
+                TextField(input, {
+                    rejected = it.length > RoleplayPrompt.MAX_INPUT
+                    if (!rejected) drafts.edit(session.id, it)
+                },
                     Modifier.weight(1f), label = tr(R.string.rp_input), enabled = !inserting, maxLines = 4)
                 if (mine?.busy == true) {
                     OcTextButtonEx(tr(R.string.rp_stop), onStop, contentColor = MaterialTheme.colorScheme.error)
@@ -325,4 +330,12 @@ private fun Bubble(author: String, content: String, mine: Boolean) {
             }
         }
     }
+}
+
+@Composable
+internal fun InputLimitHint(input: String, rejected: Boolean) {
+    if (rejected) Text(tr(R.string.rp_input_limit, RoleplayPrompt.MAX_INPUT),
+        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    else if (input.length >= RoleplayPrompt.MAX_INPUT * 9 / 10)
+        Hint(tr(R.string.rp_count, input.length, RoleplayPrompt.MAX_INPUT))
 }

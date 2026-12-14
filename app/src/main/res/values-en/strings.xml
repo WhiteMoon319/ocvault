@@ -1776,4 +1776,8 @@
     <string name="rp_review_exit_lit">Keep editing</string>
     <string name="rp_remove_count">Turns to move to trash: %1$d</string>
     <string name="rp_remove_count_lit">Turns to move to trash: %1$d</string>
+    <string name="rp_input_limit">This edit exceeds the character limit (%1$d) and was not applied.</string>
+    <string name="rp_input_limit_lit">This edit exceeds the character limit (%1$d) and was not applied.</string>
+    <string name="rp_count">Characters: %1$d / %2$d</string>
+    <string name="rp_count_lit">Characters: %1$d / %2$d</string>
 </resources>

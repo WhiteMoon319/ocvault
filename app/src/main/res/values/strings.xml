@@ -1795,4 +1795,8 @@
     <string name="rp_review_exit_lit">续写</string>
     <string name="rp_remove_count">将移入回收站的问答轮数为 %1$d</string>
     <string name="rp_remove_count_lit">将移问答共 %1$d 轮</string>
+    <string name="rp_input_limit">最多 %1$d 个字符，本次输入未应用。</string>
+    <string name="rp_input_limit_lit">限 %1$d 字，此次未录。</string>
+    <string name="rp_count">%1$d / %2$d 字符</string>
+    <string name="rp_count_lit">%1$d / %2$d 字</string>
 </resources>
