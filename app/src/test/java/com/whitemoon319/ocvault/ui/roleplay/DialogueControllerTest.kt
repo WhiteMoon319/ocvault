@@ -235,4 +235,22 @@ class DialogueControllerTest {
         assertEquals(2, calls)
         assertEquals(listOf("答早", "答晚"), saved.map { it.reply })
     }
+
+    @Test fun rotatingWhileCreatingDoesNotInsertTwiceOrLoseNavigation() = runBlocking {
+        val request = OpeningRequest(this)
+        val committed = CompletableDeferred<Boolean>()
+        var inserts = 0
+        val firstScreen = launch {
+            request.submit("s") { inserts++; committed.await() }
+            awaitCancellation()
+        }
+        while (inserts == 0) yield()
+        firstScreen.cancelAndJoin()
+        request.submit("duplicate") { inserts++; true }
+        committed.complete(true)
+        withTimeout(5000) { request.state.first { it.created != null } }
+        request.submit("other") { inserts++; true }
+        assertEquals("s", request.state.value.created)
+        assertEquals(1, inserts)
+    }
 }

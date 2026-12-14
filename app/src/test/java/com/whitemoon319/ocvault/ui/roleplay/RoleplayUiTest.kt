@@ -8,6 +8,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RoleplayUiTest {
+    @Test fun unsavedOpeningIncludesTextIdentityAndToolChanges() {
+        val draft = CastingDraft(mutableStateOf(""), mutableStateOf(""), mutableStateOf(""),
+            mutableStateOf(IdentityMode.Free), mutableStateOf(null), mutableStateOf(true))
+        assertFalse(draft.changedFrom(null))
+        for (field in listOf(draft.scene, draft.description, draft.supplement)) {
+            field.value = "draft"
+            assertTrue(draft.changedFrom(null))
+            field.value = ""
+        }
+        draft.mode.value = IdentityMode.Stranger
+        assertTrue(draft.changedFrom(null))
+        draft.mode.value = IdentityMode.Free
+        draft.tools.value = false
+        assertTrue(draft.changedFrom(null))
+    }
+
     @Test fun restrictionFiltersIncludeDatesPartnersAndHiddenItems() {
         val kind = TraitKind.Fact
         val rules = listOf(PlayVisibility(hidden = true), PlayVisibility(partnerId = "a"),
@@ -37,5 +53,10 @@ class RoleplayUiTest {
         assertFalse(draft.matches(session.copy(title = "new")))
         assertFalse(draft.matches(session.copy(pinned = true)))
         assertFalse(draft.matches(session.copy(memory = SessionMemory("changed"))))
+    }
+
+    @Test fun refreshingCastingNeverReenablesExcludedOrDeferredDetails() {
+        assertEquals(listOf(1, 3), openingOptions(false) { listOf(1, 3) })
+        assertTrue(openingOptions(true) { error("stale indices or fresh defaults") }.isEmpty())
     }
 }

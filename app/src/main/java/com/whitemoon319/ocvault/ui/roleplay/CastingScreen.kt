@@ -1,7 +1,10 @@
 package com.whitemoon319.ocvault.ui.roleplay
 
 import android.net.Uri
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.roleplay.*
@@ -21,9 +25,9 @@ import com.whitemoon319.ocvault.ui.design.*
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.timeline.stampText
+import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.security.MessageDigest
@@ -98,11 +102,17 @@ internal fun DetailText(detail: Detail, peerId: String? = null) {
 
 @Composable
 internal fun RecastScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onCreated: (String) -> Unit) {
+    val drafts = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    var dirty by rememberSaveable(id) { mutableStateOf(false) }
     val result by remember(id) { vm.roleplay.observe(id).map { true to it } }
         .collectAsStateWithLifecycle(false to null)
     val chat = result.second
     if (chat == null || chat.readOnly) {
-        Scaffold(topBar = { DialogueBar(tr(R.string.rp_setup), null, onBack) }) { pad ->
+        val submission by viewModel<OpeningTask>().request.state.collectAsStateWithLifecycle()
+        LaunchedEffect(submission.created) { submission.created?.let(onCreated) }
+        val dismiss = guardedExit(dirty, submission.saving || submission.created != null, close = onBack)
+        androidx.activity.compose.BackHandler { dismiss() }
+        Scaffold(topBar = { DialogueBar(tr(R.string.rp_setup), null, dismiss) }) { pad ->
             Text(tr(when {
                 !result.first -> R.string.slice_loading
                 chat == null -> R.string.rp_missing
@@ -111,8 +121,10 @@ internal fun RecastScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, on
         }
     } else {
         val old = chat.session
-        CastingScreen(vm, old.projectId, old.ocId, encodeStamp(old.anchor.stamp), old.anchor.before,
-            onBack, onCreated, previous = old)
+        drafts.SaveableStateProvider(id) {
+            CastingScreen(vm, old.projectId, old.ocId, encodeStamp(old.anchor.stamp), old.anchor.before,
+                onBack, onCreated, previous = old, onDirty = { dirty = it })
+        }
     }
 }
 
@@ -120,8 +132,20 @@ internal fun RecastScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, on
 internal fun CastingScreen(
     vm: VaultViewModel, project: String, oc: String, encoded: String, before: Boolean,
     onBack: () -> Unit, onCreated: (String) -> Unit,
-    previous: RoleplaySession? = null,
+    previous: RoleplaySession? = null, onDirty: (Boolean) -> Unit = {},
 ) = key(project, oc, encoded, before) {
+    val draft = rememberCastingDraft(previous)
+    val task = viewModel<OpeningTask>().request
+    val submission by task.state.collectAsStateWithLifecycle()
+    val saving = submission.saving || submission.created != null
+    LaunchedEffect(submission.created) { submission.created?.let(onCreated) }
+    var optionsChanged by rememberSaveable { mutableStateOf(false) }
+    val dirty = optionsChanged || draft.changedFrom(previous)
+    SideEffect { onDirty(dirty) }
+    val selections = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    var refreshed by rememberSaveable { mutableStateOf(false) }
+    val dismiss = guardedExit(dirty, saving, close = onBack)
+    androidx.activity.compose.BackHandler { dismiss() }
     val anchor = remember { decodeStamp(encoded)?.let { SliceAnchor(it, before) } }
     val read by remember { vm.characters.observe(project, oc) }.collectAsStateWithLifecycle(ArchiveRead.Loading)
     val archive = (read as? ArchiveRead.Ready)?.archive
@@ -149,14 +173,32 @@ internal fun CastingScreen(
     }
     val loaded = resolved == archive
     Scaffold(contentWindowInsets = WindowInsets(0,0,0,0), containerColor = MaterialTheme.colorScheme.background,
-        topBar = { DialogueBar(tr(R.string.rp_setup), casting?.name, onBack) }) { pad ->
+        topBar = { DialogueBar(tr(R.string.rp_setup), casting?.name, dismiss) }) { pad ->
         val body = Modifier.fillMaxSize().padding(pad).navigationBarsPadding().imePadding()
         if (casting == null) {
-            Text(tr(if (read == ArchiveRead.Loading || (!loaded && archive != null)) R.string.slice_loading else R.string.rp_changed),
-                body.padding(Spacing.listHorizontal))
-        } else {
-            CastingForm(casting, body, loaded, previous) { session ->
-                vm.roleplay.create(session, casting).also { if (it) onCreated(session.id) }
+            Column(body.verticalScroll(rememberScrollState()).padding(Spacing.listHorizontal),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                when {
+                    read == ArchiveRead.Loading || !loaded -> Hint(tr(R.string.slice_loading))
+                    current != null && revision != initial -> {
+                        Text(tr(R.string.rp_refresh_hint))
+                        Button(enabled = !saving, onClick = {
+                            initial?.let { selections.removeState(it) }
+                            refreshed = true
+                            initial = revision
+                            optionsChanged = false
+                        }) {
+                            Text(tr(R.string.rp_refresh_cast))
+                        }
+                    }
+                    else -> Text(tr(R.string.rp_changed))
+                }
+                listOf(draft.description.value, draft.scene.value, draft.supplement.value)
+                    .filter(String::isNotBlank).forEach { androidx.compose.foundation.text.selection.SelectionContainer { Text(it) } }
+            }
+        } else selections.SaveableStateProvider(requireNotNull(initial)) {
+            CastingForm(casting, body, loaded, previous, refreshed, draft, saving, submission.failed, { optionsChanged = it }) { session ->
+                task.submit(session.id) { vm.roleplay.create(session, casting) }
             }
         }
     }
@@ -166,23 +208,23 @@ internal fun CastingScreen(
 @Composable
 private fun CastingForm(
     casting: Casting, modifier: Modifier, ready: Boolean, previous: RoleplaySession?,
-    create: suspend (RoleplaySession) -> Boolean,
+    refreshed: Boolean, draft: CastingDraft, saving: Boolean, error: Boolean, changed: (Boolean) -> Unit,
+    create: (RoleplaySession) -> Unit,
 ) {
-    val scope = rememberCoroutineScope()
-    var scene by rememberSaveable { mutableStateOf(previous?.persona?.scene.orEmpty()) }
-    var mode by rememberSaveable { mutableStateOf(previous?.identity?.mode ?: IdentityMode.Free) }
-    var peerId by rememberSaveable { mutableStateOf(previous?.identity?.contact?.id) }
-    var description by rememberSaveable { mutableStateOf(previous?.identity?.description.orEmpty()) }
-    var supplement by rememberSaveable { mutableStateOf(previous?.supplement.orEmpty()) }
-    var memoryTools by rememberSaveable { mutableStateOf(previous?.memoryTools ?: true) }
+    var scene by draft.scene
+    var mode by draft.mode
+    var peerId by draft.peer
+    var description by draft.description
+    var supplement by draft.supplement
+    var memoryTools by draft.tools
     val peer = if (mode == IdentityMode.Character) casting.contacts.firstOrNull { it.id == peerId } else null
     val valid = mode != IdentityMode.Character || peer != null
     val identity = if (valid) Identity(mode, description.trim(), peer) else Identity()
     var selected by rememberSaveable(casting) {
-        mutableStateOf(if (previous != null) casting.reselect(previous) else casting.defaults)
+        mutableStateOf(openingOptions(refreshed) { previous?.let { casting.reselect(it) } ?: casting.defaults })
     }
     var onDemand by rememberSaveable(casting) {
-        mutableStateOf(previous?.let { casting.reselect(it, lookupOnly = true) }.orEmpty())
+        mutableStateOf(openingOptions(refreshed) { previous?.let { casting.reselect(it, lookupOnly = true) }.orEmpty() })
     }
     fun clearBoundSelections() {
         selected = selected.filter { casting.options[it].ruleKey !in casting.audiences }
@@ -191,97 +233,106 @@ private fun CastingForm(
     val visible = remember(casting, identity) { casting.options.indices.filter { casting.permits(casting.options[it], identity) } }
     val allowed = remember(visible, selected) { visible.filter { it in selected } }
     val eligible = remember(casting, allowed) { allowed.filter { casting.options[it].sliceTool != null } }
-    var saving by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf(false) }
+    val original = remember(casting, previous) { previous?.let { casting.reselect(it) } ?: casting.defaults }
+    val deferredOriginal = remember(casting, previous) { previous?.let { casting.reselect(it, lookupOnly = true) }.orEmpty() }
+    SideEffect {
+        changed(selected.toSet() != original.toSet() || onDemand.toSet() != deferredOriginal.toSet())
+    }
     val snapshot = remember(casting, scene, selected, identity, supplement, memoryTools, onDemand) {
         casting.freeze(allowed, scene, identity, supplement, memoryTools, onDemand.filter { it in allowed })
     }
     val size = remember(snapshot) { RoleplayPrompt.system(snapshot).length }
     val lookupSize = remember(snapshot.lookup) { snapshot.lookupSize }
     val fits = size <= RoleplayPrompt.MAX_SYSTEM && lookupSize <= MAX_LOOKUP
-    LazyColumn(modifier, contentPadding = PaddingValues(Spacing.listHorizontal),
-        verticalArrangement = Arrangement.spacedBy(Spacing.listItemVertical)) {
-        item {
-            SectionTitle(moment(snapshot))
-            snapshot.persona.age?.let { Hint(tr(R.string.slice_age, it)) }
-            Spacer(Modifier.height(Spacing.sm))
-            Hint(tr(if (previous == null) R.string.rp_scope else R.string.rp_diff_scope))
-        }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                IdentityPicker(casting, mode, peer, !saving, {
-                    if (mode != it) clearBoundSelections()
-                    mode = it
-                }, {
-                    if (peerId != it) clearBoundSelections()
-                    peerId = it
-                })
-                if (casting.audiences.isNotEmpty()) Hint(tr(R.string.rp_vis_filtered))
-                if (peer != null) PartnerPreview(snapshot)
-                TextField(description, { if (it.length <= RoleplayPrompt.MAX_INPUT) description = it },
-                    Modifier.fillMaxWidth(), label = tr(R.string.rp_description), enabled = !saving)
-                TextField(scene, { if (it.length <= RoleplayPrompt.MAX_INPUT) scene = it },
-                    Modifier.fillMaxWidth(), label = tr(R.string.rp_scene_only), minLines = 2, enabled = !saving)
-                TextField(supplement, { if (it.length <= RoleplayPrompt.MAX_INPUT) supplement = it },
-                    Modifier.fillMaxWidth(), label = tr(R.string.rp_extra), minLines = 2, enabled = !saving)
-                Hint(tr(R.string.rp_extra_hint))
-                MemoryToolChoice(memoryTools, !saving, temporary = false) { memoryTools = it }
-            }
-        }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                Hint(tr(R.string.rp_lookup_choose))
-                if (eligible.isNotEmpty()) {
-                    val all = eligible.size == snapshot.lookup.size
-                    OcTextButtonEx(tr(if (all) R.string.rp_lookup_reset else R.string.rp_lookup_bulk),
-                        { onDemand = if (all) emptyList() else eligible }, enabled = !saving)
+    BoxWithConstraints(modifier) {
+        val footerHeight = minOf(180.dp, maxHeight * 0.45f)
+        Column(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(Spacing.listHorizontal),
+                verticalArrangement = Arrangement.spacedBy(Spacing.listItemVertical)) {
+                item {
+                    SectionTitle(moment(snapshot))
+                    snapshot.persona.age?.let { Hint(tr(R.string.slice_age, it)) }
+                    Spacer(Modifier.height(Spacing.sm))
+                    Hint(tr(if (previous == null) R.string.rp_scope else R.string.rp_diff_scope))
                 }
-                if (snapshot.lookup.isNotEmpty()) LookupSummary(snapshot)
-            }
-        }
-        items(visible, key = { "option-$it" }) { index ->
-            val checked = index in selected
-            val detail = casting.options[index]
-            Column {
-                if (peer != null && detail.ruleKey in casting.audiences)
-                    Hint(tr(R.string.rp_vis_bound, partnerLabel(casting, peer)))
-                Row(Modifier.fillMaxWidth().clickable(enabled = !saving) {
-                    if (checked) onDemand = onDemand - index
-                    selected = if (checked) selected - index else selected + index
-                }.padding(vertical = Spacing.xs)) {
-                    Checkbox(checked, null, enabled = !saving)
-                    Column(Modifier.weight(1f)) { DetailText(detail, peer?.id) }
-                }
-                if (checked && detail.sliceTool != null) {
-                    val deferred = index in onDemand
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                        OcFilterChip(!deferred, { onDemand = onDemand - index },
-                            { Text(tr(R.string.rp_lookup_always)) }, enabled = !saving)
-                        OcFilterChip(deferred, { if (!deferred) onDemand = onDemand + index },
-                            { Text(tr(R.string.rp_lookup_mode)) }, enabled = !saving)
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        IdentityPicker(casting, mode, peer, !saving, {
+                            if (mode != it) clearBoundSelections()
+                            mode = it
+                        }, {
+                            if (peerId != it) clearBoundSelections()
+                            peerId = it
+                        })
+                        if (casting.audiences.isNotEmpty()) Hint(tr(R.string.rp_vis_filtered))
+                        if (peer != null) PartnerPreview(snapshot)
+                        CastingTextField(description, tr(R.string.rp_description), !saving) { description = it }
+                        CastingTextField(scene, tr(R.string.rp_scene_only), !saving, minLines = 2) { scene = it }
+                        CastingTextField(supplement, tr(R.string.rp_extra), !saving, minLines = 2) { supplement = it }
+                        Hint(tr(R.string.rp_extra_hint))
+                        MemoryToolChoice(memoryTools, !saving, temporary = false) { memoryTools = it }
                     }
                 }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                        Hint(tr(R.string.rp_lookup_choose))
+                        if (eligible.isNotEmpty()) {
+                            val all = eligible.size == snapshot.lookup.size
+                            OcTextButtonEx(tr(if (all) R.string.rp_lookup_reset else R.string.rp_lookup_bulk),
+                                { onDemand = if (all) emptyList() else eligible }, enabled = !saving)
+                        }
+                        if (snapshot.lookup.isNotEmpty()) LookupSummary(snapshot)
+                    }
+                }
+                items(visible, key = { "option-$it" }) { index ->
+                    val checked = index in selected
+                    val detail = casting.options[index]
+                    Column {
+                        if (peer != null && detail.ruleKey in casting.audiences)
+                            Hint(tr(R.string.rp_vis_bound, partnerLabel(casting, peer)))
+                        Row(Modifier.fillMaxWidth().toggleable(checked, !saving, Role.Checkbox) {
+                            if (checked) onDemand = onDemand - index
+                            selected = if (checked) selected - index else selected + index
+                        }.padding(vertical = Spacing.xs)) {
+                            Checkbox(checked, null, enabled = !saving)
+                            Column(Modifier.weight(1f)) { DetailText(detail, peer?.id) }
+                        }
+                        if (checked && detail.sliceTool != null) {
+                            val deferred = index in onDemand
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                                OcFilterChip(!deferred, { onDemand = onDemand - index },
+                                    { Text(tr(R.string.rp_lookup_always)) }, enabled = !saving)
+                                OcFilterChip(deferred, { if (!deferred) onDemand = onDemand + index },
+                                    { Text(tr(R.string.rp_lookup_mode)) }, enabled = !saving)
+                            }
+                        }
+                    }
+                }
+                item { Hint(tr(R.string.rp_sync)) }
             }
-        }
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Text(tr(R.string.rp_size, snapshot.persona.details.size, size, RoleplayPrompt.MAX_SYSTEM))
-                if (snapshot.lookup.isNotEmpty()) Text(tr(R.string.rp_lookup_size, snapshot.lookup.size, lookupSize, MAX_LOOKUP))
-                Hint(tr(R.string.rp_sync))
+            Column(Modifier.fillMaxWidth().heightIn(max = footerHeight).verticalScroll(rememberScrollState())
+                .padding(horizontal = Spacing.listHorizontal, vertical = Spacing.xs)) {
+                Hint(tr(R.string.rp_size, snapshot.persona.details.size, size, RoleplayPrompt.MAX_SYSTEM))
+                if (snapshot.lookup.isNotEmpty()) Hint(tr(R.string.rp_lookup_size, snapshot.lookup.size, lookupSize, MAX_LOOKUP))
                 if (size > RoleplayPrompt.MAX_SYSTEM) Text(tr(R.string.rp_too_long), color = MaterialTheme.colorScheme.error)
                 if (lookupSize > MAX_LOOKUP) Text(tr(R.string.rp_lookup_long), color = MaterialTheme.colorScheme.error)
                 if (error) Text(tr(R.string.rp_stale), color = MaterialTheme.colorScheme.error)
                 Button(onClick = {
-                    if (!saving) {
-                        saving = true
-                        val session = snapshot
-                        scope.launch {
-                            error = !runCatching { create(session) }.getOrDefault(false)
-                            saving = false
-                        }
-                    }
+                    create(snapshot)
                 }, enabled = ready && valid && fits && !saving, modifier = Modifier.fillMaxWidth()) { Text(tr(R.string.rp_create)) }
             }
         }
     }
+}
+
+@Composable
+private fun CastingTextField(
+    value: String, label: String, enabled: Boolean, minLines: Int = 1, update: (String) -> Unit,
+) {
+    var rejected by remember(value) { mutableStateOf(false) }
+    TextField(value, {
+        rejected = it.length > RoleplayPrompt.MAX_INPUT && it.length >= value.length
+        if (!rejected) update(it)
+    }, Modifier.fillMaxWidth(), label = label, minLines = minLines, enabled = enabled)
+    InputLimitHint(value, rejected)
 }

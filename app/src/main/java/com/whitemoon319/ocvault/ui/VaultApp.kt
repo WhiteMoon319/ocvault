@@ -772,7 +772,8 @@ fun VaultApp(
              * 之间是「父先注册、子后注册」，于是 NavHost 抢先 pop，预览动画
              * 一帧都播不出来 —— 表现是「代码在，看着没生效」，最难查的那种。
              */
-            PredictiveBackHandler(enabled = canGoBack && !selectionMode) { progress ->
+            PredictiveBackHandler(enabled = canGoBack && !selectionMode &&
+                route?.startsWith("casting/") != true && route?.startsWith("recast/") != true) { progress ->
                 /*
                  * progress 这个 Flow **正常走完**，等于「手指抬起、手势成立」；
                  * 半路被取消，等于「手指往回拖，悔棋」。
