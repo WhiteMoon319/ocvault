@@ -296,8 +296,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      * 不该再问一遍同样的问题。
      */
     // Page changes and configuration recreation must not drop unfinished answers.
-    internal val answerDrafts = androidx.compose.runtime.mutableStateMapOf<
-        com.whitemoon319.ocvault.ui.quiz.AnswerDraftKey, String>()
+    internal val answerDrafts = com.whitemoon319.ocvault.ui.quiz.AnswerDrafts()
     val quizDay = kotlinx.coroutines.flow.flow {
         while (true) {
             emit(todayKey())
@@ -752,19 +751,21 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     /* -------------------------- 每日一问 -------------------------- */
 
-    fun answerToday(question: Question, text: String, oc: Oc?) {
-        val body = text.trim()
-        if (body.isEmpty()) return
-        val log = AnswerLog(
-            projectId = oc?.projectId?.takeIf { it.isNotBlank() } ?: _currentProjectId.value,
-            date = todayKey(),
-            questionText = QuizBank.render(question.text, oc),
-            answer = body,
-            ocId = oc?.id.orEmpty(),
-            ocName = oc?.name.orEmpty(),
-            createdAt = nowMs(),
-        )
-        scope.launch { repo.saveAnswer(log) }
+    internal fun answerToday(
+        key: com.whitemoon319.ocvault.ui.quiz.AnswerDraftKey, prompt: String, text: String, oc: Oc?,
+    ) {
+        scope.launch {
+            answerDrafts.submit(key, text) {
+                if (key.projectId != _currentProjectId.value || key.date != todayKey() ||
+                    (oc != null && (key.ocId != oc.id || key.projectId != oc.projectId)) ||
+                    prompt.isBlank()) return@submit false
+                repo.recordAnswer(AnswerLog(
+                    projectId = key.projectId, date = key.date, questionText = prompt,
+                    answer = text.trim(), ocId = oc?.id.orEmpty(), ocName = oc?.name.orEmpty(),
+                    createdAt = nowMs(),
+                ))
+            }
+        }
     }
 
     fun addCustomQuestion(text: String, scopeName: String = "ANY") {

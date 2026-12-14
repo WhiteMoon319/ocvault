@@ -1821,6 +1821,8 @@
     <string name="rp_active_request_lit">一卷正待回音。</string>
     <string name="rp_confirm_stop">停止正在进行的请求？</string>
     <string name="rp_confirm_stop_lit">止此请乎？</string>
+    <string name="quiz_write_failed">保存失败或资料已变化，回答已保留。</string>
+    <string name="quiz_write_failed_lit">未能录入，所答犹存。</string>
     <string name="ed_reset_structure">放弃这些字段建议并修改原文？再次拆字段可能收费。</string>
     <string name="ed_reset_structure_lit">舍所拟而改原文乎？再拟或另计费。</string>
     <string name="ed_edit_source">修改原文</string>

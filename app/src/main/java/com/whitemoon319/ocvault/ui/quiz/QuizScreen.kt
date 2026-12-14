@@ -55,10 +55,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.whitemoon319.ocvault.data.QuizBank
 import com.whitemoon319.ocvault.data.net.QuizQuestion
 import com.whitemoon319.ocvault.data.model.AnswerLog
-import com.whitemoon319.ocvault.data.model.Question
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.ListItemDivider
@@ -72,16 +72,25 @@ fun QuizScreen(vm: VaultViewModel, onBack: () -> Unit) {
     val question by vm.todayQuestion.collectAsStateWithLifecycle()
     val todayAnswered by vm.todayAnswers.collectAsStateWithLifecycle()
     val allAnswers by vm.answers.collectAsStateWithLifecycle()
-    val ocs by vm.ocs.collectAsStateWithLifecycle()
+    val roster by vm.ocs.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val project by vm.currentProject.collectAsStateWithLifecycle()
 
     val day by vm.quizDay.collectAsStateWithLifecycle()
     val projectId by vm.currentProjectId.collectAsStateWithLifecycle()
     val drafts = vm.answerDrafts
-    var pickedOcId by remember(projectId) { mutableStateOf<String?>(null) }
-    var showAddQuestion by remember { mutableStateOf(false) }
-    var newQuestionText by remember { mutableStateOf("") }
+    val ocs = remember(roster, projectId) { roster.filter { it.projectId == projectId } }
+    val q = question
+    val draftKey = drafts.current(projectId, day, q?.id)
+    val pickedOcId = draftKey.ocId
+    val aiPicked = draftKey.generated
+    val answerText = drafts[draftKey]
+    val missing = pickedOcId != null && ocs.none { it.id == pickedOcId }
+    fun select(qa: QuizQuestion?, id: String?) {
+        drafts.select(AnswerDraftKey(projectId, day, if (qa == null) q?.id else null, qa, id))
+    }
+    var showAddQuestion by rememberSaveable(projectId) { mutableStateOf(false) }
+    var newQuestionText by rememberSaveable(projectId) { mutableStateOf("") }
 
     val pickedOc: Oc? = ocs.firstOrNull { it.id == pickedOcId }
 
@@ -89,7 +98,6 @@ fun QuizScreen(vm: VaultViewModel, onBack: () -> Unit) {
     val aiQuestions by vm.ai.aiQuestions.collectAsStateWithLifecycle()
     val aiBusy by vm.ai.aiBusy.collectAsStateWithLifecycle()
     val aiNote by vm.ai.aiNote.collectAsStateWithLifecycle()
-    var aiPicked by remember(projectId) { mutableStateOf<QuizQuestion?>(null) }
     /* 正在改的那条回答（点任意一条记录打开） */
     var editingAnswer by remember { mutableStateOf<AnswerLog?>(null) }
     /*
@@ -101,9 +109,6 @@ fun QuizScreen(vm: VaultViewModel, onBack: () -> Unit) {
         if (settings.skippedDate == day) settings.skippedQuestions.size else 0
     }
 
-    val q = question
-    val draftKey = AnswerDraftKey(projectId, day, if (aiPicked == null) q?.id else null, aiPicked, pickedOcId)
-    val answerText = drafts[draftKey].orEmpty()
     /*
      * AI 的题优先。
      *
@@ -111,7 +116,7 @@ fun QuizScreen(vm: VaultViewModel, onBack: () -> Unit) {
      * 他会以为点了没反应。清掉选择（再点一次同一道 / 收起）才回到本地题。
      */
     val prompt = when {
-        aiPicked != null -> aiPicked!!.text
+        aiPicked != null -> aiPicked.text
         q != null -> QuizBank.render(q.text, pickedOc)
         else -> ""
     }
@@ -188,7 +193,7 @@ fun QuizScreen(vm: VaultViewModel, onBack: () -> Unit) {
                                 if (aiBusy) return@OcAssistChip
                                 if (aiQuestions.isNotEmpty()) {
                                     vm.ai.clearAi()
-                                    aiPicked = null
+                                    select(null, null)
                                 } else {
                                     vm.ai.requestAiQuestions()
                                 }
@@ -238,8 +243,7 @@ fun QuizScreen(vm: VaultViewModel, onBack: () -> Unit) {
                             qa = qa,
                             selected = aiPicked == qa,
                             onClick = {
-                                aiPicked = if (aiPicked == qa) null else qa
-                                pickedOcId = aiPicked?.targetOcId?.takeIf { id -> ocs.any { it.id == id } }
+                                if (aiPicked == qa) select(null, null) else select(qa, qa.targetOcId)
                             },
                         )
                         if (i != aiQuestions.lastIndex) ListItemDivider(startInset = 16.dp)
@@ -263,7 +267,7 @@ fun QuizScreen(vm: VaultViewModel, onBack: () -> Unit) {
                             item {
                                 OcFilterChip(
                                     selected = pickedOcId == null,
-                                    onClick = { pickedOcId = null },
+                                    onClick = { select(aiPicked, null) },
                                     label = { Text(tr(R.string.quiz_any)) },
                                 )
                             }
@@ -271,7 +275,7 @@ fun QuizScreen(vm: VaultViewModel, onBack: () -> Unit) {
                                 OcFilterChip(
                                     selected = pickedOcId == oc.id,
                                     onClick = {
-                                        pickedOcId = if (pickedOcId == oc.id) null else oc.id
+                                        select(aiPicked, oc.id.takeUnless { it == pickedOcId })
                                     },
                                     label = {
                                         Text(
@@ -289,7 +293,8 @@ fun QuizScreen(vm: VaultViewModel, onBack: () -> Unit) {
                 item {
                     TextField(
                         value = answerText,
-                        onValueChange = { drafts[draftKey] = it },
+                        onValueChange = { drafts.edit(draftKey, it) },
+                        enabled = drafts.pending != draftKey,
                         modifier = Modifier.fillMaxWidth(),
                         label = tr(R.string.quiz_answer_hint),
 
@@ -317,29 +322,8 @@ fun QuizScreen(vm: VaultViewModel, onBack: () -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                     ) {
                         OcAssistChip(
-                            onClick = {
-                                if (pickedOcId != null && pickedOc == null) return@OcAssistChip
-                                if (answerText.isBlank()) return@OcAssistChip
-                                /*
-                                 * 选中的 AI 题临时包一个 Question 走同一条作答路径。
-                                 *
-                                 * 不落题库（builtin = false 只是不让它被当成内置题），
-                                 * id 用 text 的 hashCode 是为了同一道题重复作答时有稳定的
-                                 * 去重依据；真正的 id 由 answerToday 里重新生成的 AnswerLog 持有。
-                                 */
-                                val target = aiPicked?.let { a ->
-                                    Question(
-                                        id = "ai-${a.text.hashCode()}",
-                                        text = a.text,
-                                        scope = a.scope,
-                                        builtin = false,
-                                    )
-                                } ?: q
-                                vm.answerToday(target, answerText, pickedOc)
-                                drafts.remove(draftKey)
-                                pickedOcId = null
-                                aiPicked = null
-                            },
+                            onClick = { vm.answerToday(draftKey, prompt, answerText, pickedOc) },
+                            enabled = !missing && drafts.pending == null && answerText.isNotBlank(),
                             label = { Text(tr(R.string.quiz_save)) },
                             leadingIcon = { Icon(Icons.Outlined.Check, contentDescription = null) },
                         )
@@ -363,6 +347,9 @@ fun QuizScreen(vm: VaultViewModel, onBack: () -> Unit) {
                                 },
                             )
                         }
+                    }
+                    if (drafts.failed == draftKey) {
+                        Text(tr(R.string.quiz_write_failed), color = MaterialTheme.colorScheme.error)
                     }
                     if (skippedCount > 0) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
