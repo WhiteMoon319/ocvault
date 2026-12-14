@@ -8,8 +8,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.repo.RoleplayStore
@@ -28,7 +26,7 @@ internal fun quoteReply(name: String, reply: String): String {
 
 @Composable
 internal fun TurnActions(
-    chat: Transcript, turn: RoleplayTurn, name: String, user: String, store: RoleplayStore,
+    chat: Transcript, turn: RoleplayTurn, displayedReply: String, name: String, user: String, store: RoleplayStore,
     busy: Boolean, canReuse: Boolean, reuse: (String) -> Unit, onPin: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -50,28 +48,24 @@ internal fun TurnActions(
         if (!ok || android.os.Build.VERSION.SDK_INT < 33)
             Toast.makeText(context, if (ok) copied else copyFailed, Toast.LENGTH_SHORT).show()
     }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        if (!chat.archived && turn.usableBy(chat.session)) {
-            OcTextButtonEx(tr(R.string.rp_pin), { onPin(turn.excerpt(user, name, limit = 300)) }, enabled = editable)
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(Icons.Outlined.MoreVert, tr(R.string.rp_turn_actions))
         }
-        Spacer(Modifier.weight(1f))
-        Box {
-            IconButton(onClick = { expanded = true }) {
-                Icon(Icons.Outlined.MoreVert, tr(R.string.rp_turn_actions))
-            }
-            OcDropdownMenu(expanded, { expanded = false }) {
-                OcDropdownMenuItem({ Text(tr(R.string.rp_copy_input)) }, { copy(turn.input) })
-                if (turn.reply.isNotBlank())
-                    OcDropdownMenuItem({ Text(tr(R.string.rp_copy_reply)) }, { copy(turn.reply) })
-                if (!chat.archived) {
-                    OcDropdownMenuItem({ Text(tr(R.string.rp_reuse)) },
-                        { expanded = false; reuse(turn.input) },
-                        enabled = reusable && turn.input.length <= RoleplayPrompt.MAX_INPUT)
-                    if (turn.reply.isNotBlank()) OcDropdownMenuItem({ Text(tr(R.string.rp_quote)) },
-                        { expanded = false; reuse(quoteReply(name, turn.reply)) }, enabled = reusable)
-                    OcDropdownMenuItem({ Text(tr(R.string.rp_delete_turn), color = MaterialTheme.colorScheme.error) },
-                        { expanded = false; failed = false; deleting = chat }, enabled = editable)
-                }
+        OcDropdownMenu(expanded, { expanded = false }) {
+            OcDropdownMenuItem({ Text(tr(R.string.rp_copy_input)) }, { copy(turn.input) })
+            if (displayedReply.isNotBlank())
+                OcDropdownMenuItem({ Text(tr(R.string.rp_copy_reply)) }, { copy(displayedReply) })
+            if (!chat.archived) {
+                if (turn.usableBy(chat.session)) OcDropdownMenuItem({ Text(tr(R.string.rp_pin)) },
+                    { expanded = false; onPin(turn.excerpt(user, name, limit = 300)) }, enabled = editable)
+                OcDropdownMenuItem({ Text(tr(R.string.rp_reuse)) },
+                    { expanded = false; reuse(turn.input) },
+                    enabled = reusable && turn.input.length <= RoleplayPrompt.MAX_INPUT)
+                if (displayedReply.isNotBlank()) OcDropdownMenuItem({ Text(tr(R.string.rp_quote)) },
+                    { expanded = false; reuse(quoteReply(name, displayedReply)) }, enabled = reusable)
+                OcDropdownMenuItem({ Text(tr(R.string.rp_delete_turn), color = MaterialTheme.colorScheme.error) },
+                    { expanded = false; failed = false; deleting = chat }, enabled = editable)
             }
         }
     }

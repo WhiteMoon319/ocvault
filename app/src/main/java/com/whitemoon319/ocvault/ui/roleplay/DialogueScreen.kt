@@ -263,7 +263,9 @@ private fun History(
                 val reply = if (writing) live.text else checkpoint?.text ?: turn.reply
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     val user = chat.session.identity.contact?.name ?: tr(R.string.rp_you)
-                    Bubble(user, turn.input, true)
+                    Bubble(user, turn.input, true) {
+                        if (!writing) TurnActions(chat, turn, reply, name, user, store, busy, canReuse, reuse, onPin)
+                    }
                     if (reply.isNotEmpty()) Bubble(name, reply, false)
                     if (live?.turnId == turn.id) {
                         live.matches?.let { Hint(tr(R.string.rp_tools_matches, it)) }
@@ -303,7 +305,6 @@ private fun History(
                     } else if (!chat.archived && turn.usableBy(chat.session)) {
                         ProposalReview(chat, turn, controller, busy, store::updateMemory)
                     }
-                    if (!writing) TurnActions(chat, turn, name, user, store, busy, canReuse, reuse, onPin)
                 }
             }
             // A trailing item lets even a multi-screen reply scroll all the way to its end.
@@ -318,11 +319,14 @@ private fun History(
 }
 
 @Composable
-private fun Bubble(author: String, content: String, mine: Boolean) {
+private fun Bubble(author: String, content: String, mine: Boolean, actions: (@Composable () -> Unit)? = null) {
     val scheme = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        Hint(author)
+        if (actions == null) Hint(author) else Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f, fill = false)) { Hint(author) }
+            actions()
+        }
         Surface(shape = RoundedCornerShape(Radius.card),
             color = if (mine) scheme.primaryContainer else scheme.surfaceVariant,
             contentColor = if (mine) scheme.onPrimaryContainer else scheme.onSurfaceVariant) {
