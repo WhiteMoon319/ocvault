@@ -23,6 +23,7 @@ internal data class Transcript(
     val archived: Boolean = false,
 ) {
     val readOnly get() = blocked || archived
+    fun canRemove(expected: Transcript) = !blocked && this == expected
 }
 
 private val codec = Json { ignoreUnknownKeys = true; encodeDefaults = true }
@@ -42,7 +43,11 @@ internal fun transcript(session: RoleplaySession, rows: List<ItemEntity>, confli
         it.projectId == session.projectId && it.sessionId == session.id
     }.sortedWith(turnOrder)
     val blocked = session.id in conflicts || session.projectId in conflicts || session.ocId in conflicts ||
-        turns.any { it.id in conflicts }
+        turns.any { it.id in conflicts } || rows.any { row ->
+            row.deleted && row.id in conflicts && row.copy(deleted = false).turn()?.let {
+                it.projectId == session.projectId && it.sessionId == session.id
+            } == true
+        }
     return Transcript(session, turns, blocked)
 }
 
@@ -145,7 +150,10 @@ internal class RoleplayStore(
         val session = items.get(uid, id)?.session() ?: return null
         if (!validProject(session)) return null
         val rows = items.archiveCandidates(uid, session.id, listOf(Kind.RoleplayTurn.wire))
-        return transcript(session, rows, db.conflicts().openIds().toSet()).copy(archived = !validCharacter(session))
+        val conflicts = db.conflicts().openIds().toSet()
+        val removed = if (conflicts.isEmpty()) emptyList()
+            else items.conflictedTombstones(uid, Kind.RoleplayTurn.wire)
+        return transcript(session, rows + removed, conflicts).copy(archived = !validCharacter(session))
     }
 
     fun observe(id: String) = changes.map { db.withTransaction { read(id) } }

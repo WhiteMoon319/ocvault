@@ -80,6 +80,12 @@ interface ItemDao {
     suspend fun archiveCandidates(uid: String, projectId: String, kinds: List<String>): List<ItemEntity>
 
     @Query("""
+        SELECT * FROM oc_item WHERE ownerUid = :uid AND deleted = 1 AND kind = :kind
+          AND id IN (SELECT itemId FROM oc_conflict WHERE resolved = 0)
+    """)
+    suspend fun conflictedTombstones(uid: String, kind: String): List<ItemEntity>
+
+    @Query("""
         SELECT id, rev, updatedAt, clientUpdatedAt FROM oc_item
         WHERE ownerUid = :uid AND deleted = 0 AND kind = :kind
           AND (instr(payload, :projectId) > 0 OR instr(payload, char(92) || 'u') > 0)

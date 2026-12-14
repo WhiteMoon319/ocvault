@@ -97,6 +97,17 @@ class RoleplayStoreTest {
         assertFalse(transcript(session, rows, setOf("other")).blocked)
     }
 
+    @Test fun conflictedDeletedTurnsRemainInvisibleButBlockOnlyTheirOwnChat() {
+        val session = RoleplaySession("s", "p", "a", SliceAnchor(Stamp(year = 4)), Era(),
+            Persona("A", null, emptyList(), ""), 0)
+        val turn = RoleplayTurn("t", "p", "s", 1, 1, "input")
+        val row = ItemEntity("local", "t", "roleplayTurn", deleted = true, payload = Json.encodeToString(turn))
+        val blocked = transcript(session, listOf(row), setOf("t"))
+        assertTrue(blocked.turns.isEmpty())
+        assertTrue(blocked.blocked)
+        assertFalse(transcript(session.copy(id = "other"), listOf(row), setOf("t")).blocked)
+    }
+
     @Test fun editingProfileDoesNotRevertSyncedVisibility() {
         val draft = Oc.blank("p").copy(name = "edited")
         val stored = draft.copy(name = "old", playVisibility = mapOf("role" to PlayVisibility(hidden = true)))
