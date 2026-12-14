@@ -40,7 +40,8 @@ class KnowledgeSyncTest {
             override suspend fun put(path: String, bytes: ByteArray, ifMatch: String?, createOnly: Boolean): String {
                 assertEquals(createOnly, path !in files)
                 assertEquals(files[path]?.second, ifMatch)
-                val tag = if (createOnly) "1" else "2"
+                // Every successful PUT creates a new version, including delete and restore.
+                val tag = ((files[path]?.second?.toInt() ?: 0) + 1).toString()
                 files[path] = bytes to tag
                 return tag
             }
