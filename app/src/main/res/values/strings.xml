@@ -1821,6 +1821,10 @@
     <string name="rp_active_request_lit">一卷正待回音。</string>
     <string name="rp_confirm_stop">停止正在进行的请求？</string>
     <string name="rp_confirm_stop_lit">止此请乎？</string>
+    <string name="quiz_missing_oc">原角色不在当前企划中。可保留回答并按不限角色保存。</string>
+    <string name="quiz_missing_oc_lit">旧人不在此册，可不署名而录其答。</string>
+    <string name="quiz_save_any">不指定角色保存</string>
+    <string name="quiz_save_any_lit">不署名而录</string>
     <string name="quiz_write_failed">保存失败或资料已变化，回答已保留。</string>
     <string name="quiz_write_failed_lit">未能录入，所答犹存。</string>
     <string name="ed_reset_structure">放弃这些字段建议并修改原文？再次拆字段可能收费。</string>

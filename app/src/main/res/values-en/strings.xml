@@ -1802,6 +1802,10 @@
     <string name="rp_active_request_lit">A conversation is generating a reply.</string>
     <string name="rp_confirm_stop">Stop the active request?</string>
     <string name="rp_confirm_stop_lit">Stop the active request?</string>
+    <string name="quiz_missing_oc">The original character is unavailable. You can save this answer without a character.</string>
+    <string name="quiz_missing_oc_lit">The original character is unavailable. You can save this answer without a character.</string>
+    <string name="quiz_save_any">Save without character</string>
+    <string name="quiz_save_any_lit">Save without character</string>
     <string name="quiz_write_failed">Could not save or details changed. Your answer has been kept.</string>
     <string name="quiz_write_failed_lit">Could not save or details changed. Your answer has been kept.</string>
     <string name="ed_reset_structure">Discard these suggestions and edit the source? Running extraction again may incur a charge.</string>

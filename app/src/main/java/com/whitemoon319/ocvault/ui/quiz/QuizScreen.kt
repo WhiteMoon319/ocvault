@@ -250,7 +250,10 @@ fun QuizScreen(vm: VaultViewModel, onBack: () -> Unit) {
                     }
                 }
 
-                if (ocs.isNotEmpty()) {
+                if (missing) {
+                    item { Text(tr(R.string.quiz_missing_oc), color = MaterialTheme.colorScheme.error) }
+                }
+                if (ocs.isNotEmpty() || missing) {
                     item {
                         Text(
                             tr(R.string.quiz_who, project?.name?.ifBlank { tr(R.string.ed_untitled) } ?: tr(R.string.quiz_proj_none)),
@@ -323,8 +326,8 @@ fun QuizScreen(vm: VaultViewModel, onBack: () -> Unit) {
                     ) {
                         OcAssistChip(
                             onClick = { vm.answerToday(draftKey, prompt, answerText, pickedOc) },
-                            enabled = !missing && drafts.pending == null && answerText.isNotBlank(),
-                            label = { Text(tr(R.string.quiz_save)) },
+                            enabled = drafts.pending == null && answerText.isNotBlank(),
+                            label = { Text(tr(if (missing) R.string.quiz_save_any else R.string.quiz_save)) },
                             leadingIcon = { Icon(Icons.Outlined.Check, contentDescription = null) },
                         )
                         OcAssistChip(
