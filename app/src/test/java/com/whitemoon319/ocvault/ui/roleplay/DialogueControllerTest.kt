@@ -11,6 +11,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DialogueControllerTest {
+    @Test fun quotedRepliesStayBoundedWithoutSplittingEmoji() {
+        val quoted = quoteReply("甲", "早\n  安" + "🌙".repeat(800))
+        assertTrue(quoted.startsWith("> 甲 · 早 安"))
+        assertTrue(quoted.endsWith("…\n"))
+        assertTrue(quoted.length < RoleplayPrompt.MAX_INPUT)
+        assertEquals(quoted, quoted.toByteArray().decodeToString())
+    }
+
     private val session = RoleplaySession("s", "p", "a", SliceAnchor(Stamp(year = 8)),
         Timeline.DEFAULT_ERA, Persona("甲", null, emptyList(), ""), 1)
     private val chat = Transcript(session, emptyList(), false)

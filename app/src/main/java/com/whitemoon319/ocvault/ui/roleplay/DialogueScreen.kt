@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.ai.AiConfig
 import com.whitemoon319.ocvault.data.repo.Transcript
+import com.whitemoon319.ocvault.data.repo.RoleplayStore
 import com.whitemoon319.ocvault.data.roleplay.*
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.design.*
@@ -74,7 +75,7 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
                 }
                 Conversation(chat, active, config, account?.userId, vm.dialogueDrafts, controller, Modifier.weight(1f), onStop = { controller.stop(id) },
                     onPin = { excerpt = it },
-                    useTools = useTools, setTools = { useTools = it }, save = vm.roleplay::updateMemory,
+                    useTools = useTools, setTools = { useTools = it }, store = vm.roleplay,
                     useLookup = useLookup, setLookup = { useLookup = it },
                     onSend = { input -> controller.send(chat, input, config, account?.userId, useTools, useLookup) })
             }
@@ -122,7 +123,7 @@ private fun Conversation(
     drafts: DialogueDrafts, controller: DialogueController, modifier: Modifier,
     useTools: Boolean, setTools: (Boolean) -> Unit,
     useLookup: Boolean, setLookup: (Boolean) -> Unit,
-    save: suspend (RoleplaySession, SessionMemory) -> Boolean,
+    store: RoleplayStore,
     onStop: () -> Unit, onPin: (String) -> Unit, onSend: (String) -> Boolean,
 ) {
     val session = chat.session
@@ -130,7 +131,7 @@ private fun Conversation(
     val busy = active?.busy == true
     if (chat.archived) {
         Column(modifier) {
-            History(chat, mine, controller, busy, false, {}, {}, save, Modifier.weight(1f))
+            History(chat, mine, controller, busy, false, {}, {}, store, Modifier.weight(1f))
             Row(Modifier.fillMaxWidth().padding(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Hint(tr(R.string.rp_archived)) }
                 if (mine?.busy == true) OcTextButtonEx(tr(R.string.rp_stop), onStop)
@@ -156,7 +157,7 @@ private fun Conversation(
         confirming = false
     }
     Column(modifier) {
-        History(chat, mine, controller, busy, !inserting && input.isEmpty(), { drafts.edit(session.id, it) }, onPin, save, Modifier.weight(1f))
+        History(chat, mine, controller, busy, !inserting && input.isEmpty(), { drafts.edit(session.id, it) }, onPin, store, Modifier.weight(1f))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.listHorizontal, vertical = Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
@@ -209,7 +210,7 @@ private fun Conversation(
 private fun History(
     chat: Transcript, live: Generation?, controller: DialogueController, busy: Boolean,
     canReuse: Boolean, reuse: (String) -> Unit,
-    onPin: (String) -> Unit, save: suspend (RoleplaySession, SessionMemory) -> Boolean, modifier: Modifier,
+    onPin: (String) -> Unit, store: RoleplayStore, modifier: Modifier,
 ) {
     val scroll = rememberLazyListState()
     val turns = chat.turns
@@ -278,12 +279,12 @@ private fun History(
                             TurnState.Failed -> R.string.rp_failed
                             else -> R.string.rp_incomplete
                         }))
-                        if (canReuse) OcTextButtonEx(tr(R.string.rp_reuse), { reuse(turn.input) })
+                        if (canReuse && !busy && !chat.readOnly && turn.input.length <= RoleplayPrompt.MAX_INPUT)
+                            OcTextButtonEx(tr(R.string.rp_reuse), { reuse(turn.input) })
                     } else if (!chat.archived && turn.usableBy(chat.session)) {
-                        ProposalReview(chat, turn, controller, busy, save)
-                        OcTextButtonEx(tr(R.string.rp_pin), { onPin(turn.excerpt(user, name, limit = 300)) },
-                            enabled = live?.busy != true && !chat.blocked)
+                        ProposalReview(chat, turn, controller, busy, store::updateMemory)
                     }
+                    if (!writing) TurnActions(chat, turn, name, user, store, busy, canReuse, reuse, onPin)
                 }
             }
             // A trailing item lets even a multi-screen reply scroll all the way to its end.
