@@ -26,6 +26,7 @@ internal fun LazyListScope.visibilityRows(vm: VaultViewModel, archive: Character
     val eras = archive.timeline.eras
     val clock = SliceClock(eras, cast.anchor)
     item("visibilityHint") { Hint(tr(R.string.rp_vis_intro)) }
+    if (cast.options.isEmpty()) item("noOptions") { Hint(tr(R.string.slice_empty)) }
     itemsIndexed(cast.options, key = { i, _ -> "visibility-$i" }) { _, detail ->
         val rule = archive.subject.playVisibility[detail.ruleKey] ?: PlayVisibility()
         var edit by remember(archive, cast.anchor, detail) { mutableStateOf(false) }
@@ -36,6 +37,7 @@ internal fun LazyListScope.visibilityRows(vm: VaultViewModel, archive: Character
                 !clock.active(rule.from, rule.until) -> R.string.rp_vis_inactive
                 else -> R.string.rp_vis_active
             }
+            DetailHeading(detail)
             Text(detail.label, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (detail.text.isNotBlank()) Text(detail.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Hint(tr(status))
@@ -65,8 +67,7 @@ private fun VisibilityEditor(
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     val selected = cast.contacts.firstOrNull { it.id == partner }
-    val rule = if (hidden) PlayVisibility(hidden = true)
-        else PlayVisibility(false, decodeStamp(start), decodeStamp(end), partner)
+    val rule = PlayVisibility(hidden, decodeStamp(start), decodeStamp(end), partner)
     val issue = when {
         !SliceClock(eras, cast.anchor).valid(rule.from, rule.until) -> R.string.rp_vis_range
         rule.partnerId != null && selected == null -> R.string.rp_vis_missing
@@ -83,7 +84,7 @@ private fun VisibilityEditor(
                     OcFilterChip(!hidden, { hidden = false }, { Text(tr(R.string.rp_vis_allow)) }, enabled = !busy)
                     OcFilterChip(hidden, { hidden = true }, { Text(tr(R.string.rp_vis_hidden)) }, enabled = !busy)
                 }
-                if (!hidden) {
+                if (!hidden || issue != null) {
                     StampField(tr(R.string.rp_vis_from), rule.from, eras, enabled = !busy) { start = encodeStamp(it) }
                     StampField(tr(R.string.rp_vis_to), rule.until, eras, enabled = !busy) { end = encodeStamp(it) }
                     Hint(tr(R.string.rp_vis_partner))

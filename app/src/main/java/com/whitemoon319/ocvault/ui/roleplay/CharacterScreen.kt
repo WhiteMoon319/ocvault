@@ -122,6 +122,12 @@ private fun CharacterContent(
         }.value
     }
     val slice = (result as? SliceResult.Ready)?.value
+    val author = remember(play, visibility, archive, anchor, slice) {
+        if (!play || !visibility || anchor == null || slice == null) null
+        else TimelineMath.eraOf(archive.timeline.eras, anchor.stamp.eraId)?.let { era ->
+            slice.casting(archive.project.id, archive.subject.id, anchor, era)
+        }
+    }
     // Avatars stay local to the header. The archive used for review contains no images.
     val characters by vm.allOcs.collectAsStateWithLifecycle()
     val avatar = characters.firstOrNull {
@@ -199,7 +205,6 @@ private fun CharacterContent(
             }
         }
         if (play) {
-            val author = anchor?.takeIf { visibility && slice != null }?.let { archive.authorCasting(it) }
             item("visibility") {
                 OcTextButtonEx(tr(if (author != null) R.string.rp_vis_close else R.string.rp_visibility),
                     { visibility = author == null }, enabled = anchor != null && slice != null)

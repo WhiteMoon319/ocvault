@@ -64,7 +64,7 @@ internal fun DialogueBar(title: String, subtitle: String?, onBack: () -> Unit, a
 }
 
 @Composable
-internal fun DetailText(detail: Detail, peerId: String? = null) {
+internal fun DetailHeading(detail: Detail, peerId: String? = null) {
     val label = when (detail.kind) {
         TraitKind.Role -> R.string.rp_role
         TraitKind.Subtitle -> R.string.rp_subtitle
@@ -76,16 +76,21 @@ internal fun DetailText(detail: Detail, peerId: String? = null) {
         TraitKind.Fact -> R.string.slice_fact
         TraitKind.Belief -> R.string.slice_belief
     }
+    Hint(detail.knowledgeMode?.let { knowledgeLabel(it) } ?: tr(label))
+    detail.time?.let { date ->
+        Hint(when {
+            date.day > 0 -> tr(R.string.tl_d_ymd, date.era, date.year, date.month, date.day)
+            date.month > 0 -> tr(R.string.tl_d_ym, date.era, date.year, date.month)
+            else -> tr(R.string.tl_d_y, date.era, date.year)
+        })
+    }
+}
+
+@Composable
+internal fun DetailText(detail: Detail, peerId: String? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        Hint(detail.knowledgeMode?.let { knowledgeLabel(it) } ?: tr(label))
+        DetailHeading(detail, peerId)
         if (detail.knowledgeMode == KnowledgeMode.Secret) Hint(tr(R.string.slice_secret_hint))
-        detail.time?.let { date ->
-            Hint(when {
-                date.day > 0 -> tr(R.string.tl_d_ymd, date.era, date.year, date.month, date.day)
-                date.month > 0 -> tr(R.string.tl_d_ym, date.era, date.year, date.month)
-                else -> tr(R.string.tl_d_y, date.era, date.year)
-            })
-        }
         Entry(detail.label, detail.text)
         detail.intensity?.let { Hint(tr(R.string.red_intensity, it)) }
     }
