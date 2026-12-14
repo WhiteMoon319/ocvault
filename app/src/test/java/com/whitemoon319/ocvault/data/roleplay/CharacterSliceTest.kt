@@ -287,11 +287,11 @@ class CharacterSliceTest {
     @Test fun visibilityPrecedesSelectionAndRetrievalWithoutChangingAuthorViews() {
         val raw = archive.authorCasting(SliceAnchor(at))!!
         val rules = mapOf(
-            "Field/1" to PlayVisibility(from = at, until = future),
-            "Field/2" to PlayVisibility(hidden = true),
+            "Field:1" to PlayVisibility(from = at, until = future),
+            "Field:2" to PlayVisibility(hidden = true),
             "role" to PlayVisibility(from = at.copy(eraId = "lost")),
-            "World/w" to PlayVisibility(partnerId = "b"),
-            "Relation/r" to PlayVisibility(partnerId = "missing"),
+            "World:w" to PlayVisibility(partnerId = "b"),
+            "Relation:r" to PlayVisibility(partnerId = "missing"),
         )
         val oc = a.copy(playVisibility = rules)
         assertEquals(oc, Json.decodeFromString<Oc>(Json.encodeToString(oc)))

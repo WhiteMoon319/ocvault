@@ -6,9 +6,12 @@ import com.whitemoon319.ocvault.data.model.PlayVisibility
 internal val Detail.ruleKey: String get() = when (kind) {
     TraitKind.Role -> "role"
     TraitKind.Subtitle -> "subtitle"
-    TraitKind.Fact, TraitKind.Belief -> "knowledge/$sourceId"
-    else -> "${kind.name}/$sourceId"
+    TraitKind.Fact, TraitKind.Belief -> "knowledge:$pathSafeId"
+    else -> "${kind.name}:$pathSafeId"
 }
+
+// PayloadDelta splits version and conflict paths at '/'. Each rule must stay a single key.
+private val Detail.pathSafeId get() = sourceId.orEmpty().replace("%", "%25").replace("/", "%2F")
 
 internal fun Casting.restrict(rules: Map<String, PlayVisibility>, clock: SliceClock): Casting {
     if (rules.isEmpty()) return this

@@ -1,6 +1,8 @@
 package com.whitemoon319.ocvault.data.sync
 
 import com.whitemoon319.ocvault.data.db.ItemEntity
+import com.whitemoon319.ocvault.data.model.Oc
+import com.whitemoon319.ocvault.data.model.PlayVisibility
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.net.SyncStatResponse
 import com.whitemoon319.ocvault.data.model.Timeline
@@ -13,6 +15,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class KnowledgeSyncTest {
+    @Test fun visibilityKeysSurviveVersionRebuildAndDoNotCollideWithEscapedIds() {
+        val detail = Detail(TraitKind.Field, "经历", sourceId = "one/two")
+        val keys = listOf(detail, detail.copy(sourceId = "one%2Ftwo"),
+            Detail(TraitKind.Relation, "同伴", sourceId = "r")).map { it.ruleKey }
+        assertTrue(keys.none { '/' in it })
+        assertEquals(3, keys.distinct().size)
+        val original = Oc(id = "actor_001", projectId = "p")
+        val changed = original.copy(playVisibility = keys.associateWith {
+            PlayVisibility(from = Stamp(year = 4), until = Stamp(year = 8), partnerId = "b")
+        })
+        val codec = Json { encodeDefaults = true }
+        fun roundTrip(start: Oc, end: Oc) {
+            val base = codec.encodeToString(start)
+            val flat = PayloadDelta.flat(base)
+            val patch = PayloadDelta.diff(flat, PayloadDelta.flat(codec.encodeToString(end)))
+            val restored = PayloadDelta.rebuild(base, PayloadDelta.apply(flat, patch))
+            assertEquals(end, codec.decodeFromString<Oc>(restored))
+        }
+        roundTrip(original, changed)
+        roundTrip(changed, original)
+        roundTrip(changed, changed.copy(playVisibility = changed.playVisibility - keys.first()))
+    }
+
     @Test fun oldServersCanStillAcceptTheRestOfTheBatch() {
         val old = Json.decodeFromString<SyncStatResponse>("""{"protocols":[1,2]}""")
         assertTrue(old.canPush("oc"))
@@ -111,6 +136,15 @@ class KnowledgeSyncTest {
         val recovered = second.pull(6, 100).changes.single()
         assertFalse(recovered.deleted)
         assertEquals(done, codec.decodeFromString<RoleplayTurn>(recovered.payload.toString()))
+        second.confirmPull()
+
+        val oc = Oc(id = "actor_001", projectId = "p", playVisibility = mapOf(
+            "World:w" to PlayVisibility(from = Stamp(year = 4), until = Stamp(year = 8), partnerId = "b"),
+            "knowledge:k" to PlayVisibility(hidden = true)))
+        val profile = row.copy(id = oc.id, kind = "oc", payload = codec.encodeToString(oc))
+        assertEquals("ok", first.push("a", listOf(profile.toSyncOp(null))).results.single().status)
+        val fetched = second.pull(7, 100).changes.single()
+        assertEquals(oc, codec.decodeFromString<Oc>(fetched.payload.toString()))
     }
 
     @Test fun existingFilesRequireStrongEtags() = runBlocking {
