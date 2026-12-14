@@ -125,6 +125,7 @@ private fun CharacterContent(
     }.collectAsStateWithLifecycle(initialValue = null).value else null
     val generating = if (play) vm.dialogue.active.collectAsStateWithLifecycle().value else null
     val busyId = generating?.takeIf { it.busy }?.sessionId
+    var editing by rememberSaveable { mutableStateOf<SessionEdit?>(null) }
     var removing by remember { mutableStateOf<RoleplaySession?>(null) }
     val allNotes = panel == Panel.Knowledge && managing && archive.knowledge.isNotEmpty()
     val result = if (reviewTab || allNotes) null else key(archive, anchor) {
@@ -218,7 +219,8 @@ private fun CharacterContent(
                     { visibility = author == null }, enabled = anchor != null && slice != null)
             }
             if (author != null) visibilityRows(archive, author, visibilityState)
-            else sessions(vm, history, anchor, slice != null, busyId, { anchor?.let(onSetup) }, onChat, { removing = it })
+            else sessions(history, anchor, slice != null, busyId, { anchor?.let(onSetup) }, onChat,
+                { editing = SessionEdit(it) }, { removing = it })
         } else if (panel == Panel.Knowledge) {
             knowledge(archive, at, slice?.known, allNotes, { managing = !allNotes }) { note ->
                 draft = note?.let { Json.encodeToString(KnowledgeNote.serializer(), it) }.orEmpty()
@@ -226,6 +228,10 @@ private fun CharacterContent(
         } else if (slice != null) {
             profile(archive, slice, at)
         }
+    }
+    editing?.let { draft ->
+        val target = history?.firstOrNull { it.id == draft.id }
+        ManageSessionDialog(vm, draft, target, target?.id == busyId) { editing = null }
     }
     removing?.let { DeleteSessionDialog(vm, it, busyId) { removing = null } }
     VisibilityDraft(vm, archive, author, visibilityState)

@@ -37,9 +37,9 @@ internal fun moment(session: RoleplaySession) =
         tr(if (session.anchor.before) R.string.slice_before else R.string.slice_through)
 
 internal fun LazyListScope.sessions(
-    vm: VaultViewModel,
     history: List<RoleplaySession>?, anchor: SliceAnchor?, ready: Boolean,
-    busyId: String?, onCreate: () -> Unit, onOpen: (String) -> Unit, onDelete: (RoleplaySession) -> Unit,
+    busyId: String?, onCreate: () -> Unit, onOpen: (String) -> Unit,
+    onEdit: (RoleplaySession) -> Unit, onDelete: (RoleplaySession) -> Unit,
 ) {
     item("start") {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -52,7 +52,7 @@ internal fun LazyListScope.sessions(
         }
     }
     items(history.orEmpty(), key = { "session-${it.id}" }) { session ->
-        SessionRow(vm, session, session.id == busyId, false, onOpen, onDelete)
+        SessionRow(session, session.id == busyId, false, onOpen, onEdit, onDelete)
     }
 }
 

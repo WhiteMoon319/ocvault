@@ -864,6 +864,7 @@ internal object LiteraryMap {
         R.string.rp_save_reply to R.string.rp_save_reply_lit,
         R.string.rp_restore to R.string.rp_restore_lit,
         R.string.rp_restore_failed to R.string.rp_restore_failed_lit,
+        R.string.rp_session_menu to R.string.rp_session_menu_lit,
         R.string.rp_filter_all to R.string.rp_filter_all_lit,
         R.string.rp_filter_limited to R.string.rp_filter_limited_lit,
         R.string.rp_filter_other to R.string.rp_filter_other_lit,

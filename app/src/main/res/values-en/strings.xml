@@ -1760,6 +1760,8 @@
     <string name="rp_restore_failed_lit">Check that the project still exists, resolve conflicts and check the trash again.</string>
     <string name="rp_history_limit">Recent turns included · %1$d/%2$d. Long replies may be shortened. Bookmark important details.</string>
     <string name="rp_history_limit_lit">Recent turns included · %1$d/%2$d. Long replies may be shortened. Bookmark important details.</string>
+    <string name="rp_session_menu">Conversation actions</string>
+    <string name="rp_session_menu_lit">Conversation actions</string>
     <string name="rp_filter_all">All</string>
     <string name="rp_filter_all_lit">All</string>
     <string name="rp_filter_limited">Restricted</string>

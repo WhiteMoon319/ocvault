@@ -48,6 +48,7 @@ internal fun SessionHistoryScreen(
         val rows by remember { vm.roleplay.sessions(project, query = query) }.collectAsStateWithLifecycle(null)
         rows
     }
+    var editing by rememberSaveable { mutableStateOf<SessionEdit?>(null) }
     var removing by remember { mutableStateOf<RoleplaySession?>(null) }
 
     Scaffold(
@@ -63,25 +64,28 @@ internal fun SessionHistoryScreen(
                 history.isEmpty() -> Hint(tr(if (query.isEmpty()) R.string.rp_none else R.string.search_empty_hint))
                 else -> LazyColumn(Modifier.weight(1f)) {
                     items(history, key = { it.id }) { session ->
-                        SessionRow(vm, session, session.id == busyId,
-                            current?.id == project && session.ocId !in ids, open) { removing = it }
+                        SessionRow(session, session.id == busyId,
+                            current?.id == project && session.ocId !in ids, open, { editing = SessionEdit(it) }) { removing = it }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
             }
         }
     }
+    editing?.let { draft ->
+        val target = history?.firstOrNull { it.id == draft.id }
+        ManageSessionDialog(vm, draft, target, target?.id == busyId || current?.id != project || target?.ocId !in ids) { editing = null }
+    }
     removing?.let { DeleteSessionDialog(vm, it, busyId) { removing = null } }
 }
 
 @Composable
 internal fun SessionRow(
-    vm: VaultViewModel, session: RoleplaySession, busy: Boolean, archived: Boolean,
-    open: (String) -> Unit, remove: (RoleplaySession) -> Unit,
+    session: RoleplaySession, busy: Boolean, archived: Boolean,
+    open: (String) -> Unit, edit: (RoleplaySession) -> Unit, remove: (RoleplaySession) -> Unit,
 ) {
     val format = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
     var menu by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<RoleplaySession?>(null) }
     val name = session.persona.name.ifBlank { tr(R.string.label_untitled) }
     val cast = listOfNotNull(name, session.identity.contact?.name).joinToString(" · ")
     Row(Modifier.fillMaxWidth().clickable { open(session.id) }.padding(vertical = Spacing.md),
@@ -101,31 +105,49 @@ internal fun SessionRow(
         }
         Box {
             IconButton(onClick = { menu = true }, enabled = !busy) {
-                Icon(Icons.Outlined.MoreVert, tr(R.string.proj_more_cd))
+                Icon(Icons.Outlined.MoreVert, tr(R.string.rp_session_menu))
             }
             OcDropdownMenu(expanded = menu && !busy, onDismissRequest = { menu = false }) {
                 if (!archived) OcDropdownMenuItem(text = { Text(tr(R.string.rp_manage)) },
-                    onClick = { menu = false; editing = session })
+                    onClick = { menu = false; edit(session) })
                 OcDropdownMenuItem(text = { Text(tr(R.string.label_delete), color = MaterialTheme.colorScheme.error) },
                     onClick = { menu = false; remove(session) })
             }
         }
     }
-    editing?.let { target ->
-        ManageSessionDialog(vm, target, busy || archived || target != session) { editing = null }
+}
+
+// Save the original fields and a fingerprint, never a full conversation or persona.
+internal class SessionEdit private constructor(
+    val id: String, val title: String, val pinned: Boolean, private val version: String,
+) : java.io.Serializable {
+    constructor(session: RoleplaySession) : this(session.id, session.title, session.pinned, fingerprint(session))
+
+    fun matches(session: RoleplaySession?) = session != null && session.id == id && version == fingerprint(session)
+
+    private companion object {
+        fun fingerprint(session: RoleplaySession): String {
+            val raw = kotlinx.serialization.json.Json.encodeToString(RoleplaySession.serializer(), session)
+            return java.security.MessageDigest.getInstance("SHA-256").digest(raw.toByteArray()).contentToString()
+        }
     }
 }
 
 @Composable
-internal fun ManageSessionDialog(vm: VaultViewModel, target: RoleplaySession, locked: Boolean, close: () -> Unit) {
+internal fun ManageSessionDialog(
+    vm: VaultViewModel, draft: SessionEdit, target: RoleplaySession?, locked: Boolean, close: () -> Unit,
+) {
     val scope = rememberCoroutineScope()
-    var title by rememberSaveable(target.id) { mutableStateOf(target.title) }
-    var pinned by rememberSaveable(target.id) { mutableStateOf(target.pinned) }
+    var title by rememberSaveable(draft.id) { mutableStateOf(draft.title) }
+    var pinned by rememberSaveable(draft.id) { mutableStateOf(draft.pinned) }
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
-    val editable = !locked && !saving && !failed
+    val matches = remember(draft, target) { draft.matches(target) }
+    val stale = locked || !matches
+    val editable = !stale && !saving && !failed
+    val dismiss = guardedExit(title != draft.title || pinned != draft.pinned, saving, close = close)
     OcDialog(
-        onDismissRequest = { if (!saving) close() },
+        onDismissRequest = dismiss,
         title = { Text(tr(R.string.rp_manage)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
@@ -138,20 +160,21 @@ internal fun ManageSessionDialog(vm: VaultViewModel, target: RoleplaySession, lo
                     Checkbox(pinned, null, enabled = editable)
                     Text(tr(R.string.rp_keep_top))
                 }
-                if (locked || failed) Text(tr(R.string.rp_stale), color = MaterialTheme.colorScheme.error)
+                if (stale || failed) Text(tr(R.string.rp_stale), color = MaterialTheme.colorScheme.error)
             }
         },
         confirmButton = {
             OcTextButtonEx(tr(R.string.action_save), {
+                if (target == null || !editable) return@OcTextButtonEx
                 saving = true
                 scope.launch {
                     failed = !runCatching { vm.roleplay.organize(target, title, pinned) }.getOrDefault(false)
                     saving = false
                     if (!failed) close()
                 }
-            }, enabled = editable && (title.trim() != target.title || pinned != target.pinned))
+            }, enabled = editable && (title.trim() != draft.title || pinned != draft.pinned))
         },
-        dismissButton = { OcTextButtonEx(tr(R.string.label_cancel), close, enabled = !saving) },
+        dismissButton = { OcTextButtonEx(tr(R.string.label_cancel), dismiss, enabled = !saving) },
     )
 }
 

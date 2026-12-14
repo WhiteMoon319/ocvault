@@ -11,7 +11,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.repo.Transcript
-import com.whitemoon319.ocvault.data.roleplay.RoleplaySession
 import com.whitemoon319.ocvault.data.roleplay.usableBy
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.design.*
@@ -31,7 +30,7 @@ internal fun ChatActions(vm: VaultViewModel, id: String, chat: Transcript?, busy
     val messages = ChatExports.Messages(tr(R.string.rp_export_changed), tr(R.string.set_export_ok), failure)
     val exporting by vm.chatExports.active.collectAsStateWithLifecycle()
     var expanded by remember { mutableStateOf(false) }
-    var edit by remember { mutableStateOf<RoleplaySession?>(null) }
+    var edit by rememberSaveable(id) { mutableStateOf<SessionEdit?>(null) }
     var confirming by rememberSaveable { mutableStateOf(false) }
     var preparing by remember { mutableStateOf(false) }
     val writing = preparing || id in exporting
@@ -42,6 +41,11 @@ internal fun ChatActions(vm: VaultViewModel, id: String, chat: Transcript?, busy
         approved = null
         if (uri == null || digest == null) return@rememberLauncherForActivityResult
         vm.chatExports.write(id, uri, digest, stamp, you, unnamed, messages)
+    }
+    edit?.let { draft ->
+        ManageSessionDialog(vm, draft, chat?.session, busy || writing || approved != null || chat?.readOnly != false) {
+            edit = null
+        }
     }
     if (chat == null) return
     val session = chat.session
@@ -54,13 +58,10 @@ internal fun ChatActions(vm: VaultViewModel, id: String, chat: Transcript?, busy
         }
         OcDropdownMenu(expanded && enabled, { expanded = false }) {
             if (!chat.archived) OcDropdownMenuItem({ Text(tr(R.string.rp_manage)) },
-                { expanded = false; edit = session })
+                { expanded = false; edit = SessionEdit(session) })
             OcDropdownMenuItem({ Text(tr(R.string.rp_export)) },
                 { expanded = false; confirming = true }, enabled = count > 0)
         }
-    }
-    edit?.let { target ->
-        ManageSessionDialog(vm, target, !enabled || chat.archived || target != session) { edit = null }
     }
     if (confirming) OcDialog(
         onDismissRequest = { confirming = false },

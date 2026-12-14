@@ -1779,6 +1779,8 @@
     <string name="rp_restore_failed_lit">旧卷未复。请查企划尚在，理清同步异同，再查回收站。</string>
     <string name="rp_history_limit">带入最近 %1$d/%2$d 轮，过长内容会节选。可用书签保存重要约定。</string>
     <string name="rp_history_limit_lit">近取 %1$d/%2$d 番，长篇节录。要约可存于书签。</string>
+    <string name="rp_session_menu">会话操作</string>
+    <string name="rp_session_menu_lit">此谈诸事</string>
     <string name="rp_filter_all">全部</string>
     <string name="rp_filter_all_lit">皆览</string>
     <string name="rp_filter_limited">有限制</string>

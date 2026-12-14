@@ -26,4 +26,16 @@ class RoleplayUiTest {
         assertNotEquals(detailVersion(first), detailVersion(first.copy(text = "changed")))
         assertNotEquals(detailVersion(first), detailVersion(first.copy(sourceId = "other")))
     }
+
+    @Test fun sessionEditorRequiresItsOriginalRevisionEvenAfterListChanges() {
+        val session = RoleplaySession("a", "p", "oc", SliceAnchor(Stamp(year = 1)),
+            com.whitemoon319.ocvault.data.model.Era(), Persona("A", null, emptyList(), ""), 1, title = "old")
+        val draft = SessionEdit(session)
+        assertTrue(draft.matches(session.copy()))
+        assertFalse(draft.matches(null))
+        assertFalse(draft.matches(session.copy(id = "b")))
+        assertFalse(draft.matches(session.copy(title = "new")))
+        assertFalse(draft.matches(session.copy(pinned = true)))
+        assertFalse(draft.matches(session.copy(memory = SessionMemory("changed"))))
+    }
 }
