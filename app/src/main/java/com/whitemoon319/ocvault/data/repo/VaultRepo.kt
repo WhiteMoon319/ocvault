@@ -196,7 +196,17 @@ class VaultRepo(
         write(next.id, Kind.Project, json.encodeToString(Project.serializer(), next))
     }
 
-    suspend fun saveOc(oc: Oc) {
+    // Only explicit visibility edits and era migration own these rules.
+    suspend fun saveOc(oc: Oc) = db.withTransaction {
+        val current = items.get(uid, oc.id)
+        if (current == null) writeOc(oc)
+        else if (!current.deleted && current.kind == Kind.Oc.wire) {
+            val stored = decodeOc(current) ?: return@withTransaction
+            writeOc(oc.withStoredVisibility(stored))
+        }
+    }
+
+    private suspend fun writeOc(oc: Oc) {
         val next = oc.copy(updatedAt = nowMs())
         write(next.id, Kind.Oc, json.encodeToString(Oc.serializer(), next))
     }
@@ -214,7 +224,7 @@ class VaultRepo(
         val original = getOc(expected.subject.id) ?: return@withTransaction false
         val rules = if (rule == PlayVisibility()) original.playVisibility - key
             else original.playVisibility + (key to rule)
-        saveOc(original.copy(playVisibility = rules))
+        writeOc(original.copy(playVisibility = rules))
         true
     }
 
@@ -386,7 +396,7 @@ class VaultRepo(
             when (row.kind) {
                 Kind.Oc.wire -> decodeOc(row)?.takeIf { it.projectId == pid }?.let {
                     val next = migration.migrate(it)
-                    if (next != it) writes += { saveOc(next) }
+                    if (next != it) writes += { writeOc(next) }
                 }
                 Kind.Relation.wire -> decodeRelation(row)?.takeIf { it.projectId == pid }?.let {
                     val next = migration.migrate(it)
@@ -1112,3 +1122,8 @@ data class SearchHit(
     val project: String,
     val projectId: String,
 )
+
+internal fun Oc.withStoredVisibility(stored: Oc): Oc {
+    require(id == stored.id)
+    return copy(playVisibility = stored.playVisibility)
+}

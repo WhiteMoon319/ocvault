@@ -96,4 +96,11 @@ class RoleplayStoreTest {
         assertTrue(transcript(session, rows, setOf("b")).blocked)
         assertFalse(transcript(session, rows, setOf("other")).blocked)
     }
+
+    @Test fun editingProfileDoesNotRevertSyncedVisibility() {
+        val draft = Oc.blank("p").copy(name = "edited")
+        val stored = draft.copy(name = "old", playVisibility = mapOf("role" to PlayVisibility(hidden = true)))
+        assertEquals(stored.copy(name = "edited"), draft.withStoredVisibility(stored))
+        assertTrue(stored.withStoredVisibility(draft).playVisibility.isEmpty())
+    }
 }
