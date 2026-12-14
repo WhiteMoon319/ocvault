@@ -99,6 +99,17 @@ class KnowledgeSyncTest {
         assertEquals(remembered, codec.decodeFromString<RoleplaySession>(restored.payload.toString()))
         val otherNotes = edited.copy(payload = codec.encodeToString(session.copy(memory = SessionMemory("另一条"))))
         assertEquals("conflict", second.push("b", listOf(otherNotes.toSyncOp(null))).results.single().status)
+        second.confirmPull()
+        val deleted = record(done).copy(rev = 2, deleted = true)
+        assertEquals("ok", first.push("a", listOf(deleted.toSyncOp(null))).results.single().status)
+        val removal = second.pull(5, 100).changes.single()
+        assertEquals(done.id, removal.id)
+        assertTrue(removal.deleted)
+        second.confirmPull()
+        assertEquals("ok", first.push("a", listOf(record(done).copy(rev = 3).toSyncOp(null))).results.single().status)
+        val recovered = second.pull(6, 100).changes.single()
+        assertFalse(recovered.deleted)
+        assertEquals(done, codec.decodeFromString<RoleplayTurn>(recovered.payload.toString()))
     }
 
     @Test fun existingFilesRequireStrongEtags() = runBlocking {

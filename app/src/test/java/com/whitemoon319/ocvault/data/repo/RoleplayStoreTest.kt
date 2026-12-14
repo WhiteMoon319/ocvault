@@ -67,6 +67,22 @@ class RoleplayStoreTest {
         assertNull(restoreChatRows(parent, candidates, setOf("a"), emptySet(), 300))
     }
 
+    @Test fun individuallyDeletedTurnDoesNotReturnWithSessionOrEnterModelHistory() {
+        val session = RoleplaySession("s", "p", "a", SliceAnchor(Stamp(year = 4)), Era(),
+            Persona("甲", null, emptyList(), ""), 1)
+        val first = RoleplayTurn("t", "p", "s", 1, 1, "秘密", "往事", TurnState.Complete)
+        val second = first.copy(id = "u", sequence = 2, input = "后来")
+        val row = ItemEntity("local", first.id, "roleplayTurn", payload = Json.encodeToString(first),
+            deleted = true, clientUpdatedAt = 10)
+        val other = row.copy(id = second.id, payload = Json.encodeToString(second), clientUpdatedAt = 20)
+        val parent = other.copy(id = session.id, kind = "roleplaySession", payload = Json.encodeToString(session))
+        val restored = restoreChatRows(parent, listOf(row, other), setOf(second.id), emptySet(), 30)!!
+        val chat = transcript(session, restored + row, emptySet())
+        assertEquals(listOf(second), RoleplayPrompt.build(session, chat.turns, "现在").history)
+        val back = transcript(session, restored + row.copy(deleted = false), emptySet())
+        assertEquals(listOf(first, second), back.turns)
+    }
+
     @Test fun mixedSyncPagesDoNotMixSessionsAndConcurrentTurnsHaveStableOrder() {
         val session = RoleplaySession("s", "p", "a", SliceAnchor(Stamp(year = 4)), Era(),
             Persona("甲", null, emptyList(), ""), 0)
