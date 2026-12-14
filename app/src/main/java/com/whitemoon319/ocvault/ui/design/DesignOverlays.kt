@@ -29,6 +29,8 @@ import androidx.compose.ui.draw.shadow
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
@@ -149,7 +151,7 @@ fun OcFilterChip(
     ChipSurface(
         selected = selected,
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.semantics { this.selected = selected },
         enabled = enabled,
         leadingIcon = leadingIcon,
         trailingIcon = trailingIcon,
