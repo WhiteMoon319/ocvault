@@ -66,4 +66,22 @@ class RoleplayUiTest {
         assertEquals(listOf(1, 3), openingOptions(false) { listOf(1, 3) })
         assertTrue(openingOptions(true) { error("stale indices or fresh defaults") }.isEmpty())
     }
+
+    @Test fun backgroundEditorResultsSurviveOtherEntriesAndLateCallbacks() {
+        data class Task(val value: String)
+        val tasks = com.whitemoon319.ocvault.ui.EditorTasks<Pair<String, Int>, Task>()
+        val a = "a" to 1
+        val old = Task("busy")
+        tasks.put(a, old)
+        assertTrue(tasks.replace(a, old, Task("ready")))
+        tasks.put("b" to 1, Task("busy"))
+        tasks.put("a" to 2, Task("draft"))
+        assertEquals("ready", tasks.states.value[a]?.value)
+        assertFalse(tasks.replace(a, old, null))
+        val retry = Task("busy")
+        tasks.put(a, retry)
+        assertFalse(tasks.replace(a, old, Task("late")))
+        assertTrue(tasks.replace(a, retry, null))
+        assertEquals(2, tasks.states.value.size)
+    }
 }
