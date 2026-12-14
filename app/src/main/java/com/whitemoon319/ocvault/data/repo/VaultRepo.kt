@@ -308,6 +308,22 @@ class VaultRepo(
         write(question.id, Kind.Question, json.encodeToString(Question.serializer(), question))
     }
 
+    /** Check the destination in the same transaction as a new answer, including after sync. */
+    internal suspend fun recordAnswer(answer: AnswerLog): Boolean = db.withTransaction {
+        if (answer.projectId.isNotBlank()) {
+            val project = items.get(uid, answer.projectId)
+            if (project == null || project.deleted || project.kind != Kind.Project.wire) return@withTransaction false
+        }
+        if (answer.ocId.isNotBlank()) {
+            val row = items.get(uid, answer.ocId)
+            if (row == null || row.deleted || row.kind != Kind.Oc.wire) return@withTransaction false
+            val oc = decodeOc(row) ?: return@withTransaction false
+            if (oc.id != answer.ocId || oc.projectId != answer.projectId || oc.name != answer.ocName)
+                return@withTransaction false
+        }
+        write(answer.id, Kind.Answer, json.encodeToString(AnswerLog.serializer(), answer))
+    }
+
     suspend fun saveAnswer(answer: AnswerLog) {
         write(answer.id, Kind.Answer, json.encodeToString(AnswerLog.serializer(), answer))
     }
