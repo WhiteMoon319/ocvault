@@ -269,6 +269,14 @@ data class PolishRequest(
  * 改动由客户端拿 [text] 和原文自己 diff（见 `ui/text/TextDiff.kt`），
  * 确定性、可验证，还能算出「其余 N 句一字未动」。
  */
+internal fun requirePolishText(result: JsonElement?): String {
+    val text = (result as? JsonObject)?.get("text") as? JsonPrimitive
+    if (text?.isString != true || text.content.isBlank()) {
+        throw ApiException(502, "ai_empty", "模型没给正文，稍后重试或缩短一点再试")
+    }
+    return text.content
+}
+
 @Serializable
 data class PolishResponse(
     val text: String = "",
@@ -467,7 +475,9 @@ object OcApi {
                 .post(body.toRequestBody(JSON_MEDIA))
                 .build()
         )
-        return json.decodeFromString(PolishResponse.serializer(), text)
+        val result = json.parseToJsonElement(text)
+        requirePolishText(result)
+        return json.decodeFromJsonElement(PolishResponse.serializer(), result)
     }
 
     /* ───────────────────────── 同步（M3） ───────────────────────── */

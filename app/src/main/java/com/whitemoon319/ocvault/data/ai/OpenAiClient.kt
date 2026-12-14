@@ -375,12 +375,7 @@ object OpenAiClient {
         val (content, truncated) = chat(ctx, system, Prompts.polishUser(raw), Prompts.OUT_TEXT)
         val parsed = requireParsed(content, truncated, Prompts.OUT_TEXT)
 
-        val out = str(parsed, "text").trim()
-        /* 没有正文就是这次调用白费了，不能返回空串让客户端「成功地把文章清空」 */
-        if (out.isEmpty()) {
-            throw ApiException(502, "ai_empty", "模型没给正文，稍后重试或缩短一点再试")
-        }
-
+        val out = com.whitemoon319.ocvault.data.net.requirePolishText(parsed).trim()
         return PolishResponse(
             text = out,
             mode = mode,

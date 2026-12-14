@@ -80,4 +80,13 @@ class RoleplayClientTest {
             client.dispatcher.executorService.shutdown()
         }
     }
+
+    @Test fun polishCannotReplaceAnArticleWithMalformedText() {
+        fun parse(raw: String) = com.whitemoon319.ocvault.data.net.requirePolishText(
+            kotlinx.serialization.json.Json.parseToJsonElement(raw))
+        for (bad in listOf("null", "{}", "[]", "true", "123", "\"  \"")) {
+            assertThrows(ApiException::class.java) { parse("""{"text":$bad}""") }
+        }
+        assertEquals(" complete ", parse("""{"text":" complete "}"""))
+    }
 }
