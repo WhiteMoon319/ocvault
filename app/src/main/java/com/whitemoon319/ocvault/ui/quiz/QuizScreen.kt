@@ -250,6 +250,24 @@ fun QuizScreen(vm: VaultViewModel, onBack: () -> Unit) {
                     }
                 }
 
+                if (aiPicked != null && aiPicked !in aiQuestions) {
+                    item { OcTextButtonEx(tr(R.string.quiz_today_pick), { select(null, null) }) }
+                }
+                val unfinished = drafts.unfinished(projectId, day).filter {
+                    it != draftKey && (it.generated !in aiQuestions || it.ocId != it.generated?.targetOcId)
+                }
+                if (unfinished.isNotEmpty()) {
+                    item {
+                        Column {
+                            Text(tr(R.string.quiz_drafts), style = MaterialTheme.typography.labelMedium)
+                            unfinished.forEach { key ->
+                                OcTextButtonEx(key.generated!!.text.take(50) + " · " + drafts[key].take(24), {
+                                    drafts.select(key)
+                                })
+                            }
+                        }
+                    }
+                }
                 if (missing) {
                     item { Text(tr(R.string.quiz_missing_oc), color = MaterialTheme.colorScheme.error) }
                 }

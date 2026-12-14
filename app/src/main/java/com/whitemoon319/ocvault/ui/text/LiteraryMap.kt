@@ -878,6 +878,7 @@ internal object LiteraryMap {
         R.string.rp_review_exit to R.string.rp_review_exit_lit,
         R.string.ed_reset_structure to R.string.ed_reset_structure_lit,
         R.string.ed_edit_source to R.string.ed_edit_source_lit,
+        R.string.quiz_drafts to R.string.quiz_drafts_lit,
         R.string.quiz_missing_oc to R.string.quiz_missing_oc_lit,
         R.string.quiz_save_any to R.string.quiz_save_any_lit,
         R.string.quiz_write_failed to R.string.quiz_write_failed_lit,
