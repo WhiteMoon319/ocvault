@@ -878,6 +878,8 @@ internal object LiteraryMap {
         R.string.rp_review_exit to R.string.rp_review_exit_lit,
         R.string.rp_active_request to R.string.rp_active_request_lit,
         R.string.rp_confirm_stop to R.string.rp_confirm_stop_lit,
+        R.string.art_ai_overwrite to R.string.art_ai_overwrite_lit,
+        R.string.art_ai_replace to R.string.art_ai_replace_lit,
         R.string.art_ai_background to R.string.art_ai_background_lit,
         R.string.art_ai_result to R.string.art_ai_result_lit,
         R.string.rp_recovery_changed to R.string.rp_recovery_changed_lit,

@@ -1811,6 +1811,10 @@
     <string name="art_ai_background_lit">移至幕后</string>
     <string name="art_ai_result">查看校对结果</string>
     <string name="art_ai_result_lit">阅校雠之果</string>
+    <string name="art_ai_overwrite">覆盖当前正文？</string>
+    <string name="art_ai_overwrite_lit">覆今稿乎？</string>
+    <string name="art_ai_replace">确认覆盖</string>
+    <string name="art_ai_replace_lit">覆之</string>
     <string name="rp_active_request">会话正在生成回复。</string>
     <string name="rp_active_request_lit">一卷正待回音。</string>
     <string name="rp_confirm_stop">停止正在进行的请求？</string>

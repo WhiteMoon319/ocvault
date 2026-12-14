@@ -80,6 +80,26 @@ internal fun ArticleAiDialog(
     }
     val diff = diffResult
 
+    var confirming by remember(state, current) { mutableStateOf(false) }
+    if (confirming && result != null && stale) {
+        OcDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text(tr(R.string.art_ai_overwrite)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    Text(tr(R.string.art_ai_stale), color = MaterialTheme.colorScheme.error)
+                    androidx.compose.foundation.text.selection.SelectionContainer { Text(result.text) }
+                }
+            },
+            confirmButton = {
+                TextButton(tr(R.string.art_ai_replace), onClick = { onApply(current, result.text) })
+            },
+            dismissButton = {
+                TextButton(tr(R.string.label_cancel), onClick = { confirming = false })
+            },
+        )
+        return
+    }
     OcDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.art_ai_title)) },
@@ -211,7 +231,7 @@ internal fun ArticleAiDialog(
                 otherRunning -> Unit
                 busy -> TextButton(tr(R.string.rp_stop), onClick = onStop)
                 result != null -> TextButton(tr(R.string.art_ai_apply), onClick = {
-                    onApply(current, result.text)
+                    if (stale) confirming = true else onApply(original, result.text)
                 })
                 state?.error != null -> Unit
                 else -> TextButton(tr(R.string.art_ai_start), onClick = { onStart(mode) })

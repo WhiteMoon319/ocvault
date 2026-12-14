@@ -1792,6 +1792,10 @@
     <string name="art_ai_background_lit">Run in background</string>
     <string name="art_ai_result">Review result</string>
     <string name="art_ai_result_lit">Review result</string>
+    <string name="art_ai_overwrite">Replace the current draft?</string>
+    <string name="art_ai_overwrite_lit">Replace the current draft?</string>
+    <string name="art_ai_replace">Replace draft</string>
+    <string name="art_ai_replace_lit">Replace draft</string>
     <string name="rp_active_request">A conversation is generating a reply.</string>
     <string name="rp_active_request_lit">A conversation is generating a reply.</string>
     <string name="rp_confirm_stop">Stop the active request?</string>
