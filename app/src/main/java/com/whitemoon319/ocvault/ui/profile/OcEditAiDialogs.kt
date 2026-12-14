@@ -116,7 +116,7 @@ import com.whitemoon319.ocvault.ui.timeline.stampText
  *   没跑过            → 输入原文，点「开始拆」
  *   busy               → 告诉他可以关掉走人，别盯着转圈
  *   done + 有结果      → 勾选要填进档案的字段
- *   done + 无结果/报错 → 说明原因，关掉
+ *   done + 无结果/报错 → 保留可编辑原文，允许修改后重试
  *
  * 请求本身在 ViewModel 的 viewModelScope 里跑。这是这一版和上一版最根本的
  * 区别：上一版请求挂在对话框的 rememberCoroutineScope 上，窗口一关协程
@@ -162,6 +162,10 @@ internal fun StructureDialog(
     val picked = choices.filter { it.key in selected }
 
     val showResult = done && fields.isNotEmpty()
+    val revise = com.whitemoon319.ocvault.ui.roleplay.guardedExit(
+        showResult, busy, R.string.ed_reset_structure,
+    ) { onRawChange(raw) }
+
     OpaqueTheme {
         OcDialog(
             onDismissRequest = onDismiss,
@@ -285,29 +289,29 @@ internal fun StructureDialog(
                             }
                         }
 
-                        else -> {
-                            TextField(
-                                value = raw,
-                                onValueChange = onRawChange,
-                                modifier = Modifier.fillMaxWidth(),
-                                label = tr(R.string.ed_raw_hint),
+                    }
+                    if (!busy && !showResult) {
+                        TextField(
+                            value = raw,
+                            onValueChange = onRawChange,
+                            modifier = Modifier.fillMaxWidth(),
+                            label = tr(R.string.ed_raw_hint),
 
-                                useLabelAsPlaceholder = true,
-                                minLines = 6,
-                                maxLines = 12,
-                            )
-                            Text(
-                                tr(R.string.ed_raw_note, raw.length),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Text(
-                                tr(R.string.ed_raw_note2) +
-                                    tr(R.string.ed_raw_note3),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.outline,
-                            )
-                        }
+                            useLabelAsPlaceholder = true,
+                            minLines = 6,
+                            maxLines = 12,
+                        )
+                        Text(
+                            tr(R.string.ed_raw_note, raw.length),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            tr(R.string.ed_raw_note2) +
+                                tr(R.string.ed_raw_note3),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline,
+                        )
                     }
                 }
             },
@@ -323,7 +327,9 @@ internal fun StructureDialog(
                 }
             },
             dismissButton = {
-                if (!busy && !showResult) {
+                if (showResult) {
+                    TextButton(tr(R.string.ed_edit_source), onClick = revise)
+                } else if (!busy) {
                     TextButton(tr(R.string.ed_start_structure), enabled = !otherRunning && raw.isNotBlank(),
                         onClick = { onStart(raw) },)
                 }
