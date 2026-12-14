@@ -1603,6 +1603,14 @@
     <string name="rp_diff_new_lit">据新录另起一卷</string>
     <string name="rp_diff_scope">原会话保留不变。仅预选可确认未变化的条目，请重新核对身份和资料。不会复制历史和记忆。</string>
     <string name="rp_diff_scope_lit">旧卷如故。唯未改之录先取，身份与所用仍请审定。旧谈旧忆不随。</string>
+    <string name="rp_export">导出会话文本</string>
+    <string name="rp_export_lit">录此卷为文</string>
+    <string name="rp_export_hint">将标题、故事时刻、开场和 %1$d 轮完整问答保存为 TXT，跳过 %2$d 轮未完成的问答。不另附角色档案、记忆或草稿。文件为明文，请妥善保管。</string>
+    <string name="rp_export_hint_lit">以 TXT 录卷名、时日、起幕之景与问答 %1$d 番，略未竟者 %2$d 番。不附小传、所忆与草稿。明文可阅，请慎藏。</string>
+    <string name="rp_export_changed">会话已变化，未写入内容。请重新核对后导出。</string>
+    <string name="rp_export_changed_lit">旧谈有变，未录。请审后再行。</string>
+    <string name="rp_save_as">选择保存位置</string>
+    <string name="rp_save_as_lit">择处存之</string>
     <string name="rp_turn_actions">消息操作</string>
     <string name="rp_turn_actions_lit">理此番问答</string>
     <string name="rp_copy_input">复制我的消息</string>

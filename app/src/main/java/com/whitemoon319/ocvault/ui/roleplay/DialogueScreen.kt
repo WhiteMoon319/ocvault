@@ -62,6 +62,7 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
                 if (session != null) IconButton(onClick = { details = true }) {
                     Icon(Icons.Outlined.Info, tr(R.string.rp_details))
                 }
+                ChatActions(vm, id, chat, active?.sessionId == id && active?.busy == true)
             }
         }) { pad ->
         val body = Modifier.fillMaxSize().padding(pad).navigationBarsPadding().imePadding()
