@@ -197,8 +197,8 @@ fun OcEditScreen(
     val qaLogs = remember(allAnswers, ocId) {
         allAnswers.filter { it.ocId == ocId }.sortedByDescending { it.createdAt }
     }
-    val myStructure = structureState?.takeIf { it.ocId == ocId && it.at == atStamp }
-    val myLint = lintState?.takeIf { it.ocId == ocId && it.at == atStamp }
+    val myStructure = structureState[ocId to atStamp]
+    val myLint = lintState[ocId to atStamp]
 
     /*
      * 跑完就自动把结果窗口拉起来。
@@ -700,7 +700,7 @@ fun OcEditScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         OcAssistChip(
-                            enabled = structureState?.busy != true || myStructure != null,
+                            enabled = structureState.values.none { it.busy } || myStructure != null,
                             onClick = { showStructure = true },
                             label = { Text(structureLabel) },
                             leadingIcon = {
@@ -1117,7 +1117,7 @@ fun OcEditScreen(
                     .map { OcField(name = it.name, value = it.value) }
                 draft = ocForStructure.copy(fields = filled + added)
                 /* 结果用掉了，清掉状态，标签回到「拆字段」 */
-                vm.ai.clearStructure()
+                myStructure?.let(vm.ai::clearStructure)
             },
             onDismiss = { showStructure = false },
         )
@@ -1145,12 +1145,12 @@ fun OcEditScreen(
                     OcTextButtonEx(tr(R.string.ai_lint_moment), {
                         choosingCheck = false
                         vm.ai.startLint(ocForLint, allOcs, at = atStamp, worlds = worlds)
-                    }, enabled = lintState?.busy != true)
+                    }, enabled = lintState.values.none { it.busy })
                     if (moments.isEmpty()) Text(tr(R.string.rp_hub_no_moment))
                     else OcTextButtonEx(tr(R.string.ai_lint_timeline), {
                         choosingCheck = false
                         vm.ai.startLint(ocForLint, allOcs, at = atStamp, mode = "timeline", worlds = worlds)
-                    }, enabled = lintState?.busy != true)
+                    }, enabled = lintState.values.none { it.busy })
                 }
             },
             confirmButton = { OcTextButtonEx(tr(R.string.label_cancel), { choosingCheck = false }) },

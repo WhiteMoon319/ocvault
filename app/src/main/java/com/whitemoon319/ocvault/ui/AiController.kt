@@ -381,11 +381,11 @@ class AiController internal constructor(
         val error: String? = null,
     )
 
-    private val _structure = MutableStateFlow<StructureState?>(null)
-    val structure: StateFlow<StructureState?> = _structure.asStateFlow()
+    private val _structure = EditorTasks<Pair<String, Stamp?>, StructureState>()
+    val structure = _structure.states
 
-    private val _lint = MutableStateFlow<LintState?>(null)
-    val lint: StateFlow<LintState?> = _lint.asStateFlow()
+    private val _lint = EditorTasks<Pair<String, Stamp?>, LintState>()
+    val lint = _lint.states
 
     /**
      * 给用户的一句话提示（VaultApp 里转成 Toast）。
@@ -420,21 +420,14 @@ class AiController internal constructor(
     }
 
     fun setStructureRaw(ocId: String, raw: String, at: Stamp?) {
-        val cur = _structure.value
-        if (cur?.busy == true) return
-        _structure.value = if (cur?.ocId == ocId && cur.at == at) {
-            cur.copy(raw = raw)
-        } else {
-            StructureState(at = at, ocId = ocId, raw = raw)
-        }
+        val key = ocId to at
+        val current = _structure.states.value[key]
+        if (current?.busy == true) return
+        _structure.put(key, if (raw.isEmpty()) null else StructureState(at = at, ocId = ocId, raw = raw))
     }
 
-    fun clearStructure() {
-        _structure.value = null
-    }
-
-    fun clearLint() {
-        _lint.value = null
+    fun clearStructure(expected: StructureState) {
+        if (!expected.busy) _structure.replace(expected.ocId to expected.at, expected, null)
     }
 
     /* ═══════════════ 文章校对 / 润色 ═══════════════ */
@@ -557,24 +550,24 @@ class AiController internal constructor(
      * 什么也做不了，而这十秒里服务端已经在算钱。
      */
     fun startStructure(ocId: String, raw: String, at: Stamp?) {
-        if (_structure.value?.busy == true) {
+        if (_structure.states.value.values.any { it.busy }) {
             emitHint(R.string.hint_structure_running)
             return
         }
         val request = StructureState(at = at, ocId = ocId, raw = raw, busy = true)
-        _structure.value = request
+        val key = ocId to at
+        _structure.put(key, request)
         emitHint(R.string.hint_structure_started)
         scope.launch {
             val r = structureText(raw)
             // 同一条目关闭后可立即重试，旧结果只能写回原请求。
-            if (_structure.value !== request) return@launch
             val cur = request
-            _structure.value = r.fold(
+            if (!_structure.replace(key, request, r.fold(
                 onSuccess = { cur.copy(busy = false, done = true, fields = it) },
                 onFailure = {
                     cur.copy(busy = false, done = true, error = friendlyMessage(it))
                 },
-            )
+            ))) return@launch
             r.fold(
                 onSuccess = { list ->
                     emitHint(
@@ -600,26 +593,26 @@ class AiController internal constructor(
         mode: String = "moment",
         worlds: List<WorldEntry> = emptyList(),
     ) {
-        if (_lint.value?.busy == true) {
+        if (_lint.states.value.values.any { it.busy }) {
             emitHint(R.string.hint_lint_running)
             return
         }
         val request = LintState(at = at, mode = mode, ocId = oc.id, busy = true)
-        _lint.value = request
+        val key = oc.id to at
+        _lint.put(key, request)
         emitHint(R.string.hint_lint_started)
         scope.launch {
             val r = lintOc(oc, others, at = at, mode = mode, worlds = worlds)
             // 同一条目关闭后可立即重试，旧结果只能写回原请求。
-            if (_lint.value !== request) return@launch
             val cur = request
-            _lint.value = r.fold(
+            if (!_lint.replace(key, request, r.fold(
                 onSuccess = {
                     cur.copy(busy = false, done = true, issues = it.issues, truncated = it.truncated)
                 },
                 onFailure = {
                     cur.copy(busy = false, done = true, error = friendlyMessage(it))
                 },
-            )
+            ))) return@launch
             r.fold(
                 onSuccess = {
                     emitHint(
