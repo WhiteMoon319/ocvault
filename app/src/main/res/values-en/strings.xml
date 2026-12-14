@@ -1784,4 +1784,6 @@
     <string name="rp_review_exit_lit">Keep editing</string>
     <string name="rp_remove_count">Turns to move to trash: %1$d</string>
     <string name="rp_remove_count_lit">Turns to move to trash: %1$d</string>
+    <string name="rp_recovery_changed">The original setup could not be verified. You can copy this reply, but cannot restore it.</string>
+    <string name="rp_recovery_changed_lit">The original setup could not be verified. You can copy this reply, but cannot restore it.</string>
 </resources>

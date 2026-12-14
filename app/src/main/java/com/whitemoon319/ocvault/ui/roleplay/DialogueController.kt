@@ -87,6 +87,7 @@ internal class DialogueController(
         if (chat.readOnly || turn !in chat.turns || state.value?.busy == true ||
             chat.session.id != turn.sessionId || chat.session.projectId != turn.projectId) return false
         val saved = recovery?.load(turn) ?: return false
+        if (!saved.matches(chat.session)) return false
         if (!finish(chat.session, turn, saved.text, saved.state)) return false
         recovery.clear(turn)
         state.update { if (it?.turnId == turn.id && !it.busy) null else it }
@@ -103,6 +104,7 @@ internal class DialogueController(
         val session = chat.session
         state.value = Generation(session.id)
         job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val casting by lazy { session.castingFingerprint() }
             var pending: RoleplayTurn? = null
             var end = TurnState.Failed
             var failure: Int? = null
@@ -119,7 +121,7 @@ internal class DialogueController(
                     var previous = ""
                     while (isActive) {
                         val text = active.first { it?.text != null && it.text != previous }!!.text
-                        recovery.save(turn, text)
+                        recovery.save(turn, text, casting)
                         previous = text
                         delay(2000)
                     }
@@ -162,7 +164,7 @@ internal class DialogueController(
                         }
                         else {
                             failure = 409
-                            recovery?.save(turn, text, end)
+                            recovery?.save(turn, text, casting, end)
                         }
                     }
                     state.value = last?.copy(busy = false, error = failure)

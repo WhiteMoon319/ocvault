@@ -277,7 +277,9 @@ private fun History(
                         val scope = rememberCoroutineScope()
                         var failed by remember(turn) { mutableStateOf(false) }
                         var saving by remember(turn) { mutableStateOf(false) }
+                        val matches = remember(checkpoint, chat.session) { checkpoint.matches(chat.session) }
                         Hint(tr(when {
+                            !matches -> R.string.rp_recovery_changed
                             failed -> R.string.rp_stale
                             checkpoint.state == TurnState.Complete -> R.string.rp_unsaved_full
                             else -> R.string.rp_unsaved_partial
@@ -288,7 +290,7 @@ private fun History(
                                 failed = !runCatching { controller.restoreReply(chat, turn) }.getOrDefault(false)
                                 saving = false
                             }
-                        }, enabled = !saving && !busy && !chat.blocked)
+                        }, enabled = matches && !saving && !busy && !chat.blocked)
                     }
                     else if (turn.state != TurnState.Complete) {
                         Hint(tr(when (turn.state) {

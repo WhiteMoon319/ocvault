@@ -16,21 +16,30 @@ import java.security.MessageDigest
 @Serializable
 private data class PendingMemory(val fingerprint: String, val proposal: MemoryProposal)
 
-private fun RoleplayTurn.fingerprint() =
+internal fun RoleplayTurn.fingerprint() =
     MessageDigest.getInstance("SHA-256").digest(Json.encodeToString(this).toByteArray()).joinToString(",")
 
 @Serializable
-internal data class SavedReply(val pending: RoleplayTurn, val text: String, val state: TurnState)
+internal data class SavedReply(
+    val pending: RoleplayTurn, val text: String, val state: TurnState, val casting: String? = null,
+) {
+    fun matches(session: RoleplaySession) = casting != null && casting == session.castingFingerprint()
+}
+
+// Match the same immutable fields as sameCastingAs(), without copying persona data into preferences.
+internal fun RoleplaySession.castingFingerprint(): String = MessageDigest.getInstance("SHA-256")
+    .digest(Json.encodeToString(copy(memory = SessionMemory(), title = "", pinned = false)).toByteArray())
+    .contentToString()
 
 /** A local checkpoint never changes the authoritative turn until the author restores it. */
 internal class ReplyRecovery(
     private val read: (String) -> String?,
     private val write: (String, String?) -> Unit,
 ) {
-    fun save(turn: RoleplayTurn, text: String, state: TurnState = TurnState.Stopped) {
+    fun save(turn: RoleplayTurn, text: String, casting: String, state: TurnState = TurnState.Stopped) {
         if (text.isBlank() || turn.state != TurnState.Pending || state == TurnState.Pending) return
         val safe = text.dropLastWhile { it.isHighSurrogate() }
-        write(turn.id, Json.encodeToString(SavedReply(turn, safe, state)))
+        write(turn.id, Json.encodeToString(SavedReply(turn, safe, state, casting)))
     }
 
     fun load(turn: RoleplayTurn): SavedReply? {
