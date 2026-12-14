@@ -198,7 +198,7 @@ private fun CharacterContent(
             }
         }
         if (play) {
-            sessions(history, anchor, slice != null, busyId, { anchor?.let(onSetup) }, onChat, { removing = it })
+            sessions(vm, history, anchor, slice != null, busyId, { anchor?.let(onSetup) }, onChat, { removing = it })
         } else if (panel == Panel.Knowledge) {
             knowledge(archive, at, slice?.known, allNotes, { managing = !allNotes }) { note ->
                 draft = note?.let { Json.encodeToString(KnowledgeNote.serializer(), it) }.orEmpty()

@@ -5,7 +5,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -44,7 +48,7 @@ internal fun SessionHistoryScreen(
         rows
     }
     var removing by remember { mutableStateOf<RoleplaySession?>(null) }
-    val format = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
+
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
@@ -58,23 +62,8 @@ internal fun SessionHistoryScreen(
                 history.isEmpty() -> Hint(tr(if (query.isEmpty()) R.string.rp_none else R.string.search_empty_hint))
                 else -> LazyColumn(Modifier.weight(1f)) {
                     items(history, key = { it.id }) { session ->
-                        Row(Modifier.fillMaxWidth().clickable { open(session.id) }.padding(vertical = Spacing.md),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                                val name = session.persona.name.ifBlank { tr(R.string.label_untitled) }
-                                val peer = session.identity.contact?.name
-                                Text(listOfNotNull(name, peer).joinToString(" · "), style = MaterialTheme.typography.titleMedium)
-                                Hint(moment(session))
-                                if (session.persona.scene.isNotBlank()) Text(session.persona.scene, maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis)
-                                Hint(tr(R.string.rp_created, format.format(Date(session.createdAt))))
-                                if (session.id == busyId) Hint(tr(R.string.rp_writing))
-                                if (current?.id == project && session.ocId !in ids) Hint(tr(R.string.rp_archived))
-                            }
-                            IconButton(onClick = { removing = session }, enabled = session.id != busyId) {
-                                Icon(Icons.Outlined.Delete, tr(R.string.label_delete))
-                            }
-                        }
+                        SessionRow(vm, session, session.id == busyId,
+                            current?.id == project && session.ocId !in ids, open) { removing = it }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
@@ -82,6 +71,87 @@ internal fun SessionHistoryScreen(
         }
     }
     removing?.let { DeleteSessionDialog(vm, it, busyId) { removing = null } }
+}
+
+@Composable
+internal fun SessionRow(
+    vm: VaultViewModel, session: RoleplaySession, busy: Boolean, archived: Boolean,
+    open: (String) -> Unit, remove: (RoleplaySession) -> Unit,
+) {
+    val format = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
+    var menu by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<RoleplaySession?>(null) }
+    val name = session.persona.name.ifBlank { tr(R.string.label_untitled) }
+    val cast = listOfNotNull(name, session.identity.contact?.name).joinToString(" · ")
+    Row(Modifier.fillMaxWidth().clickable { open(session.id) }.padding(vertical = Spacing.md),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            val title = session.title.ifBlank { cast }
+            val prefix = if (session.pinned) tr(R.string.rp_top) + " · " else ""
+            Text(prefix + title, style = MaterialTheme.typography.titleMedium, maxLines = 2,
+                overflow = TextOverflow.Ellipsis)
+            if (session.title.isNotBlank()) Hint(cast)
+            Hint(moment(session))
+            if (session.persona.scene.isNotBlank()) Text(session.persona.scene, maxLines = 2,
+                overflow = TextOverflow.Ellipsis)
+            Hint(tr(R.string.rp_created, format.format(Date(session.createdAt))))
+            if (busy) Hint(tr(R.string.rp_writing))
+            if (archived) Hint(tr(R.string.rp_archived))
+        }
+        Box {
+            IconButton(onClick = { menu = true }, enabled = !busy) {
+                Icon(Icons.Outlined.MoreVert, tr(R.string.proj_more_cd))
+            }
+            OcDropdownMenu(expanded = menu && !busy, onDismissRequest = { menu = false }) {
+                if (!archived) OcDropdownMenuItem(text = { Text(tr(R.string.rp_manage)) },
+                    onClick = { menu = false; editing = session })
+                OcDropdownMenuItem(text = { Text(tr(R.string.label_delete), color = MaterialTheme.colorScheme.error) },
+                    onClick = { menu = false; remove(session) })
+            }
+        }
+    }
+    editing?.let { target ->
+        ManageSessionDialog(vm, target, busy || archived || target != session) { editing = null }
+    }
+}
+
+@Composable
+internal fun ManageSessionDialog(vm: VaultViewModel, target: RoleplaySession, locked: Boolean, close: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var title by rememberSaveable(target.id) { mutableStateOf(target.title) }
+    var pinned by rememberSaveable(target.id) { mutableStateOf(target.pinned) }
+    var saving by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    val editable = !locked && !saving && !failed
+    OcDialog(
+        onDismissRequest = { if (!saving) close() },
+        title = { Text(tr(R.string.rp_manage)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                TextField(title, { value ->
+                    if (value.length <= RoleplaySession.MAX_TITLE && value.none { it.isISOControl() || it == '\u2028' || it == '\u2029' }) title = value
+                }, Modifier.fillMaxWidth(), label = tr(R.string.rp_title), singleLine = true, enabled = editable)
+                Hint(tr(R.string.rp_title_hint, RoleplaySession.MAX_TITLE))
+                Row(Modifier.fillMaxWidth().toggleable(pinned, editable, Role.Checkbox, onValueChange = { pinned = it }),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(pinned, null, enabled = editable)
+                    Text(tr(R.string.rp_keep_top))
+                }
+                if (locked || failed) Text(tr(R.string.rp_stale), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        confirmButton = {
+            OcTextButtonEx(tr(R.string.action_save), {
+                saving = true
+                scope.launch {
+                    failed = !runCatching { vm.roleplay.organize(target, title, pinned) }.getOrDefault(false)
+                    saving = false
+                    if (!failed) close()
+                }
+            }, enabled = editable && (title.trim() != target.title || pinned != target.pinned))
+        },
+        dismissButton = { OcTextButtonEx(tr(R.string.label_cancel), close, enabled = !saving) },
+    )
 }
 
 @Composable

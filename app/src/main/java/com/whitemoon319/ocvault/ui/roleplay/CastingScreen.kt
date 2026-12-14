@@ -9,13 +9,10 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.roleplay.*
@@ -29,8 +26,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
-import java.text.DateFormat
-import java.util.Date
 import java.security.MessageDigest
 
 internal fun setupRoute(project: String, oc: String, at: SliceAnchor) =
@@ -42,6 +37,7 @@ internal fun moment(session: RoleplaySession) =
         tr(if (session.anchor.before) R.string.slice_before else R.string.slice_through)
 
 internal fun LazyListScope.sessions(
+    vm: VaultViewModel,
     history: List<RoleplaySession>?, anchor: SliceAnchor?, ready: Boolean,
     busyId: String?, onCreate: () -> Unit, onOpen: (String) -> Unit, onDelete: (RoleplaySession) -> Unit,
 ) {
@@ -56,19 +52,7 @@ internal fun LazyListScope.sessions(
         }
     }
     items(history.orEmpty(), key = { "session-${it.id}" }) { session ->
-        Row(Modifier.fillMaxWidth().clickable { onOpen(session.id) }.padding(vertical = Spacing.sm),
-            verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                Text(moment(session), style = MaterialTheme.typography.titleMedium)
-                session.identity.contact?.let { Hint(tr(R.string.rp_identity) + " · " + it.name) }
-                Text(session.persona.scene.ifBlank { session.persona.name.ifBlank { tr(R.string.label_untitled) } },
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Hint(DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(session.createdAt)))
-            }
-            IconButton(onClick = { onDelete(session) }, enabled = busyId != session.id) {
-                Icon(Icons.Outlined.Delete, tr(R.string.label_delete))
-            }
-        }
+        SessionRow(vm, session, session.id == busyId, false, onOpen, onDelete)
     }
 }
 

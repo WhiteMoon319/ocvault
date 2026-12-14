@@ -52,7 +52,9 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
     val name = session?.persona?.name?.ifBlank { tr(R.string.label_untitled) } ?: tr(R.string.rp_session)
     Scaffold(contentWindowInsets = WindowInsets(0,0,0,0), containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            DialogueBar(name, session?.let { moment(it) }, onBack) {
+            DialogueBar(session?.title?.ifBlank { name } ?: name, session?.let {
+                if (it.title.isBlank()) moment(it) else name + " · " + moment(it)
+            }, onBack) {
                 if (session != null) IconButton(onClick = { excerpt = "" }) {
                     Icon(Icons.Outlined.BookmarkBorder, tr(R.string.rp_mem))
                 }
