@@ -157,6 +157,14 @@ data class OcField(
 )
 
 @Serializable
+data class PlayVisibility(
+    val hidden: Boolean = false,
+    val from: Stamp? = null,
+    val until: Stamp? = null,
+    val partnerId: String? = null,
+)
+
+@Serializable
 data class Oc(
     val id: String = newId(),
     /** 归属企划。空字符串 = 还没归类（首次启动的旧数据会被自动挂到默认企划） */
@@ -205,6 +213,7 @@ data class Oc(
     val gallery: List<String> = emptyList(),
     val createdAt: Long = nowMs(),
     val updatedAt: Long = nowMs(),
+    val playVisibility: Map<String, PlayVisibility> = emptyMap(),
 ) {
     /** 填了几项。列表页用它显示完成度，比单纯的「有 N 个字段」有用 */
     val filledCount: Int get() = fields.count { it.value.isNotBlank() }

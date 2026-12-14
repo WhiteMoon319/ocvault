@@ -18,7 +18,12 @@ internal class EraMigration(private val original: Timeline, private val removed:
         it.copy(stamp = move(it.stamp))
     })
 
-    fun migrate(o: Oc) = o.copy(birth = o.birth?.let(::move), death = o.death?.let(::move))
+    fun migrate(o: Oc) = o.copy(
+        birth = o.birth?.let(::move), death = o.death?.let(::move),
+        playVisibility = o.playVisibility.mapValues { (_, rule) ->
+            rule.copy(from = rule.from?.let(::move), until = rule.until?.let(::move))
+        },
+    )
     fun migrate(r: Relation) = r.copy(since = r.since?.let(::move), until = r.until?.let(::move))
     fun migrate(w: WorldEntry) = w.copy(founded = w.founded?.let(::move), ended = w.ended?.let(::move))
     fun migrate(a: Article) = a.copy(stamp = a.stamp?.let(::move))

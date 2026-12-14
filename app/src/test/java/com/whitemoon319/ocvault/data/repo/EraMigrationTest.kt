@@ -15,6 +15,9 @@ class EraMigrationTest {
         assertEquals(next, m.timeline().events.single().stamp)
         assertEquals(next, m.migrate(Oc(birth = old.copy(eraId = ""))).birth)
         assertEquals(next, m.migrate(Oc(death = old)).death)
+        val rule = PlayVisibility(from = old, until = old.copy(year = 5), partnerId = "b")
+        assertEquals(rule.copy(from = next, until = next.copy(year = 5)),
+            m.migrate(Oc(playVisibility = mapOf("role" to rule))).playVisibility["role"])
         assertEquals(next, m.migrate(Relation(since = old)).since)
         assertEquals(next, m.migrate(Relation(until = old)).until)
         assertEquals(next, m.migrate(WorldEntry(founded = old)).founded)
