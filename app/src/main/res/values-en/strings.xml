@@ -1760,8 +1760,18 @@
     <string name="rp_restore_failed_lit">Check that the project still exists, resolve conflicts and check the trash again.</string>
     <string name="rp_history_limit">Recent turns included · %1$d/%2$d. Long replies may be shortened. Bookmark important details.</string>
     <string name="rp_history_limit_lit">Recent turns included · %1$d/%2$d. Long replies may be shortened. Bookmark important details.</string>
+    <string name="rp_filter_all">All</string>
+    <string name="rp_filter_all_lit">All</string>
+    <string name="rp_filter_limited">Restricted</string>
+    <string name="rp_filter_limited_lit">Restricted</string>
+    <string name="rp_filter_other">Profile</string>
+    <string name="rp_filter_other_lit">Profile</string>
+    <string name="rp_filter_event">Events</string>
+    <string name="rp_filter_event_lit">Events</string>
     <string name="rp_chat_source">Original conversation · %1$s</string>
     <string name="rp_chat_source_lit">Original conversation · %1$s</string>
+    <string name="rp_review_exit">Keep editing</string>
+    <string name="rp_review_exit_lit">Keep editing</string>
     <string name="rp_remove_count">Turns to move to trash: %1$d</string>
     <string name="rp_remove_count_lit">Turns to move to trash: %1$d</string>
 </resources>

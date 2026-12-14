@@ -1,0 +1,29 @@
+package com.whitemoon319.ocvault.ui.roleplay
+
+import androidx.compose.runtime.mutableStateOf
+import com.whitemoon319.ocvault.data.model.PlayVisibility
+import com.whitemoon319.ocvault.data.model.Stamp
+import com.whitemoon319.ocvault.data.roleplay.*
+import org.junit.Assert.*
+import org.junit.Test
+
+class RoleplayUiTest {
+    @Test fun restrictionFiltersIncludeDatesPartnersAndHiddenItems() {
+        val kind = TraitKind.Fact
+        val rules = listOf(PlayVisibility(hidden = true), PlayVisibility(partnerId = "a"),
+            PlayVisibility(from = Stamp(year = 1)), PlayVisibility(until = Stamp(year = 3)))
+        assertTrue(rules.all { VisibilityFilter.Restricted.matches(kind, it) })
+        assertEquals(1, rules.count { VisibilityFilter.Hidden.matches(kind, it) })
+        assertFalse(VisibilityFilter.Restricted.matches(kind, PlayVisibility()))
+        for (type in TraitKind.entries) {
+            assertEquals(1, VisibilityFilter.entries.drop(3).count { it.matches(type, PlayVisibility()) })
+        }
+    }
+
+    @Test fun staleVisibilityEditorCannotApplyToAnotherEntryOrNewText() {
+        val first = Detail(TraitKind.World, "A", "story", "id")
+        assertEquals(detailVersion(first), detailVersion(first.copy()))
+        assertNotEquals(detailVersion(first), detailVersion(first.copy(text = "changed")))
+        assertNotEquals(detailVersion(first), detailVersion(first.copy(sourceId = "other")))
+    }
+}

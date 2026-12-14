@@ -1779,8 +1779,18 @@
     <string name="rp_restore_failed_lit">旧卷未复。请查企划尚在，理清同步异同，再查回收站。</string>
     <string name="rp_history_limit">带入最近 %1$d/%2$d 轮，过长内容会节选。可用书签保存重要约定。</string>
     <string name="rp_history_limit_lit">近取 %1$d/%2$d 番，长篇节录。要约可存于书签。</string>
+    <string name="rp_filter_all">全部</string>
+    <string name="rp_filter_all_lit">皆览</string>
+    <string name="rp_filter_limited">有限制</string>
+    <string name="rp_filter_limited_lit">有所限</string>
+    <string name="rp_filter_other">档案</string>
+    <string name="rp_filter_other_lit">小传</string>
+    <string name="rp_filter_event">事件</string>
+    <string name="rp_filter_event_lit">纪事</string>
     <string name="rp_chat_source">原会话 · %1$s</string>
     <string name="rp_chat_source_lit">原谈 · %1$s</string>
+    <string name="rp_review_exit">继续编辑</string>
+    <string name="rp_review_exit_lit">续写</string>
     <string name="rp_remove_count">将移入回收站的问答轮数为 %1$d</string>
     <string name="rp_remove_count_lit">将移问答共 %1$d 轮</string>
 </resources>

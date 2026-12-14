@@ -139,6 +139,7 @@ private fun CharacterContent(
             slice.casting(archive.project.id, archive.subject.id, anchor, era)
         }
     }
+    val visibilityState = rememberVisibilityState(archive, author)
     // Avatars stay local to the header. The archive used for review contains no images.
     val characters by vm.allOcs.collectAsStateWithLifecycle()
     val avatar = characters.firstOrNull {
@@ -216,7 +217,7 @@ private fun CharacterContent(
                 OcTextButtonEx(tr(if (author != null) R.string.rp_vis_close else R.string.rp_visibility),
                     { visibility = author == null }, enabled = anchor != null && slice != null)
             }
-            if (author != null) visibilityRows(vm, archive, author)
+            if (author != null) visibilityRows(archive, author, visibilityState)
             else sessions(vm, history, anchor, slice != null, busyId, { anchor?.let(onSetup) }, onChat, { removing = it })
         } else if (panel == Panel.Knowledge) {
             knowledge(archive, at, slice?.known, allNotes, { managing = !allNotes }) { note ->
@@ -227,6 +228,7 @@ private fun CharacterContent(
         }
     }
     removing?.let { DeleteSessionDialog(vm, it, busyId) { removing = null } }
+    VisibilityDraft(vm, archive, author, visibilityState)
     if (picking) StampDialog(
         initial = at, eras = timeline.eras,
         suggestions = remember(timeline) { TimelineMath.sorted(timeline.eras, timeline.events) },
