@@ -327,6 +327,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     val ai = AiController(app as OcApp, scope, currentProjectId, timeline, ocs, answers)
     internal val archiveLint = com.whitemoon319.ocvault.ui.roleplay.ArchiveLintController(app as OcApp, scope)
     internal val roleplay = repo.roleplay
+    internal val chatExports = com.whitemoon319.ocvault.ui.roleplay.ChatExports(app as OcApp, scope)
     internal val dialogueDrafts = com.whitemoon319.ocvault.ui.roleplay.DialogueDrafts.create(app as OcApp, scope)
     internal val dialogue = com.whitemoon319.ocvault.ui.roleplay.DialogueController(app as OcApp, scope, dialogueDrafts)
 

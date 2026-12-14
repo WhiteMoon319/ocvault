@@ -17,7 +17,7 @@ import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.design.*
 import com.whitemoon319.ocvault.ui.text.tr
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -27,36 +27,21 @@ internal fun ChatActions(vm: VaultViewModel, id: String, chat: Transcript?, busy
     val context = LocalContext.current
     val you = tr(R.string.rp_you)
     val unnamed = tr(R.string.label_untitled)
-    val success = tr(R.string.set_export_ok)
     val failure = tr(R.string.set_export_fail)
-    val changed = tr(R.string.rp_export_changed)
+    val messages = ChatExports.Messages(tr(R.string.rp_export_changed), tr(R.string.set_export_ok), failure)
+    val exporting by vm.chatExports.active.collectAsStateWithLifecycle()
     var expanded by remember { mutableStateOf(false) }
     var edit by remember { mutableStateOf<RoleplaySession?>(null) }
     var confirming by rememberSaveable { mutableStateOf(false) }
-    var writing by remember { mutableStateOf(false) }
+    var preparing by remember { mutableStateOf(false) }
+    val writing = preparing || id in exporting
     var approved by rememberSaveable { mutableStateOf<String?>(null) }
     var stamp by rememberSaveable { mutableStateOf("") }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         val digest = approved
         approved = null
         if (uri == null || digest == null) return@rememberLauncherForActivityResult
-        writing = true
-        scope.launch {
-            val status = runCatching {
-                withContext(Dispatchers.IO) {
-                    val fresh = vm.roleplay.observe(id).first()
-                    if (fresh == null || fresh.blocked || fresh.exportDigest(stamp, you, unnamed) != digest)
-                        return@withContext changed
-                    val output = checkNotNull(context.contentResolver.openOutputStream(uri, "wt"))
-                    output.bufferedWriter(Charsets.UTF_8).use { writer ->
-                        fresh.writeChatText(stamp, you, unnamed) { writer.write(it); writer.newLine() }
-                    }
-                    success
-                }
-            }.getOrDefault(failure)
-            writing = false
-            Toast.makeText(context, status, Toast.LENGTH_LONG).show()
-        }
+        vm.chatExports.write(id, uri, digest, stamp, you, unnamed, messages)
     }
     if (chat == null) return
     val session = chat.session
@@ -84,11 +69,11 @@ internal fun ChatActions(vm: VaultViewModel, id: String, chat: Transcript?, busy
         confirmButton = {
             OcTextButtonEx(tr(R.string.rp_save_as), {
                 confirming = false
-                writing = true
+                preparing = true
                 stamp = moment
                 scope.launch {
                     approved = withContext(Dispatchers.Default) { chat.exportDigest(moment, you, unnamed) }
-                    writing = false
+                    preparing = false
                     runCatching { picker.launch("chat-${session.createdAt}.txt") }.onFailure {
                         approved = null
                         Toast.makeText(context, failure, Toast.LENGTH_LONG).show()
