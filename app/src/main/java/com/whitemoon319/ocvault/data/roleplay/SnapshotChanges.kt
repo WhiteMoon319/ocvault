@@ -35,7 +35,7 @@ private val TraitKind.isKnowledge get() = this == TraitKind.Fact || this == Trai
 
 // v1 stored only display values. Never guess a replacement from a matching label.
 private fun Detail.matches(old: Detail) = if (old.sourceId != null) old == this
-    else old.kind == kind && old.text == text && old.label == label
+    else old.kind == kind && old.text == text && old.label == label && old.knowledgeMode == knowledgeMode
 
 internal fun RoleplaySession.compareWith(cast: Casting?): SnapshotChanges {
     if (cast == null || projectId != cast.projectId || ocId != cast.ocId ||

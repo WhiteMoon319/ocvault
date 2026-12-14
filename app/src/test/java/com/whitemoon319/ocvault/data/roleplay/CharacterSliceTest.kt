@@ -421,4 +421,15 @@ class CharacterSliceTest {
             assertTrue(restricted.reselect(restricted.freeze(listOf(index), "", partner)).isEmpty())
         }
     }
+
+    @Test fun legacyKnowledgeNoticesWhenTheSameTextBecomesSecretOrRumor() {
+        val old = Detail(TraitKind.Fact, "same", "unchanged")
+        val cast = archive.casting(SliceAnchor(at))!!.copy(options = listOf(old))
+        val legacy = cast.freeze(listOf(0), "").copy(template = 1, sourceDigest = null)
+        for (mode in listOf(KnowledgeMode.Secret, KnowledgeMode.Rumor)) {
+            val now = cast.copy(options = listOf(old.copy(sourceId = "new", knowledgeMode = mode)))
+            assertTrue(legacy.compareWith(now).changed)
+            assertTrue(now.reselect(legacy).isEmpty())
+        }
+    }
 }
