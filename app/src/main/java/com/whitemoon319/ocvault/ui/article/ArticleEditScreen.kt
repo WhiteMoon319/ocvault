@@ -5,8 +5,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.material.icons.outlined.Undo
-import androidx.compose.material.icons.outlined.Redo
+import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.automirrored.outlined.Redo
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,13 +25,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Info
 import com.whitemoon319.ocvault.ui.design.OcDialog
@@ -284,14 +284,14 @@ fun ArticleEditScreen(
             OcTopAppBar(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Outlined.ArrowBack, contentDescription = tr(R.string.ed_back))
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = tr(R.string.ed_back))
                     }
                 },
                 title = "",
                 actions = {
                     IconButton(onClick = { showOutline = true }) {
                         Icon(
-                            Icons.Outlined.MenuBook,
+                            Icons.AutoMirrored.Outlined.MenuBook,
                             contentDescription = tr(R.string.outline_title),
                         )
                     }
@@ -500,10 +500,10 @@ fun ArticleEditScreen(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
             ) {
                 IconButton(enabled = history.canUndo, onClick = { editBody(history.undo(field), replay = true) }) {
-                    Icon(Icons.Outlined.Undo, contentDescription = tr(R.string.art_undo))
+                    Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = tr(R.string.art_undo))
                 }
                 IconButton(enabled = history.canRedo, onClick = { editBody(history.redo(field), replay = true) }) {
-                    Icon(Icons.Outlined.Redo, contentDescription = tr(R.string.art_redo))
+                    Icon(Icons.AutoMirrored.Outlined.Redo, contentDescription = tr(R.string.art_redo))
                 }
                 OcTextButtonEx(tr(R.string.art_mention), onClick = { mentionAt = null; showMention = true })
                 /*

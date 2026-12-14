@@ -25,7 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.FactCheck
+import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import com.whitemoon319.ocvault.ui.design.OcDialog
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.whitemoon319.ocvault.ui.design.OcAssistChip
@@ -710,7 +710,7 @@ fun OcEditScreen(
                                 label = { Text(lintLabel) },
                                 leadingIcon = {
                                     Icon(
-                                        Icons.Outlined.FactCheck,
+                                        Icons.AutoMirrored.Outlined.FactCheck,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
