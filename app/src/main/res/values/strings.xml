@@ -1783,6 +1783,8 @@
     <string name="rp_refresh_cast_lit">留文重选</string>
     <string name="rp_refresh_hint">资料已变化。身份描述、场景和补充设定会保留，资料勾选与检索方式会清空，请重新选择。</string>
     <string name="rp_refresh_hint_lit">卷中有变，所书尚存，旧选尽撤，请重选。</string>
+    <string name="rp_discard_notes">放弃本次整理的建议和修改？重新整理可能再次收费。</string>
+    <string name="rp_discard_notes_lit">舍此稿与所改乎？再拟或另计费。</string>
     <string name="rp_input_limit">最多 %1$d 个字符，本次输入未应用。</string>
     <string name="rp_input_limit_lit">限 %1$d 字，此次未录。</string>
     <string name="rp_count">%1$d / %2$d 字符</string>

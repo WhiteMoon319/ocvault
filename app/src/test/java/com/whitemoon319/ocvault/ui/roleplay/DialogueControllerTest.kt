@@ -239,6 +239,37 @@ class DialogueControllerTest {
         assertEquals(listOf("答早", "答晚"), saved.map { it.reply })
     }
 
+    @Test fun memoryRequestSurvivesObserverCancellationAndOnlyRunsOnce() = runBlocking {
+        val owner = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val request = MemoryRequest(owner)
+            val output = CompletableDeferred<List<SuggestedNote>>()
+            var calls = 0
+            val observer = launch {
+                request.start("original") { calls++; output.await() }
+                awaitCancellation()
+            }
+            while (calls == 0) yield()
+            observer.cancelAndJoin()
+            assertTrue(request.state.value!!.running)
+            request.start("duplicate") { error("duplicate") }
+            output.complete(listOf(SuggestedNote(MemoryField.pinned, "remember", listOf(1))))
+            val finished = withTimeout(5000) { request.state.first { it?.notes != null }!! }
+            assertEquals(1, calls)
+            assertEquals("original", finished.fingerprint)
+            assertEquals("remember", finished.notes!!.single().text)
+            request.consume(finished)
+            assertNull(request.state.value)
+            request.start("cancel") { awaitCancellation() }
+            yield()
+            request.stop()
+            withTimeout(5000) { request.state.first { it == null } }
+            assertNull(request.state.value)
+        } finally {
+            owner.cancel()
+        }
+    }
+
     @Test fun rotatingWhileCreatingDoesNotInsertTwiceOrLoseNavigation() = runBlocking {
         val request = OpeningRequest(this)
         val committed = CompletableDeferred<Boolean>()

@@ -2,6 +2,7 @@ package com.whitemoon319.ocvault.ui.roleplay
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -9,7 +10,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.ai.AiConfig
-import com.whitemoon319.ocvault.data.net.ApiException
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.whitemoon319.ocvault.data.repo.Transcript
 import com.whitemoon319.ocvault.data.roleplay.*
 import com.whitemoon319.ocvault.ui.VaultViewModel
@@ -43,26 +45,53 @@ internal fun MemoryAssistant(
     var raw by rememberSaveable { mutableStateOf<String?>(null) }
     var selected by rememberSaveable { mutableStateOf(listOf<Int>()) }
     var saving by remember { mutableStateOf(false) }
-    var running by remember { mutableStateOf<Job?>(null) }
-    var failure by remember { mutableStateOf<Int?>(null) }
+    val request = viewModel<MemoryTask>().request
+    val result by request.state.collectAsStateWithLifecycle()
+    val running = result?.running == true
+    var failure by rememberSaveable { mutableStateOf<Int?>(null) }
+    LaunchedEffect(result) {
+        val finished = result?.takeUnless { it.running } ?: return@LaunchedEffect
+        if (finished.notes != null && raw == null) {
+            reviewed = finished.fingerprint
+            raw = Json.encodeToString(finished.notes)
+            selected = emptyList()
+        }
+        failure = finished.error
+        if (finished.notes == null) request.consume(finished)
+    }
     val stale = expected != chat || chat.readOnly || page == null || (reviewed != null && reviewed != fingerprint)
     val notes = remember(raw) { raw?.let { Json.decodeFromString<List<SuggestedNote>>(it) } }
     val next = notes?.filterIndexed { index, _ -> index in selected }
         ?.fold(session.memory) { memory, note -> memory.appendNote(note) } ?: session.memory
-    val enabled = !stale && !busy && !saving && running == null
+    val enabled = !stale && !busy && !saving && (result == null || notes != null)
     val scroll = key(skip, notes != null) { rememberScrollState() }
-    fun dismiss() {
-        if (saving) return
-        running?.cancel()
-        close()
+    val dismiss = guardedExit(!notes.isNullOrEmpty(), saving, R.string.rp_discard_notes) {
+        if (notes != null) result?.let(request::consume)
+        if (request.state.value == null) close()
+    }
+    val reset = guardedExit(!notes.isNullOrEmpty(), saving, R.string.rp_discard_notes) {
+        result?.let(request::consume)
+        raw = null
+        reviewed = null
+        selected = emptyList()
+        failure = null
     }
     OcDialog(
-        onDismissRequest = { dismiss() },
-        title = { Text(tr(R.string.rp_digest)) },
+        onDismissRequest = dismiss,
+        title = {
+            Column {
+                Text(tr(R.string.rp_digest))
+                failure?.let { Text(tr(it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error) }
+            }
+        },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 if (stale) {
                     Text(tr(R.string.rp_stale), color = MaterialTheme.colorScheme.error)
+                    // Preserve editable suggestions for copying without relinking their sources.
+                    notes.orEmpty().forEach { note ->
+                        SelectionContainer { Text(note.text) }
+                    }
                     return@Column
                 }
                 SectionTitle(tr(R.string.rp_digest_range, page.start, page.end, page.total))
@@ -79,7 +108,7 @@ internal fun MemoryAssistant(
                         }, enabled = enabled && visits.size > 1)
                     }
                     when {
-                        running != null -> Hint(tr(R.string.rp_digest_busy))
+                        running -> Hint(tr(R.string.rp_digest_busy))
                         busy -> Hint(tr(R.string.rp_mem_locked))
                         provider == null -> Hint(tr(R.string.rp_unavailable))
                         else -> Hint(tr(R.string.rp_digest_notice, provider))
@@ -113,54 +142,33 @@ internal fun MemoryAssistant(
                         if (next.pinned.isNotEmpty()) Text(tr(R.string.rp_pinned) + " · " + next.pinned)
                         if (next.attitude.isNotEmpty()) Text(tr(R.string.rp_attitude) + " · " + next.attitude)
                     }
-                    OcTextButtonEx(tr(R.string.rp_digest_reset), {
-                        raw = null
-                        reviewed = null
-                        selected = emptyList()
-                        failure = null
-                    }, enabled = enabled)
+                    OcTextButtonEx(tr(R.string.rp_digest_reset), reset, enabled = enabled)
                 }
-                failure?.let { Text(tr(it), color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
             when {
-                running != null -> OcTextButtonEx(tr(R.string.rp_stop), { running?.cancel() })
+                running -> OcTextButtonEx(tr(R.string.rp_stop), request::stop)
                 stale -> Unit
                 notes == null -> OcTextButtonEx(tr(R.string.rp_digest_run), {
                     failure = null
-                    running = scope.launch {
-                        try {
-                            val result = vm.dialogue.summarize(expected, page, config, account)
-                            ensureActive()
-                            reviewed = fingerprint
-                            raw = Json.encodeToString(result)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            failure = when ((e as? ApiException)?.status) {
-                                401, 403 -> R.string.rp_unavailable
-                                402, 429 -> R.string.rp_quota
-                                409 -> R.string.rp_stale
-                                else -> R.string.rp_digest_error
-                            }
-                        } finally {
-                            running = null
-                        }
-                    }
+                    request.start(fingerprint) { vm.dialogue.summarize(expected, page, config, account) }
                 }, enabled = enabled && provider != null)
                 else -> OcTextButtonEx(tr(R.string.rp_digest_append), {
                     saving = true
                     scope.launch {
                         val ok = runCatching { vm.roleplay.updateMemory(session, next, expected.turns) }.getOrDefault(false)
                         saving = false
-                        if (ok) close() else failure = R.string.rp_stale
+                        if (ok) {
+                            result?.let(request::consume)
+                            close()
+                        } else failure = R.string.rp_stale
                     }
                 }, enabled = enabled && next.fits() && next != session.memory &&
                     selected.all { notes[it].text.isNotBlank() })
             }
         },
-        dismissButton = { OcTextButtonEx(tr(R.string.label_cancel), { dismiss() }, enabled = !saving) },
+        dismissButton = { if (!running) OcTextButtonEx(tr(R.string.label_cancel), dismiss, enabled = !saving) },
     )
 }
 

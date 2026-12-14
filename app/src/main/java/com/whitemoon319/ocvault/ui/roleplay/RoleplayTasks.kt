@@ -33,3 +33,47 @@ internal class OpeningRequest(private val scope: CoroutineScope) {
         }
     }
 }
+
+internal class MemoryTask : ViewModel() {
+    val request = MemoryRequest(viewModelScope)
+}
+
+internal class MemoryRequest(private val scope: CoroutineScope) {
+    data class State(
+        val fingerprint: String, val running: Boolean = false,
+        val notes: List<SuggestedNote>? = null, val error: Int? = null,
+    )
+
+    private val result = MutableStateFlow<State?>(null)
+    val state = result.asStateFlow()
+    private var job: Job? = null
+
+    fun start(fingerprint: String, summarize: suspend () -> List<SuggestedNote>) {
+        if (result.value != null) return
+        result.value = State(fingerprint, running = true)
+        job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                val notes = summarize()
+                ensureActive()
+                result.value = State(fingerprint, notes = notes)
+            } catch (e: CancellationException) {
+                result.value = null
+                throw e
+            } catch (e: Exception) {
+                val error = when ((e as? ApiException)?.status) {
+                    401, 403 -> R.string.rp_unavailable
+                    402, 429 -> R.string.rp_quota
+                    409 -> R.string.rp_stale
+                    else -> R.string.rp_digest_error
+                }
+                result.value = State(fingerprint, error = error)
+            }
+        }
+    }
+
+    fun consume(expected: State) {
+        if (!expected.running) result.compareAndSet(expected, null)
+    }
+
+    fun stop() { job?.cancel() }
+}

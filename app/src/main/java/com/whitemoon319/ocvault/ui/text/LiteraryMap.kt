@@ -866,6 +866,7 @@ internal object LiteraryMap {
         R.string.rp_restore_failed to R.string.rp_restore_failed_lit,
         R.string.rp_refresh_cast to R.string.rp_refresh_cast_lit,
         R.string.rp_refresh_hint to R.string.rp_refresh_hint_lit,
+        R.string.rp_discard_notes to R.string.rp_discard_notes_lit,
         R.string.rp_input_limit to R.string.rp_input_limit_lit,
         R.string.rp_count to R.string.rp_count_lit,
         R.string.rp_session_menu to R.string.rp_session_menu_lit,
