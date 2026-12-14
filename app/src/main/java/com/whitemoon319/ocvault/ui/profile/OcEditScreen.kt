@@ -700,7 +700,6 @@ fun OcEditScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         OcAssistChip(
-                            enabled = structureState.values.none { it.busy } || myStructure != null,
                             onClick = { showStructure = true },
                             label = { Text(structureLabel) },
                             leadingIcon = {
@@ -1086,7 +1085,8 @@ fun OcEditScreen(
     if (showStructure && ocForStructure != null) {
         StructureDialog(
             stage = myStructure,
-            existing = ocForStructure.fields.associate { it.name to it.value },
+            existing = ocForStructure.fields,
+            otherRunning = structureState.values.any { it.busy } && myStructure?.busy != true && myStructure?.fields.isNullOrEmpty(),
             onRawChange = { vm.ai.setStructureRaw(ocForStructure.id, it, atStamp) },
             onStart = { raw ->
                 vm.ai.startStructure(ocForStructure.id, raw, atStamp)
@@ -1094,28 +1094,7 @@ fun OcEditScreen(
                 showStructure = false
             },
             onApply = { picked ->
-                /*
-                 * 同名的写进已有那一条，**不新增**。
-                 *
-                 * 新增的话档案里会出现两个「弱点」：它们 id 不同，同步时是两条
-                 * 独立记录，AI 出题会把同一格看两遍，作者自己也分不清哪个算。
-                 * 而预设的 18 个字段本来就是建好待填的空格子 —— AI 该做的是
-                 * 填格子，不是再摆一排新格子。
-                 *
-                 * 覆盖的风险由 UI 承担：勾选行上标了「同名 · 覆盖」并显示原值，
-                 * 而且写入会记一版历史，回滚一次就拿回来了。
-                 */
-                val byName = picked.distinctBy { it.name }.associateBy { it.name }
-                val filled = ocForStructure.fields.map { f ->
-                    val s = byName[f.name] ?: return@map f
-                    f.copy(value = s.value)
-                }
-                val known = ocForStructure.fields.map { it.name }.toSet()
-                val added = picked
-                    .distinctBy { it.name }
-                    .filter { it.name !in known }
-                    .map { OcField(name = it.name, value = it.value) }
-                draft = ocForStructure.copy(fields = filled + added)
+                draft = ocForStructure.copy(fields = applyStructure(ocForStructure.fields, picked))
                 /* 结果用掉了，清掉状态，标签回到「拆字段」 */
                 myStructure?.let(vm.ai::clearStructure)
             },

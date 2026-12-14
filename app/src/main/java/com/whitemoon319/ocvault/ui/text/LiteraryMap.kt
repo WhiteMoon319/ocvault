@@ -882,6 +882,7 @@ internal object LiteraryMap {
         R.string.art_ai_replace to R.string.art_ai_replace_lit,
         R.string.art_ai_background to R.string.art_ai_background_lit,
         R.string.art_ai_result to R.string.art_ai_result_lit,
+        R.string.ed_structure_target to R.string.ed_structure_target_lit,
         R.string.rp_recovery_changed to R.string.rp_recovery_changed_lit,
         R.string.rp_remove_count to R.string.rp_remove_count_lit,
         R.string.rp_history_limit to R.string.rp_history_limit_lit,

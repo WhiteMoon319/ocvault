@@ -55,6 +55,7 @@ import com.whitemoon319.ocvault.ui.design.TextButton
 import com.whitemoon319.ocvault.ui.design.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -90,7 +91,6 @@ import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.OcAvatar
-import com.whitemoon319.ocvault.data.net.FieldSuggestion
 import com.whitemoon319.ocvault.data.net.LintIssue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -142,11 +142,11 @@ import com.whitemoon319.ocvault.ui.timeline.stampText
 @Composable
 internal fun StructureDialog(
     stage: AiController.StructureState?,
-    /** 字段名 → 当前值。用 Map 而不是 Set，是为了能说清「这一格现在写的是什么」 */
-    existing: Map<String, String>,
+    existing: List<OcField>,
+    otherRunning: Boolean,
     onRawChange: (String) -> Unit,
     onStart: (String) -> Unit,
-    onApply: (List<FieldSuggestion>) -> Unit,
+    onApply: (List<StructureChoice>) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val raw = stage?.raw.orEmpty()
@@ -155,22 +155,13 @@ internal fun StructureDialog(
     val fields = stage?.fields.orEmpty()
     val error = stage?.error
 
-    /* 结果换了就重算默认勾选；同一个结果里用户的勾选不被覆盖 */
-    var picked by remember(fields) { mutableStateOf<Set<String>>(emptySet()) }
-    LaunchedEffect(fields) {
-        if (fields.isEmpty()) return@LaunchedEffect
-        picked = fields
-            .filter {
-                val v = existing[it.name]
-                /* 新增字段、或同名但值为空 —— 这两种都没有覆盖风险，默认勾上 */
-                v == null || v.isBlank()
-            }
-            .map { it.name }
-            .toSet()
+    val choices = remember(existing, fields) { structureChoices(existing, fields) }
+    var selected by rememberSaveable(choices) {
+        mutableStateOf(choices.filter { it.selectedByDefault }.map { it.key })
     }
+    val picked = choices.filter { it.key in selected }
 
     val showResult = done && fields.isNotEmpty()
-
     OpaqueTheme {
         OcDialog(
             onDismissRequest = onDismiss,
@@ -190,6 +181,7 @@ internal fun StructureDialog(
                         .imePadding(),
                     verticalArrangement = Arrangement.spacedBy(Spacing.snug),
                 ) {
+                    if (otherRunning) Text(tr(R.string.hint_structure_running))
                     when {
                         busy -> {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -226,20 +218,22 @@ internal fun StructureDialog(
                         )
 
                         showResult -> {
-                            fields.forEach { f ->
-                                val dupValue: String? = existing[f.name]
+                            choices.forEach { choice ->
+                                val f = choice.suggestion
+                                val dupValue = choice.target?.value
                                 val dup = dupValue != null
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Checkbox(
-                                        checked = f.name in picked,
+                                        checked = choice.key in selected,
                                         onCheckedChange = { on ->
-                                            picked = if (on) picked + f.name else picked - f.name
+                                            selected = if (on) selected + choice.key else selected - choice.key
                                         },
                                     )
                                     Column(Modifier.weight(1f)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Text(
-                                                f.name,
+                                                if (choice.ordinal == 0) f.name else
+                                                    tr(R.string.ed_structure_target, f.name, choice.ordinal),
                                                 style = MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.SemiBold,
                                             )
@@ -322,7 +316,7 @@ internal fun StructureDialog(
                     busy -> TextButton(tr(R.string.ed_got_it), onClick = onDismiss)
                     showResult -> TextButton(tr(R.string.ed_apply_n, picked.size), enabled = picked.isNotEmpty(),
                         onClick = {
-                            onApply(fields.filter { it.name in picked })
+                            onApply(picked)
                             onDismiss()
                         },)
                     else -> TextButton(tr(R.string.ed_close), onClick = onDismiss)
@@ -330,7 +324,7 @@ internal fun StructureDialog(
             },
             dismissButton = {
                 if (!busy && !showResult) {
-                    TextButton(tr(R.string.ed_start_structure), enabled = raw.isNotBlank(),
+                    TextButton(tr(R.string.ed_start_structure), enabled = !otherRunning && raw.isNotBlank(),
                         onClick = { onStart(raw) },)
                 }
             },

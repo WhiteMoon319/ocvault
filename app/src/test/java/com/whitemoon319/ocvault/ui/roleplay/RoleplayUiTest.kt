@@ -6,6 +6,10 @@ import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.roleplay.*
 import org.junit.Assert.*
 import org.junit.Test
+import com.whitemoon319.ocvault.data.model.OcField
+import com.whitemoon319.ocvault.data.net.FieldSuggestion
+import com.whitemoon319.ocvault.ui.profile.applyStructure
+import com.whitemoon319.ocvault.ui.profile.structureChoices
 
 class RoleplayUiTest {
     @Test fun unsavedOpeningIncludesTextIdentityAndToolChanges() {
@@ -60,6 +64,23 @@ class RoleplayUiTest {
         assertFalse(draft.matches(session.copy(title = "new")))
         assertFalse(draft.matches(session.copy(pinned = true)))
         assertFalse(draft.matches(session.copy(memory = SessionMemory("changed"))))
+    }
+
+    @Test fun sameNameStructureTargetsRequireExplicitIndividualSelection() {
+        val first = OcField(name = "alias", value = "private")
+        val second = OcField(name = "alias", value = "")
+        val fields = listOf(first, second)
+        val item = FieldSuggestion("alias", "public")
+        val options = structureChoices(fields, listOf(item))
+        assertEquals(2, options.size)
+        assertFalse(options.any { it.selectedByDefault })
+        assertNotEquals(options[0].key, options[1].key)
+        assertEquals(listOf(first, second.copy(value = "public")), applyStructure(fields, options.takeLast(1)))
+        val changed = listOf(first, second.copy(value = "changed"))
+        assertEquals(changed, applyStructure(changed, options.takeLast(1)))
+        assertNotEquals(options.last().key, structureChoices(changed, listOf(item)).last().key)
+        assertTrue(structureChoices(listOf(second), listOf(item)).single().selectedByDefault)
+        assertEquals(options.last().key, structureChoices(fields.reversed(), listOf(item)).first().key)
     }
 
     @Test fun refreshingCastingNeverReenablesExcludedOrDeferredDetails() {

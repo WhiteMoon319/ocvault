@@ -1788,6 +1788,8 @@
     <string name="rp_remove_count_lit">Turns to move to trash: %1$d</string>
     <string name="rp_recovery_changed">The original setup could not be verified. You can copy this reply, but cannot restore it.</string>
     <string name="rp_recovery_changed_lit">The original setup could not be verified. You can copy this reply, but cannot restore it.</string>
+    <string name="ed_structure_target">%1$s (field #%2$d)</string>
+    <string name="ed_structure_target_lit">%1$s (field #%2$d)</string>
     <string name="art_ai_background">Run in background</string>
     <string name="art_ai_background_lit">Run in background</string>
     <string name="art_ai_result">Review result</string>
