@@ -5,6 +5,7 @@ import com.whitemoon319.ocvault.data.ai.AiConfig
 import com.whitemoon319.ocvault.data.ai.RoleplayClient
 import com.whitemoon319.ocvault.data.net.ApiException
 import com.whitemoon319.ocvault.data.repo.Transcript
+import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.data.roleplay.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +21,7 @@ internal data class Generation(
     val error: Int? = null,
     val matches: Int? = null,
     val lookups: Map<SliceTool, Int> = emptyMap(),
+    val summarizing: Boolean = false,
 )
 
 /** One paid generation at a time. The UI may leave and reattach without sending again. */
@@ -28,12 +30,14 @@ internal class DialogueController(
     private val begin: suspend (Transcript, String) -> RoleplayTurn?,
     private val finish: suspend (RoleplaySession, RoleplayTurn, String, TurnState) -> Boolean,
     private val recovery: ReplyRecovery? = null,
+    private val current: suspend (Transcript) -> Boolean = { true },
     private val generate: suspend (AiConfig.State, String?, String, Dialogue, (String) -> Unit) -> TurnState,
 ) {
     constructor(app: OcApp, scope: CoroutineScope, drafts: DialogueDrafts) : this(
         scope, { chat, input ->
             app.repo.roleplay.begin(chat, input)?.also { drafts.accepted(chat.session.id, input) }
         }, app.repo.roleplay::finish, ReplyRecovery.create(app, scope),
+        { expected -> app.repo.roleplay.observe(expected.session.id).first() == expected },
         { config, account, id, dialogue, append ->
             RoleplayClient.send(app, config, account, id, dialogue, append)
         },
@@ -49,6 +53,35 @@ internal class DialogueController(
     fun checkpoint(turn: RoleplayTurn): SavedReply? = recovery?.load(turn)
     fun suggestion(turn: RoleplayTurn) = recovery?.suggestion(turn)
     fun dismiss(turn: RoleplayTurn) { recovery?.dismiss(turn) }
+
+    /** Shares the paid request slot with dialogue but never creates a turn or writes memory. */
+    suspend fun summarize(
+        chat: Transcript, page: MemoryPage, config: AiConfig.State, account: String?,
+    ): List<SuggestedNote> = coroutineScope {
+        require(!chat.readOnly && scope.isActive)
+        val previous = state.value
+        check(previous?.busy != true)
+        val running = Generation(chat.session.id, summarizing = true)
+        check(state.compareAndSet(previous, running))
+        job = coroutineContext.job
+        try {
+            val request = withContext(Dispatchers.Default) {
+                require(chat.session.memoryPage(chat.turns, page.total - page.end) == page)
+                page.request()
+            }
+            if (!current(chat)) throw ApiException(409, "stale", "")
+            ensureActive()
+            val output = StringBuilder()
+            val end = generate(config, account, newId(), request) { output.append(it) }
+            ensureActive()
+            check(end == TurnState.Complete)
+            if (!current(chat)) throw ApiException(409, "stale", "")
+            page.suggestions(output.toString())
+        } finally {
+            job = null
+            state.compareAndSet(running, previous)
+        }
+    }
 
     suspend fun restoreReply(chat: Transcript, turn: RoleplayTurn): Boolean {
         if (chat.readOnly || turn !in chat.turns || state.value?.busy == true ||

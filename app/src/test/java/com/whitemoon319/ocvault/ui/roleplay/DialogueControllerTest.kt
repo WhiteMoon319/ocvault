@@ -29,6 +29,36 @@ class DialogueControllerTest {
         if (value == null) disk.remove(key) else disk[key] = value
     }
 
+    @Test fun memoryRequestIsExclusiveAndNeverCreatesATurn() = runBlocking {
+        val full = chat.copy(turns = listOf(pending.copy(reply = "好", state = TurnState.Complete)))
+        val page = session.memoryPage(full.turns, 0)!!
+        var calls = 0
+        var current = true
+        val controller = DialogueController(this, { _, _ -> error("insert") }, { _, _, _, _ -> error("write") },
+            current = { current && it == full }) { _, _, _, request, append ->
+            calls++
+            assertNull(request.tools)
+            if (calls == 1) awaitCancellation()
+            if (calls == 3) current = false
+            append("""[{"field":"pinned","text":"好","sources":[1]}]""")
+            TurnState.Complete
+        }
+        val running = launch { controller.summarize(full, page, config, null) }
+        while (calls == 0) yield()
+        assertTrue(controller.active.value!!.summarizing)
+        assertFalse(controller.send(full, "不能并发", config, null))
+        assertTrue(runCatching { controller.summarize(full, page, config, null) }.isFailure)
+        controller.stop(session.id)
+        running.join()
+        assertTrue(running.isCancelled)
+        assertNull(controller.active.value)
+        assertEquals("好", controller.summarize(full, page, config, null).single().text)
+        repeat(2) { assertTrue(runCatching { controller.summarize(full, page, config, null) }.isFailure) }
+        assertEquals(3, calls)
+        assertNull(controller.active.value)
+        assertEquals(SessionMemory(), full.session.memory)
+    }
+
     @Test fun failedSaveCanBeRecoveredWithoutPayingAgain() = runBlocking {
         var requests = 0
         val controller = DialogueController(this, { _, _ -> pending }, { _, _, _, _ -> false }, storage()) {

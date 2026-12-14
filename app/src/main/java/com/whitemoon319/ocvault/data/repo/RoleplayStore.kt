@@ -169,8 +169,14 @@ internal class RoleplayStore(
         save(next.id, Kind.RoleplaySession, codec.encodeToString(next))
     }.also(::notifyCommit)
 
-    suspend fun updateMemory(expected: RoleplaySession, memory: SessionMemory): Boolean = db.withTransaction {
+    suspend fun updateMemory(expected: RoleplaySession, memory: SessionMemory): Boolean =
+        updateMemory(expected, memory, null)
+
+    suspend fun updateMemory(
+        expected: RoleplaySession, memory: SessionMemory, expectedTurns: List<RoleplayTurn>?,
+    ): Boolean = db.withTransaction {
         val chat = read(expected.id) ?: return@withTransaction false
+        if (expectedTurns != null && chat.turns != expectedTurns) return@withTransaction false
         val next = memory.normalized()
         if (chat.session != expected || chat.readOnly || !next.fits()) return@withTransaction false
         if (next == expected.memory) return@withTransaction true
