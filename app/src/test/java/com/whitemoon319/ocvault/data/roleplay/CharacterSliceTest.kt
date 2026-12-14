@@ -294,7 +294,9 @@ class CharacterSliceTest {
             "Relation:r" to PlayVisibility(partnerId = "missing"),
         )
         val oc = a.copy(playVisibility = rules)
-        assertEquals(oc, Json.decodeFromString<Oc>(Json.encodeToString(oc)))
+        // Match VaultRepo so time-based defaults are always included in the round trip.
+        val codec = Json { encodeDefaults = true }
+        assertEquals(oc, codec.decodeFromString<Oc>(codec.encodeToString(oc)))
         val source = archive.copy(subject = oc, cast = archive.cast + ("a" to oc))
         assertEquals(raw, source.authorCasting(SliceAnchor(at)))
         fun atTime(s: Stamp, before: Boolean) = source.casting(SliceAnchor(s, before))!!
