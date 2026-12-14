@@ -253,6 +253,9 @@ class AiController internal constructor(
         if (s == null && !AiConfig.isActive()) return Result.failure(ApiException(401, "no_session", "请先在设置里登录云端账号"))
 
         val tl = timeline.value
+        if (oc.projectId != currentProjectId.value || tl.projectId != oc.projectId) {
+            return Result.failure(ApiException(409, "stale", app.getString(R.string.rp_stale)))
+        }
         val entry = buildMap {
             if (oc.name.isNotBlank()) put("名字", oc.name)
             if (oc.subtitle.isNotBlank()) put("定位", oc.subtitle)
@@ -273,7 +276,7 @@ class AiController internal constructor(
 
         val digest = linkedMapOf<String, String>()
         var truncatedByClient = false
-        val cast = TimelineMath.castAt(others.filter { it.id != oc.id }, tl, at)
+        val cast = TimelineMath.castAt(others.filter { it.projectId == oc.projectId && it.id != oc.id }, tl, at)
         val labels = quizLabels(cast.map { it.id to it.name })
         outer@ for (o in cast) {
             for (f in o.fields) {
@@ -295,7 +298,7 @@ class AiController internal constructor(
          */
         val rules = buildList {
             if (at != null) {
-                worlds.filter { oc.id in it.linkedOcIds }.take(3).forEach { w ->
+                worlds.filter { it.projectId == oc.projectId && oc.id in it.linkedOcIds }.take(3).forEach { w ->
                     val cur = TimelineMath.applyOverrides(
                         w,
                         TimelineMath.overridesAt(tl.eras, tl.events, at, w.id),
