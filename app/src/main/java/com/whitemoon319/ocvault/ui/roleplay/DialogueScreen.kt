@@ -232,7 +232,7 @@ private fun History(
     val scroll = rememberLazyListState()
     val turns = chat.turns
     val name = chat.session.persona.name.ifBlank { tr(R.string.label_untitled) }
-    var follow by remember { mutableStateOf(true) }
+    var follow by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(scroll) {
         snapshotFlow { scroll.isScrollInProgress to scroll.canScrollForward }.collect { (moving, canMove) ->
             if (moving) follow = !canMove
