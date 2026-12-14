@@ -75,6 +75,23 @@ internal fun IdentityPicker(
 }
 
 @Composable
+internal fun PartnerPreview(session: RoleplaySession) {
+    val direct = session.persona.details.filter(session::isPartnerRelation)
+    val deferred = session.lookup.filter(session::isPartnerRelation)
+    if (direct.isEmpty() && deferred.isEmpty()) {
+        Hint(tr(R.string.rp_peer_no_relation))
+        return
+    }
+    SectionTitle(tr(R.string.rp_peer_view, session.persona.name, session.identity.contact?.name.orEmpty()))
+    for (item in direct + deferred) {
+        val mode = tr(if (item in deferred) R.string.rp_lookup_mode else R.string.rp_lookup_always)
+        Text(item.text.ifBlank { item.label }, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Hint(listOfNotNull(mode, item.intensity?.let { tr(R.string.red_intensity, it) }).joinToString(" · "))
+    }
+    Hint(tr(R.string.rp_peer_direction))
+}
+
+@Composable
 internal fun IdentityDetails(session: RoleplaySession) {
     val identity = session.identity
     if (session.template >= 2) {

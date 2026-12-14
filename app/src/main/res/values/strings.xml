@@ -1603,6 +1603,10 @@
     <string name="rp_diff_new_lit">据新录另起一卷</string>
     <string name="rp_diff_scope">原会话保留不变。仅预选可确认未变化的条目，请重新核对身份和资料。不会复制历史和记忆。</string>
     <string name="rp_diff_scope_lit">旧卷如故。唯未改之录先取，身份与所用仍请审定。旧谈旧忆不随。</string>
+    <string name="rp_peer_view">%1$s 眼中的 %2$s</string>
+    <string name="rp_peer_view_lit">%1$s 观 %2$s</string>
+    <string name="rp_peer_direction">仅使用所扮角色的视角。强度表示关系的强弱，可能包含敌意。</string>
+    <string name="rp_peer_direction_lit">惟从此人所见。交情有深浅，怨亦有之。</string>
     <string name="rp_digest">AI 整理记忆</string>
     <string name="rp_digest_lit">借智理旧忆</string>
     <string name="rp_digest_save_first">请先保存手动修改，再使用 AI 整理。</string>

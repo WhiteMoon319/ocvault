@@ -31,7 +31,7 @@ internal fun RoleplaySession.supported() = when (template) {
 
 /** Do not load live records, traverse a link or expose internal IDs to the provider. */
 internal class SliceSearch(session: RoleplaySession) {
-    private val peerId = session.identity.contact?.id
+    private val isPartner = session::isPartnerRelation
     private val rows = session.lookup.groupBy { requireNotNull(it.sliceTool) }
     val available get() = rows.keys
 
@@ -46,7 +46,7 @@ internal class SliceSearch(session: RoleplaySession) {
             .filter { it.label.contains(query, true) || it.text.contains(query, true) }
             .sortedByDescending {
                 when {
-                    tool == SliceTool.Relations && peerId != null && it.peerId == peerId -> 3
+                    isPartner(it) -> 3
                     it.label.equals(query, true) -> 2
                     it.label.contains(query, true) -> 1
                     else -> 0
@@ -65,7 +65,7 @@ internal class SliceSearch(session: RoleplaySession) {
                     }
                     SliceTool.Relations -> {
                         put("person", detail.label.around(query, 96))
-                        put("isPartner", peerId != null && detail.peerId == peerId)
+                        put("isPartner", isPartner(detail))
                         put("myView", detail.text.around(query, 300))
                         detail.intensity?.let { put("intensity", it.coerceIn(1, 5)) }
                     }

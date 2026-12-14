@@ -184,6 +184,10 @@ private fun CastingForm(
     var onDemand by rememberSaveable(casting) {
         mutableStateOf(previous?.let { casting.reselect(it, lookupOnly = true) }.orEmpty())
     }
+    fun clearBoundSelections() {
+        selected = selected.filter { casting.options[it].ruleKey !in casting.audiences }
+        onDemand = onDemand.filter { it in selected }
+    }
     val visible = remember(casting, identity) { casting.options.indices.filter { casting.permits(casting.options[it], identity) } }
     val allowed = remember(visible, selected) { visible.filter { it in selected } }
     val eligible = remember(casting, allowed) { allowed.filter { casting.options[it].sliceTool != null } }
@@ -205,10 +209,15 @@ private fun CastingForm(
         }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                IdentityPicker(casting, mode, peer, !saving, { mode = it }, { peerId = it })
+                IdentityPicker(casting, mode, peer, !saving, {
+                    if (mode != it) clearBoundSelections()
+                    mode = it
+                }, {
+                    if (peerId != it) clearBoundSelections()
+                    peerId = it
+                })
                 if (casting.audiences.isNotEmpty()) Hint(tr(R.string.rp_vis_filtered))
-                if (peer != null && (snapshot.persona.details + snapshot.lookup).none { it.peerId == peer.id })
-                    Hint(tr(R.string.rp_peer_no_relation))
+                if (peer != null) PartnerPreview(snapshot)
                 TextField(description, { if (it.length <= RoleplayPrompt.MAX_INPUT) description = it },
                     Modifier.fillMaxWidth(), label = tr(R.string.rp_description), enabled = !saving)
                 TextField(scene, { if (it.length <= RoleplayPrompt.MAX_INPUT) scene = it },

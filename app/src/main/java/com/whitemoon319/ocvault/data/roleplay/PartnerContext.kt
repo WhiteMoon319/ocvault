@@ -5,13 +5,15 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+internal fun RoleplaySession.isPartnerRelation(detail: Detail) =
+    identity.mode == IdentityMode.Character && identity.contact != null &&
+        detail.kind == TraitKind.Relation && detail.peerId == identity.contact.id
+
 /** Match by ID locally. The model gets only the chosen projection, never IDs or the peer's private view. */
 internal fun RoleplaySession.partnerContext(): String {
     val partner = identity.contact
     require((identity.mode == IdentityMode.Character) == (partner != null))
-    val (direct, others) = persona.details.partition {
-        partner != null && it.kind == TraitKind.Relation && it.peerId == partner.id
-    }
+    val (direct, others) = persona.details.partition(::isPartnerRelation)
     fun Detail.visible() = copy(sourceId = null, peerId = null)
     val speaker = buildJsonObject {
         put("mode", identity.mode.name)
@@ -29,9 +31,9 @@ internal fun RoleplaySession.partnerContext(): String {
         if (persona.details.any { it.time != null })
             appendLine("事件按时间排列，time 为事件原纪元的日期。同刻事件不推断先后，缺失的月日不补写。")
     }
-    return """${guidance}对话者由用户扮演。根据本人眼中的关系调整称呼、信任、戒备和透露信息的程度。关系强度 intensity 为 1 至 5，强烈的敌意不代表亲密。
-Stranger 表示初次见面，不预设熟识或主动泄露隐私。Character 仅以专列的对话者关系为准，不套用同名人物的关系。没有记录时不虚构共同经历。
-对话者资料只用于区分身份，不代表你已知悉对方的隐私。补充设定遵循本时刻的认知边界。
+    return """${guidance}用户扮演对话者。依本人视角决定称呼、信任、戒备与透露程度，不推定对方感受。多重关系可并存，intensity 1 至 5 是强度而非好感。
+Stranger 为初见。Character 只认专列关系或检索中 isPartner 为真的关系，不认同名。无据不编共同经历。
+身份不代表知悉隐私，补充设定和态度变化不突破此刻认知。
 对话者 $speaker
 对话者关系 ${Json.encodeToString(direct.map { it.visible() })}
 补充设定 ${Json.encodeToString(supplement)}
