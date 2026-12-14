@@ -214,9 +214,10 @@ internal class RoleplayStore(
             save(next.id, Kind.RoleplayTurn, codec.encodeToString(next))
         }.also(::notifyCommit)
 
-    suspend fun remove(session: RoleplaySession): Boolean = db.withTransaction {
+    suspend fun remove(expected: Transcript): Boolean = db.withTransaction {
+        val session = expected.session
         val chat = read(session.id) ?: return@withTransaction false
-        if (chat.session != session || chat.blocked) return@withTransaction false
+        if (!chat.canRemove(expected)) return@withTransaction false
         val now = nowMs()
         chat.turns.forEach { items.tombstone(uid, it.id, now) }
         items.tombstone(uid, session.id, now)

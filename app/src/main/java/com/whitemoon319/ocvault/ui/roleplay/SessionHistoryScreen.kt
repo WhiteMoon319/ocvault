@@ -23,6 +23,7 @@ import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.design.*
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.theme.Spacing
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.DateFormat
@@ -157,21 +158,43 @@ internal fun ManageSessionDialog(vm: VaultViewModel, target: RoleplaySession, lo
 @Composable
 internal fun DeleteSessionDialog(vm: VaultViewModel, target: RoleplaySession, busyId: String?, close: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val observed by remember(target.id) { vm.roleplay.observe(target.id).map { true to it } }
+        .collectAsStateWithLifecycle(false to null)
+    val current = observed.second
+    var reviewed by remember(target) { mutableStateOf<com.whitemoon319.ocvault.data.repo.Transcript?>(null) }
+    LaunchedEffect(current) {
+        if (reviewed == null && current?.session == target) reviewed = current
+    }
+    val expected = reviewed
+    val ready = expected != null && current?.canRemove(expected) == true
     var saving by remember(target) { mutableStateOf(false) }
     var failed by remember(target) { mutableStateOf(false) }
     OcDialog(
         onDismissRequest = { if (!saving) close() },
         title = { Text(tr(R.string.label_delete)) },
-        text = { Text(tr(if (failed) R.string.rp_stale else R.string.rp_remove)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Text(target.title.ifBlank { target.persona.name.ifBlank { tr(R.string.label_untitled) } })
+                Hint(listOfNotNull(target.persona.name, target.identity.contact?.name, moment(target)).joinToString(" · "))
+                expected?.let { Hint(tr(R.string.rp_remove_count, it.turns.size)) }
+                Text(tr(when {
+                    !observed.first -> R.string.slice_loading
+                    failed || current?.session != target || current.blocked ||
+                        (expected != null && !ready) -> R.string.rp_stale
+                    !ready -> R.string.slice_loading
+                    else -> R.string.rp_remove
+                }))
+            }
+        },
         confirmButton = {
             OcTextButtonEx(tr(R.string.label_delete), {
                 saving = true
                 scope.launch {
-                    failed = !runCatching { vm.roleplay.remove(target) }.getOrDefault(false)
+                    failed = !runCatching { vm.roleplay.remove(requireNotNull(expected)) }.getOrDefault(false)
                     if (!failed) close()
                     saving = false
                 }
-            }, enabled = !saving && !failed && target.id != busyId, contentColor = MaterialTheme.colorScheme.error)
+            }, enabled = ready && !saving && !failed && target.id != busyId, contentColor = MaterialTheme.colorScheme.error)
         },
         dismissButton = { OcTextButtonEx(tr(R.string.label_cancel), { close() }, enabled = !saving) },
     )

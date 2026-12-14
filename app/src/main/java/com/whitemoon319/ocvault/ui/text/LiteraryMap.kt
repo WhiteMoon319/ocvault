@@ -864,6 +864,7 @@ internal object LiteraryMap {
         R.string.rp_save_reply to R.string.rp_save_reply_lit,
         R.string.rp_restore to R.string.rp_restore_lit,
         R.string.rp_restore_failed to R.string.rp_restore_failed_lit,
+        R.string.rp_remove_count to R.string.rp_remove_count_lit,
         R.string.rp_history_limit to R.string.rp_history_limit_lit,
     )
     /** 没有雅言版本时返回 0，调用方退回白话 */

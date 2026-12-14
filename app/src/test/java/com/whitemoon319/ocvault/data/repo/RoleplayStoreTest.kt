@@ -106,6 +106,11 @@ class RoleplayStoreTest {
         assertTrue(blocked.turns.isEmpty())
         assertTrue(blocked.blocked)
         assertFalse(transcript(session.copy(id = "other"), listOf(row), setOf("t")).blocked)
+        val normal = transcript(session, listOf(row), emptySet())
+        assertTrue(normal.canRemove(normal))
+        assertFalse(blocked.canRemove(blocked))
+        assertFalse(normal.copy(turns = listOf(turn)).canRemove(normal))
+        assertFalse(normal.copy(turns = listOf(turn.copy(reply = "new"))).canRemove(normal.copy(turns = listOf(turn))))
     }
 
     @Test fun editingProfileDoesNotRevertSyncedVisibility() {
