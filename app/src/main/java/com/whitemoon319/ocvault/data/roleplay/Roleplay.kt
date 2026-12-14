@@ -57,7 +57,21 @@ internal data class RoleplaySession(
     val sourceDigest: String? = null,
     val memoryTools: Boolean = false,
     val lookup: List<Detail> = emptyList(),
-)
+    val title: String = "",
+    val pinned: Boolean = false,
+) {
+    fun organized(title: String, pinned: Boolean): RoleplaySession {
+        val line = title.trim()
+        require(line.length <= MAX_TITLE && line.none { it.isISOControl() || it == '\u2028' || it == '\u2029' })
+        return copy(title = line, pinned = pinned)
+    }
+
+    // An in-flight turn is attached to the frozen casting. List edits cannot invalidate its reply.
+    fun sameCastingAs(other: RoleplaySession) =
+        copy(memory = other.memory, title = other.title, pinned = other.pinned) == other
+
+    companion object { const val MAX_TITLE = 80 }
+}
 
 @Serializable
 internal enum class TurnState { Pending, Complete, Stopped, Failed, Truncated }

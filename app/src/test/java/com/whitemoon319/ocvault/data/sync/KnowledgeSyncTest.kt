@@ -92,6 +92,7 @@ class KnowledgeSyncTest {
         assertEquals("conflict", second.push("b", listOf(stale.toSyncOp(null))).results.single().status)
         second.confirmPull()
         val remembered = session.copy(memory = SessionMemory("曾同行", "桥边见", "更加亲近"))
+            .organized("桥边重逢", true)
         val edited = records.first().copy(rev = 1, payload = codec.encodeToString(remembered))
         assertEquals("ok", first.push("a", listOf(edited.toSyncOp(null))).results.single().status)
         val restored = second.pull(4, 100).changes.single()

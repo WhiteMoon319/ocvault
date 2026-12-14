@@ -9,6 +9,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RoleplayStoreTest {
+    @Test fun listMetadataIsSearchableButNeverAltersTheRoleOrPrompt() {
+        val original = RoleplaySession("s", "p", "a", SliceAnchor(Stamp(year = 4)), Era(),
+            Persona("甲", null, emptyList(), "入夜"), 1)
+        val old = Json.decodeFromString<RoleplaySession>(Json.encodeToString(original))
+        assertEquals("", old.title)
+        assertFalse(old.pinned)
+        val named = original.organized("  雪夜相会  ", true)
+        val newer = original.copy(id = "next", createdAt = 20)
+        val another = newer.copy(id = "pinned", pinned = true)
+        val chats = listOf(newer, named, another)
+        assertEquals(listOf(another, named, newer), sessionHistory(chats, emptyList(), ""))
+        assertEquals(listOf(named, another, newer), sessionHistory(chats, listOf(TurnActivity("s", 21, false)), ""))
+        assertEquals(listOf(named), sessionHistory(chats, emptyList(), "雪夜"))
+        assertEquals("雪夜相会", named.title)
+        assertEquals(original, named.organized(" ", false))
+        assertTrue(original.sameCastingAs(named))
+        assertFalse(named.sameCastingAs(original.copy(ocId = "other")))
+        assertFalse(named.sameCastingAs(original.copy(anchor = SliceAnchor(Stamp(year = 3)))))
+        assertEquals(RoleplayPrompt.system(original), RoleplayPrompt.system(named))
+        assertTrue(runCatching { named.organized("a\nb", false) }.isFailure)
+        assertTrue(runCatching { named.organized("长".repeat(81), false) }.isFailure)
+    }
+
     @Test fun ongoingChatsSortByLastTurnAndSearchDoesNotIncludeUnrelatedSessions() {
         val old = RoleplaySession("old", "p", "a", SliceAnchor(Stamp(year = 4)), Era(),
             Persona("甲", null, emptyList(), "入夜"), 1, identity = Identity(description = "访客"))

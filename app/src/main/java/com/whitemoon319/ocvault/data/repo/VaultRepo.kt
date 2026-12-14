@@ -508,8 +508,11 @@ class VaultRepo(
             Kind.Answer.wire -> TrashItem(e.id, e.kind, str("questionText"), str("answer"), e.updatedAt)
             Kind.Article.wire -> TrashItem(e.id, e.kind, str("title"), str("book"), e.updatedAt)
             Kind.Knowledge.wire -> TrashItem(e.id, e.kind, decodeNote(e)?.fact?.text.orEmpty(), "", e.updatedAt)
-            Kind.RoleplaySession.wire -> TrashItem(e.id, e.kind,
-                ((root?.get("persona") as? JsonObject)?.get("name") as? JsonPrimitive)?.content.orEmpty(), "", e.updatedAt)
+            Kind.RoleplaySession.wire -> {
+                val name = ((root?.get("persona") as? JsonObject)?.get("name") as? JsonPrimitive)?.content.orEmpty()
+                val title = str("title")
+                TrashItem(e.id, e.kind, title.ifBlank { name }, if (title.isBlank()) "" else name, e.updatedAt)
+            }
             Kind.RoleplayTurn.wire -> TrashItem(e.id, e.kind, str("input").take(80), "", e.updatedAt)
             else -> TrashItem(e.id, e.kind, "", "", e.updatedAt)
         }

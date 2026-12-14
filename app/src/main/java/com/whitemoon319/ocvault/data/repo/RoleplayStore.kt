@@ -83,9 +83,10 @@ internal fun sessionHistory(
         if (turn.matches) matches += turn.sessionId
     }
     return sessions.filter { s ->
-        query.isBlank() || s.id in matches || listOfNotNull(s.persona.name, s.persona.scene,
+        query.isBlank() || s.id in matches || listOfNotNull(s.title, s.persona.name, s.persona.scene,
             s.identity.contact?.name, s.identity.description).any { it.contains(query, ignoreCase = true) }
-    }.sortedWith(compareByDescending<RoleplaySession> { latest[it.id] ?: it.createdAt }.thenBy { it.id })
+    }.sortedWith(compareByDescending<RoleplaySession> { it.pinned }
+        .thenByDescending { latest[it.id] ?: it.createdAt }.thenBy { it.id })
 }
 
 /** Room owns the snapshot and whole turns. Streaming deltas stay in memory. */
@@ -160,6 +161,14 @@ internal class RoleplayStore(
         save(session.id, Kind.RoleplaySession, codec.encodeToString(session))
     }.also(::notifyCommit)
 
+    suspend fun organize(expected: RoleplaySession, title: String, pinned: Boolean): Boolean = db.withTransaction {
+        val chat = read(expected.id) ?: return@withTransaction false
+        if (chat.session != expected || chat.readOnly) return@withTransaction false
+        val next = expected.organized(title, pinned)
+        if (next == expected) return@withTransaction true
+        save(next.id, Kind.RoleplaySession, codec.encodeToString(next))
+    }.also(::notifyCommit)
+
     suspend fun updateMemory(expected: RoleplaySession, memory: SessionMemory): Boolean = db.withTransaction {
         val chat = read(expected.id) ?: return@withTransaction false
         val next = memory.normalized()
@@ -184,7 +193,7 @@ internal class RoleplayStore(
                 pending.state != TurnState.Pending || state == TurnState.Pending ||
                 !validProject(session) || !validCharacter(session) ||
                 db.conflicts().hasOpen(session.ocId) || db.conflicts().hasOpen(session.projectId) ||
-                items.get(uid, session.id)?.session()?.copy(memory = session.memory) != session ||
+                items.get(uid, session.id)?.session()?.sameCastingAs(session) != true ||
                 items.get(uid, pending.id)?.turn() != pending ||
                 db.conflicts().hasOpen(pending.id) || db.conflicts().hasOpen(session.id)) return@withTransaction false
             val next = pending.copy(reply = reply, state = state)
