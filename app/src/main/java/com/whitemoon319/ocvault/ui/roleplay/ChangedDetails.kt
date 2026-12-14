@@ -28,6 +28,7 @@ internal fun observeChanges(vm: VaultViewModel, session: RoleplaySession): Snaps
 @Composable
 internal fun ChangedDetails(session: RoleplaySession, diff: SnapshotChanges, start: () -> Unit) {
     if (!diff.changed) return
+    Hint(tr(R.string.rp_vis_frozen))
     val current = diff.current
     if (current == null) {
         Hint(tr(R.string.rp_diff_missing))

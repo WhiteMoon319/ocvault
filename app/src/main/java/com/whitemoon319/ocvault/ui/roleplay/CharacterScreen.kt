@@ -108,6 +108,7 @@ private fun CharacterContent(
     val timeline = archive.timeline
     val reviewTab = panel == Panel.Review
     val play = panel == Panel.Play
+    var visibility by rememberSaveable { mutableStateOf(false) }
     val history = if (play) remember(archive.project.id, archive.subject.id) {
         vm.roleplay.sessions(archive.project.id, archive.subject.id)
     }.collectAsStateWithLifecycle(initialValue = null).value else null
@@ -198,7 +199,13 @@ private fun CharacterContent(
             }
         }
         if (play) {
-            sessions(vm, history, anchor, slice != null, busyId, { anchor?.let(onSetup) }, onChat, { removing = it })
+            val author = anchor?.takeIf { visibility && slice != null }?.let { archive.authorCasting(it) }
+            item("visibility") {
+                OcTextButtonEx(tr(if (author != null) R.string.rp_vis_close else R.string.rp_visibility),
+                    { visibility = author == null }, enabled = anchor != null && slice != null)
+            }
+            if (author != null) visibilityRows(vm, archive, author)
+            else sessions(vm, history, anchor, slice != null, busyId, { anchor?.let(onSetup) }, onChat, { removing = it })
         } else if (panel == Panel.Knowledge) {
             knowledge(archive, at, slice?.known, allNotes, { managing = !allNotes }) { note ->
                 draft = note?.let { Json.encodeToString(KnowledgeNote.serializer(), it) }.orEmpty()

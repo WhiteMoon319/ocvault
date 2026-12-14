@@ -201,6 +201,7 @@ private fun CastingForm(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 IdentityPicker(casting, mode, peer, !saving, { mode = it }, { peerId = it })
+                if (casting.audiences.isNotEmpty()) Hint(tr(R.string.rp_vis_filtered))
                 if (peer != null && (snapshot.persona.details + snapshot.lookup).none { it.peerId == peer.id })
                     Hint(tr(R.string.rp_peer_no_relation))
                 TextField(description, { if (it.length <= RoleplayPrompt.MAX_INPUT) description = it },
@@ -228,6 +229,8 @@ private fun CastingForm(
             val checked = index in selected
             val detail = casting.options[index]
             Column {
+                if (peer != null && detail.ruleKey in casting.audiences)
+                    Hint(tr(R.string.rp_vis_bound, partnerLabel(casting, peer)))
                 Row(Modifier.fillMaxWidth().clickable(enabled = !saving) {
                     if (checked) onDemand = onDemand - index
                     selected = if (checked) selected - index else selected + index

@@ -34,7 +34,7 @@ internal fun IdentityPicker(
     }
     if (mode == IdentityMode.Stranger) Hint(tr(R.string.rp_stranger_hint))
     if (mode != IdentityMode.Character) return
-    OcTextButtonEx(peer?.name ?: tr(R.string.rp_peer_select), { picking = true }, enabled = enabled)
+    OcTextButtonEx(peer?.let { partnerLabel(casting, it) } ?: tr(R.string.rp_peer_select), { picking = true }, enabled = enabled)
     peer?.age?.let { Hint(tr(R.string.slice_age, it)) }
     Hint(tr(if (casting.contacts.isEmpty()) R.string.rp_peer_none else R.string.rp_peer_hint))
     if (picking) {
@@ -60,7 +60,9 @@ internal fun IdentityPicker(
                             }.padding(vertical = Spacing.md)) {
                                 Text(contact.name, style = MaterialTheme.typography.titleMedium)
                                 contact.age?.let { Hint(tr(R.string.slice_age, it)) }
-                                relations[contact.id].orEmpty().forEach { Hint(it.text) }
+                                relations[contact.id].orEmpty().filter {
+                                    casting.permits(it, Identity(IdentityMode.Character, contact = contact))
+                                }.forEach { Hint(it.text) }
                                 if (duplicates.getValue(contact.name) > 1) Hint(contact.id.takeLast(8))
                             }
                         }
