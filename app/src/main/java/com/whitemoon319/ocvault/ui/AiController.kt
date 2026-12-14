@@ -463,12 +463,19 @@ class AiController internal constructor(
         val error: String? = null,
     )
 
-    private val _polish = MutableStateFlow<PolishState?>(null)
-    val polish: StateFlow<PolishState?> = _polish.asStateFlow()
+    private val _polish = EditorTasks<String, PolishState>()
+    val polish = _polish.states
 
-    /** 关掉面板。正在跑的任务不取消 —— 钱已经花了，结果留着下次还能看 */
-    fun clearPolish(articleId: String) {
-        if (_polish.value?.articleId == articleId) _polish.value = null
+    private var polishJob: kotlinx.coroutines.Job? = null
+
+    fun clearPolish(expected: PolishState) {
+        if (!expected.busy) _polish.replace(expected.articleId, expected, null)
+    }
+
+    fun stopPolish(expected: PolishState) {
+        if (!expected.busy || !_polish.replace(expected.articleId, expected, null)) return
+        polishJob?.cancel()
+        polishJob = null
     }
 
     /**
@@ -478,7 +485,7 @@ class AiController internal constructor(
      * 而这次请求要处理的是「按下去那一刻的稿子」。
      */
     fun startPolish(articleId: String, text: String, mode: String = "proof") {
-        if (_polish.value?.busy == true) {
+        if (_polish.states.value.values.any { it.busy }) {
             emitHint(R.string.hint_polish_running)
             return
         }
@@ -492,9 +499,10 @@ class AiController internal constructor(
             busy = true,
             original = text,
         )
-        _polish.value = request
+        val key = articleId
+        _polish.put(key, request)
         emitHint(R.string.hint_polish_started)
-        scope.launch {
+        polishJob = scope.launch {
             val r = runCatching {
                 /*
                  * 自带 key 时不需要登录 —— 这是那条路存在的意义之一：
@@ -516,9 +524,8 @@ class AiController internal constructor(
             }
 
             // 同一条目关闭后可立即重试，旧结果只能写回原请求。
-            if (_polish.value !== request) return@launch
             val cur = request
-            _polish.value = r.fold(
+            if (!_polish.replace(key, request, r.fold(
                 onSuccess = {
                     if (it.truncated || it.text.isBlank()) cur.copy(
                         busy = false, done = true,
@@ -526,7 +533,7 @@ class AiController internal constructor(
                     ) else cur.copy(busy = false, done = true, result = it)
                 },
                 onFailure = { cur.copy(busy = false, done = true, error = friendlyMessage(it)) },
-            )
+            ))) return@launch
             r.fold(
                 /* 提示里的「N 处」也走本地 diff，和面板里显示的数字必须是同一个 */
                 onSuccess = {

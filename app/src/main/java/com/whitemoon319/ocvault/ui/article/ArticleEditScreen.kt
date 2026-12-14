@@ -131,7 +131,8 @@ fun ArticleEditScreen(
      * 校对任务状态。只认本文的：别的文章的结果不该在这个页面弹出来，
      * 所以下面用它之前会再比对一次 articleId。
      */
-    val polishState by vm.ai.polish.collectAsStateWithLifecycle()
+    val polishStates by vm.ai.polish.collectAsStateWithLifecycle()
+    val polishState = polishStates[id]
 
     /*
      * 副本后缀在这里先算好。
@@ -511,7 +512,12 @@ fun ArticleEditScreen(
                  * 再塞一个就变成一排小点。状态条本来就在讲「这篇现在什么状态」，
                  * 校对也是状态的一部分。
                  */
-                OcTextButtonEx(tr(R.string.art_ai), onClick = { showAi = true })
+                val task = polishState
+                OcTextButtonEx(tr(when {
+                    task?.busy == true -> R.string.art_ai_running
+                    task?.done == true -> R.string.art_ai_result
+                    else -> R.string.art_ai
+                }), onClick = { showAi = true })
                 /*
                  * 设定速查。
                  *
@@ -617,10 +623,13 @@ fun ArticleEditScreen(
     }
     if (showAi) {
         ArticleAiDialog(
-            state = polishState?.takeIf { it.articleId == id },
+            state = polishState,
             current = field.text,
             onStart = { mode -> vm.ai.startPolish(id, field.text, mode) },
-            onApply = { text ->
+            otherRunning = polishState == null && polishStates.values.any { it.busy },
+            onStop = { polishState?.let(vm.ai::stopPolish) },
+            onApply = apply@{ expected, text ->
+                if (field.text != expected || vm.ai.polish.value[id] !== polishState) return@apply
                 /*
                  * 只在用户点「采用」时才落地。
                  *
@@ -628,12 +637,12 @@ fun ArticleEditScreen(
                  * 硬留着会把光标落在句子中间。
                  */
                 editBody(TextFieldValue(text, TextRange(text.length)))
-                vm.ai.clearPolish(id)
+                polishState?.let(vm.ai::clearPolish)
                 showAi = false
             },
             onDismiss = {
                 showAi = false
-                vm.ai.clearPolish(id)
+                polishState?.takeIf { it.done }?.let(vm.ai::clearPolish)
             },
         )
     }

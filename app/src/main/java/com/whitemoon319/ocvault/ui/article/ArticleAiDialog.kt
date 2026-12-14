@@ -52,10 +52,12 @@ internal fun ArticleAiDialog(
     state: AiController.PolishState?,
     current: String,
     onStart: (String) -> Unit,
-    onApply: (String) -> Unit,
+    onApply: (String, String) -> Unit,
+    onStop: () -> Unit,
+    otherRunning: Boolean,
     onDismiss: () -> Unit,
 ) {
-    var mode by remember { mutableStateOf("proof") }
+    var mode by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("proof") }
     val busy = state?.busy == true
     val result = state?.result
     val original = state?.original ?: ""
@@ -79,12 +81,12 @@ internal fun ArticleAiDialog(
     val diff = diffResult
 
     OcDialog(
-        /* 跑着的时候不让点外面关掉：关了看不到结果，回头还得重新等一次 */
-        onDismissRequest = { if (!busy) onDismiss() },
+        onDismissRequest = onDismiss,
         title = { Text(tr(R.string.art_ai_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 when {
+                    otherRunning -> Text(tr(R.string.hint_polish_running))
                     busy -> Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.size(Spacing.snug))
@@ -167,7 +169,7 @@ internal fun ArticleAiDialog(
                     }
 
                     state?.error != null -> Text(
-                        state?.error ?: "",
+                        state.error,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error,
                     )
@@ -206,16 +208,17 @@ internal fun ArticleAiDialog(
         },
         confirmButton = {
             when {
-                busy -> Unit
-                result != null -> TextButton(tr(R.string.art_ai_apply), onClick = { onApply(result.text) })
-                state?.error != null -> TextButton(tr(R.string.cancel), onClick = onDismiss)
+                otherRunning -> Unit
+                busy -> TextButton(tr(R.string.rp_stop), onClick = onStop)
+                result != null -> TextButton(tr(R.string.art_ai_apply), onClick = {
+                    onApply(current, result.text)
+                })
+                state?.error != null -> Unit
                 else -> TextButton(tr(R.string.art_ai_start), onClick = { onStart(mode) })
             }
         },
         dismissButton = {
-            if (!busy) {
-                TextButton(tr(R.string.cancel), onClick = onDismiss)
-            }
+            TextButton(tr(if (busy) R.string.art_ai_background else R.string.ed_close), onClick = onDismiss)
         },
     )
 }
