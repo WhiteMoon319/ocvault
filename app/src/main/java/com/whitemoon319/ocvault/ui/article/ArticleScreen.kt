@@ -1,5 +1,13 @@
 package com.whitemoon319.ocvault.ui.article
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.whitemoon319.ocvault.data.model.ChapterTimeline
+import com.whitemoon319.ocvault.data.model.Project
+import com.whitemoon319.ocvault.data.model.directory
+import com.whitemoon319.ocvault.data.model.work
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +27,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.IosShare
-import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import com.whitemoon319.ocvault.ui.design.OcDialog
 import com.whitemoon319.ocvault.ui.design.TextButton
 import com.whitemoon319.ocvault.ui.design.OcExtendedFab
@@ -38,6 +46,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import com.whitemoon319.ocvault.ui.design.TextField
 import com.whitemoon319.ocvault.ui.design.OcFilterChip
 import androidx.compose.material.icons.outlined.Close
@@ -65,28 +75,47 @@ import com.whitemoon319.ocvault.ui.text.tr
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.calculateEndPadding
 
-/**
- * 文章列表。
- *
- * ── 为什么按「作品」分组，而不是一条平铺 ──────────────────────
- * 写作软件（novelWriter / Manuskript）都用「书 → 章」的树，道理很实在：
- * 一本长篇有几十章，平铺列表里找「第 12 章」只能靠滚。
- *
- * 但第一版不做真树（parentId + 拖拽），只做**一层分组**：`book` 是自由文本，
- * 同名的归到一组，组内按 `order`、再按更新时间排。够用，而且升级成真树
- * 只是把分组换成父子关系，数据不用迁第二次。
- *
- * `book` 为空的一律归到最后一组「未归类」—— 随手写的东西不该顶在正稿前面。
- */
 @Composable
 fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
-    val articles by vm.articles.collectAsStateWithLifecycle()
-    /* 卷的顺序即目录顺序；补登记的卷由 VM 现算，这里直接用 */
-    val volumes by vm.volumes.collectAsStateWithLifecycle()
-    /* 写作统计：一天一条，见 WritingLog */
-    val logs by vm.writingLogs.collectAsStateWithLifecycle()
+    val current by vm.currentProject.collectAsStateWithLifecycle()
+    val pid by vm.currentProjectId.collectAsStateWithLifecycle()
+    val project = current?.takeIf { it.id == pid } ?: return
+    val all by vm.articles.collectAsStateWithLifecycle()
+    val articles = remember(all, pid) { all.filter { it.projectId == pid } }
+    key(pid) {
+        var opened by rememberSaveable { mutableStateOf(false) }
+        var workId by rememberSaveable { mutableStateOf<String?>(null) }
+        if (!opened) {
+            WorkShelf(vm, project, articles, onSelect = { workId = it; opened = true }, onOpen = onOpen)
+        } else {
+            BackHandler { opened = false }
+            ChapterDirectory(vm, project, workId, articles, onOpen) { opened = false }
+        }
+    }
+}
+
+@Composable
+private fun ChapterDirectory(
+    vm: VaultViewModel,
+    project: Project,
+    workId: String?,
+    all: List<Article>,
+    onOpen: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    val work = project.work(workId)
+    val articles = remember(all, workId) { all.filter { it.workId == workId } }
+    val volumes = remember(project, articles) { project.directory(workId, articles) }
+    val people by vm.ocs.collectAsStateWithLifecycle()
+    val timeline by vm.timeline.collectAsStateWithLifecycle()
+    val links = remember(timeline) { ChapterTimeline(timeline) }
+    val names = remember(people) { people.associate { it.id to it.name } }
+    var mode by rememberSaveable { mutableIntStateOf(0) }
+    val planning = mode == 1
+    var editWork by remember { mutableStateOf(false) }
+    var seed by remember { mutableStateOf<Article?>(null) }
+    var editing by remember { mutableStateOf<Article?>(null) }
     var showVolumes by remember { mutableStateOf(false) }
-    var showStats by remember { mutableStateOf(false) }
     var showExport by remember { mutableStateOf(false) }
     var q by remember { mutableStateOf("") }
     var cat by remember { mutableStateOf<String?>(null) }
@@ -116,11 +145,11 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
      * 搜索直接扫正文，不建索引：几十篇文章加起来几十 KB，每次按键扫一遍是毫秒级。
      * 上索引反而要处理「正文改了索引没更新」，那是给自己找 bug。
      */
-    val shown = remember(articles, q, cat, tag) {
+    val shown = remember(articles, q, cat, tag, names, links) {
         articles.filter { a ->
             (cat == null || a.category.trim() == cat) &&
                 (tag == null || tag in a.allTags) &&
-                (q.isBlank() || a.title.contains(q, true) || a.body.contains(q, true))
+                (q.isBlank() || a.matchesChapter(q, names, links))
         }
     }
     /*
@@ -138,7 +167,7 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
     }
     var localIds by remember(sortedIds) { mutableStateOf(sortedIds) }
     var draggingId by remember { mutableStateOf<String?>(null) }
-    var dragAccum by remember { mutableStateOf(0f) }
+    var dragAccum by remember { mutableFloatStateOf(0f) }
     val byId = remember(shown) { shown.associateBy { it.id } }
     /* 行高约 76dp（标题 + 预览 + 元信息行）。拖过一格的距离就换位 */
     val stepPx = with(androidx.compose.ui.platform.LocalDensity.current) { 76.dp.toPx() }
@@ -176,19 +205,24 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = tr(R.string.tab_articles),
+                title = work?.title ?: tr(if (workId == null) R.string.chapter_independent else R.string.chapter_missing_work),
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = tr(R.string.ed_back))
+                    }
+                },
                 actions = {
                     /* 卷：改名、排序、新建、删除。卷名以前只能一篇篇改 */
                     IconButton(onClick = { showVolumes = true }) {
                         Icon(
-                            Icons.Outlined.MenuBook,
+                            Icons.AutoMirrored.Outlined.MenuBook,
                             contentDescription = tr(R.string.vol_title),
                         )
                     }
-                    IconButton(onClick = { showExport = true }) {
+                    IconButton(onClick = { showExport = true }, enabled = ordered.isNotEmpty()) {
                         Icon(
                             Icons.Outlined.IosShare,
-                            contentDescription = tr(R.string.art_export_all),
+                            contentDescription = tr(if (ordered.size == articles.size) R.string.art_export_all else R.string.work_export_filtered),
                         )
                     }
                 },
@@ -197,9 +231,9 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
         },
         floatingActionButton = {
             OcExtendedFab(
-                onClick = { vm.createArticle { onOpen(it) } },
+                onClick = { seed = Article(projectId = project.id, workId = work?.id) },
                 icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = { Text(tr(R.string.art_new), style = MaterialTheme.typography.titleSmall) },
+                text = { Text(tr(if (work != null) R.string.chapter_new else R.string.art_new), style = MaterialTheme.typography.titleSmall) },
             )
         },
     ) { pad ->
@@ -210,15 +244,25 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                 end = pad.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
             )
             .fillMaxSize()) {
-            /* 今日与连续天数：写作软件里这一行是「每天都想打开」的东西 */
-            if (logs.isNotEmpty()) {
-                WritingSummary(logs = logs, onClick = { showStats = true })
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                .padding(horizontal = Spacing.lg), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                OcFilterChip(selected = mode == 0, onClick = { mode = 0 },
+                    label = { Text(tr(R.string.chapter_list)) })
+                OcFilterChip(selected = planning, onClick = { mode = 1 },
+                    label = { Text(tr(R.string.chapter_outlines)) })
+                if (work != null) TextButton(tr(R.string.work_settings), onClick = { editWork = true })
+            }
+            if (planning && work != null) {
+                Text(work.outline.ifBlank { tr(R.string.work_plan) },
+                    style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth().clickable { editWork = true }.padding(Spacing.lg))
             }
             if (articles.isNotEmpty()) {
                 TextField(
                     value = q,
                     onValueChange = { q = it },
-                    label = tr(R.string.art_search),
+                    label = tr(R.string.work_search),
 
                     useLabelAsPlaceholder = true,
                     singleLine = true,
@@ -234,7 +278,7 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                         .fillMaxWidth()
                         .padding(horizontal = Spacing.lg),
                 )
-                if (cats.size > 1) {
+                if (cats.size > 1 || allTags.isNotEmpty() || cat != null || tag != null) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -291,7 +335,7 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                     }
                 }
 
-                shown.isEmpty() -> Box(
+                ordered.isEmpty() -> Box(
                     Modifier.fillMaxSize().padding(32.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -315,7 +359,7 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                     groups.forEach { (book, list) ->
                         item(key = "book-$book") {
                             Text(
-                                book.ifBlank { tr(R.string.art_uncategorized) },
+                                book.ifBlank { tr(if (work == null) R.string.art_uncategorized else R.string.chapter_no_volume) },
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.padding(top = 18.dp, bottom = Spacing.xs),
@@ -369,7 +413,10 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                                 ArticleRow(
                                     a = a,
                                     dragging = draggingId == a.id,
-                                    onClick = { onOpen(a.id) },
+                                    preview = if (planning) a.chapterOutline.ifBlank { tr(R.string.chapter_plan_empty) }
+                                        else a.body.take(100),
+                                    links = { ChapterLinks(a, timeline, links, names) { editing = a } },
+                                    onClick = { if (planning) editing = a else onOpen(a.id) },
                                 )
                                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
                             }
@@ -389,6 +436,20 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
         }
     }
 
+    seed?.let { NewChapterDialog(vm, it, { seed = null }, onOpen) }
+    if (editWork && work != null) WorkDialog(project, work, { editWork = false }) {
+        vm.saveWork(project.id, it)
+    }
+    editing?.let { original ->
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val stale = tr(R.string.chapter_stale)
+        ChapterDialog(original, project, all, timeline, people, false, { editing = null }) { next ->
+            vm.updateChapter(original, next) {
+                android.widget.Toast.makeText(ctx, stale, android.widget.Toast.LENGTH_LONG).show()
+            }
+            editing = null
+        }
+    }
     if (showVolumes) {
         /*
          * 篇数按卷名现算。卷表里可能有还没放文章的卷（先建卷再写），
@@ -398,22 +459,18 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
         VolumeDialog(
             volumes = volumes,
             counts = counts,
-            onRename = { from, to -> vm.renameVolume(from, to) },
+            onRename = { from, to -> vm.renameVolume(project.id, workId, from, to) },
             onMove = { from, to ->
                 val list = volumes.toMutableList()
                 if (from in list.indices && to in list.indices) {
                     list.add(to, list.removeAt(from))
-                    vm.saveVolumes(list)
+                    vm.saveVolumes(project.id, workId, list)
                 }
             },
-            onRemove = { name -> vm.removeVolume(name) },
-            onAdd = { name -> vm.addVolume(name) },
+            onRemove = { name -> vm.renameVolume(project.id, workId, name, "") },
+            onAdd = { name -> vm.saveVolumes(project.id, workId, volumes + Volume(name.trim())) },
             onDismiss = { showVolumes = false },
         )
-    }
-
-    if (showStats) {
-        WritingStatsDialog(logs = logs, onDismiss = { showStats = false })
     }
 
     if (showExport) {
@@ -421,10 +478,11 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
         val exportOk = tr(R.string.art_export_ok)
         val exportFail = tr(R.string.art_export_fail)
         ExportDialog(
+            scopeLabel = tr(R.string.work_export_scope, ordered.size, articles.size),
             onPick = { kind ->
                 showExport = false
                 /* 文件名带时间戳：连导两次不会互相覆盖 */
-                val base = "尺素寸心-文章合集-${System.currentTimeMillis()}"
+                val base = safeName(work?.title.orEmpty(), "尺素寸心-文章合集") + "-${System.currentTimeMillis()}"
                 val ok = when (kind) {
                     "txt" -> saveBytes(
                         ctx, "$base.txt", "text/plain", textOfAll(ordered).toByteArray(Charsets.UTF_8),
@@ -461,6 +519,7 @@ fun ArticleScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
  */
 @Composable
 internal fun ExportDialog(
+    scopeLabel: String? = null,
     onPick: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -469,6 +528,7 @@ internal fun ExportDialog(
         title = { Text(tr(R.string.exp_title)) },
         text = {
             Column {
+                if (scopeLabel != null) Text(scopeLabel, style = MaterialTheme.typography.bodySmall)
                 listOf(
                     Triple("txt", R.string.exp_txt, R.string.exp_txt_hint),
                     Triple("docx", R.string.exp_docx, R.string.exp_docx_hint),
@@ -497,7 +557,13 @@ internal fun ExportDialog(
 }
 
 @Composable
-private fun ArticleRow(a: Article, dragging: Boolean, onClick: () -> Unit) {
+private fun ArticleRow(
+    a: Article,
+    dragging: Boolean,
+    preview: String,
+    links: @Composable () -> Unit,
+    onClick: () -> Unit,
+) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -517,11 +583,12 @@ private fun ArticleRow(a: Article, dragging: Boolean, onClick: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
         )
         /* 预览只取一行：换行符换成空格，不然 maxLines=1 会显示成一串空白 */
-        val preview = a.body.replace('\n', ' ').replace('\r', ' ').trim().take(48)
-        if (preview.isNotBlank()) {
+        links()
+        val excerpt = preview.replace('\n', ' ').replace('\r', ' ').trim().take(48)
+        if (excerpt.isNotBlank()) {
             Spacer(Modifier.height(3.dp))
             Text(
-                preview,
+                excerpt,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -593,6 +660,7 @@ private fun VolumeDialog(
                                 first = i == 0,
                                 last = i == volumes.lastIndex,
                                 onRename = { to -> onRename(v.name, to) },
+                                canRename = { candidate -> volumes.none { it.name == candidate } },
                                 onMove = { delta -> onMove(i, i + delta) },
                                 onRemove = { pendingRemove = v.name },
                             )
@@ -614,7 +682,7 @@ private fun VolumeDialog(
                             onAdd(newName)
                             newName = ""
                         },
-                        enabled = newName.isNotBlank(),)
+                        enabled = newName.isNotBlank() && volumes.none { it.name == newName.trim() },)
                 }
             }
         },
@@ -649,6 +717,7 @@ private fun VolumeRow(
     first: Boolean,
     last: Boolean,
     onRename: (String) -> Unit,
+    canRename: (String) -> Boolean,
     onMove: (Int) -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -663,7 +732,8 @@ private fun VolumeRow(
             )
             /* 只有真的改了才出现「改」，否则每行常驻一个按钮，看着像操作栏 */
             if (draft.trim() != name && draft.isNotBlank()) {
-                TextButton(tr(R.string.vol_rename), onClick = { onRename(draft.trim()) })
+                TextButton(tr(R.string.vol_rename), onClick = { onRename(draft.trim()) },
+                    enabled = canRename(draft.trim()))
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {

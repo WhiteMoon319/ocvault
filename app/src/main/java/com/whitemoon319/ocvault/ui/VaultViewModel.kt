@@ -29,6 +29,7 @@ import com.whitemoon319.ocvault.data.model.Timeline
 import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.data.model.Volume
 import com.whitemoon319.ocvault.data.model.StoryWork
+import com.whitemoon319.ocvault.data.model.withVolumes
 import com.whitemoon319.ocvault.data.model.withWork
 import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.WritingLog
@@ -451,59 +452,12 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         repo.editDirectory(projectId) { it.withWork(work) }
     }
 
-    /* --------------------------- 卷 --------------------------- */
-
-    /**
-     * 当前企划的卷，顺序即目录顺序。
-     *
-     * ── 为什么要和文章对一遍 ────────────────────────────────────
-     *
-     * `volumes` 是后加的字段：老数据的文章里 `book` 有值，企划的 `volumes`
-     * 却是空的。读的时候把「文章里出现过、但没登记」的卷补到末尾 ——
-     * 老数据不用迁移，也不会出现「文章明明在、卷却不见了」。
-     *
-     * 补出来的卷只活在内存里，直到用户真的去排序或改名（那时整表落库）。
-     * 单纯浏览列表不该每进一次页面就写一次库。
-     */
-    val volumes: StateFlow<List<Volume>> = combine(articles, currentProject) { list, proj ->
-        val known = proj?.volumes.orEmpty()
-        val names = known.map { it.name }
-        val extra = list.asSequence()
-            .map { it.book.trim() }
-            .filter { it.isNotBlank() && it !in names }
-            .distinct()
-            .sorted()
-            .map { Volume(name = it) }
-            .toList()
-        known + extra
-    }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    /** 整表落库：排序、新建、删除都走这里 */
-    fun saveVolumes(list: List<Volume>) {
-        val proj = currentProject.value ?: return
-        saveProject(proj.copy(volumes = list))
+    fun saveVolumes(projectId: String, workId: String?, list: List<Volume>) = saveGuarded(projectId) {
+        repo.editDirectory(projectId) { it.withVolumes(workId, list) }
     }
 
-    /** 固定操作发起时的企划，事务内读取最新文章，避免旧快照覆盖正文。 */
-    fun renameVolume(oldName: String, newName: String) {
-        val projectId = currentProjectId.value
-        scope.launch { repo.changeVolume(projectId, oldName.trim(), newName.trim()) }
-    }
-
-    fun removeVolume(name: String) = renameVolume(name, "")
-
-    /**
-     * 新建一卷。
-     *
-     * 传当前完整列表（含 VM 补出来的那些），否则排序会丢：只存新加的那一卷，
-     * 旧卷就都退化成「未登记」，下次进页面按字母重排。
-     */
-    fun addVolume(name: String) {
-        val n = name.trim()
-        if (n.isBlank()) return
-        val cur = volumes.value
-        if (cur.any { it.name == n }) return
-        saveVolumes(cur + Volume(name = n))
+    fun renameVolume(projectId: String, workId: String?, from: String, to: String) = saveGuarded(projectId) {
+        repo.changeVolume(projectId, from.trim(), to.trim(), workId)
     }
 
     /* --------------------------- 写作统计 --------------------------- */
@@ -600,16 +554,6 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         if (pid.isBlank() || pid != draft.projectId || pid in deletedIds) return
         scope.launch {
             if (repo.appendChapter(draft) && pid == _currentProjectId.value) onCreated(draft.id)
-        }
-    }
-
-    fun createArticle(onCreated: (String) -> Unit = {}) {
-        val pid = _currentProjectId.value
-        if (pid.isBlank()) return
-        val blank = Article(projectId = pid)
-        scope.launch {
-            repo.saveArticle(blank)
-            onCreated(blank.id)
         }
     }
 
