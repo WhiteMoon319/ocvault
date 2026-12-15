@@ -53,7 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -252,7 +252,7 @@ fun VaultApp(
      */
     val sceneBg = LocalOpaqueColorScheme.current?.background
         ?: MaterialTheme.colorScheme.background
-    val wide = LocalConfiguration.current.screenWidthDp >= 600
+    val wide = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() >= 600.dp }
     val glassBackdrop = if (showBar && !wide && designLanguage == DesignLanguage.Miuix && LiquidGlass.isSupported()) {
         rememberLayerBackdrop {
             drawRect(sceneBg)
