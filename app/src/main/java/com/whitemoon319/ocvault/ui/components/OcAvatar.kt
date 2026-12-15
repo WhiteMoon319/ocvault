@@ -38,9 +38,9 @@ import com.whitemoon319.ocvault.data.model.normalizedAccent
 @Composable
 fun OcAvatar(
     oc: Oc,
+    modifier: Modifier = Modifier,
     size: Dp = 44.dp,
     ring: Boolean = false,
-    modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
     /*

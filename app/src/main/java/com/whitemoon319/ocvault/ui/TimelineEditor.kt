@@ -38,15 +38,6 @@ class TimelineEditor internal constructor(
         scope.launch { timelineWrites.withLock { repo.saveTimeline(stamped) } }
     }
 
-    /** 新增或改一条事件。按 id 找，找不到就是新增 */
-    fun upsertTimelineEvent(event: TimelineEvent) {
-        val cur = _timeline.value
-        val list = cur.events.toMutableList()
-        val i = list.indexOfFirst { it.id == event.id }
-        if (i >= 0) list[i] = event.copy(updatedAt = nowMs()) else list.add(event)
-        commitTimeline(cur.copy(events = list))
-    }
-
     /**
      * 把某个条目在某一时刻的覆盖层写进去。
      *

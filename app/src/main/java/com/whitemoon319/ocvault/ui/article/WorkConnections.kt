@@ -22,6 +22,7 @@ import com.whitemoon319.ocvault.data.model.*
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.OcAvatar
 import com.whitemoon319.ocvault.ui.design.*
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.timeline.TimelineEditDialog
 
@@ -30,19 +31,26 @@ internal fun WorkConnections(
     vm: VaultViewModel, plot: Boolean, work: StoryWork?, chapters: List<Article>,
     people: List<Oc>, timeline: Timeline, sources: WorkSources,
     actor: String?, selectActor: (String?) -> Unit, adding: Boolean, close: () -> Unit,
-    update: ((StoryWork) -> StoryWork) -> Unit, open: (String) -> Unit, onOc: (String) -> Unit,
+    update: WorkUpdate, open: (String) -> Unit, onOc: (String) -> Unit,
     write: (Article) -> Unit, edit: (Article) -> Unit,
 ) {
+    val labels = if (plot) timeline.eventOptions().toMap() else people.ocOptions().toMap()
     val byOc = remember(people) { people.associateBy { it.id } }
     val events = remember(timeline) { timeline.events.associateBy { it.id } }
     val links = remember(timeline) { ChapterTimeline(timeline) }
     val chronological = remember(chapters, links) { links.chronology(chapters) }
     var timeView by rememberSaveable { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
-    var eventDraft by remember { mutableStateOf<TimelineEvent?>(null) }
-    var connect by remember { mutableStateOf<String?>(null) }
+    val dialogs = writingDialogs(timeline.projectId)
+    val ocFailed = saveFailure()
+    val pendingOc by dialogs.pendingOc
+    LaunchedEffect(pendingOc) {
+        pendingOc?.let { dialogs.pendingOc.value = null; onOc(it) }
+    }
+    var eventDraft by dialogs.event
+    var connect by rememberSaveable { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<Pair<Article, Article>?>(null) }
-    var pick by remember { mutableStateOf(false) }
+    var pick by rememberSaveable { mutableStateOf(false) }
     val castChapters = remember(chronological) {
         chronological.flatMap { a -> a.linkedOcIds.map { it to a } }.groupBy({ it.first }, { it.second })
     }
@@ -56,22 +64,27 @@ internal fun WorkConnections(
         else people.filter { it.id in sources.ocIds }.map { it.id } + (sources.ocIds - byOc.keys)
     }
     fun include(id: String, add: Boolean) {
-        update { it.withSource(plot, id, add) }
+        if (work != null) update(work, {}) { it.withSource(plot, id, add) }
     }
     fun begin(id: String) {
         val chapter = Article(projectId = timeline.projectId, workId = work?.id)
         write(if (plot) chapter.atEvent(events[id]) else chapter.copy(linkedOcIds = listOf(id)))
     }
+    val pickerLabel = when {
+        work == null -> R.string.chapter_new
+        plot -> R.string.work_add_event
+        else -> R.string.work_add_oc
+    }
     val choose = { pick = true }
     if (plot) WorkFilters(listOf(R.string.work_events, R.string.work_story_time), if (timeView) 1 else 0) {
         timeView = it == 1
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.xxl)) {
         if (plot && timeView) {
             item { WorkCaption(tr(R.string.chapter_chronology_hint)) }
             items(chronological, key = { it.id }) { a -> RelatedChapter(a, timeline, links, open, edit) }
             if (chapters.isEmpty()) item {
-                WorkEmpty(R.string.work_no_time, R.string.chapter_new) {
+                WorkEmpty(R.string.work_no_time, R.string.chapter_new, icon = Icons.Outlined.Timeline) {
                     write(Article(projectId = timeline.projectId, workId = work?.id))
                 }
             }
@@ -79,7 +92,7 @@ internal fun WorkConnections(
         }
         if (ids.isEmpty()) item {
             WorkEmpty(if (plot) R.string.work_no_plot else R.string.work_no_cast,
-                if (plot) R.string.work_add_event else R.string.work_add_oc, choose)
+                pickerLabel, icon = if (plot) Icons.Outlined.Timeline else Icons.Outlined.Person, add = choose)
         }
         ids.forEach { id ->
             val oc = if (plot) null else byOc[id]
@@ -89,23 +102,23 @@ internal fun WorkConnections(
             val active = id == selected
             item(key = "source-$id") {
                 val label = when {
-                    oc != null -> oc.name.ifBlank { tr(R.string.ed_untitled) }
-                    event != null -> event.title.ifBlank { tr(R.string.art_moment_untitled) }
+                    oc != null -> labels.getValue(id)
+                    event != null -> labels.getValue(id).substringAfter(" · ")
                     plot -> tr(R.string.work_event_gone)
                     else -> tr(R.string.chapter_missing_cast)
                 }
                 Row(Modifier.fillMaxWidth().clickable {
                     val next = id.takeUnless { active }
                     if (plot) expanded = next else selectActor(next)
-                }.padding(horizontal = 18.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (oc != null) OcAvatar(oc, 40.dp)
+                }.padding(horizontal = Spacing.listHorizontal, vertical = Spacing.md),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    if (oc != null) OcAvatar(oc, size = 40.dp)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         if (event != null) Text(TimelineMath.timelineStampLabel(timeline.eras, event.stamp),
                             color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
                         Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         val detail = if (plot) event?.actorIds.orEmpty().mapNotNull { byOc[it]?.name }.joinToString("、")
-                            else oc?.subtitle.orEmpty()
+                            else ""
                         val stats = if (plot) tr(R.string.work_chapter_count, related.size)
                             else tr(R.string.work_role_stats, related.size, involved.size)
                         Text(listOf(stats, detail).filter { it.isNotBlank() }.joinToString(" · "),
@@ -121,15 +134,15 @@ internal fun WorkConnections(
                     if (event != null) {
                         val description = listOf(event.action, event.note).filter { it.isNotBlank() }.joinToString("\n")
                         if (description.isNotBlank()) WorkCaption(description)
-                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 12.dp)) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = Spacing.md)) {
                             event.actorIds.mapNotNull { byOc[it] }.forEach { person ->
                                 TextButton(person.name.ifBlank { tr(R.string.ed_untitled) }, onClick = { onOc(person.id) })
                             }
                         }
                     }
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 8.dp)) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = Spacing.sm)) {
                         if (oc != null) TextButton(tr(R.string.work_profile), onClick = { onOc(id) })
-                        if (event != null) TextButton(tr(R.string.work_modify_event), onClick = { eventDraft = event })
+                        if (event != null) TextButton(tr(R.string.work_modify_event), onClick = { eventDraft = event to false })
                         if (oc != null || event != null) {
                             TextButton(tr(R.string.chapter_new), onClick = { begin(id) })
                             if (chapters.isNotEmpty()) TextButton(tr(R.string.work_attach), onClick = { connect = id })
@@ -142,7 +155,7 @@ internal fun WorkConnections(
                 items(involved, key = { "event-" + it.id }) { e ->
                     Text(TimelineMath.timelineStampLabel(timeline.eras, e.stamp) + " · " +
                         e.title.ifBlank { tr(R.string.art_moment_untitled) },
-                        Modifier.fillMaxWidth().clickable { eventDraft = e }.padding(horizontal = 36.dp, vertical = 14.dp),
+                        Modifier.fillMaxWidth().clickable { eventDraft = e to false }.padding(horizontal = 36.dp, vertical = Spacing.md),
                         style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                 }
             }
@@ -156,14 +169,20 @@ internal fun WorkConnections(
     if (adding || pick) {
         val choices = if (plot) timeline.eventOptions() else people.ocOptions()
         val allowCreate = work != null
-        WorkPicker(if (plot) R.string.work_add_event else R.string.work_add_oc,
+        WorkPicker(pickerLabel,
             choices.filter { work == null || it.first !in ids }, { pick = false; close() },
             extra = if (!allowCreate) null else if (plot) R.string.work_create_event else R.string.work_create_oc,
             create = {
                 pick = false
                 close()
-                if (plot) eventDraft = TimelineEvent(stamp = Stamp(eraId = timeline.eras.firstOrNull()?.id.orEmpty(), year = 1))
-                else vm.createOc { id -> include(id, true); onOc(id) }
+                if (plot) eventDraft = TimelineEvent(stamp = Stamp(eraId = timeline.eras.firstOrNull()?.id.orEmpty(), year = 1)) to true
+                else if (work != null && !dialogs.saving.value) {
+                    dialogs.saving.value = true
+                    vm.createWorkOc(timeline.projectId, work.id) { id ->
+                        dialogs.saving.value = false
+                        if (id == null) ocFailed() else dialogs.pendingOc.value = id
+                    }
+                }
             }) { id ->
             pick = false
             close()
@@ -174,8 +193,8 @@ internal fun WorkConnections(
         }
     }
     connect?.let { id ->
-        val available = chapters.filter { if (plot) it.eventId != id else id !in it.linkedOcIds }
-        WorkPicker(R.string.work_attach, available.chapterOptions(), { connect = null }) { chapterId ->
+        val available = chapters.filter { if (plot) it.eventId != id else id !in it.linkedOcIds }.mapTo(hashSetOf()) { it.id }
+        WorkPicker(R.string.work_attach, chapters.chapterOptions().filter { it.first in available }, { connect = null }) { chapterId ->
             connect = null
             val a = chapters.firstOrNull { it.id == chapterId } ?: return@WorkPicker
             val next = if (plot) a.atEvent(events[id] ?: return@WorkPicker)
@@ -205,25 +224,29 @@ internal fun WorkConnections(
             }) },
             dismissButton = { TextButton(tr(R.string.cancel), onClick = { pending = null }) })
     }
-    eventDraft?.let { initial ->
+    eventDraft?.let { (initial, creating) ->
+        val failed = saveFailure()
         val worlds by vm.worlds.collectAsStateWithLifecycle()
         TimelineEditDialog(initial, timeline.eras, people, timeline.events, worlds.filter { it.projectId == timeline.projectId },
-            onDismiss = { eventDraft = null }, onSave = { event ->
-                if (vm.timeline.value.projectId == timeline.projectId) {
-                    vm.timelineEditor.upsertTimelineEvent(event)
-                    if (initial.id !in events) {
-                        timeView = false
-                        update { it.withSource(true, event.id, true) }
+            onDismiss = { if (!dialogs.saving.value) eventDraft = null }, onSave = { event ->
+                if (!dialogs.saving.value) {
+                    dialogs.saving.value = true
+                    vm.timelineEditor.saveWorkEvent(timeline.projectId, initial.takeUnless { creating },
+                        event, work?.id?.takeIf { creating }) { ok ->
+                        dialogs.saving.value = false
+                        if (ok) {
+                            timeView = false
+                            eventDraft = null
+                        } else failed()
                     }
                 }
-                eventDraft = null
-            }, onDelete = null)
+            }, onDelete = null, saving = dialogs.saving.value)
     }
 }
 
 @Composable
 internal fun WorkCaption(label: String) {
-    Text(label, Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
+    Text(label, Modifier.padding(horizontal = Spacing.listHorizontal, vertical = Spacing.md),
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -231,9 +254,9 @@ internal fun WorkCaption(label: String) {
 private fun RelatedChapter(
     a: Article, timeline: Timeline, links: ChapterTimeline, open: (String) -> Unit, edit: (Article) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().clickable { open(a.id) }.padding(start = 36.dp, end = 8.dp),
+    Row(Modifier.fillMaxWidth().clickable { open(a.id) }.padding(start = Spacing.listHorizontal + Spacing.xxl, end = Spacing.sm),
         verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+        Column(Modifier.weight(1f).padding(vertical = Spacing.listItemVertical)) {
             Text(a.title.ifBlank { tr(R.string.art_untitled) }, style = MaterialTheme.typography.titleSmall)
             Text(listOf(a.book, chapterTime(a, timeline, links)).filter { it.isNotBlank() }.joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

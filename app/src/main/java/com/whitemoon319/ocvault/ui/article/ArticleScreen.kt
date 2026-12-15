@@ -124,7 +124,7 @@ internal fun WorkScreen(
                     update, { outlineChapter = it to false }, { outlineChapter = Article(projectId = pid, workId = work?.id) to true })
                 WorkTab.Cast, WorkTab.Plot -> WorkConnections(vm, tab == WorkTab.Plot, work, manuscript,
                     people, timeline, sources, activeOc, { actor = it }, adding, { adding = false },
-                    { edit -> if (work != null) update(work, {}, edit) }, onOpen, onOc, { seed = it }, { editing = it })
+                    update, onOpen, onOc, { seed = it }, { editing = it })
                 WorkTab.Clues -> if (work != null) WorkClues(work, manuscript, adding, { adding = false }, saving, update, onOpen)
             }
         }
