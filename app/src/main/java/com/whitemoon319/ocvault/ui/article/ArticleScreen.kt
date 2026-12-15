@@ -53,7 +53,7 @@ internal fun WorkScreen(
     val links = remember(timeline) { ChapterTimeline(timeline) }
     val sources = remember(work, manuscript, timeline) { WorkSources(work, manuscript, timeline, workId) }
     var page by rememberSaveable { mutableStateOf(WorkTab.Chapters) }
-    val tab = if (work == null && page == WorkTab.Clues) WorkTab.Chapters else page
+    val tab = if (work == null && (page == WorkTab.Clues || workId != null)) WorkTab.Chapters else page
     var editWork by remember { mutableStateOf(false) }
     var seed by remember { mutableStateOf<Article?>(null) }
     var editing by remember { mutableStateOf<Article?>(null) }
@@ -80,8 +80,9 @@ internal fun WorkScreen(
         activeOc != null -> manuscript.filter { activeOc in it.linkedOcIds }
         else -> manuscript
     }
+    val missing = workId != null && work == null
     val write: (String) -> Unit = { volume ->
-        seed = Article(projectId = pid, workId = work?.id, book = volume)
+        seed = Article(projectId = pid, workId = workId, book = volume)
     }
     val update: ((StoryWork) -> StoryWork) -> Unit = { edit ->
         if (work != null) vm.editWork(pid, work.id, edit)
@@ -92,20 +93,21 @@ internal fun WorkScreen(
         WorkHeader(
             title = work?.title ?: tr(if (workId == null) R.string.chapter_independent else R.string.chapter_missing_work),
             words = remember(articles) { articles.sumOf { it.wordCount } },
-            hasWork = work != null, tab = tab, select = { page = it }, onBack = onBack,
+            hasWork = work != null, missing = missing, tab = tab, select = { page = it }, onBack = onBack,
             add = { if (tab == WorkTab.Chapters) write("") else adding = true },
             search = { page = WorkTab.Chapters; searching = true }, manage = { showVolumes = true },
             details = { editWork = true }, filtered = exportList.size != articles.size,
             export = if (exportList.isEmpty()) null else { { selection = ExportSelection(activeOc, exportList) } },
             trash = onTrash, reverse = reverse, reverseOrder = { reverse = !reverse },
         )
+        if (missing) WorkCaption(tr(R.string.chapter_missing_work))
         holder.SaveableStateProvider(tab.name) {
             when (tab) {
                 WorkTab.Chapters -> {
                     if (searching) ChapterSearch(articles, query, cat, tag, { q, c, t ->
                         query = q; cat = c; tag = t
                     }) { searching = false; query = ""; cat = null; tag = null }
-                    WorkChapters(shown, volumes, names, timeline, links, reverse, searching, write,
+                    WorkChapters(shown, volumes, names, timeline, links, reverse, searching, !missing, write,
                         { newVolume = true }, onOpen, { editing = it }, vm::reorderArticles)
                 }
                 WorkTab.Outline -> WorkOutlines(work, manuscript, people, timeline, adding, { adding = false },

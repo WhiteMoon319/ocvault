@@ -3,6 +3,7 @@ package com.whitemoon319.ocvault.ui
 import com.whitemoon319.ocvault.data.model.*
 import com.whitemoon319.ocvault.data.repo.changeVolume
 import com.whitemoon319.ocvault.data.repo.reorderedArticles
+import com.whitemoon319.ocvault.ui.article.dropIndex
 import com.whitemoon319.ocvault.ui.article.ExportSelection
 import com.whitemoon319.ocvault.ui.article.ArticleMentions
 import com.whitemoon319.ocvault.ui.article.matchesChapter
@@ -178,5 +179,13 @@ class ChapterLinksTest {
         assertNotEquals(selected, ExportSelection(null, listOf(first, second)))
         assertNotEquals(selected, selected.copy(chapters = listOf(first.copy(body = "新稿"))))
         assertNotEquals(ExportSelection(null, listOf(first, second)), ExportSelection(null, listOf(second, first)))
+    }
+
+    @Test fun dragUsesVisibleCentersAcrossUnequalChapterHeights() {
+        val rows = listOf(4 to 38f, 5 to 178f, 6 to 318f)
+        assertEquals(4, dropIndex(rows, 4, 63f))
+        assertEquals(5, dropIndex(rows, 4, 120f))
+        assertEquals(4, dropIndex(rows, 6, -280f))
+        assertEquals(1, dropIndex(rows, 1, 10f))
     }
 }
