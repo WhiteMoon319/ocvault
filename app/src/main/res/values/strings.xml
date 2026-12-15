@@ -1021,7 +1021,7 @@
     <string name="art_category">分类</string>
     <string name="art_category_lit">类</string>
     <string name="art_book">作品</string>
-    <string name="art_book_lit">卷</string>
+    <string name="art_book_lit">作品归属</string>
     <string name="art_book_hint">留空 = 未归类</string>
     <string name="art_book_hint_lit">留空则未归</string>
     <string name="art_autosave">自动保存</string>
@@ -1130,8 +1130,8 @@
     <string name="art_moment_untitled">未命名事件</string>
     <string name="art_moment_untitled_lit">无名之事</string>
     <!-- 文章关联世界条目 -->
-    <string name="art_unlink_hint">点名字可取消引用（正文里的 @ 会变成普通文字）</string>
-    <string name="art_unlink_hint_lit">点其名可去其引（文中之 @ 将化为常文）</string>
+    <string name="art_unlink_hint">点名字移除关联。保存后，对应的 @ 提及会转为普通文字。</string>
+    <string name="art_unlink_hint_lit">点名可解其系，存后文中相应的 @ 将除去。</string>
     <string name="art_worlds">涉及的世界</string>
     <string name="art_worlds_lit">所涉之世</string>
     <string name="art_cast">设定</string>
@@ -1163,8 +1163,8 @@
     <!-- 卷：目录分组。以前只能靠文章里那个自由文本 book，改名要逐篇改 -->
     <string name="vol_title">卷</string>
     <string name="vol_title_lit">卷帙</string>
-    <string name="vol_empty">还没有卷。建一卷，文章才有地方归</string>
-    <string name="vol_empty_lit">尚无卷帙</string>
+    <string name="vol_empty">可直接写章，需要分卷时再添加。</string>
+    <string name="vol_empty_lit">可先成章，后分卷。</string>
     <string name="vol_new">新卷名</string>
     <string name="vol_new_lit">新卷之名</string>
     <string name="vol_add">新建</string>
@@ -1833,4 +1833,40 @@
     <string name="ed_reset_structure_lit">舍所拟而改原文乎？再拟或另计费。</string>
     <string name="ed_edit_source">修改原文</string>
     <string name="ed_edit_source_lit">改原文</string>
+    <string name="chapter_missing_event">原事件已移除或尚未同步，点此重选</string>
+    <string name="chapter_missing_cast">角色不可用</string>
+    <string name="chapter_cast_none">关联角色</string>
+    <string name="chapter_start">写一篇</string>
+    <string name="chapter_new">新章</string>
+    <string name="chapter_links">章节关联</string>
+    <string name="chapter_add_cast">选择角色</string>
+    <string name="chapter_from_event">加入事件参与者（%1$d 人）</string>
+    <string name="chapter_independent">独立文章</string>
+    <string name="chapter_missing_work">作品待确认</string>
+    <string name="chapter_volume">卷名（可留空）</string>
+    <string name="chapter_no_volume">不分卷</string>
+    <string name="chapter_plan">章纲（可选）</string>
+    <string name="chapter_plan_empty">点此补充章纲</string>
+    <string name="chapter_event_search">搜索事件或日期</string>
+    <string name="chapter_list">正文</string>
+    <string name="chapter_outlines">大纲</string>
+    <string name="chapter_stale">章节已变动或存在同步冲突，请核对后重试</string>
+    <string name="chapter_write_oc">为这个角色写一篇</string>
+    <string name="chapter_write_event">从这件事写起</string>
+    <string name="work_create">新建作品</string>
+    <string name="work_title">作品名</string>
+    <string name="work_settings">作品信息</string>
+    <string name="work_plan">全书总纲</string>
+    <string name="work_duplicate">当前企划已有同名作品</string>
+    <string name="work_search">搜索角色、事件、标题或正文</string>
+    <string name="work_shelf">我的作品</string>
+    <string name="work_hint">从角色或时间轴开始写，也可以新建作品，按卷章整理。原有文章保留在独立文章中。</string>
+    <string name="work_counts">%1$d 篇 · %2$d 字 · %3$d 篇已标时</string>
+    <string name="work_export_filtered">导出筛选结果</string>
+    <string name="chapter_chronology">角色时序</string>
+    <string name="chapter_all_cast">全部角色</string>
+    <string name="chapter_chronology_hint">按故事时间查看，未标时的章节排在最后。导出沿用原章序。</string>
+    <string name="chapter_title">标题（可稍后填写）</string>
+    <string name="chapter_same_day">同一时刻有多个事件。点下方日期可指定其中一个，未指定时会在同日各事件下显示。</string>
+    <string name="work_export_scope">按原章序导出 %1$d / %2$d 篇</string>
 </resources>
