@@ -535,6 +535,11 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveOc(oc: Oc) = saveGuarded(oc.id) { repo.saveOc(oc) }
 
+    internal fun createWorkOc(pid: String, workId: String, result: (String?) -> Unit) = scope.launch {
+        val id = if (pid == _currentProjectId.value) repo.createWorkOc(pid, workId) else null
+        result(id?.takeIf { pid == _currentProjectId.value })
+    }
+
     fun createOc(onCreated: (String) -> Unit) {
         val pid = _currentProjectId.value
         if (pid.isBlank()) return

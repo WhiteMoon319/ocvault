@@ -239,6 +239,17 @@ class VaultRepo(
 
     suspend fun deleteArticle(id: String) = items.tombstone(uid, id, nowMs())
 
+    internal suspend fun createWorkOc(pid: String, workId: String): String? = db.withTransaction {
+        val blank = Oc.blank(pid).copy(name = "")
+        if (!editDirectory(pid) { project ->
+                project.work(workId) ?: return@editDirectory null
+                project.editWork(workId) { it.withSource(false, blank.id, true) }
+                    .takeIf { blank.id in it.work(workId)?.ocIds.orEmpty() }
+            }) return@withTransaction null
+        saveOc(blank)
+        blank.id
+    }
+
     suspend fun getOc(id: String): Oc? = items.get(uid, id)?.let { decodeOc(it) }
 
     suspend fun getRelation(id: String): Relation? = items.get(uid, id)?.let { decodeRelation(it) }
