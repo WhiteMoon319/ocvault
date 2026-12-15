@@ -40,11 +40,7 @@ enum class Kind(val wire: String) {
      */
     Timeline("timeline"),
     /**
-     * 文章：正文 / 设定文 / 大纲。一条记录一篇，不拆章节表。
-     *
-     * 为什么不做「作品 → 章节」两层：第一版只需要「写东西的地方」，
-     * 加一层就要多一套 CRUD 和拖拽排序。用 [Article.book] 这个自由文本分组
-     * 就够用了 —— 真写起长篇，再从扁平升级成两层是一次数据迁移，不亏。
+     * 独立文章和作品章节共享同一种记录，角色与时间始终属于正文。
      */
     Article("article"),
 
@@ -105,6 +101,8 @@ data class Project(
      * 改名时一次性批量更新所有 `book == 旧名` 的文章，一致性由那次操作保证。
      */
     val volumes: List<Volume> = emptyList(),
+    /** 旧卷表只管理独立文章。作品内的卷以作品 ID 为边界。 */
+    val works: List<StoryWork> = emptyList(),
     val createdAt: Long = nowMs(),
     val updatedAt: Long = nowMs(),
 ) {
@@ -634,14 +632,17 @@ data class Article(
      * 用 book 或 category 表达这个关系，只能硬塞。
      */
     val tags: List<String> = emptyList(),
-    /** 所属作品（自由文本，用于分组）。空 = 未归类 */
+    /** 卷名。旧稿的自由分组保持原样，归属由 workId 单独指定。 */
     val book: String = "",
-    /** 同一作品内的顺序，越小越前 */
+    /** 同一作品、卷内的顺序，越小越前 */
     val order: Int = 0,
     val linkedOcIds: List<String> = emptyList(),
     val linkedWorldIds: List<String> = emptyList(),
-    /** 这段讲的是时间轴上哪一刻 */
+    /** 旧稿只有时刻。新稿选择具体事件后，时间以事件的当前日期为准。 */
     val stamp: Stamp? = null,
+    val eventId: String? = null,
+    val workId: String? = null,
+    val chapterOutline: String = "",
     val updatedAt: Long = nowMs(),
 ) {
     /** 字数：只数非空白字符，中英文都按「一个字」算 —— 这是作者关心的那个数 */
