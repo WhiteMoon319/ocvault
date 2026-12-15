@@ -652,38 +652,11 @@ fun ArticleEditScreen(
         )
     }
 
-    if (showExport) {
-        val ctx = androidx.compose.ui.platform.LocalContext.current
-        val exportOk = tr(R.string.art_export_ok)
-        val exportFail = tr(R.string.art_export_fail)
-        ExportDialog(
-            onPick = { kind ->
-                showExport = false
-                /* 标题当文件名，导的是这一篇 */
-                val base = safeName(a.title, "article")
-                val ok = when (kind) {
-                    "txt" -> saveBytes(
-                        ctx, "$base.txt", "text/plain", textOf(a).toByteArray(Charsets.UTF_8),
-                    )
-
-                    "docx" -> saveBytes(
-                        ctx,
-                        "$base.docx",
-                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                        docxOfAll(listOf(a)),
-                    )
-
-                    else -> saveMarkdown(ctx, "$base.md", markdownOf(a, ocs))
-                }
-                android.widget.Toast.makeText(
-                    ctx,
-                    if (ok) exportOk else exportFail,
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
-            },
-            onDismiss = { showExport = false },
-        )
-    }
+    val sendFile = articleExporter(vm.articleExport, safeName(a.title, "article"), listOf(a), ocs)
+    if (showExport) ExportDialog(
+        onPick = { kind -> showExport = false; sendFile(kind) },
+        onDismiss = { showExport = false },
+    )
 
     if (showCast) {
         val moment = links.moment(a)

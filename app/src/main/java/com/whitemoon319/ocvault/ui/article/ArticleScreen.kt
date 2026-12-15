@@ -59,7 +59,7 @@ internal fun WorkScreen(
     var editing by remember { mutableStateOf<Article?>(null) }
     var newVolume by remember { mutableStateOf(false) }
     var showVolumes by remember { mutableStateOf(false) }
-    var showExport by remember { mutableStateOf(false) }
+    var selection by remember { mutableStateOf<ExportSelection?>(null) }
     var outlineChapter by remember { mutableStateOf<Pair<Article, Boolean>?>(null) }
     var adding by remember { mutableStateOf(false) }
     var reverse by rememberSaveable { mutableStateOf(false) }
@@ -96,7 +96,7 @@ internal fun WorkScreen(
             add = { if (tab == WorkTab.Chapters) write("") else adding = true },
             search = { page = WorkTab.Chapters; searching = true }, manage = { showVolumes = true },
             details = { editWork = true }, filtered = exportList.size != articles.size,
-            export = if (exportList.isEmpty()) null else { { showExport = true } },
+            export = if (exportList.isEmpty()) null else { { selection = ExportSelection(activeOc, exportList) } },
             trash = onTrash, reverse = reverse, reverseOrder = { reverse = !reverse },
         )
         holder.SaveableStateProvider(tab.name) {
@@ -176,37 +176,17 @@ internal fun WorkScreen(
         )
     }
 
-    if (showExport) {
-        val ctx = androidx.compose.ui.platform.LocalContext.current
-        val exportOk = tr(R.string.art_export_ok)
-        val exportFail = tr(R.string.art_export_fail)
-        ExportDialog(
-            scopeLabel = tr(R.string.work_export_scope, exportList.size, articles.size),
-            onPick = { kind ->
-                showExport = false
-                /* 文件名带时间戳：连导两次不会互相覆盖 */
-                val base = safeName(work?.title.orEmpty(), "尺素寸心-文章合集") + "-${System.currentTimeMillis()}"
-                val ok = when (kind) {
-                    "txt" -> saveBytes(
-                        ctx, "$base.txt", "text/plain", textOfAll(exportList).toByteArray(Charsets.UTF_8),
-                    )
-
-                    "docx" -> saveBytes(
-                        ctx,
-                        "$base.docx",
-                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                        docxOfAll(exportList),
-                    )
-
-                    else -> saveMarkdown(ctx, "$base.md", markdownOfAll(exportList))
-                }
-                android.widget.Toast.makeText(
-                    ctx,
-                    if (ok) exportOk else exportFail,
-                    android.widget.Toast.LENGTH_SHORT,
-                ).show()
-            },
-            onDismiss = { showExport = false },
+    val send = articleExporter(vm.articleExport, safeName(work?.title.orEmpty(), "尺素寸心-文章合集") + "-${System.currentTimeMillis()}",
+        selection?.chapters.orEmpty())
+    selection?.let { original ->
+        val changed = original != ExportSelection(activeOc, exportList)
+        if (changed) OcDialog(onDismissRequest = { selection = null },
+            text = { Text(tr(R.string.export_changed)) },
+            confirmButton = { TextButton(tr(R.string.label_close), onClick = { selection = null }) })
+        else ExportDialog(
+            scopeLabel = tr(R.string.work_export_scope, original.chapters.size, articles.size),
+            onPick = { kind -> selection = null; send(kind) },
+            onDismiss = { selection = null },
         )
     }
 }

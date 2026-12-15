@@ -5,7 +5,7 @@ import com.whitemoon319.ocvault.data.model.Oc
 
 /*
  * 文章的 Markdown 导出：单篇（markdownOf）、整部（markdownOfAll）、
- * 写进「下载/尺素寸心」（saveMarkdown）、文件名清洗（safeName）。
+ * 写进「下载/尺素寸心」、文件名清洗（safeName）。
  *
  * ── 为什么放在一处 ──────────────────────────────────────────
  *
@@ -17,16 +17,6 @@ import com.whitemoon319.ocvault.data.model.Oc
  */
 
 /* ───────────────────────── 导出 ───────────────────────── */
-
-/**
- * 写成 .md 放进「下载/尺素寸心」。
- *
- * 走 MediaStore 的 `RELATIVE_PATH` + `IS_PENDING`，和关系图导出 PNG 同一套路，
- * 不需要任何存储权限。代价是 Android 10 以下没这两个字段 —— 那里返回 false，
- * 上层提示一句。为两代老系统给所有新系统用户加一个授权框，不划算。
- */
-internal fun saveMarkdown(ctx: android.content.Context, name: String, text: String): Boolean =
-    saveBytes(ctx, name, "text/markdown", text.toByteArray(Charsets.UTF_8))
 
 internal fun safeName(s: String, fallback: String): String {
     val t = s.replace(Regex("[\\\\/:*?\"<>|\r\n\t]"), "_").trim().take(40)

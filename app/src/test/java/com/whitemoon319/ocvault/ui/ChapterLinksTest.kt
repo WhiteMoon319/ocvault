@@ -3,6 +3,7 @@ package com.whitemoon319.ocvault.ui
 import com.whitemoon319.ocvault.data.model.*
 import com.whitemoon319.ocvault.data.repo.changeVolume
 import com.whitemoon319.ocvault.data.repo.reorderedArticles
+import com.whitemoon319.ocvault.ui.article.ExportSelection
 import com.whitemoon319.ocvault.ui.article.ArticleMentions
 import com.whitemoon319.ocvault.ui.article.matchesChapter
 import kotlinx.serialization.encodeToString
@@ -169,5 +170,13 @@ class ChapterLinksTest {
         assertEquals(listOf(edited, latest.plans.last()), latest.applyDraft(base, draft)?.plans)
         assertNull(base.copy(plans = listOf(two)).applyDraft(base, draft))
         assertNull(base.copy(clues = listOf(clue.copy(text = "remote"))).applyDraft(base, base.copy(clues = emptyList())))
+    }
+
+    @Test fun exportSelectionTracksIdentityContentsAndOrder() {
+        val selected = ExportSelection("du", listOf(first))
+        assertNotEquals(selected, ExportSelection(null, listOf(first)))
+        assertNotEquals(selected, ExportSelection(null, listOf(first, second)))
+        assertNotEquals(selected, selected.copy(chapters = listOf(first.copy(body = "新稿"))))
+        assertNotEquals(ExportSelection(null, listOf(first, second)), ExportSelection(null, listOf(second, first)))
     }
 }

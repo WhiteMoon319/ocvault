@@ -160,7 +160,7 @@ private val DOCX_STYLES =
 /**
  * 写任意字节到「下载/尺素寸心」。
  *
- * 和 [saveMarkdown] 走同一套 MediaStore 流程，只是 body 换成 ByteArray ——
+ * 和 Markdown 走同一套 MediaStore 流程，只是 body 换成 ByteArray ——
  * docx 是二进制，不能当字符串写。
  */
 internal fun saveBytes(
