@@ -154,3 +154,32 @@ internal fun Timeline.replaceWorkEvent(original: TimelineEvent?, next: TimelineE
     val result = if (original == null) events + changed else events.map { if (it.id == next.id) changed else it }
     return copy(events = result, updatedAt = nowMs())
 }
+
+/** Apply a local edit only where the corresponding saved value still matches its baseline. */
+internal fun StoryWork.applyDraft(base: StoryWork, draft: StoryWork): StoryWork? {
+    if (id != base.id || id != draft.id) return null
+    fun <T> field(old: T, new: T, current: T): T? = when {
+        old == new -> current
+        current == old || current == new -> new
+        else -> null
+    }
+    fun <T> entries(old: List<T>, new: List<T>, current: List<T>, key: (T) -> String): List<T>? {
+        val before = old.associateBy(key)
+        val after = new.associateBy(key)
+        val live = current.associateBy(key)
+        val changed = (before.keys + after.keys).filter { before[it] != after[it] }.toSet()
+        if (changed.any { live[it] != before[it] && live[it] != after[it] }) return null
+        return current.mapNotNull { if (key(it) in changed) after[key(it)] else it } +
+            new.filter { key(it) in changed && key(it) !in live }
+    }
+    return copy(
+        title = field(base.title, draft.title, title) ?: return null,
+        synopsis = field(base.synopsis, draft.synopsis, synopsis) ?: return null,
+        outline = field(base.outline, draft.outline, outline) ?: return null,
+        volumes = field(base.volumes, draft.volumes, volumes) ?: return null,
+        ocIds = field(base.ocIds, draft.ocIds, ocIds) ?: return null,
+        eventIds = field(base.eventIds, draft.eventIds, eventIds) ?: return null,
+        plans = entries(base.plans, draft.plans, plans) { it.id } ?: return null,
+        clues = entries(base.clues, draft.clues, clues) { it.id } ?: return null,
+    )
+}

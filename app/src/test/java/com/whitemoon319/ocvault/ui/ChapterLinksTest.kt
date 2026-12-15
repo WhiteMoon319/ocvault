@@ -149,4 +149,25 @@ class ChapterLinksTest {
         assertNull(saved.replaceWorkEvent(meeting, null))
         assertNull(saved.replaceWorkEvent(meeting, meeting.copy(title = "旧稿")))
     }
+
+    @Test fun workDraftMergesUnrelatedEditsButRejectsSameFieldChanges() {
+        val latest = work.copy(ocIds = listOf("du"))
+        val draft = work.copy(outline = "海潮")
+        assertEquals(latest.copy(outline = "海潮"), latest.applyDraft(work, draft))
+        assertNull(latest.copy(outline = "灯塔").applyDraft(work, draft))
+        assertNull(other.applyDraft(work, draft))
+    }
+
+    @Test fun planAndClueMergesProtectConcurrentChangesAndDeletions() {
+        val one = WorkPlan(title = "A")
+        val two = WorkPlan(title = "B")
+        val clue = WorkClue(title = "C")
+        val base = work.copy(plans = listOf(one, two), clues = listOf(clue))
+        val latest = base.copy(plans = listOf(one, two.copy(text = "remote")))
+        val edited = one.copy(text = "local")
+        val draft = base.copy(plans = listOf(edited, two))
+        assertEquals(listOf(edited, latest.plans.last()), latest.applyDraft(base, draft)?.plans)
+        assertNull(base.copy(plans = listOf(two)).applyDraft(base, draft))
+        assertNull(base.copy(clues = listOf(clue.copy(text = "remote"))).applyDraft(base, base.copy(clues = emptyList())))
+    }
 }
