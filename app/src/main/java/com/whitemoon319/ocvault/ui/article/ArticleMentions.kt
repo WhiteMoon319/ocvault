@@ -5,6 +5,7 @@ import com.whitemoon319.ocvault.data.model.Oc
 
 /** 手写引用只认同企划的唯一姓名。重名由选择器直接记录 ID。 */
 internal class ArticleMentions(ocs: List<Oc>, projectId: String) {
+    private val byId = ocs.filter { it.projectId == projectId }.associateBy { it.id }
     private val byName = ocs.filter { it.projectId == projectId && it.name.isNotBlank() }
         .groupBy { it.name }
     private val names = byName.keys.sortedByDescending { it.length }.groupBy { it.first() }
@@ -24,6 +25,13 @@ internal class ArticleMentions(ocs: List<Oc>, projectId: String) {
         val linked = article.linkedOcIds.toMutableSet()
         forEachMention(article.body) { _, name -> byName[name]?.singleOrNull()?.let { linked.add(it.id) } }
         return article.copy(linkedOcIds = linked.toList())
+    }
+
+    fun confirmLinks(original: Article, draft: Article): Article {
+        val removed = original.linkedOcIds - draft.linkedOcIds.toSet()
+        return removed.fold(draft) { result, id ->
+            byId[id]?.let { unlink(result, it) } ?: result
+        }
     }
 
     fun unlink(article: Article, oc: Oc): Article {
