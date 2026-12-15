@@ -10,6 +10,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.AutoStories
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,8 +44,16 @@ internal fun WorkShelf(
     val links = remember(timeline) { ChapterTimeline(timeline) }
     val names = remember(people) { people.associate { it.id to it.name } }
     val shelves = remember(articles) { articles.groupBy { it.workId } }
-    var newWork by remember { mutableStateOf(false) }
-    var newArticle by remember { mutableStateOf<Article?>(null) }
+    var newWork by rememberSaveable { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var pending by rememberSaveable { mutableStateOf<String?>(null) }
+    val created = project.work(pending)
+    LaunchedEffect(created?.id) {
+        if (created != null) {
+            pending = null
+            onSelect(created.id)
+        }
+    }
     var stats by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     val hits = remember(articles, query, names, links, project) {
@@ -51,14 +63,19 @@ internal fun WorkShelf(
     val bottom = LocalFloatingBarInset.current
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = { OcTopAppBar(title = tr(R.string.tab_articles), subtitle = project.name,
-            actions = { TextButton(tr(R.string.work_create), onClick = { newWork = true }) }) },
+        topBar = { OcTopAppBar(title = tr(R.string.work_shelf), subtitle = project.name,
+            actions = {
+                IconButton(onClick = { searching = !searching; query = "" }) {
+                    Icon(if (searching) Icons.Outlined.Close else Icons.Outlined.Search,
+                        tr(if (searching) R.string.label_close else R.string.work_search))
+                }
+            }) },
         floatingActionButton = {
             OcExtendedFab(
                 modifier = Modifier.padding(bottom = bottom),
-                onClick = { newArticle = Article(projectId = project.id) },
+                onClick = { newWork = true },
                 icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = { Text(tr(R.string.chapter_start)) },
+                text = { Text(tr(R.string.work_create)) },
             )
         },
     ) { pad ->
@@ -66,7 +83,7 @@ internal fun WorkShelf(
             contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = bottom + Spacing.fabClearance),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             if (logs.isNotEmpty()) item { WritingSummary(logs) { stats = true } }
-            item {
+            if (searching) item {
                 TextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
                     label = tr(R.string.work_search), useLabelAsPlaceholder = true,
                     trailingIcon = if (query.isBlank()) null else {
@@ -74,7 +91,13 @@ internal fun WorkShelf(
                     })
             }
             if (query.isNotBlank()) {
-                if (hits.isEmpty()) item { Text(tr(R.string.art_no_match)) }
+                val books = project.works.filter {
+                    it.title.contains(query.trim(), true) || it.synopsis.contains(query.trim(), true)
+                }
+                items(books, key = { "work-" + it.id }) { w ->
+                    WorkCard(w.title, shelves[w.id].orEmpty(), names, w.synopsis) { onSelect(w.id) }
+                }
+                if (hits.isEmpty() && books.isEmpty()) item { Text(tr(R.string.art_no_match)) }
                 items(hits, key = { it.id }) { a ->
                     Column(Modifier.fillMaxWidth().clickable { onOpen(a.id) }.padding(vertical = Spacing.sm)) {
                         Text(a.pathIn(project).ifBlank { tr(R.string.chapter_independent) },
@@ -84,19 +107,30 @@ internal fun WorkShelf(
                     }
                 }
             } else {
-                item {
-                    Text(tr(R.string.work_shelf), style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.padding(top = Spacing.md))
-                }
                 if (project.works.isEmpty()) item {
-                    Text(tr(R.string.work_hint), style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(Modifier.fillMaxWidth().padding(vertical = 40.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        Icon(Icons.Outlined.AutoStories, null, Modifier.size(52.dp), tint = MaterialTheme.colorScheme.primary)
+                        Text(tr(R.string.work_empty), style = MaterialTheme.typography.titleMedium)
+                        Text(tr(R.string.work_hint), style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
                 items(project.works, key = { it.id }) { work ->
-                    WorkCard(work.title, shelves[work.id].orEmpty(), names) { onSelect(work.id) }
+                    WorkCard(work.title, shelves[work.id].orEmpty(), names, work.synopsis) { onSelect(work.id) }
                 }
                 item {
-                    WorkCard(tr(R.string.chapter_independent), shelves[null].orEmpty(), names) { onSelect(null) }
+                    HorizontalDivider(Modifier.padding(top = Spacing.lg))
+                    Row(Modifier.fillMaxWidth().clickable { onSelect(null) }.padding(vertical = Spacing.lg),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(tr(R.string.chapter_independent), style = MaterialTheme.typography.titleSmall)
+                            Text(tr(R.string.work_loose, shelves[null].orEmpty().size),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(Icons.Outlined.ChevronRight, null)
+                    }
                 }
                 shelves.keys.filterNotNull().filter { project.work(it) == null }.forEach { id ->
                     item { WorkCard(tr(R.string.chapter_missing_work), shelves[id].orEmpty(), names) { onSelect(id) } }
@@ -105,12 +139,23 @@ internal fun WorkShelf(
         }
     }
     if (stats) WritingStatsDialog(logs) { stats = false }
-    if (newWork) WorkDialog(project, null, { newWork = false }) { vm.saveWork(project.id, it) }
-    newArticle?.let { NewChapterDialog(vm, it, { newArticle = null }, onOpen) }
+    if (newWork) {
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val duplicate = tr(R.string.work_duplicate)
+        WorkDialog(project, null, { newWork = false }) { work ->
+            pending = work.id
+            vm.createWork(project.id, work) { ok ->
+                if (!ok) {
+                    pending = null
+                    android.widget.Toast.makeText(ctx, duplicate, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
 }
 
 @Composable
-private fun WorkCard(title: String, chapters: List<Article>, names: Map<String, String>, open: () -> Unit) {
+private fun WorkCard(title: String, chapters: List<Article>, names: Map<String, String>, synopsis: String = "", open: () -> Unit) {
     val cast = remember(chapters, names) {
         chapters.flatMap { it.linkedOcIds }.distinct().mapNotNull { names[it] }.filter { it.isNotBlank() }
     }
@@ -120,19 +165,21 @@ private fun WorkCard(title: String, chapters: List<Article>, names: Map<String, 
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
+            if (synopsis.isNotBlank()) Text(synopsis, style = MaterialTheme.typography.bodyMedium,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(tr(R.string.work_counts, chapters.size, stats.first, stats.second),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (cast.isNotEmpty()) Text(cast.joinToString("、"), style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text("›", style = MaterialTheme.typography.titleLarge)
+        Icon(Icons.Outlined.ChevronRight, null)
     }
 }
 
 @Composable
 internal fun WorkDialog(project: Project, work: StoryWork?, dismiss: () -> Unit, save: (StoryWork) -> Unit) {
-    var title by remember { mutableStateOf(work?.title.orEmpty()) }
-    var outline by remember { mutableStateOf(work?.outline.orEmpty()) }
+    var title by rememberSaveable { mutableStateOf(work?.title.orEmpty()) }
+    var synopsis by rememberSaveable { mutableStateOf(work?.synopsis.orEmpty()) }
     val duplicate = project.works.any { it.id != work?.id && it.title == title.trim() }
     OcDialog(
         onDismissRequest = dismiss,
@@ -141,13 +188,15 @@ internal fun WorkDialog(project: Project, work: StoryWork?, dismiss: () -> Unit,
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 TextField(title, { title = it }, Modifier.fillMaxWidth(), label = tr(R.string.work_title), singleLine = true)
                 if (duplicate) Text(tr(R.string.work_duplicate), color = MaterialTheme.colorScheme.error)
-                TextField(outline, { outline = it }, Modifier.fillMaxWidth(), label = tr(R.string.work_plan),
+                TextField(synopsis, { synopsis = it }, Modifier.fillMaxWidth(), label = tr(R.string.work_synopsis),
                     minLines = 3, maxLines = 8)
+                if (work == null) Text(tr(R.string.work_create_hint), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
         confirmButton = {
-            TextButton(tr(R.string.ans_save), enabled = title.isNotBlank() && !duplicate, onClick = {
-                save((work ?: StoryWork(title = title.trim())).copy(title = title.trim(), outline = outline))
+            TextButton(tr(if (work == null) R.string.work_enter else R.string.ans_save), enabled = title.isNotBlank() && !duplicate, onClick = {
+                save((work ?: StoryWork(title = title.trim())).copy(title = title.trim(), synopsis = synopsis))
                 dismiss()
             })
         },

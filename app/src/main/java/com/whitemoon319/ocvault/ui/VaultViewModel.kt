@@ -31,6 +31,7 @@ import com.whitemoon319.ocvault.data.model.Volume
 import com.whitemoon319.ocvault.data.model.StoryWork
 import com.whitemoon319.ocvault.data.model.withVolumes
 import com.whitemoon319.ocvault.data.model.withWork
+import com.whitemoon319.ocvault.data.model.editWork
 import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.WritingLog
 import com.whitemoon319.ocvault.data.model.newId
@@ -448,8 +449,13 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveProject(project: Project) = saveGuarded(project.id) { repo.saveProject(project) }
 
-    fun saveWork(projectId: String, work: StoryWork) = saveGuarded(projectId) {
-        repo.editDirectory(projectId) { it.withWork(work) }
+    fun createWork(projectId: String, work: StoryWork, onResult: (Boolean) -> Unit) = saveGuarded(projectId) {
+        val saved = repo.editDirectory(projectId) { it.withWork(work) }
+        if (projectId == _currentProjectId.value) onResult(saved)
+    }
+
+    fun editWork(projectId: String, id: String, edit: (StoryWork) -> StoryWork) = saveGuarded(projectId) {
+        repo.editDirectory(projectId) { project -> project.editWork(id, edit) }
     }
 
     fun saveVolumes(projectId: String, workId: String?, list: List<Volume>) = saveGuarded(projectId) {
