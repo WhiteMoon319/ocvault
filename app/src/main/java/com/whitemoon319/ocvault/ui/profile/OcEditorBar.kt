@@ -1,11 +1,11 @@
 package com.whitemoon319.ocvault.ui.profile
 import androidx.compose.foundation.background
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Undo
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Undo
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +31,7 @@ internal fun OcEditorBar(
     TopAppBar(
         navigationIcon = {
             IconButton(onClick = onBack) {
-                Icon(Icons.Outlined.ArrowBack, contentDescription = tr(R.string.ed_back))
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = tr(R.string.ed_back))
             }
         },
         title = name.ifBlank { tr(R.string.ed_untitled) },
@@ -45,7 +45,7 @@ internal fun OcEditorBar(
              */
             IconButton(onClick = undoLast, enabled = canUndo) {
                 Icon(
-                    Icons.Outlined.Undo,
+                    Icons.AutoMirrored.Outlined.Undo,
                     contentDescription = tr(R.string.ed_undo),
                     tint = if (canUndo) {
                         MaterialTheme.colorScheme.onSurface
@@ -75,7 +75,7 @@ internal fun OcEditorBar(
              */
             IconButton(onClick = onBiography) {
                 Icon(
-                    Icons.Outlined.MenuBook,
+                    Icons.AutoMirrored.Outlined.MenuBook,
                     contentDescription = tr(R.string.biog_generate),
                 )
             }
