@@ -1,10 +1,11 @@
 package com.whitemoon319.ocvault.ui.appearance
 
+import androidx.core.content.edit
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
-import android.media.ExifInterface
+import androidx.exifinterface.media.ExifInterface
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -190,8 +191,10 @@ object Backdrop {
                     } finally {
                         tmp.delete()
                     }
-                    prefs(ctx).edit().putString(KEY_IMAGE, dst.absolutePath)
-                        .putBoolean(KEY_ENABLED, true).apply()
+                    prefs(ctx).edit {
+                        putString(KEY_IMAGE, dst.absolutePath)
+                        putBoolean(KEY_ENABLED, true)
+                    }
                     _enabled.value = true
                     _hasImage.value = true
                     _image.value = decodeScaled(dst)
@@ -202,36 +205,36 @@ object Backdrop {
 
     fun clearImage(ctx: Context) {
         File(ctx.filesDir, "$DIR/$FILE").delete()
-        prefs(ctx).edit().remove(KEY_IMAGE).apply()
+        prefs(ctx).edit { remove(KEY_IMAGE) }
         _hasImage.value = false
         _image.value = null
     }
 
     fun setEnabled(ctx: Context, on: Boolean) {
-        prefs(ctx).edit().putBoolean(KEY_ENABLED, on).apply()
+        prefs(ctx).edit { putBoolean(KEY_ENABLED, on) }
         _enabled.value = on
     }
 
     fun setBlur(ctx: Context, v: Float) {
         val clamped = v.coerceIn(0f, 1f)
-        prefs(ctx).edit().putFloat(KEY_BLUR, clamped).apply()
+        prefs(ctx).edit { putFloat(KEY_BLUR, clamped) }
         _blur.value = clamped
     }
 
     fun setScrim(ctx: Context, v: Float) {
         val clamped = v.coerceIn(0f, MAX_SCRIM)
-        prefs(ctx).edit().putFloat(KEY_SCRIM, clamped).apply()
+        prefs(ctx).edit { putFloat(KEY_SCRIM, clamped) }
         _scrim.value = clamped
     }
 
     fun setImageAlpha(ctx: Context, v: Float) {
         val clamped = v.coerceIn(0f, 1f)
-        prefs(ctx).edit().putFloat(KEY_IMAGE_ALPHA, clamped).apply()
+        prefs(ctx).edit { putFloat(KEY_IMAGE_ALPHA, clamped) }
         _imageAlpha.value = clamped
     }
 
     fun setMonet(ctx: Context, on: Boolean) {
-        prefs(ctx).edit().putBoolean(KEY_MONET, on).apply()
+        prefs(ctx).edit { putBoolean(KEY_MONET, on) }
         _monet.value = on
     }
 
@@ -241,7 +244,7 @@ object Backdrop {
         val f = path?.let { File(it) }
         if (f == null || !f.isFile) {
             /* 文件被清掉（清数据、换设备）就当没设过，不留一个指向空文件的假状态 */
-            if (path != null) prefs(ctx).edit().remove(KEY_IMAGE).apply()
+            if (path != null) prefs(ctx).edit { remove(KEY_IMAGE) }
             _hasImage.value = false
             _image.value = null
             return@withContext
@@ -264,8 +267,7 @@ object Backdrop {
     /**
      * 按 EXIF 的 Orientation 把位图摆正。
      *
-     * 用平台自带的 `android.media.ExifInterface`（API 24+ 可构造于文件路径），
-     * 不引 androidx.exifinterface —— 只读一个字段，不值得多一条依赖。
+     * 背景图与头像共用 AndroidX 的方向解析。
      */
     private fun orientByExif(path: String, src: Bitmap): Bitmap = runCatching {
         val orientation = ExifInterface(path)
