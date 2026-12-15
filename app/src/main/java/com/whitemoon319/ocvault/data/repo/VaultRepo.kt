@@ -163,11 +163,13 @@ class VaultRepo(
     suspend fun getArticle(id: String): Article? =
         items.get(uid, id)?.takeIf { !it.deleted }?.let { decodeArticle(it) }
 
-    internal suspend fun editDirectory(projectId: String, edit: (Project) -> Project) = db.withTransaction {
+    internal suspend fun editDirectory(projectId: String, edit: (Project) -> Project): Boolean = db.withTransaction {
         val project = items.get(uid, projectId)?.takeIf { !it.deleted && it.kind == Kind.Project.wire }
-            ?.let(::decodeProject) ?: return@withTransaction
+            ?.let(::decodeProject) ?: return@withTransaction false
         val next = edit(project)
-        if (next != project) saveProject(next)
+        if (next == project) return@withTransaction false
+        saveProject(next)
+        true
     }
 
     /** 从当前数据库而非筛选后的列表决定末尾位置。 */
