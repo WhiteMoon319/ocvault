@@ -67,6 +67,9 @@ import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.data.model.Article
+import com.whitemoon319.ocvault.data.model.ChapterTimeline
+import com.whitemoon319.ocvault.data.model.TimelineMath
+import com.whitemoon319.ocvault.data.model.pathIn
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.text.outlineOf
@@ -103,6 +106,7 @@ fun ArticleEditScreen(
     var draft by remember(id) { mutableStateOf<Article?>(null) }
     var loaded by remember(id) { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var showChapter by rememberSaveable(id) { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
     var showMention by remember { mutableStateOf(false) }
     /*
@@ -116,7 +120,7 @@ fun ArticleEditScreen(
     var showCast by remember { mutableStateOf(false) }
     var findQ by remember { mutableStateOf("") }
     var replaceQ by remember { mutableStateOf("") }
-    var findIndex by remember { mutableStateOf(0) }
+    var findIndex by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     /*
      * 正文用 TextFieldValue 而不是 String：@ 引用要「插在光标处」，
      * 拿不到 selection 就只能追加到末尾，那没法用。
@@ -144,7 +148,7 @@ fun ArticleEditScreen(
      */
     val copySuffix = tr(R.string.art_copy_suffix)
 
-    /* 时间轴：文章挂在它的某个事件上，见 ArticleInfoDialog 里的「讲的是哪一刻」 */
+    /* 时间轴：文章挂在它的某个事件上，见 ChapterDialog 里的「讲的是哪一刻」 */
     val timeline by vm.timeline.collectAsStateWithLifecycle()
 
     /* 目录每次正文变了重扫：一万字扫一遍是毫秒级，比维护一份「脏了没」便宜 */
@@ -218,14 +222,10 @@ fun ArticleEditScreen(
         editBody(TextFieldValue(next))
         findIndex = 0
     }
-    /*
-     * 全部文章只用来收集「这本书叫什么」—— 作品和分类都是自由文本，
-     * 已有的值就是最好的候选，不用另外维护一张字典表。
-     */
-    val allArticles by vm.allArticles.collectAsStateWithLifecycle()
-    val books = remember(allArticles) {
-        allArticles.map { it.book.trim() }.filter { it.isNotBlank() }.distinct().sorted()
-    }
+    val project by vm.currentProject.collectAsStateWithLifecycle()
+    val allArticles by vm.articles.collectAsStateWithLifecycle()
+    val links = remember(timeline) { ChapterTimeline(timeline) }
+    val names = remember(ocs) { ocs.associate { it.id to it.name } }
     val cats = remember(allArticles) {
         allArticles.map { it.category.trim() }.filter { it.isNotBlank() }.distinct().sorted()
     }
@@ -326,6 +326,16 @@ fun ArticleEditScreen(
         },
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
+            val path = a.pathIn(project)
+            Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg),
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).clickable { showChapter = true }) {
+                    if (path.isNotBlank()) Text(path, style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    ChapterLinks(a, timeline, links, names)
+                }
+                OcTextButtonEx(tr(R.string.chapter_links), onClick = { showChapter = true })
+            }
             /* ── 标题 ── */
             val titleStyle = MaterialTheme.typography.headlineSmall.copy(
                 color = MaterialTheme.colorScheme.onSurface,
@@ -549,11 +559,22 @@ fun ArticleEditScreen(
         }
     }
 
+    if (showChapter) {
+        project?.takeIf { it.id == a.projectId }?.let { owner ->
+            ChapterDialog(mentions.resolve(a), owner, allArticles, timeline, ocs, false,
+                onDismiss = { showChapter = false }) { next ->
+                if (next.body != field.text) {
+                    editBody(TextFieldValue(next.body, TextRange(field.selection.start.coerceIn(0, next.body.length))))
+                }
+                draft = next
+                showChapter = false
+                submit(next)
+            }
+        }
+    }
     if (showInfo) {
         ArticleInfoDialog(
             article = remember(a, mentions) { mentions.resolve(a) },
-            ocs = ocs,
-            books = books,
             cats = cats,
             indent = settings.articleIndent,
             fontScale = settings.articleFontScale,
@@ -564,22 +585,6 @@ fun ArticleEditScreen(
                 showInfo = false
                 vm.duplicateArticle(id, copySuffix, snapshot = draft?.let { mentions.resolve(it) })
             },
-            onUnlink = { oc ->
-                val d = draft
-                if (d != null) {
-                    val unlinked = mentions.unlink(d, oc)
-                    if (unlinked.body != d.body) {
-                        editBody(TextFieldValue(
-                            unlinked.body,
-                            TextRange(field.selection.start.coerceIn(0, unlinked.body.length)),
-                        ))
-                    }
-                    draft = unlinked
-                }
-                showInfo = false
-            },
-            eras = timeline.eras,
-            events = timeline.events,
             worlds = worlds,
         )
     }
@@ -681,9 +686,11 @@ fun ArticleEditScreen(
     }
 
     if (showCast) {
+        val moment = links.moment(a)
+        val cast = remember(ocs, timeline, moment) { TimelineMath.castAt(ocs, timeline, moment) }
         CastDialog(
-            article = remember(a, mentions) { mentions.resolve(a) },
-            ocs = ocs,
+            article = mentions.resolve(a).copy(stamp = moment),
+            ocs = cast,
             worlds = worlds,
             eras = timeline.eras,
             onOpenOc = onOpenOc,
