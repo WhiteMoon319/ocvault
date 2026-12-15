@@ -84,4 +84,28 @@ class ConflictMergeTest {
         assertTrue(!ConflictMerge.allowsFieldMerge("knowledge"))
         assertTrue(ConflictMerge.allowsFieldMerge("oc"))
     }
+
+    @Test fun workDirectoryCanBeSelectedWithoutMixingArrayIndices() {
+        val mine = """{"name":"a","works":[{"id":"w","outline":"NEW"}]}"""
+        val theirs = """{"name":"b","works":[{"id":"w","outline":"OLD"}]}"""
+        val keys = ConflictMerge.choices(mine, theirs).map { it.key }.toSet()
+        assertEquals(setOf("/works", "/name"), keys)
+        assertJson(mine, ConflictMerge.merge(mine, theirs, keys))
+        assertJson(theirs, ConflictMerge.merge(mine, theirs, emptySet()))
+    }
+
+    @Test fun chapterPlacementAndEventCannotBeSplitEvenAgainstAnOldClient() {
+        val mine = """{"workId":"w","book":"V","order":2,"eventId":"E","stamp":{"year":2},"linkedOcIds":["a"]}"""
+        val theirs = """{"book":"legacy","order":1,"stamp":{"year":1},"linkedOcIds":["b"]}"""
+        val keys = ConflictMerge.choices(mine, theirs).map { it.key }.toSet()
+        assertEquals(setOf("/workId", "/eventId", "/linkedOcIds"), keys)
+        assertJson(mine, ConflictMerge.merge(mine, theirs, keys))
+        assertJson(theirs, ConflictMerge.merge(mine, theirs, setOf("/book", "/stamp/year")))
+        assertJson(theirs, ConflictMerge.merge(theirs, mine, keys))
+    }
+
+    @Test fun unavailableSideDoesNotBreakTheConflictDialog() {
+        assertTrue(ConflictMerge.choices("", server).isEmpty())
+        assertTrue(ConflictMerge.choices(local, "null").isEmpty())
+    }
 }

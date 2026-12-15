@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -150,8 +151,7 @@ private fun ConflictBlock(
         }
 
         /*
-         * 逐字段选。只有「可逐项选的差异」才出来 —— 数组整组切换那种
-         * （fields / tags）不在这里，理由见 ConflictMerge 的注释。
+         * 章节关联按组显示，避免跨设备拼接出失效的引用。
          */
         val choices = remember(c) {
             if (ConflictMerge.allowsFieldMerge(c.kind)) ConflictMerge.choices(c.localPayload, c.serverPayload)
@@ -222,7 +222,6 @@ private fun MergePicks(
 ) {
     /* key → 是否取本地值 */
     var picks by remember(c) { mutableStateOf(emptySet<String>()) }
-    val shown = choices.take(6)
 
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
@@ -230,24 +229,31 @@ private fun MergePicks(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.primary,
         )
-        shown.forEach { ch ->
+        choices.forEach { ch ->
             val localOn = ch.key in picks
             Row(
                 Modifier.fillMaxWidth().padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    ch.label,
+                    when (ch.key) {
+                        "/works" -> tr(R.string.work_shelf)
+                        "/workId" -> tr(R.string.chapter_directory_group)
+                        "/eventId" -> tr(R.string.art_moment)
+                        "/linkedOcIds" -> tr(R.string.work_cast)
+                        "/chapterOutline" -> tr(R.string.chapter_plan)
+                        else -> ch.label
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.width(56.dp),
-                    maxLines = 1,
+                    modifier = Modifier.width(72.dp),
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
                 SideValue(
                     text = ch.serverValue,
                     selected = !localOn,
-                    modifier = Modifier.weight(1f).clickable {
+                    modifier = Modifier.weight(1f).selectable(!localOn) {
                         picks = picks - ch.key
                     },
                 )
@@ -255,18 +261,11 @@ private fun MergePicks(
                 SideValue(
                     text = ch.localValue,
                     selected = localOn,
-                    modifier = Modifier.weight(1f).clickable {
+                    modifier = Modifier.weight(1f).selectable(localOn) {
                         picks = picks + ch.key
                     },
                 )
             }
-        }
-        if (choices.size > shown.size) {
-            Text(
-                tr(R.string.conf_merge_more, choices.size - shown.size),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.outline,
-            )
         }
         TextButton(tr(R.string.conf_merge_apply), onClick = { onMerge(c, ConflictMerge.merge(c.localPayload, c.serverPayload, picks)) },)
     }

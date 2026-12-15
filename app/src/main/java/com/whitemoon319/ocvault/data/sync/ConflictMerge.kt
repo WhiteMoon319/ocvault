@@ -2,6 +2,7 @@ package com.whitemoon319.ocvault.data.sync
 
 import com.whitemoon319.ocvault.data.model.Kind
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 
@@ -26,9 +27,8 @@ import kotlinx.serialization.json.contentOrNull
  * `PayloadDelta.normalizeArrays` 不解决这个 —— 它只把索引重编号成连续的，
  * 服务于「同一台设备的版本回滚」，那个场景下索引是稳定的。
  *
- * 所以这里只让**顶层标量字段**逐项选（name / subtitle / role / 简介……），
- * 数组（fields / tags / linkedOcIds）整体二选一。宁可少给一点自由，
- * 也不要在用户不知情的情况下把字段错位合并。
+ * 普通字段按路径选取。作品表、章节归属和卷序、事件和时刻、关联角色分别整组选择。
+ * 未提供分组的数组仍沿用服务端内容，不能按索引拼接。
  */
 object ConflictMerge {
     // 认知正文、来源摘要和时间区间必须整体选择。
@@ -73,6 +73,22 @@ object ConflictMerge {
     private fun hasArrayIndex(path: String): Boolean =
         path.split('/').any { it.toIntOrNull() != null }
 
+    // Treat related fields as a unit, including absent fields on pre-bookshelf clients.
+    private val writingGroups = listOf(
+        listOf("works"),
+        listOf("workId", "book", "order"),
+        listOf("eventId", "stamp"),
+        listOf("linkedOcIds"),
+    )
+
+    private fun objectOrNull(payload: String) =
+        runCatching { json.parseToJsonElement(payload) as? JsonObject }.getOrNull()
+
+    private fun groups(left: JsonObject, right: JsonObject) =
+        writingGroups.filter { it.first() in left || it.first() in right }
+
+    private fun JsonObject.group(keys: List<String>) = JsonObject(filterKeys { it in keys })
+
     /**
      * 列出可逐项选择的差异。
      *
@@ -82,9 +98,19 @@ object ConflictMerge {
         val lf = PayloadDelta.flat(local)
         val sf = PayloadDelta.flat(server)
 
-        return (lf.keys + sf.keys)
+        val left = objectOrNull(local) ?: return emptyList()
+        val right = objectOrNull(server) ?: return emptyList()
+        val groups = groups(left, right)
+        val grouped = groups.flatten().toSet()
+        val whole = groups.mapNotNull { keys ->
+            val l = left.group(keys)
+            val r = right.group(keys)
+            val key = "/" + keys.first()
+            if (l == r) null else FieldChoice(key, PayloadDiff.labelOf(key), l.toString(), r.toString())
+        }
+        return whole + (lf.keys + sf.keys)
             .distinct()
-            .filter { !hasArrayIndex(it) }
+            .filter { !hasArrayIndex(it) && it.drop(1).substringBefore("/") !in grouped }
             .mapNotNull { k ->
                 val l = lf[k].orEmpty()
                 val s = sf[k].orEmpty()
@@ -106,8 +132,12 @@ object ConflictMerge {
         val lf = PayloadDelta.flat(local)
         val merged = PayloadDelta.flat(server).toMutableMap()
 
+        val left = objectOrNull(local) ?: return server
+        val right = objectOrNull(server) ?: return server
+        val groups = groups(left, right)
+        val grouped = groups.flatten().toSet()
         for (k in useLocal) {
-            if (hasArrayIndex(k)) continue
+            if (hasArrayIndex(k) || k.drop(1).substringBefore("/") in grouped) continue
             val v = lf[k]
             if (v != null) {
                 merged[k] = v
@@ -116,6 +146,14 @@ object ConflictMerge {
                 merged.remove(k)
             }
         }
-        return PayloadDelta.rebuild(server, merged)
+        val result = PayloadDelta.rebuild(server, merged)
+        if (groups.isEmpty()) return result
+        val fields = (json.parseToJsonElement(result) as JsonObject).toMutableMap()
+        for (keys in groups) {
+            val source = if ("/" + keys.first() in useLocal) left else right
+            fields.keys.removeAll(keys.toSet())
+            fields.putAll(source.group(keys))
+        }
+        return JsonObject(fields).toString()
     }
 }
