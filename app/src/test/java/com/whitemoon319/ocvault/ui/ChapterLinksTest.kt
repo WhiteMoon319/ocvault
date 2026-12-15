@@ -129,4 +129,24 @@ class ChapterLinksTest {
         assertEquals(chapters, links["land"])
         assertEquals(listOf(legacy, chapters.last()), links["meet"])
     }
+
+    @Test fun editingPlotCannotRecreateAnEventRemovedDuringSync() {
+        val changed = landing.copy(title = "新名")
+        assertNull(timeline.copy(events = listOf(meeting)).replaceWorkEvent(landing, changed))
+        assertNull(timeline.replaceWorkEvent(landing.copy(title = "旧版"), changed))
+        assertNull(timeline.replaceWorkEvent(null, changed))
+        val result = timeline.replaceWorkEvent(landing, changed)!!
+        assertEquals("新名", result.events.first().title)
+        assertEquals(meeting, result.events.last())
+    }
+
+    @Test fun deletingEventRequiresOriginalAndKeepsOtherUpdates() {
+        val latest = timeline.copy(events = listOf(landing.copy(title = "新"), meeting))
+        assertNull(latest.replaceWorkEvent(landing, null))
+        assertNull(latest.replaceWorkEvent(null, null))
+        val saved = latest.replaceWorkEvent(meeting, null)!!
+        assertEquals(latest.events.take(1), saved.events)
+        assertNull(saved.replaceWorkEvent(meeting, null))
+        assertNull(saved.replaceWorkEvent(meeting, meeting.copy(title = "旧稿")))
+    }
 }

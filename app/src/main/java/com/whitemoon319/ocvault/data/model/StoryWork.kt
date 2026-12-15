@@ -141,3 +141,16 @@ internal class ChapterTimeline(private val timeline: Timeline) {
 
 internal fun Article.atEvent(event: TimelineEvent?): Article =
     copy(eventId = event?.id, stamp = event?.stamp)
+
+internal fun Timeline.replaceWorkEvent(original: TimelineEvent?, next: TimelineEvent?): Timeline? {
+    if (next == null) {
+        if (original == null || events.singleOrNull { it.id == original.id } != original) return null
+        return copy(events = events - original, updatedAt = nowMs())
+    }
+    if (original != null && original.id != next.id) return null
+    if (events.firstOrNull { it.id == next.id } != original ||
+        TimelineMath.orderKey(eras, next.stamp) == null) return null
+    val changed = next.copy(updatedAt = nowMs())
+    val result = if (original == null) events + changed else events.map { if (it.id == next.id) changed else it }
+    return copy(events = result, updatedAt = nowMs())
+}
