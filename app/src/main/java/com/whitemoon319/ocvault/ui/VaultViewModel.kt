@@ -552,14 +552,51 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun loadOc(id: String): Oc? = repo.getOc(id)
 
-    suspend fun loadArticle(id: String): Article? = repo.getArticle(id)
+    private val unsavedArticles = mutableMapOf<String, Article>()
+    internal fun retainArticleDraft(article: Article) {
+        if (article.id !in deletedIds) unsavedArticles[article.id] = article
+    }
+    internal fun unsavedArticle(id: String): Article? = unsavedArticles[id]
+    internal fun forgetArticleDraft(id: String) { unsavedArticles.remove(id) }
 
-    fun saveArticle(a: Article) = scope.launch { repo.saveArticle(a) }
+    private val articleWrites = kotlinx.coroutines.sync.Mutex()
+
+    /** One writer per editor instance. A second window must not advance this window's expected version. */
+    inner class ArticleWriter {
+        private var expected: Article? = null
+        suspend fun load(id: String): Article? = articleWrites.withLock {
+            repo.getArticle(id).also { expected = it }
+        }
+
+        fun trash(draft: Article, result: (Boolean) -> Unit) = scope.launch {
+            articleWrites.withLock {
+                val original = expected
+                val ok = original != null && repo.trashDraft(original, draft.copy(order = original.order))
+                if (ok) {
+                    expected = null
+                    deletedIds += draft.id
+                    forgetArticleDraft(draft.id)
+                } else retainArticleDraft(draft)
+                result(ok)
+            }
+        }
+
+        fun save(draft: Article, result: (Article?) -> Unit) = scope.launch {
+            articleWrites.withLock {
+                val original = expected ?: return@withLock result(null)
+                val next = if (draft.workId == original.workId && draft.book == original.book)
+                    draft.copy(order = original.order) else draft
+                val saved = repo.updateChapter(original, next, fromEditor = true)
+                if (saved != null) expected = saved
+                result(saved)
+            }
+        }
+    }
 
     fun updateChapter(expected: Article, next: Article, onStale: () -> Unit) {
         if (expected.projectId != _currentProjectId.value) return
         scope.launch {
-            if (!repo.updateChapter(expected, next)) onStale()
+            if (repo.updateChapter(expected, next) == null) onStale()
         }
     }
 
@@ -583,14 +620,6 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     fun reorderArticles(orderedIds: List<String>) {
         val projectId = _currentProjectId.value
         scope.launch { repo.reorderArticles(projectId, orderedIds) }
-    }
-
-    fun deleteArticle(id: String, onDone: () -> Unit = {}) {
-        deletedIds += id
-        scope.launch {
-            repo.deleteArticle(id)
-            onDone()
-        }
     }
 
     /**

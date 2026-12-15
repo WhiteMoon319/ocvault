@@ -230,14 +230,24 @@ class VaultRepo(
         for (article in changed) saveArticle(article, countWords = false)
     }
 
-    internal suspend fun updateChapter(expected: Article, next: Article): Boolean = db.withTransaction {
+    internal suspend fun updateChapter(
+        expected: Article, next: Article, fromEditor: Boolean = false,
+    ): Article? = db.withTransaction {
+        val current = getArticle(expected.id) ?: return@withTransaction null
         if (expected.id != next.id || expected.projectId != next.projectId ||
-            getArticle(expected.id) != expected || conflicts.hasOpen(expected.id)) return@withTransaction false
-        saveArticle(next, countWords = false)
-        true
+            current != expected || conflicts.hasOpen(expected.id)) return@withTransaction null
+        if (!validLinks(next, expected)) return@withTransaction null
+        val moved = next.workId != expected.workId || next.book != expected.book
+        val saved = if (moved) atEndOfVolume(next) else next
+        saveArticle(saved, countWords = fromEditor)
+        getArticle(saved.id)
     }
 
-    suspend fun deleteArticle(id: String) = items.tombstone(uid, id, nowMs())
+    internal suspend fun trashDraft(expected: Article, draft: Article): Boolean = db.withTransaction {
+        val saved = updateChapter(expected, draft, fromEditor = true) ?: return@withTransaction false
+        items.tombstone(uid, saved.id, nowMs())
+        true
+    }
 
     internal suspend fun createWorkOc(pid: String, workId: String): String? = db.withTransaction {
         val blank = Oc.blank(pid).copy(name = "")

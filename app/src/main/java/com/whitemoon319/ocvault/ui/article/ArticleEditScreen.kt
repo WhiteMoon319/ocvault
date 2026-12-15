@@ -106,7 +106,10 @@ fun ArticleEditScreen(
     var draft by remember(id) { mutableStateOf<Article?>(null) }
     var loaded by remember(id) { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
-    var showChapter by rememberSaveable(id) { mutableStateOf(false) }
+    val editorDialogs = writingDialogs(id)
+    var showChapter by editorDialogs.chapterOpen
+    val trashed by editorDialogs.trashed
+    LaunchedEffect(trashed) { if (trashed) onBack() }
     var showInfo by remember { mutableStateOf(false) }
     var showMention by remember { mutableStateOf(false) }
     /*
@@ -232,11 +235,18 @@ fun ArticleEditScreen(
     /* 打出一个 @ 时记住它的位置，选中角色后要把这个 @ 一起替换掉 */
     var mentionAt by remember { mutableStateOf<Int?>(null) }
 
+    val writer = remember(id) { vm.ArticleWriter() }
+    val failed = saveFailure()
+    val recoveryText = tr(R.string.work_draft_saved)
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    var stale by remember(id) { mutableStateOf(false) }
     LaunchedEffect(id) {
-        val a = vm.loadArticle(id)
+        val a = writer.load(id)
         submitted = a
-        draft = a
-        if (a != null) field = TextFieldValue(a.body)
+        val recovered = vm.unsavedArticle(id)?.takeIf { it.projectId == (a?.projectId ?: vm.currentProjectId.value) }
+        stale = recovered != null
+        draft = recovered ?: a
+        draft?.let { field = TextFieldValue(it.body) }
         loaded = true
     }
     /*
@@ -253,16 +263,22 @@ fun ArticleEditScreen(
         if (resolved != d) draft = resolved
         if (resolved == submitted) return
         submitted = resolved
-        vm.saveArticle(resolved)
+        writer.save(resolved) { saved ->
+            if (saved == null) {
+                if (!stale) failed()
+                stale = true
+                vm.retainArticleDraft(resolved)
+            }
+        }
     }
-    LaunchedEffect(draft, mentions) {
+    LaunchedEffect(draft, mentions, showChapter) {
         val d = draft ?: return@LaunchedEffect
-        if (!loaded || d == submitted) return@LaunchedEffect
+        if (!loaded || d == submitted || showChapter || stale) return@LaunchedEffect
         delay(800)
         if (draft == d && submitted != d) submit(d)
     }
     com.whitemoon319.ocvault.ui.SaveOnExit(id) {
-        draft?.takeIf { it != submitted }?.let { submit(it) }
+        if (!stale && !editorDialogs.saving.value && !editorDialogs.trashed.value) draft?.takeIf { it != submitted }?.let { submit(it) }
     }
 
     val a = draft
@@ -277,6 +293,28 @@ fun ArticleEditScreen(
         return
     }
 
+    if (stale) {
+        var copying by remember { mutableStateOf(false) }
+        LaunchedEffect(a) { vm.retainArticleDraft(a) }
+        OcDialog(onDismissRequest = {}, title = { Text(tr(R.string.work_changed)) },
+            text = { Text(tr(R.string.work_draft_choice)) },
+            confirmButton = {
+                TextButton(tr(R.string.art_copy), enabled = !copying, onClick = {
+                    copying = true
+                    vm.duplicateArticle(id, copySuffix, snapshot = a) {
+                        vm.forgetArticleDraft(id)
+                        android.widget.Toast.makeText(app, recoveryText, android.widget.Toast.LENGTH_LONG).show()
+                        onBack()
+                    }
+                })
+            },
+            dismissButton = {
+                TextButton(tr(R.string.slice_discard), enabled = !copying, onClick = {
+                    vm.forgetArticleDraft(id)
+                    onBack()
+                })
+            })
+    }
     val bodyWords = remember(a.body) { a.wordCount }
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -559,16 +597,33 @@ fun ArticleEditScreen(
         }
     }
 
-    if (showChapter) {
+    if (showChapter && !stale) {
         project?.takeIf { it.id == a.projectId }?.let { owner ->
-            ChapterDialog(mentions.resolve(a), owner, allArticles, timeline, ocs, false,
+            val dialogs = editorDialogs
+            ChapterDialog(mentions.resolve(a), owner, allArticles, timeline, ocs, false, dialogs = dialogs,
                 onDismiss = { showChapter = false }) { next ->
-                if (next.body != field.text) {
-                    editBody(TextFieldValue(next.body, TextRange(field.selection.start.coerceIn(0, next.body.length))))
+                if (!dialogs.saving.value) {
+                    dialogs.saving.value = true
+                    writer.save(mentions.resolve(next)) { saved ->
+                        dialogs.saving.value = false
+                        if (saved == null) {
+                            val copy = mentions.resolve(next)
+                            vm.retainArticleDraft(copy)
+                            draft = copy
+                            stale = true
+                            dialogs.form.value = null
+                            showChapter = false
+                        } else {
+                            if (saved.body != field.text) {
+                                editBody(TextFieldValue(saved.body, TextRange(field.selection.start.coerceIn(0, saved.body.length))))
+                            }
+                            dialogs.form.value = null
+                            submitted = saved
+                            draft = saved
+                            showChapter = false
+                        }
+                    }
                 }
-                draft = next
-                showChapter = false
-                submit(next)
             }
         }
     }
@@ -612,17 +667,22 @@ fun ArticleEditScreen(
     }
     if (confirmDelete) {
         OcDialog(
-            onDismissRequest = { confirmDelete = false },
+            onDismissRequest = { if (!editorDialogs.saving.value) confirmDelete = false },
             title = { Text(tr(R.string.art_delete)) },
             text = { Text(tr(R.string.art_delete_confirm)) },
             confirmButton = {
-                OcTextButtonEx(tr(R.string.art_delete), onClick = {
-                    confirmDelete = false
-                    vm.deleteArticle(id) { onBack() }
+                OcTextButtonEx(tr(R.string.art_delete), enabled = !editorDialogs.saving.value, onClick = {
+                    editorDialogs.saving.value = true
+                    writer.trash(mentions.resolve(a)) { ok ->
+                        editorDialogs.trashed.value = ok
+                        editorDialogs.saving.value = false
+                        confirmDelete = false
+                        if (!ok) stale = true
+                    }
                 }, contentColor = MaterialTheme.colorScheme.error)
             },
             dismissButton = {
-                TextButton(tr(R.string.cancel), onClick = { confirmDelete = false })
+                TextButton(tr(R.string.cancel), enabled = !editorDialogs.saving.value, onClick = { confirmDelete = false })
             },
         )
     }
