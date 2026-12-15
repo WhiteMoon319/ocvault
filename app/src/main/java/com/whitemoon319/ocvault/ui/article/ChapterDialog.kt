@@ -95,15 +95,26 @@ internal fun ChapterDialog(
         TimelineMath.castAt(base, timeline, moment).associateBy { it.id }
     }
     val volumes = remember(project, articles, draft.workId) { project.directory(draft.workId, articles) }
+    val work = project.work(draft.workId)
+    val sources = remember(work, articles, timeline) {
+        work?.let { WorkSources(it, articles, timeline) }
+    }
     val missingWork = draft.workId != null && project.work(draft.workId) == null
+    val fixedWork = creating && article.workId != null
     val selected = links.event(draft)
     val ready = timeline.projectId == project.id
     val suggested = selected?.actorIds.orEmpty().filter { it in cast && it !in draft.linkedOcIds }
     OcDialog(
         onDismissRequest = onDismiss,
-        title = { Text(tr(if (creating) R.string.chapter_start else R.string.chapter_links)) },
+        title = { Text(tr(when {
+            fixedWork -> R.string.chapter_new
+            creating -> R.string.chapter_start
+            else -> R.string.chapter_links
+        })) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                if (fixedWork) Text(draft.pathIn(project), style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary)
                 if (creating) TextField(draft.title, { draft = draft.copy(title = it) },
                     Modifier.fillMaxWidth(), label = tr(R.string.chapter_title), singleLine = true)
                 Text(tr(R.string.art_moment), style = MaterialTheme.typography.labelLarge)
@@ -140,16 +151,18 @@ internal fun ChapterDialog(
                     if ('@' in article.body) Text(tr(R.string.art_unlink_hint), style = MaterialTheme.typography.bodySmall)
                 }
                 HorizontalDivider()
-                Text(listOfNotNull(tr(R.string.art_book), project.work(draft.workId)?.title).joinToString(" · "),
-                    style = MaterialTheme.typography.labelLarge)
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    OcFilterChip(selected = draft.workId == null, onClick = {
-                        if (draft.workId != null) draft = draft.copy(workId = null, book = "")
-                    }, label = { Text(tr(R.string.chapter_independent)) })
-                    project.works.forEach { w ->
-                        OcFilterChip(selected = draft.workId == w.id, onClick = {
-                            if (draft.workId != w.id) draft = draft.copy(workId = w.id, book = "")
-                        }, label = { Text(w.title) })
+                if (!fixedWork) {
+                    Text(listOfNotNull(tr(R.string.art_book), project.work(draft.workId)?.title).joinToString(" · "),
+                        style = MaterialTheme.typography.labelLarge)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        OcFilterChip(selected = draft.workId == null, onClick = {
+                            if (draft.workId != null) draft = draft.copy(workId = null, book = "")
+                        }, label = { Text(tr(R.string.chapter_independent)) })
+                        project.works.forEach { w ->
+                            OcFilterChip(selected = draft.workId == w.id, onClick = {
+                                if (draft.workId != w.id) draft = draft.copy(workId = w.id, book = "")
+                            }, label = { Text(w.title) })
+                        }
                     }
                 }
                 if (missingWork) Text(tr(R.string.chapter_missing_work), color = MaterialTheme.colorScheme.error)
@@ -163,7 +176,7 @@ internal fun ChapterDialog(
                             label = { Text(v.name) })
                     }
                 }
-                TextField(draft.chapterOutline, { draft = draft.copy(chapterOutline = it) },
+                if (!fixedWork) TextField(draft.chapterOutline, { draft = draft.copy(chapterOutline = it) },
                     Modifier.fillMaxWidth(), label = tr(R.string.chapter_plan), minLines = 2, maxLines = 6)
             }
         },
@@ -183,14 +196,14 @@ internal fun ChapterDialog(
     if (pick.isNotEmpty()) {
         val eventMode = pick == "event"
         var query by remember(pick) { mutableStateOf("") }
-        val events = remember(timeline, query) {
+        val events = remember(timeline, query, sources) {
             TimelineMath.sorted(timeline.eras, timeline.events).filter {
                 it.title.contains(query, true) || TimelineMath.timelineStampLabel(timeline.eras, it.stamp).contains(query)
-            }
+            }.sortedByDescending { sources?.eventIds?.contains(it.id) == true }
         }
-        val people = remember(cast, query) { cast.values.filter {
+        val people = remember(cast, query, sources) { cast.values.filter {
             it.name.contains(query, true) || it.subtitle.contains(query, true)
-        }.sortedBy { it.name } }
+        }.sortedBy { it.name }.sortedByDescending { sources?.ocIds?.contains(it.id) == true } }
         OcDialog(
             onDismissRequest = { pick = "" },
             title = { Text(tr(if (eventMode) R.string.art_moment_pick else R.string.chapter_add_cast)) },
