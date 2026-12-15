@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.notify
 
+import androidx.core.content.edit
 import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,7 +8,6 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.whitemoon319.ocvault.MainActivity
@@ -55,7 +55,6 @@ object Reminder {
 
     /** 建通知渠道。Android 8 以下没有渠道概念，直接跳过 */
     fun ensureChannel(ctx: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val mgr = ctx.getSystemService(NotificationManager::class.java) ?: return
         if (mgr.getNotificationChannel(CHANNEL_ID) != null) return
         val ch = NotificationChannel(
@@ -71,11 +70,11 @@ object Reminder {
 
     /** 开关或时间变了，都走这里。这是唯一会写 SharedPreferences 的入口 */
     fun applySettings(ctx: Context, enabled: Boolean, hour: Int, minute: Int = 0) {
-        prefs(ctx).edit()
-            .putBoolean(KEY_ON, enabled)
-            .putInt(KEY_HOUR, hour.coerceIn(0, 23))
-            .putInt(KEY_MINUTE, minute.coerceIn(0, 59))
-            .apply()
+        prefs(ctx).edit {
+            putBoolean(KEY_ON, enabled)
+            putInt(KEY_HOUR, hour.coerceIn(0, 23))
+            putInt(KEY_MINUTE, minute.coerceIn(0, 59))
+        }
         if (enabled) {
             ensureChannel(ctx)
             schedule(ctx)
