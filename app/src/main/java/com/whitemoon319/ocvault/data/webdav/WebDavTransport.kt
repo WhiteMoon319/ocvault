@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.data.webdav
 
+import androidx.core.content.edit
 import android.content.Context
 import com.whitemoon319.ocvault.data.model.Kind
 import com.whitemoon319.ocvault.data.net.SyncOp
@@ -51,7 +52,7 @@ class WebDavTransport internal constructor(
         { path -> ctx.getSharedPreferences("oc_webdav_etag", Context.MODE_PRIVATE)
             .getString("$target\n$path", "").orEmpty() },
         { path, tag -> ctx.getSharedPreferences("oc_webdav_etag", Context.MODE_PRIVATE)
-            .edit().putString("$target\n$path", tag).apply() },
+            .edit { putString("$target\n$path", tag) } },
     )
 
     private val json = Json {

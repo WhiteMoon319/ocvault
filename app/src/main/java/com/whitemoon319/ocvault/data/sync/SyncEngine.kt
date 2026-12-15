@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.data.sync
 
+import androidx.core.content.edit
 import android.content.Context
 import com.whitemoon319.ocvault.data.auth.HttpAuthProvider
 import com.whitemoon319.ocvault.data.db.ItemEntity
@@ -68,7 +69,7 @@ class SyncEngine(
     private val deviceId: String by lazy {
         val p = ctx.getSharedPreferences("oc_device", Context.MODE_PRIVATE)
         p.getString("device_id", null) ?: UUID.randomUUID().toString().also {
-            p.edit().putString("device_id", it).apply()
+            p.edit { putString("device_id", it) }
         }
     }
 

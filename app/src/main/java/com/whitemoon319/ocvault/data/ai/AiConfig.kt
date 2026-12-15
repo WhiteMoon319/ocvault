@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.data.ai
 
+import androidx.core.content.edit
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
@@ -120,8 +121,8 @@ object AiConfig {
     @Synchronized
     fun setApiKey(ctx: Context, value: String) {
         val written = runCatching {
-            if (value.isBlank()) secure(ctx).edit().remove(KEY_API_KEY).apply()
-            else secure(ctx).edit().putString(KEY_API_KEY, value.trim()).apply()
+            if (value.isBlank()) secure(ctx).edit { remove(KEY_API_KEY) }
+            else secure(ctx).edit { putString(KEY_API_KEY, value.trim()) }
         }.isSuccess
         val available = !apiKey(ctx).isNullOrBlank()
         update(ctx, keyWritten = written) { it.copy(hasApiKey = available) }
@@ -132,11 +133,11 @@ object AiConfig {
         val current = _state.value
         val next = current.revised(block(current), keyWritten)
         _state.value = next
-        prefs(ctx).edit()
-            .putBoolean(KEY_USE_OWN, next.useOwnKey)
-            .putString(KEY_BASE, next.baseUrl)
-            .putString(KEY_MODEL, next.model)
-            .apply()
+        prefs(ctx).edit {
+            putBoolean(KEY_USE_OWN, next.useOwnKey)
+            putString(KEY_BASE, next.baseUrl)
+            putString(KEY_MODEL, next.model)
+        }
     }
 
     /**

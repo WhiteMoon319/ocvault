@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.ui.theme.design
 
+import androidx.core.content.edit
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -61,6 +62,6 @@ object Design {
 
     fun setLanguage(ctx: Context, value: DesignLanguage) {
         _language.value = value
-        prefs(ctx).edit().putString(KEY_LANGUAGE, value.name).apply()
+        prefs(ctx).edit { putString(KEY_LANGUAGE, value.name) }
     }
 }

@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.ui.text
 
+import androidx.core.content.edit
 import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
@@ -49,7 +50,7 @@ object StylePref {
 
     fun set(ctx: Context, on: Boolean) {
         val p = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        p.edit().putBoolean(KEY, on).apply()
+        p.edit { putBoolean(KEY, on) }
         _literary.value = on
     }
 }

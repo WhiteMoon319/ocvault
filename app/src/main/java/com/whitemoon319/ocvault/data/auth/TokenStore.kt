@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.data.auth
 
+import androidx.core.content.edit
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
@@ -32,13 +33,13 @@ class TokenStore(context: Context) {
     }
 
     fun save(session: Session) {
-        sp.edit()
-            .putString(K_TOKEN, session.token)
-            .putString(K_UID, session.userId)
-            .putString(K_NAME, session.username)
-            .putString(K_DISPLAY, session.displayName)
-            .putLong(K_EXP, session.expiresAt)
-            .apply()
+        sp.edit {
+            putString(K_TOKEN, session.token)
+            putString(K_UID, session.userId)
+            putString(K_NAME, session.username)
+            putString(K_DISPLAY, session.displayName)
+            putLong(K_EXP, session.expiresAt)
+        }
     }
 
     /**
@@ -61,7 +62,7 @@ class TokenStore(context: Context) {
     }.getOrNull()
 
     fun clear() {
-        runCatching { sp.edit().clear().apply() }
+        runCatching { sp.edit { clear() } }
     }
 
     private companion object {

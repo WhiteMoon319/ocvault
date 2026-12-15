@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.data.sync
 
+import androidx.core.content.edit
 import android.content.Context
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
@@ -90,12 +91,12 @@ object SyncBackendStore {
     fun save(ctx: Context, cfg: SyncBackendConfig) {
         _config.value = cfg
         runCatching {
-            prefs(ctx).edit()
-                .putString(K_TYPE, cfg.type.name)
-                .putString(K_URL, cfg.davUrl)
-                .putString(K_USER, cfg.davUser)
-                .putString(K_PASS, cfg.davPassword)
-                .apply()
+            prefs(ctx).edit {
+                putString(K_TYPE, cfg.type.name)
+                putString(K_URL, cfg.davUrl)
+                putString(K_USER, cfg.davUser)
+                putString(K_PASS, cfg.davPassword)
+            }
         }
     }
 

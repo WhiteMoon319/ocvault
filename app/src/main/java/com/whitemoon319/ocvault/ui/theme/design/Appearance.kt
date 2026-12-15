@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.ui.theme.design
 
+import androidx.core.content.edit
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -155,13 +156,13 @@ object Appearance {
     private fun update(ctx: Context, block: (AppearanceState) -> AppearanceState) {
         val next = block(_state.value)
         _state.value = next
-        prefs(ctx).edit()
-            .putString(KEY_MODE, next.colorMode.name)
-            .putInt(KEY_SEED, next.keyColor)
-            .putString(KEY_STYLE, next.paletteStyle.name)
-            .putString(KEY_SPEC, next.colorSpec.name)
-            .putString(KEY_DARK_STYLE, next.darkStyle.name)
-            .apply()
+        prefs(ctx).edit {
+            putString(KEY_MODE, next.colorMode.name)
+            putInt(KEY_SEED, next.keyColor)
+            putString(KEY_STYLE, next.paletteStyle.name)
+            putString(KEY_SPEC, next.colorSpec.name)
+            putString(KEY_DARK_STYLE, next.darkStyle.name)
+        }
     }
 }
 
