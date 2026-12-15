@@ -19,6 +19,7 @@ import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.design.*
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.theme.Spacing
+import com.whitemoon319.ocvault.ui.roleplay.guardedExit
 import java.time.LocalDate
 
 @Composable
@@ -57,8 +58,11 @@ internal fun WorkScreen(
     var editWork by remember { mutableStateOf(false) }
     var seed by remember { mutableStateOf<Article?>(null) }
     var editing by remember { mutableStateOf<Article?>(null) }
-    var newVolume by remember { mutableStateOf(false) }
-    var showVolumes by remember { mutableStateOf(false) }
+    val dialogs = writingDialogs(pid)
+    val failed = saveFailure()
+    var saving by dialogs.saving
+    var newVolume by rememberSaveable { mutableStateOf(false) }
+    var showVolumes by rememberSaveable { mutableStateOf(false) }
     var selection by remember { mutableStateOf<ExportSelection?>(null) }
     var outlineChapter by remember { mutableStateOf<Pair<Article, Boolean>?>(null) }
     var adding by remember { mutableStateOf(false) }
@@ -145,15 +149,19 @@ internal fun WorkScreen(
         }
     }
     if (newVolume) {
-        var name by remember { mutableStateOf("") }
-        OcDialog(onDismissRequest = { newVolume = false }, title = { Text(tr(R.string.work_new_volume)) },
-            text = { TextField(name, { name = it }, Modifier.fillMaxWidth(), label = tr(R.string.vol_new), singleLine = true) },
-            confirmButton = { TextButton(tr(R.string.vol_add), enabled = name.isNotBlank() && volumes.none { it.name == name.trim() },
+        var name by rememberSaveable { mutableStateOf("") }
+        val exit = guardedExit(name.isNotEmpty(), saving) { newVolume = false }
+        OcDialog(onDismissRequest = exit, title = { Text(tr(R.string.work_new_volume)) },
+            text = { TextField(name, { name = it }, Modifier.fillMaxWidth(), enabled = !saving, label = tr(R.string.vol_new), singleLine = true) },
+            confirmButton = { TextButton(tr(R.string.vol_add), enabled = !saving && !missing && name.isNotBlank() && volumes.none { it.name == name.trim() },
                 onClick = {
-                    vm.saveVolumes(pid, workId, volumes + Volume(name.trim()))
-                    newVolume = false
+                    saving = true
+                    vm.saveVolumes(project, workId, volumes + Volume(name.trim()), { saving = false; failed() }) {
+                        saving = false
+                        newVolume = false
+                    }
                 }) },
-            dismissButton = { TextButton(tr(R.string.cancel), onClick = { newVolume = false }) })
+            dismissButton = { TextButton(tr(R.string.cancel), onClick = exit) })
     }
     if (showVolumes) {
         /*
@@ -164,17 +172,24 @@ internal fun WorkScreen(
         VolumeDialog(
             volumes = volumes,
             counts = counts,
-            onRename = { from, to -> vm.renameVolume(project.id, workId, from, to) },
+            onRename = { from, to -> vm.renameVolume(project.id, workId, from, to, failed) },
             onMove = { from, to ->
                 val list = volumes.toMutableList()
                 if (from in list.indices && to in list.indices) {
                     list.add(to, list.removeAt(from))
-                    vm.saveVolumes(project.id, workId, list)
+                    vm.saveVolumes(project, workId, list, failed)
                 }
             },
-            onRemove = { name -> vm.renameVolume(project.id, workId, name, "") },
-            onAdd = { name -> vm.saveVolumes(project.id, workId, volumes + Volume(name.trim())) },
-            onDismiss = { showVolumes = false },
+            onRemove = { name -> vm.renameVolume(project.id, workId, name, "", failed) },
+            saving = saving,
+            onAdd = { name, done ->
+                saving = true
+                vm.saveVolumes(project, workId, volumes + Volume(name.trim()), { saving = false; failed() }) {
+                    saving = false
+                    done()
+                }
+            },
+            onDismiss = { if (!saving) showVolumes = false },
         )
     }
 
@@ -263,10 +278,11 @@ private fun VolumeDialog(
     onRename: (String, String) -> Unit,
     onMove: (Int, Int) -> Unit,
     onRemove: (String) -> Unit,
-    onAdd: (String) -> Unit,
+    saving: Boolean,
+    onAdd: (String, () -> Unit) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var newName by remember { mutableStateOf("") }
+    var newName by rememberSaveable { mutableStateOf("") }
     var pendingRemove by remember { mutableStateOf<String?>(null) }
 
     OcDialog(
@@ -299,7 +315,7 @@ private fun VolumeDialog(
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextField(
-                        value = newName,
+                        value = newName, enabled = !saving,
                         onValueChange = { newName = it },
                         label = tr(R.string.vol_new),
 
@@ -308,10 +324,9 @@ private fun VolumeDialog(
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(tr(R.string.vol_add), onClick = {
-                            onAdd(newName)
-                            newName = ""
+                            onAdd(newName) { newName = "" }
                         },
-                        enabled = newName.isNotBlank() && volumes.none { it.name == newName.trim() },)
+                        enabled = !saving && newName.isNotBlank() && volumes.none { it.name == newName.trim() },)
                 }
             }
         },

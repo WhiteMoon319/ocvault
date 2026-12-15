@@ -31,6 +31,7 @@ import com.whitemoon319.ocvault.data.model.Volume
 import com.whitemoon319.ocvault.data.model.StoryWork
 import com.whitemoon319.ocvault.data.model.withVolumes
 import com.whitemoon319.ocvault.data.model.withWork
+import com.whitemoon319.ocvault.data.model.work
 import com.whitemoon319.ocvault.data.model.editWork
 import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.WritingLog
@@ -461,12 +462,17 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         repo.editDirectory(projectId) { project -> project.editWork(id, edit) }
     }
 
-    fun saveVolumes(projectId: String, workId: String?, list: List<Volume>) = saveGuarded(projectId) {
-        repo.editDirectory(projectId) { it.withVolumes(workId, list) }
+    fun saveVolumes(project: Project, workId: String?, list: List<Volume>, failed: () -> Unit, done: (() -> Unit)? = null) = scope.launch {
+        val ok = repo.editDirectory(project.id) { latest ->
+            val expected = if (workId == null) project.volumes else project.work(workId)?.volumes
+            val current = if (workId == null) latest.volumes else latest.work(workId)?.volumes
+            if (current == null || current != expected) null else latest.withVolumes(workId, list)
+        }
+        if (!ok) failed() else done?.invoke()
     }
 
-    fun renameVolume(projectId: String, workId: String?, from: String, to: String) = saveGuarded(projectId) {
-        repo.changeVolume(projectId, from.trim(), to.trim(), workId)
+    fun renameVolume(projectId: String, workId: String?, from: String, to: String, failed: () -> Unit) = scope.launch {
+        if (!repo.changeVolume(projectId, from.trim(), to.trim(), workId)) failed()
     }
 
     /* --------------------------- 写作统计 --------------------------- */
