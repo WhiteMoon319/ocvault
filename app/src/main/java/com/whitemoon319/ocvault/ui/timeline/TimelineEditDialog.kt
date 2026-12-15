@@ -30,6 +30,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.whitemoon319.ocvault.ui.roleplay.guardedExit
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,33 +75,34 @@ internal fun TimelineEditDialog(
     onDismiss: () -> Unit,
     onSave: (TimelineEvent) -> Unit,
     onDelete: (() -> Unit)?,
+    saving: Boolean = false,
 ) {
-    var eraId by remember(initial.id) {
+    var eraId by rememberSaveable(initial.id) {
         mutableStateOf(initial.stamp.eraId.ifBlank { eras.firstOrNull()?.id.orEmpty() })
     }
-    var year by remember(initial.id) { mutableStateOf(initial.stamp.year.toString()) }
-    var month by remember(initial.id) { mutableStateOf(initial.stamp.month.toString()) }
-    var day by remember(initial.id) { mutableStateOf(initial.stamp.day.toString()) }
-    var title by remember(initial.id) { mutableStateOf(initial.title) }
-    var note by remember(initial.id) { mutableStateOf(initial.note) }
+    var year by rememberSaveable(initial.id) { mutableStateOf(initial.stamp.year.toString()) }
+    var month by rememberSaveable(initial.id) { mutableStateOf(initial.stamp.month.toString()) }
+    var day by rememberSaveable(initial.id) { mutableStateOf(initial.stamp.day.toString()) }
+    var title by rememberSaveable(initial.id) { mutableStateOf(initial.title) }
+    var note by rememberSaveable(initial.id) { mutableStateOf(initial.note) }
     /* 「谁干了什么」—— 和下面的 overrides（谁变成了什么）是两件事 */
-    var actorIds by remember(initial.id) { mutableStateOf(initial.actorIds) }
-    var action by remember(initial.id) { mutableStateOf(initial.action) }
-    var causeIds by remember(initial.id) { mutableStateOf(initial.causeIds) }
-    var group by remember(initial.id) { mutableStateOf(initial.group) }
+    var actorIds by rememberSaveable(initial.id) { mutableStateOf(initial.actorIds) }
+    var action by rememberSaveable(initial.id) { mutableStateOf(initial.action) }
+    var causeIds by rememberSaveable(initial.id) { mutableStateOf(initial.causeIds) }
+    var group by rememberSaveable(initial.id) { mutableStateOf(initial.group) }
 
     /*
      * 覆盖表用普通的 MutableMap 包在 state 里，而不是 mutableStateMapOf：
      * 编辑期间它是一个整体（保存才生效），用不着逐键触发重组。
      */
-    var overrides by remember(initial.id) {
+    var overrides by rememberSaveable(initial.id) {
         mutableStateOf(initial.overrides.mapValues { it.value.toMutableMap() })
     }
-    var freeRows by remember(initial.id) {
+    var freeRows by rememberSaveable(initial.id) {
         mutableStateOf(initial.overrides["_free"].orEmpty().toList())
     }
-    var targetId by remember(initial.id) { mutableStateOf("") }
-    var editingField by remember(initial.id) { mutableStateOf<String?>(null) }
+    var targetId by rememberSaveable(initial.id) { mutableStateOf("") }
+    var editingField by rememberSaveable(initial.id) { mutableStateOf<String?>(null) }
 
     val stamp = Stamp(
         eraId = eraId,
@@ -108,13 +111,19 @@ internal fun TimelineEditDialog(
         day = day.toIntOrNull()?.coerceIn(0, 31) ?: 0,
     )
 
+    val dirty = title != initial.title || note != initial.note || action != initial.action ||
+        actorIds != initial.actorIds || causeIds != initial.causeIds || group != initial.group ||
+        overrides != initial.overrides || freeRows != initial.overrides["_free"].orEmpty().toList() ||
+        eraId != initial.stamp.eraId.ifBlank { eras.firstOrNull()?.id.orEmpty() } ||
+        year != initial.stamp.year.toString() || month != initial.stamp.month.toString() || day != initial.stamp.day.toString()
+    val close = guardedExit(dirty, saving, close = onDismiss)
     OcDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = close,
         title = {
             Text(if (initial.title.isBlank()) tr(R.string.tl_add) else initial.title)
         },
         text = {
-            Column(
+            if (saving) androidx.compose.material3.LinearProgressIndicator() else Column(
                 Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
@@ -270,7 +279,7 @@ TextField(
             }
         },
         confirmButton = {
-            TextButton(tr(R.string.tl_save), enabled = validStampInput(year, month, day, eras, eraId), onClick = {
+            TextButton(tr(R.string.tl_save), enabled = !saving && validStampInput(year, month, day, eras, eraId), onClick = {
                 /* 自由行落到 `_free` 这个保留 key 下，和真实条目 id 不会撞（id 是 uuid） */
                 val merged = overrides
                     .filterValues { it.isNotEmpty() }
@@ -296,9 +305,9 @@ TextField(
         dismissButton = {
             Row {
                 if (onDelete != null) {
-                    TextButton(tr(R.string.tl_delete), onClick = onDelete)
+                    TextButton(tr(R.string.tl_delete), enabled = !saving, onClick = onDelete)
                 }
-                TextButton(tr(R.string.tl_cancel), onClick = onDismiss)
+                TextButton(tr(R.string.tl_cancel), onClick = close)
             }
         },
     )

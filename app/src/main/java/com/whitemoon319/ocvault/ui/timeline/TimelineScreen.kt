@@ -72,6 +72,7 @@ import com.whitemoon319.ocvault.data.model.ChapterTimeline
 import com.whitemoon319.ocvault.data.model.atEvent
 import com.whitemoon319.ocvault.data.model.pathIn
 import com.whitemoon319.ocvault.ui.article.NewChapterDialog
+import com.whitemoon319.ocvault.ui.article.writingDialogs
 import com.whitemoon319.ocvault.data.model.Era
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Stamp
@@ -100,11 +101,13 @@ fun TimelineScreen(vm: VaultViewModel, onOpenArticle: (String) -> Unit = {}) {
     val articles by vm.articles.collectAsStateWithLifecycle()
     val project by vm.currentProject.collectAsStateWithLifecycle()
     val articlesByEvent = remember(articles, timeline) { ChapterTimeline(timeline).byEvent(articles) }
-    var writing by remember(timeline.projectId) { mutableStateOf<Article?>(null) }
+    var writing by writingDialogs(timeline.projectId).seed
     val writeHere: (TimelineEvent) -> Unit = { event ->
         writing = Article(projectId = timeline.projectId).atEvent(event)
     }
-    var editing by remember { mutableStateOf<TimelineEvent?>(null) }
+    val dialogs = com.whitemoon319.ocvault.ui.article.writingDialogs(timeline.projectId)
+    var editing by dialogs.event
+    val failed = com.whitemoon319.ocvault.ui.article.saveFailure()
     var showEras by remember { mutableStateOf(false) }
     /*
      * 双指缩放。
@@ -141,7 +144,7 @@ fun TimelineScreen(vm: VaultViewModel, onOpenArticle: (String) -> Unit = {}) {
                     IconButton(onClick = {
                         editing = TimelineEvent(
                             stamp = Stamp(eraId = timeline.eras.firstOrNull()?.id.orEmpty(), year = 1)
-                        )
+                        ) to true
                     }) {
                         Icon(Icons.Outlined.Add, contentDescription = tr(R.string.tl_add))
                     }
@@ -207,7 +210,7 @@ fun TimelineScreen(vm: VaultViewModel, onOpenArticle: (String) -> Unit = {}) {
                             onOpenArticle = onOpenArticle,
                             ocById = ocById,
                             worldById = worldById,
-                            onEdit = { editing = block.event },
+                            onEdit = { editing = block.event to false },
                         )
 
                         is Block.Group -> {
@@ -236,7 +239,7 @@ fun TimelineScreen(vm: VaultViewModel, onOpenArticle: (String) -> Unit = {}) {
                                         onOpenArticle = onOpenArticle,
                                         ocById = ocById,
                                         worldById = worldById,
-                                        onEdit = { editing = ev },
+                                        onEdit = { editing = ev to false },
                                     )
                                 }
                             }
@@ -258,7 +261,15 @@ fun TimelineScreen(vm: VaultViewModel, onOpenArticle: (String) -> Unit = {}) {
         )
     }
 
-    editing?.let { ev ->
+    editing?.let { (ev, creating) ->
+        fun persist(next: TimelineEvent?) {
+            if (dialogs.saving.value) return
+            dialogs.saving.value = true
+            vm.timelineEditor.saveWorkEvent(timeline.projectId, ev.takeUnless { creating }, next, null) { ok ->
+                dialogs.saving.value = false
+                if (ok) editing = null else failed()
+            }
+        }
         TimelineEditDialog(
             initial = ev,
             eras = timeline.eras,
@@ -266,10 +277,9 @@ fun TimelineScreen(vm: VaultViewModel, onOpenArticle: (String) -> Unit = {}) {
             events = timeline.events,
             worlds = worlds,
             onDismiss = { editing = null },
-            onSave = { vm.timelineEditor.upsertTimelineEvent(it); editing = null },
-            onDelete = if (timeline.events.any { it.id == ev.id }) {
-                { vm.timelineEditor.deleteTimelineEvent(ev.id); editing = null }
-            } else null,
+            saving = dialogs.saving.value,
+            onSave = ::persist,
+            onDelete = if (creating) null else { { persist(null) } },
         )
     }
 }

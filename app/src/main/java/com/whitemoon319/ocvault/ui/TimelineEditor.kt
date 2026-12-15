@@ -77,11 +77,6 @@ class TimelineEditor internal constructor(
         commitTimeline(cur.copy(events = cur.events + TimelineEvent(stamp = stamp)))
     }
 
-    fun deleteTimelineEvent(id: String) {
-        val cur = _timeline.value
-        commitTimeline(cur.copy(events = cur.events.filterNot { it.id == id }))
-    }
-
     /**
      * 删掉某个条目在某一时刻的覆盖 ——「这个时刻算了吧」。
      *
@@ -108,6 +103,18 @@ class TimelineEditor internal constructor(
         val i = list.indexOfFirst { it.id == era.id }
         if (i >= 0) list[i] = era else list.add(era)
         commitTimeline(cur.copy(eras = list))
+    }
+
+    internal fun saveWorkEvent(
+        pid: String, original: TimelineEvent?, event: TimelineEvent?, pinTo: String?, result: (Boolean) -> Unit,
+    ) = scope.launch {
+        timelineWrites.withLock {
+            val current = _timeline.value
+            if (current.projectId != pid) return@withLock result(false)
+            val saved = repo.saveWorkEvent(pid, original, event, pinTo)
+            if (saved != null && _timeline.value === current) _timeline.value = saved
+            result(saved != null)
+        }
     }
 
     fun deleteTimelineEra(id: String, onResult: (Boolean) -> Unit) {

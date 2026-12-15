@@ -16,6 +16,10 @@ import com.whitemoon319.ocvault.data.model.Question
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.Settings
 import com.whitemoon319.ocvault.data.model.Timeline
+import com.whitemoon319.ocvault.data.model.TimelineEvent
+import com.whitemoon319.ocvault.data.model.replaceWorkEvent
+import com.whitemoon319.ocvault.data.model.withSource
+import com.whitemoon319.ocvault.data.model.editWork
 import com.whitemoon319.ocvault.data.roleplay.KnowledgeNote
 import com.whitemoon319.ocvault.data.model.PlayVisibility
 import com.whitemoon319.ocvault.data.roleplay.ArchiveRead
@@ -467,6 +471,24 @@ class VaultRepo(
         }
         writes.forEach { it() }
         val next = migration.timeline().copy(updatedAt = nowMs())
+        saveTimeline(next)
+        next
+    }
+
+    /** Saving a new plot event and pinning it to a book must succeed together. */
+    internal suspend fun saveWorkEvent(
+        pid: String, original: TimelineEvent?, event: TimelineEvent?, pinTo: String?,
+    ): Timeline? = db.withTransaction {
+        val tid = timelineId(pid)
+        if (conflicts.hasOpen(tid) || items.get(uid, tid)?.deleted == true) return@withTransaction null
+        val timeline = loadTimeline(pid)
+        val next = timeline.replaceWorkEvent(original, event) ?: return@withTransaction null
+        val project = items.get(uid, pid)?.takeIf { !it.deleted && it.kind == Kind.Project.wire }
+            ?.let(::decodeProject) ?: return@withTransaction null
+        if (pinTo != null) {
+            if (event == null || conflicts.hasOpen(pid) || project.work(pinTo) == null) return@withTransaction null
+            saveProject(project.editWork(pinTo) { it.withSource(true, event.id, true) })
+        }
         saveTimeline(next)
         next
     }
