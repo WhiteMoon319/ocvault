@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.ui.relation
 
+import androidx.core.graphics.createBitmap
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
@@ -30,9 +31,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ExpandLess
@@ -131,7 +132,7 @@ fun RelationScreen(
     var showCreate by remember { mutableStateOf(false) }
     var newFrom by remember(projectId) { mutableStateOf<String?>(null) }
     var newTo by remember(projectId) { mutableStateOf<String?>(null) }
-    var resetTick by remember { mutableStateOf(0) }
+    var resetTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
 
     /*
      * ── 导出 PNG ──────────────────────────────────────────────────
@@ -158,9 +159,7 @@ fun RelationScreen(
         val ok = runCatching {
             val w = b.width.toInt().coerceAtLeast(1)
             val h = b.height.toInt().coerceAtLeast(1)
-            val bmp = android.graphics.Bitmap.createBitmap(
-                w, h, android.graphics.Bitmap.Config.ARGB_8888,
-            )
+            val bmp = createBitmap(w, h)
             val canvas = android.graphics.Canvas(bmp)
             canvas.translate(-b.left, -b.top)
             hostView.draw(canvas)
@@ -665,7 +664,7 @@ fun RelationScreen(
          */
         var query by remember { mutableStateOf("") }
         /* 当前在填哪一端。进来时①没选就先填①，①选过就填② */
-        var activeSlot by remember { mutableStateOf(if (newFrom == null) 1 else 2) }
+        var activeSlot by remember { androidx.compose.runtime.mutableIntStateOf(if (newFrom == null) 1 else 2) }
         val pickedA = newFrom
         val pickedB = newTo
         val ocA = pickedA?.let { ocById[it] }
@@ -712,7 +711,7 @@ fun RelationScreen(
                                 onTap = { activeSlot = 1 },
                             )
                             Icon(
-                                Icons.Outlined.ArrowForward,
+                                Icons.AutoMirrored.Outlined.ArrowForward,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.outline,
                                 modifier = Modifier.padding(horizontal = Spacing.tight).size(16.dp),

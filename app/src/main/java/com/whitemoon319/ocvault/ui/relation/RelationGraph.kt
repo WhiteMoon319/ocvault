@@ -351,7 +351,7 @@ internal fun GraphArea(
             onPositions(enc)
         }
 
-        val transformState = rememberTransformableState { zoom, panChange, _ ->
+        val transformState = rememberTransformableState { _, zoom, panChange, _ ->
             scale = (scale * zoom).coerceIn(0.55f, 2.4f)
             pan += panChange
         }
