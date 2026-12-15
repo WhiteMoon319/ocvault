@@ -74,9 +74,20 @@ internal fun NewChapterDialog(
     val timeline by vm.timeline.collectAsStateWithLifecycle()
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val owner = project?.takeIf { it.id == seed.projectId } ?: return
+    val dialogs = writingDialogs(seed.projectId)
+    val failed = saveFailure()
     ChapterDialog(seed, owner, articles, timeline, ocs, true, onDismiss) { chapter ->
-        onDismiss()
-        vm.createArticle(chapter, onOpen)
+        if (!dialogs.saving.value) {
+            dialogs.saving.value = true
+            vm.createArticle(chapter) { ok ->
+                dialogs.saving.value = false
+                if (ok) {
+                    dialogs.form.value = null
+                    onDismiss()
+                    onOpen(chapter.id)
+                } else failed()
+            }
+        }
     }
 }
 

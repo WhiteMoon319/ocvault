@@ -56,15 +56,15 @@ internal fun WorkScreen(
     var page by rememberSaveable { mutableStateOf(WorkTab.Chapters) }
     val tab = if (work == null && (page == WorkTab.Clues || workId != null)) WorkTab.Chapters else page
     var editWork by remember { mutableStateOf(false) }
-    var seed by remember { mutableStateOf<Article?>(null) }
-    var editing by remember { mutableStateOf<Article?>(null) }
     val dialogs = writingDialogs(pid)
+    var seed by dialogs.seed
+    var editing by dialogs.editing
     val failed = saveFailure()
     var saving by dialogs.saving
     var newVolume by rememberSaveable { mutableStateOf(false) }
     var showVolumes by rememberSaveable { mutableStateOf(false) }
     var selection by remember { mutableStateOf<ExportSelection?>(null) }
-    var outlineChapter by remember { mutableStateOf<Pair<Article, Boolean>?>(null) }
+    var outlineChapter by dialogs.outlineChapter
     var adding by remember { mutableStateOf(false) }
     var reverse by rememberSaveable { mutableStateOf(false) }
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -129,23 +129,29 @@ internal fun WorkScreen(
         update { it.copy(title = next.title, synopsis = next.synopsis) }
     }
     editing?.let { original ->
-        val ctx = androidx.compose.ui.platform.LocalContext.current
-        val stale = tr(R.string.chapter_stale)
         ChapterDialog(original, project, all, timeline, people, false, { editing = null }) { next ->
-            vm.updateChapter(original, next) {
-                android.widget.Toast.makeText(ctx, stale, android.widget.Toast.LENGTH_LONG).show()
+            if (!saving) {
+                saving = true
+                vm.updateChapter(original, next) { ok ->
+                    saving = false
+                    if (ok) {
+                        dialogs.form.value = null
+                        editing = null
+                    } else failed()
+                }
             }
-            editing = null
         }
     }
     outlineChapter?.let { (chapter, creating) ->
-        val ctx = androidx.compose.ui.platform.LocalContext.current
-        val stale = tr(R.string.chapter_stale)
-        ChapterOutlineEditor(chapter, creating, { outlineChapter = null }) { next ->
-            if (!creating) vm.updateChapter(chapter, next) {
-                android.widget.Toast.makeText(ctx, stale, android.widget.Toast.LENGTH_LONG).show()
-            } else vm.createArticle(next) {}
-            outlineChapter = null
+        ChapterOutlineEditor(chapter, creating, { outlineChapter = null }, saving) { next ->
+            if (!saving) {
+                saving = true
+                val done: (Boolean) -> Unit = { ok ->
+                    saving = false
+                    if (ok) outlineChapter = null else failed()
+                }
+                if (creating) vm.createArticle(next, done) else vm.updateChapter(chapter, next, done)
+            }
         }
     }
     if (newVolume) {

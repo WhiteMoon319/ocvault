@@ -190,16 +190,18 @@ internal fun WorkConnections(
             title = { Text(tr(R.string.work_attach)) },
             text = {
                 Column {
-                    Text(a.title.ifBlank { tr(R.string.art_untitled) })
+                    Text(chapters.chapterOptions().toMap()[a.id] ?: tr(R.string.work_gone))
                     if (plot && (a.stamp != null || a.eventId != null)) {
                         Text(tr(R.string.work_replace, chapterTime(a, timeline, links)), color = MaterialTheme.colorScheme.error)
                     }
-                    ChapterLinks(next, timeline, links, byOc.mapValues { it.value.name })
+                    ChapterLinks(next, timeline, links, people.ocOptions().toMap())
                 }
             },
             confirmButton = { TextButton(tr(R.string.action_save), onClick = {
-                vm.updateChapter(a, next) { android.widget.Toast.makeText(ctx, stale, android.widget.Toast.LENGTH_LONG).show() }
-                pending = null
+                vm.updateChapter(a, next) { ok ->
+                    if (ok) pending = null
+                    else android.widget.Toast.makeText(ctx, stale, android.widget.Toast.LENGTH_LONG).show()
+                }
             }) },
             dismissButton = { TextButton(tr(R.string.cancel), onClick = { pending = null }) })
     }

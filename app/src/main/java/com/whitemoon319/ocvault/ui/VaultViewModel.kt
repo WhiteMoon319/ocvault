@@ -599,19 +599,14 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun updateChapter(expected: Article, next: Article, onStale: () -> Unit) {
-        if (expected.projectId != _currentProjectId.value) return
-        scope.launch {
-            if (repo.updateChapter(expected, next) == null) onStale()
-        }
+    fun updateChapter(expected: Article, next: Article, onResult: (Boolean) -> Unit) = scope.launch {
+        onResult(expected.projectId == _currentProjectId.value && repo.updateChapter(expected, next) != null)
     }
 
-    fun createArticle(draft: Article, onCreated: (String) -> Unit) {
-        val pid = _currentProjectId.value
-        if (pid.isBlank() || pid != draft.projectId || pid in deletedIds) return
-        scope.launch {
-            if (repo.appendChapter(draft) && pid == _currentProjectId.value) onCreated(draft.id)
-        }
+    fun createArticle(draft: Article, onResult: (Boolean) -> Unit) = scope.launch {
+        val pid = draft.projectId
+        onResult(pid.isNotBlank() && pid == _currentProjectId.value && pid !in deletedIds &&
+            repo.appendChapter(draft) && pid == _currentProjectId.value)
     }
 
     /**

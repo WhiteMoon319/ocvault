@@ -9,6 +9,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import com.whitemoon319.ocvault.ui.roleplay.guardedExit
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -234,16 +235,17 @@ private fun NoteEditor(
 }
 
 @Composable
-internal fun ChapterOutlineEditor(chapter: Article, creating: Boolean, dismiss: () -> Unit, save: (Article) -> Unit) {
-    var title by remember { mutableStateOf(chapter.title) }
-    var outline by remember { mutableStateOf(chapter.chapterOutline) }
-    OcDialog(onDismissRequest = dismiss, title = { Text(tr(R.string.work_by_chapter)) }, text = {
+internal fun ChapterOutlineEditor(chapter: Article, creating: Boolean, dismiss: () -> Unit, saving: Boolean, save: (Article) -> Unit) {
+    var title by rememberSaveable { mutableStateOf(chapter.title) }
+    var outline by rememberSaveable { mutableStateOf(chapter.chapterOutline) }
+    val exit = guardedExit(title != chapter.title || outline != chapter.chapterOutline, saving, close = dismiss)
+    OcDialog(onDismissRequest = exit, title = { Text(tr(R.string.work_by_chapter)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            TextField(title, { title = it }, Modifier.fillMaxWidth(), label = tr(R.string.chapter_title), singleLine = true)
-            TextField(outline, { outline = it }, Modifier.fillMaxWidth(), label = tr(R.string.work_by_chapter),
+            TextField(title, { title = it }, Modifier.fillMaxWidth(), enabled = !saving, label = tr(R.string.chapter_title), singleLine = true)
+            TextField(outline, { outline = it }, Modifier.fillMaxWidth(), enabled = !saving, label = tr(R.string.work_by_chapter),
                 minLines = 5, maxLines = 12)
         }
-    }, confirmButton = { TextButton(tr(R.string.action_save), enabled = !creating || outline.isNotBlank(),
+    }, confirmButton = { TextButton(tr(R.string.action_save), enabled = !saving && (!creating || outline.isNotBlank()),
         onClick = { save(chapter.copy(title = title, chapterOutline = outline)) }) },
-        dismissButton = { TextButton(tr(R.string.cancel), onClick = dismiss) })
+        dismissButton = { TextButton(tr(R.string.cancel), onClick = exit) })
 }
