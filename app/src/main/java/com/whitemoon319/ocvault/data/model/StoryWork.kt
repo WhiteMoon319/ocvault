@@ -9,7 +9,67 @@ data class StoryWork(
     val title: String,
     val outline: String = "",
     val volumes: List<Volume> = emptyList(),
+    val synopsis: String = "",
+    // 手动收入的素材可以先于章节存在。章节中的引用另行汇总，不回写到这里。
+    val ocIds: List<String> = emptyList(),
+    val eventIds: List<String> = emptyList(),
+    val plans: List<WorkPlan> = emptyList(),
+    val clues: List<WorkClue> = emptyList(),
 )
+
+@Serializable
+data class WorkPlan(
+    val id: String = newId(),
+    val title: String = "",
+    val text: String = "",
+    val ocId: String? = null,
+    val eventId: String? = null,
+)
+
+@Serializable
+data class WorkClue(
+    val id: String = newId(),
+    val title: String = "",
+    val text: String = "",
+    val setupId: String? = null,
+    val payoffId: String? = null,
+)
+
+/** 修改数据库中的最新作品，避免用旧页面覆盖其他页刚写入的卷或大纲。 */
+internal fun Project.editWork(id: String, edit: (StoryWork) -> StoryWork): Project =
+    work(id)?.let { current ->
+        val next = edit(current)
+        if (next.id != id || next.title.isBlank() || works.any { it.id != id && it.title == next.title }) this
+        else copy(works = works.map { if (it.id == id) next else it })
+    } ?: this
+
+internal fun StoryWork.withSource(isEvent: Boolean, id: String, include: Boolean): StoryWork {
+    fun update(ids: List<String>) = if (include) (ids + id).distinct() else ids - id
+    return if (isEvent) copy(eventIds = update(eventIds)) else copy(ocIds = update(ocIds))
+}
+
+/** 同一 OC 可同时来自手动选择、人物大纲、出场章节、时间轴参与者。只持久化引用。 */
+internal class WorkSources(work: StoryWork?, articles: List<Article>, timeline: Timeline, workId: String? = work?.id) {
+    private val chapters = articles.filter { it.projectId == timeline.projectId && it.workId == workId }
+    private val byEvent = ChapterTimeline(timeline).byEvent(chapters)
+    val eventIds = buildSet {
+        addAll(work?.eventIds.orEmpty())
+        work?.plans?.mapNotNullTo(this) { it.eventId }
+        chapters.mapNotNullTo(this) { it.eventId }
+        byEvent.forEach { (id, matched) -> if (matched.isNotEmpty()) add(id) }
+    }
+    val events = TimelineMath.sorted(timeline.eras, timeline.events.filter { it.id in eventIds })
+    val ocIds = buildSet {
+        addAll(work?.ocIds.orEmpty())
+        work?.plans?.mapNotNullTo(this) { it.ocId }
+        chapters.forEach { addAll(it.linkedOcIds) }
+        events.forEach { addAll(it.actorIds) }
+    }
+    private val dates = events.mapTo(mutableSetOf()) { it.stamp }
+    val unplaced = chapters.filter { it.eventId == null && it.stamp !in dates }
+    fun chaptersAt(id: String) = byEvent[id] ?: chaptersById[id].orEmpty()
+    private val chaptersById = chapters.groupBy { it.eventId }
+}
 
 internal fun Project.work(id: String?): StoryWork? = works.firstOrNull { it.id == id }
 
@@ -22,6 +82,13 @@ internal fun Project.directory(workId: String?, articles: List<Article>): List<V
     return stored + extra.toList()
 }
 
+internal fun List<Article>.inManuscriptOrder(volumes: List<Volume>): List<Article> {
+    val ranks = volumes.map { it.name }.withIndex().associate { it.value to it.index }
+    return sortedWith(compareBy({ ranks[it.book.trim()] ?: Int.MAX_VALUE }, { it.order }, { -it.updatedAt }))
+}
+
+internal fun WorkClue.resolvedIn(chapterIds: Set<String>) = setupId in chapterIds && payoffId in chapterIds
+
 internal fun Project.withVolumes(workId: String?, next: List<Volume>): Project =
     if (workId == null) copy(volumes = next)
     else copy(works = works.map { if (it.id == workId) it.copy(volumes = next) else it })
@@ -29,7 +96,7 @@ internal fun Project.withVolumes(workId: String?, next: List<Volume>): Project =
 internal fun Project.withWork(next: StoryWork): Project {
     if (next.title.isBlank() || works.any { it.id != next.id && it.title == next.title }) return this
     val old = work(next.id) ?: return copy(works = works + next)
-    return copy(works = works.map { if (it.id == old.id) old.copy(title = next.title, outline = next.outline) else it })
+    return copy(works = works.map { if (it.id == old.id) old.copy(title = next.title, synopsis = next.synopsis, outline = next.outline) else it })
 }
 
 internal fun Article.inVolume(project: String, work: String?, volume: String): Boolean =
