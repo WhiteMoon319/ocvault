@@ -691,7 +691,7 @@ private fun VolumeRow(
  * 放进设置页等于让它再也被人看见。
  */
 @Composable
-private fun WritingSummary(logs: List<WritingLog>, onClick: () -> Unit) {
+internal fun WritingSummary(logs: List<WritingLog>, onClick: () -> Unit) {
     val byDay = logs.associate { it.day to it.words }
     val today = LocalDate.now()
     val streak = streakOf(byDay, today)
@@ -744,7 +744,7 @@ private fun sumBetween(byDay: Map<String, Int>, from: LocalDate, to: LocalDate):
  * 而那正是作者想确认的事。
  */
 @Composable
-private fun WritingStatsDialog(logs: List<WritingLog>, onDismiss: () -> Unit) {
+internal fun WritingStatsDialog(logs: List<WritingLog>, onDismiss: () -> Unit) {
     val byDay = logs.associate { it.day to it.words }
     val today = LocalDate.now()
     val days = remember(today) { (0..13).map { today.minusDays(it.toLong()) } }

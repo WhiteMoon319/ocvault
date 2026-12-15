@@ -28,6 +28,8 @@ import com.whitemoon319.ocvault.data.model.Settings
 import com.whitemoon319.ocvault.data.model.Timeline
 import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.data.model.Volume
+import com.whitemoon319.ocvault.data.model.StoryWork
+import com.whitemoon319.ocvault.data.model.withWork
 import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.WritingLog
 import com.whitemoon319.ocvault.data.model.newId
@@ -444,6 +446,10 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun saveProject(project: Project) = saveGuarded(project.id) { repo.saveProject(project) }
+
+    fun saveWork(projectId: String, work: StoryWork) = saveGuarded(projectId) {
+        repo.editDirectory(projectId) { it.withWork(work) }
+    }
 
     /* --------------------------- 卷 --------------------------- */
 
