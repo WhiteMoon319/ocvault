@@ -68,6 +68,7 @@ import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.ChapterTimeline
 import com.whitemoon319.ocvault.data.model.pathIn
 import com.whitemoon319.ocvault.ui.article.NewChapterDialog
+import com.whitemoon319.ocvault.ui.article.writingDialogs
 import com.whitemoon319.ocvault.ui.article.chapterTime
 import com.whitemoon319.ocvault.data.model.normalizedAccent
 import com.whitemoon319.ocvault.data.model.OcField
@@ -151,7 +152,7 @@ fun OcEditScreen(
     val allArticles by vm.articles.collectAsStateWithLifecycle()
     val project by vm.currentProject.collectAsStateWithLifecycle()
     val chapterLinks = remember(timeline) { ChapterTimeline(timeline) }
-    var writing by remember(ocId) { mutableStateOf<Article?>(null) }
+    var writing by writingDialogs(ocId).seed
     val relatedArticles = remember(allArticles, ocId) {
         allArticles.filter { ocId in it.linkedOcIds }
     }
