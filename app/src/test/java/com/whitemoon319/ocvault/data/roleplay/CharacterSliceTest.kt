@@ -446,4 +446,15 @@ class CharacterSliceTest {
             assertTrue(now.reselect(legacy).isEmpty())
         }
     }
+
+    @Test fun lostChapterEventDoesNotBecomeAnUndatedBaselineArticle() {
+        val chapter = Article("lost", "p", title = "missing", linkedOcIds = listOf("a"),
+            eventId = "removed", stamp = future)
+        val source = (readArchive("p", "a", rows + row("lost", Kind.Article, chapter),
+            emptySet()) as ArchiveRead.Ready).archive
+        assertTrue(source.incomplete)
+        val titles = (source.resolve(null) as SliceResult.Ready).value.articleTitles
+        assertTrue("生平" in titles)
+        assertFalse("missing" in titles)
+    }
 }

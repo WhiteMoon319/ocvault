@@ -278,8 +278,8 @@ private fun LazyListScope.profile(archive: CharacterArchive, slice: CharacterSli
     section(R.string.slice_articles, slice.articleTitles) { Text(it.ifBlank { tr(R.string.label_untitled) }) }
     if (fields.isEmpty() && slice.relations.isEmpty() && slice.worlds.isEmpty() &&
         slice.experiences.isEmpty() && slice.articleTitles.isEmpty()) item { Hint(tr(R.string.slice_empty)) }
-    if (at != null && (archive.answers.isNotEmpty() || archive.articles.any { it.stamp == null })) item {
-        Hint(tr(R.string.slice_unplaced, archive.articles.count { it.stamp == null }, archive.answers.size))
+    if (at != null && (archive.answers.isNotEmpty() || archive.articles.any { it.stamp == null && it.eventId == null })) item {
+        Hint(tr(R.string.slice_unplaced, archive.articles.count { it.stamp == null && it.eventId == null }, archive.answers.size))
     }
 }
 

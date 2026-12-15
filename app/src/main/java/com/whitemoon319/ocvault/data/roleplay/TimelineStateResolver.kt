@@ -104,7 +104,7 @@ internal fun CharacterArchive.resolve(anchor: SliceAnchor?): SliceResult {
             requireNotNull(TimelineMath.eraOf(eras, it.stamp.eraId)).name)
     }
     val titles = articles.filter { a ->
-        if (a.stamp == null) anchor == null else {
+        if (a.stamp == null) a.eventId == null && anchor == null else {
             if (clock != null && clock.key(a.stamp) == null) missing = true
             clock?.includes(a.stamp) == true
         }
