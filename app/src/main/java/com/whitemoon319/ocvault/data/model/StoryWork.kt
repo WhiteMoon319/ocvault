@@ -38,3 +38,34 @@ internal fun Article.inVolume(project: String, work: String?, volume: String): B
 internal fun Article.pathIn(project: Project?): String =
     listOfNotNull(project?.takeIf { it.id == projectId }?.work(workId)?.title,
         book.takeIf { it.isNotBlank() }).joinToString(" › ")
+
+/** 事件改期时跟随。删除或尚未同步时保留 ID 与旧日期用于修复，不能误挂到同日另一件事。 */
+internal class ChapterTimeline(private val timeline: Timeline) {
+    private val events = timeline.events.associateBy { it.id }
+
+    fun event(article: Article): TimelineEvent? =
+        if (article.projectId == timeline.projectId) events[article.eventId] else null
+
+    fun moment(article: Article): Stamp? = when {
+        article.projectId != timeline.projectId -> null
+        article.eventId == null -> article.stamp
+        else -> event(article)?.stamp
+    }
+
+    /** 稳定排序，同刻保持原章序，未标时或失效的放在末尾。 */
+    fun chronology(chapters: List<Article>, ocId: String? = null): List<Article> =
+        chapters.filter { it.projectId == timeline.projectId && (ocId == null || ocId in it.linkedOcIds) }
+            .sortedBy { article ->
+                moment(article)?.let { TimelineMath.orderKey(timeline.eras, it) } ?: Long.MAX_VALUE
+            }
+
+    fun byEvent(articles: List<Article>): Map<String, List<Article>> {
+        val own = articles.filter { it.projectId == timeline.projectId }
+        val exact = own.filter { it.eventId != null }.groupBy { it.eventId }
+        val legacy = own.filter { it.eventId == null && it.stamp != null }.groupBy { it.stamp }
+        return events.values.associate { it.id to (exact[it.id].orEmpty() + legacy[it.stamp].orEmpty()) }
+    }
+}
+
+internal fun Article.atEvent(event: TimelineEvent?): Article =
+    copy(eventId = event?.id, stamp = event?.stamp)
