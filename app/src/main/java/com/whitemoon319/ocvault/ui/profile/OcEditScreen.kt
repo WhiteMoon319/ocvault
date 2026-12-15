@@ -64,6 +64,11 @@ import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.data.AvatarStore
 import com.whitemoon319.ocvault.data.GalleryStore
 import com.whitemoon319.ocvault.data.model.Oc
+import com.whitemoon319.ocvault.data.model.Article
+import com.whitemoon319.ocvault.data.model.ChapterTimeline
+import com.whitemoon319.ocvault.data.model.pathIn
+import com.whitemoon319.ocvault.ui.article.NewChapterDialog
+import com.whitemoon319.ocvault.ui.article.chapterTime
 import com.whitemoon319.ocvault.data.model.normalizedAccent
 import com.whitemoon319.ocvault.data.model.OcField
 import com.whitemoon319.ocvault.data.model.Stamp
@@ -144,6 +149,9 @@ fun OcEditScreen(
      * 所以改角色名字不会让这条线断掉。
      */
     val allArticles by vm.articles.collectAsStateWithLifecycle()
+    val project by vm.currentProject.collectAsStateWithLifecycle()
+    val chapterLinks = remember(timeline) { ChapterTimeline(timeline) }
+    var writing by remember(ocId) { mutableStateOf<Article?>(null) }
     val relatedArticles = remember(allArticles, ocId) {
         allArticles.filter { ocId in it.linkedOcIds }
     }
@@ -458,6 +466,7 @@ fun OcEditScreen(
         return
     }
 
+    writing?.let { NewChapterDialog(vm, it, { writing = null }, onOpenArticle) }
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
@@ -965,6 +974,13 @@ fun OcEditScreen(
                 }
             }
 
+            item {
+                OcTextButtonEx(tr(R.string.chapter_write_oc), onClick = {
+                    val event = timeline.events.singleOrNull { it.stamp == atStamp }
+                    writing = Article(projectId = oc.projectId, linkedOcIds = listOf(ocId),
+                        stamp = atStamp, eventId = event?.id)
+                })
+            }
             if (relatedArticles.isNotEmpty()) {
                 item {
                     Spacer(Modifier.height(Spacing.xl))
@@ -984,13 +1000,15 @@ fun OcEditScreen(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                a.title.ifBlank { tr(R.string.art_untitled) },
+                                listOf(a.pathIn(project), a.title.ifBlank { tr(R.string.art_untitled) })
+                                    .filter { it.isNotBlank() }.joinToString(" › "),
                                 style = MaterialTheme.typography.bodyMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                tr(R.string.art_meta, a.category, a.wordCount),
+                                chapterTime(a, timeline, chapterLinks) + " · " +
+                                    tr(R.string.art_meta, a.category, a.wordCount),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
