@@ -1,0 +1,184 @@
+package com.whitemoon319.ocvault.ui.article
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowRight
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.data.model.*
+import com.whitemoon319.ocvault.ui.design.*
+import com.whitemoon319.ocvault.ui.text.tr
+import com.whitemoon319.ocvault.ui.theme.Spacing
+import kotlin.math.roundToInt
+
+@Composable
+internal fun ChapterSearch(
+    articles: List<Article>, query: String, category: String?, tag: String?,
+    change: (String, String?, String?) -> Unit, close: () -> Unit,
+) {
+    val cats = remember(articles) { articles.map { it.category.trim() }.filter(String::isNotEmpty).distinct().sorted() }
+    val tags = remember(articles) { articles.flatMap { it.allTags }.distinct().sorted() }
+    Row(Modifier.padding(start = Spacing.lg, top = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
+        TextField(query, { change(it, category, tag) }, Modifier.weight(1f), singleLine = true,
+            label = tr(R.string.work_search), useLabelAsPlaceholder = true)
+        IconButton(close) { Icon(Icons.Outlined.Close, tr(R.string.label_close)) }
+    }
+    if (cats.size > 1 || tags.isNotEmpty() || category != null || tag != null) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.lg),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            OcFilterChip(category == null && tag == null, { change(query, null, null) },
+                label = { Text(tr(R.string.art_all_cats)) })
+            cats.forEach { c ->
+                OcFilterChip(category == c, { change(query, c.takeUnless { it == category }, tag) }, label = { Text(c) })
+            }
+            tags.forEach { t ->
+                OcFilterChip(tag == t, { change(query, category, t.takeUnless { it == tag }) }, label = { Text("#$t") })
+            }
+        }
+    }
+}
+
+@Composable
+internal fun WorkChapters(
+    chapters: List<Article>, volumes: List<Volume>, names: Map<String, String>, timeline: Timeline,
+    links: ChapterTimeline, reverse: Boolean, searching: Boolean, newChapter: (String) -> Unit,
+    manage: () -> Unit, open: (String) -> Unit, edit: (Article) -> Unit, reorder: (List<String>) -> Unit,
+) {
+    var collapsed by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val groups = remember(chapters) { chapters.groupBy { it.book.trim() } }
+    val order = remember(volumes, groups, reverse) {
+        val books = volumes.map { it.name } + listOfNotNull("".takeIf { groups.containsKey("") })
+        if (reverse) books.reversed() else books
+    }
+    val date = remember { java.text.SimpleDateFormat("yyyy.MM.dd  HH:mm", java.util.Locale.getDefault()) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+        if (searching && chapters.isEmpty()) item {
+            Text(tr(R.string.art_no_match), Modifier.padding(Spacing.lg))
+        }
+        order.forEach { book ->
+            val list = groups[book].orEmpty()
+            if (searching && list.isEmpty()) return@forEach
+            val expanded = searching || book !in collapsed
+            if (book.isNotEmpty() || volumes.isNotEmpty()) item(key = "vol-$book") {
+                Row(Modifier.fillMaxWidth().clickable(enabled = !searching) {
+                    collapsed = if (expanded) collapsed + book else collapsed - book
+                }.padding(start = 12.dp, end = 18.dp, top = 14.dp, bottom = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (expanded) Icons.Outlined.ArrowDropDown else Icons.AutoMirrored.Outlined.ArrowRight,
+                        null, tint = MaterialTheme.colorScheme.primary)
+                    Column(Modifier.padding(start = 4.dp)) {
+                        Text(book.ifBlank { tr(R.string.chapter_no_volume) }, style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold)
+                        Text(tr(R.string.work_volume_stats, list.size, remember(list) { list.sumOf { it.wordCount } }),
+                            Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                WorkDivider()
+            }
+            if (expanded) {
+                chapterRows(list, reverse, names, timeline, links, date, book.isNotEmpty(), open, edit, reorder)
+                if (!searching && book.isNotEmpty()) item(key = "add-$book") {
+                    InlineAdd(R.string.chapter_new, 56) { newChapter(book) }
+                    WorkDivider()
+                }
+            }
+        }
+        if (!searching) {
+            item { InlineAdd(if (volumes.isEmpty()) R.string.chapter_new else R.string.work_outside, 28) {
+                collapsed = collapsed - ""
+                newChapter("")
+            } }
+            item { InlineAdd(R.string.work_new_volume, 28, manage) }
+            if (chapters.size > 1 && !reverse) item {
+                Text(tr(R.string.art_drag_hint), Modifier.padding(start = 30.dp, top = 12.dp),
+                    color = MaterialTheme.colorScheme.outline, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+
+@Composable
+private fun InlineAdd(label: Int, indent: Int, action: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = action).heightIn(min = 60.dp).padding(start = indent.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Icon(Icons.Outlined.AddCircleOutline, null, Modifier.size(19.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(tr(label), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+private fun LazyListScope.chapterRows(
+    list: List<Article>, reverse: Boolean, names: Map<String, String>, timeline: Timeline,
+    links: ChapterTimeline, date: java.text.DateFormat, nested: Boolean,
+    open: (String) -> Unit, edit: (Article) -> Unit, reorder: (List<String>) -> Unit,
+) {
+    items(if (reverse) list.reversed() else list, key = { "chapter-" + it.id }) { a ->
+        var delta by remember(list, reverse) { mutableFloatStateOf(0f) }
+        var dragging by remember(list, reverse) { mutableStateOf(false) }
+        val gesture = if (reverse || list.size < 2) Modifier else Modifier.pointerInput(list) {
+            detectDragGesturesAfterLongPress(
+                onDragStart = { dragging = true; delta = 0f },
+                onDrag = { change, amount ->
+                    change.consume()
+                    val index = list.indexOf(a)
+                    delta = (delta + amount.y).coerceIn(-index * size.height.toFloat(),
+                        (list.lastIndex - index) * size.height.toFloat())
+                },
+                onDragEnd = {
+                    val i = list.indexOf(a)
+                    val j = (i + (delta / size.height.coerceAtLeast(1)).roundToInt()).coerceIn(list.indices)
+                    if (i != j) reorder(list.map { it.id }.moved(i, j))
+                    dragging = false
+                    delta = 0f
+                },
+                onDragCancel = { dragging = false; delta = 0f },
+            )
+        }
+        val colors = MaterialTheme.colorScheme
+        Row(Modifier.fillMaxWidth().zIndex(if (dragging) 1f else 0f)
+            .offset { IntOffset(0, delta.roundToInt()) }
+            .background(if (dragging) colors.primaryContainer else Color.Transparent)
+            .then(gesture).clickable { open(a.id) }
+            .padding(start = if (nested) 56.dp else 28.dp, end = 8.dp)
+            .heightIn(min = 76.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                Text(a.title.ifBlank { tr(R.string.art_untitled) }, style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(tr(R.string.art_words_n, a.wordCount) + "    " + date.format(java.util.Date(a.updatedAt)),
+                    Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                val summary = buildList {
+                    if (a.linkedOcIds.isNotEmpty()) add(a.linkedOcIds.joinToString("、") { names[it].orEmpty() }
+                        .takeIf { a.linkedOcIds.all { id -> !names[id].isNullOrBlank() } }
+                        ?: tr(R.string.art_linked_n, a.linkedOcIds.size))
+                    if (a.eventId != null || a.stamp != null) add(chapterTime(a, timeline, links))
+                }
+                if (summary.isNotEmpty()) Text(summary.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
+                    color = colors.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            IconButton({ edit(a) }, Modifier.size(48.dp)) {
+                Icon(Icons.Outlined.Link, tr(R.string.chapter_links), Modifier.size(19.dp), tint = colors.onSurfaceVariant)
+            }
+        }
+        WorkDivider()
+    }
+}
