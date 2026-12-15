@@ -8,6 +8,7 @@ import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Kind
 import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.inVolume
+import com.whitemoon319.ocvault.data.model.work
 import com.whitemoon319.ocvault.data.model.allTags
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Project
@@ -169,6 +170,18 @@ class VaultRepo(
         if (next != project) saveProject(next)
     }
 
+    /** 从当前数据库而非筛选后的列表决定末尾位置。 */
+    internal suspend fun appendChapter(draft: Article): Boolean = db.withTransaction {
+        val project = items.get(uid, draft.projectId)?.takeIf { !it.deleted && it.kind == Kind.Project.wire }
+            ?.let(::decodeProject) ?: return@withTransaction false
+        if (draft.workId != null && project.work(draft.workId) == null) return@withTransaction false
+        val last = items.listKind(uid, Kind.Article.wire).asSequence().mapNotNull(::decodeArticle)
+            .filter { it.inVolume(project.id, draft.workId, draft.book) }
+            .maxOfOrNull { it.order } ?: -1
+        saveArticle(draft.copy(order = last + 1), countWords = false)
+        true
+    }
+
     suspend fun changeVolume(projectId: String, from: String, to: String, workId: String? = null) = db.withTransaction {
         if (projectId.isBlank() || from.isBlank() || from == to) return@withTransaction
         val project = items.get(uid, projectId)?.takeIf { !it.deleted && it.kind == Kind.Project.wire }
@@ -187,6 +200,13 @@ class VaultRepo(
         val articles = items.listKind(uid, Kind.Article.wire).mapNotNull { decodeArticle(it) }
             .filter { it.projectId == projectId }
         for (article in reorderedArticles(articles, ids)) saveArticle(article, countWords = false)
+    }
+
+    internal suspend fun updateChapter(expected: Article, next: Article): Boolean = db.withTransaction {
+        if (expected.id != next.id || expected.projectId != next.projectId ||
+            getArticle(expected.id) != expected || conflicts.hasOpen(expected.id)) return@withTransaction false
+        saveArticle(next, countWords = false)
+        true
     }
 
     suspend fun deleteArticle(id: String) = items.tombstone(uid, id, nowMs())
