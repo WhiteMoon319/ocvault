@@ -75,6 +75,7 @@ import androidx.navigation.compose.rememberNavController
 import com.whitemoon319.ocvault.ui.profile.OcEditScreen
 import com.whitemoon319.ocvault.ui.article.ArticleEditScreen
 import com.whitemoon319.ocvault.ui.article.ArticleScreen
+import com.whitemoon319.ocvault.ui.article.WorkScreen
 import com.whitemoon319.ocvault.ui.profile.ProfileScreen
 import com.whitemoon319.ocvault.ui.project.ProjectScreen
 import com.whitemoon319.ocvault.ui.quiz.QuizScreen
@@ -744,8 +745,23 @@ fun VaultApp(
                     }
                 }
                 composable("daily") { QuizScreen(vm) { nav.popBackStack() } }
-                composable("articles") {
-                    ArticleScreen(vm, onOpen = { nav.navigate("article/$it") })
+                composable("articles") { back ->
+                    ArticleScreen(vm, onOpen = { nav.navigate("article/$it") }) { pid, id ->
+                        if (nav.currentBackStackEntry == back) {
+                            nav.navigate("work/${Uri.encode(pid)}" + (id?.let { "?id=${Uri.encode(it)}" } ?: ""))
+                        }
+                    }
+                }
+                composable("work/{pid}?id={id}", arguments = listOf(navArgument("id") {
+                    type = androidx.navigation.NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                })) { back ->
+                    WorkScreen(vm, back.arguments?.getString("pid").orEmpty(), back.arguments?.getString("id"),
+                        onOpen = { nav.navigate("article/$it") },
+                        onOc = { nav.navigate("oc/$it") },
+                        onTrash = { nav.navigate("settings/trash") },
+                        onBack = { if (nav.currentBackStackEntry == back) nav.popBackStack() })
                 }
                 composable("article/{id}?tool={tool}", arguments = toolArgument) { back ->
                     ArticleEditScreen(
