@@ -358,7 +358,7 @@ fun SliderRow(
      * 重算一遍。如果每帧都写进 Backdrop（进而让 MainActivity 重组），手感
      * 会直接碎掉 —— 手指在动，画面跟不上。
      */
-    var draft by remember(value) { mutableStateOf(value) }
+    var draft by remember(value) { androidx.compose.runtime.mutableFloatStateOf(value) }
     Column(
         Modifier
             .fillMaxWidth()

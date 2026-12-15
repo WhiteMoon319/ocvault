@@ -228,9 +228,9 @@ private fun ChipSurface(
 @Composable
 fun OcExtendedFab(
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     icon: @Composable () -> Unit = {},
     text: @Composable () -> Unit = {},
-    modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.primary,
     contentColor: Color = MaterialTheme.colorScheme.onPrimary,
     minHeight: Dp = 52.dp,
