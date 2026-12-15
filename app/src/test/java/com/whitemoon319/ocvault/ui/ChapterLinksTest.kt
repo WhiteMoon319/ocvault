@@ -120,4 +120,13 @@ class ChapterLinksTest {
         assertFalse(second.matchesChapter("靠岸", names, links))
         assertTrue(first.matchesChapter("埋线", names, links))
     }
+
+    @Test fun eventViewInterleavesLegacyAndExplicitLinksInManuscriptOrder() {
+        val explicit = first.atEvent(timeline.events.first { it.id == "land" })
+        val legacy = explicit.copy(id = "old", eventId = null)
+        val chapters = listOf(legacy, explicit, legacy.copy(id = "last"))
+        val links = ChapterTimeline(timeline).byEvent(chapters)
+        assertEquals(chapters, links["land"])
+        assertEquals(listOf(legacy, chapters.last()), links["meet"])
+    }
 }

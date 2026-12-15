@@ -128,9 +128,14 @@ internal class ChapterTimeline(private val timeline: Timeline) {
 
     fun byEvent(articles: List<Article>): Map<String, List<Article>> {
         val own = articles.filter { it.projectId == timeline.projectId }
-        val exact = own.filter { it.eventId != null }.groupBy { it.eventId }
-        val legacy = own.filter { it.eventId == null && it.stamp != null }.groupBy { it.stamp }
-        return events.values.associate { it.id to (exact[it.id].orEmpty() + legacy[it.stamp].orEmpty()) }
+        val byDate = events.values.groupBy { it.stamp }
+        val result = events.keys.associateWith { mutableListOf<Article>() }
+        // Walk the directory once so legacy and explicit links keep their relative order.
+        for (article in own) {
+            if (article.eventId != null) result[article.eventId]?.add(article)
+            else byDate[article.stamp]?.forEach { result.getValue(it.id).add(article) }
+        }
+        return result
     }
 }
 
