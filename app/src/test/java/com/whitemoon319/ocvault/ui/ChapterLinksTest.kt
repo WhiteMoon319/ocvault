@@ -7,6 +7,7 @@ import com.whitemoon319.ocvault.ui.article.dropIndex
 import com.whitemoon319.ocvault.ui.article.ExportSelection
 import com.whitemoon319.ocvault.ui.article.ArticleMentions
 import com.whitemoon319.ocvault.ui.article.matchesChapter
+import com.whitemoon319.ocvault.ui.article.distinctLabels
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.*
@@ -130,6 +131,13 @@ class ChapterLinksTest {
         val links = ChapterTimeline(timeline).byEvent(chapters)
         assertEquals(chapters, links["land"])
         assertEquals(listOf(legacy, chapters.last()), links["meet"])
+    }
+
+    @Test fun pickerDistinguishesIdenticalLabelsAndKeepsUniqueLabelsReadable() {
+        val entries = listOf("abc" to "同名", "def" to "同名", "x" to "唯一")
+        val labels = entries.distinctLabels().toMap()
+        assertNotEquals(labels["abc"], labels["def"])
+        assertEquals("唯一", labels["x"])
     }
 
     @Test fun editingPlotCannotRecreateAnEventRemovedDuringSync() {

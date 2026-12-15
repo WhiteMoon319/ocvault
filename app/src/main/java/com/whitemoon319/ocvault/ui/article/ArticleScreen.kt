@@ -47,7 +47,7 @@ internal fun WorkScreen(
     val manuscript = remember(articles, volumes) { articles.inManuscriptOrder(volumes) }
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val people = remember(ocs, pid) { ocs.filter { it.projectId == pid }.sortedBy { it.name } }
-    val names = remember(people) { people.associate { it.id to it.name } }
+    val names = people.ocOptions().toMap()
     val timeline by vm.timeline.collectAsStateWithLifecycle()
     if (timeline.projectId != pid) return
     val links = remember(timeline) { ChapterTimeline(timeline) }

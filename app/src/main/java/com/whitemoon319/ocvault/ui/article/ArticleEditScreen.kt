@@ -225,7 +225,7 @@ fun ArticleEditScreen(
     val project by vm.currentProject.collectAsStateWithLifecycle()
     val allArticles by vm.articles.collectAsStateWithLifecycle()
     val links = remember(timeline) { ChapterTimeline(timeline) }
-    val names = remember(ocs) { ocs.associate { it.id to it.name } }
+    val names = ocs.ocOptions().toMap()
     val cats = remember(allArticles) {
         allArticles.map { it.category.trim() }.filter { it.isNotBlank() }.distinct().sorted()
     }
