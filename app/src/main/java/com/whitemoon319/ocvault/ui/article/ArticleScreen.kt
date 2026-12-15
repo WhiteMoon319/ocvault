@@ -17,9 +17,9 @@ import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.*
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.design.*
+import com.whitemoon319.ocvault.ui.roleplay.guardedExit
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.theme.Spacing
-import com.whitemoon319.ocvault.ui.roleplay.guardedExit
 import java.time.LocalDate
 
 @Composable
@@ -55,12 +55,10 @@ internal fun WorkScreen(
     val sources = remember(work, manuscript, timeline) { WorkSources(work, manuscript, timeline, workId) }
     var page by rememberSaveable { mutableStateOf(WorkTab.Chapters) }
     val tab = if (work == null && (page == WorkTab.Clues || workId != null)) WorkTab.Chapters else page
-    var editWork by remember { mutableStateOf(false) }
     val dialogs = writingDialogs(pid)
+    var editWork by dialogs.details
     var seed by dialogs.seed
     var editing by dialogs.editing
-    val failed = saveFailure()
-    var saving by dialogs.saving
     var newVolume by rememberSaveable { mutableStateOf(false) }
     var showVolumes by rememberSaveable { mutableStateOf(false) }
     var selection by remember { mutableStateOf<ExportSelection?>(null) }
@@ -88,8 +86,16 @@ internal fun WorkScreen(
     val write: (String) -> Unit = { volume ->
         seed = Article(projectId = pid, workId = workId, book = volume)
     }
-    val update: ((StoryWork) -> StoryWork) -> Unit = { edit ->
-        if (work != null) vm.editWork(pid, work.id, edit)
+    val failed = saveFailure()
+    var saving by dialogs.saving
+    val update: WorkUpdate = { expected, saved, edit ->
+        if (!saving) {
+            saving = true
+            vm.editWork(pid, expected, edit) { ok ->
+                saving = false
+                if (ok) saved() else failed()
+            }
+        }
     }
     val holder = rememberSaveableStateHolder()
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
@@ -100,7 +106,7 @@ internal fun WorkScreen(
             hasWork = work != null, missing = missing, tab = tab, select = { page = it }, onBack = onBack,
             add = { if (tab == WorkTab.Chapters) write("") else adding = true },
             search = { page = WorkTab.Chapters; searching = true }, manage = { showVolumes = true },
-            details = { editWork = true }, filtered = exportList.size != articles.size,
+            details = { editWork = work }, filtered = exportList.size != articles.size,
             export = if (exportList.isEmpty()) null else { { selection = ExportSelection(activeOc, exportList) } },
             trash = onTrash, reverse = reverse, reverseOrder = { reverse = !reverse },
         )
@@ -118,15 +124,17 @@ internal fun WorkScreen(
                     update, { outlineChapter = it to false }, { outlineChapter = Article(projectId = pid, workId = work?.id) to true })
                 WorkTab.Cast, WorkTab.Plot -> WorkConnections(vm, tab == WorkTab.Plot, work, manuscript,
                     people, timeline, sources, activeOc, { actor = it }, adding, { adding = false },
-                    update, onOpen, onOc, { seed = it }, { editing = it })
-                WorkTab.Clues -> if (work != null) WorkClues(work, manuscript, adding, { adding = false }, update, onOpen)
+                    { edit -> if (work != null) update(work, {}, edit) }, onOpen, onOc, { seed = it }, { editing = it })
+                WorkTab.Clues -> if (work != null) WorkClues(work, manuscript, adding, { adding = false }, saving, update, onOpen)
             }
         }
     }
 
     seed?.let { NewChapterDialog(vm, it, { seed = null }, onOpen) }
-    if (editWork && work != null) WorkDialog(project, work, { editWork = false }) { next ->
-        update { it.copy(title = next.title, synopsis = next.synopsis) }
+    editWork?.let { original ->
+        WorkDialog(project, original, { editWork = null }, saving) { next ->
+            update(original, { editWork = null }) { it.copy(title = next.title, synopsis = next.synopsis) }
+        }
     }
     editing?.let { original ->
         ChapterDialog(original, project, all, timeline, people, false, { editing = null }) { next ->

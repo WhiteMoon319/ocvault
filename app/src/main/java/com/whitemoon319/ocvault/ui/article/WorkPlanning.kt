@@ -6,10 +6,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import com.whitemoon319.ocvault.ui.roleplay.guardedExit
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -18,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.*
 import com.whitemoon319.ocvault.ui.design.*
+import com.whitemoon319.ocvault.ui.roleplay.guardedExit
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.theme.Spacing
 
@@ -35,12 +37,14 @@ private val WorkPlan.kind get() = when {
 @Composable
 internal fun WorkOutlines(
     work: StoryWork?, chapters: List<Article>, people: List<Oc>, timeline: Timeline,
-    adding: Boolean, close: () -> Unit, update: ((StoryWork) -> StoryWork) -> Unit,
+    adding: Boolean, close: () -> Unit, update: WorkUpdate,
     editChapter: (Article) -> Unit, createChapter: () -> Unit,
 ) {
     var category by rememberSaveable { mutableStateOf(PlanType.All) }
-    var note by remember { mutableStateOf<WorkPlan?>(null) }
-    var summary by remember { mutableStateOf(false) }
+    val dialogs = writingDialogs(timeline.projectId)
+    val saving by dialogs.saving
+    var note by dialogs.note
+    var summary by dialogs.summary
     var choose by remember { mutableStateOf(false) }
     var localAdd by remember { mutableStateOf(false) }
     val filter = if (work == null) PlanType.Chapter else category
@@ -51,9 +55,9 @@ internal fun WorkOutlines(
     val ocLabels = people.ocOptions().toMap()
     val eventLabels = timeline.eventOptions().toMap()
     if (work != null) WorkFilters(PlanType.entries.map { it.label }, filter.ordinal) { category = PlanType.entries[it] }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.xxl)) {
         if (showGeneral && work != null && work.outline.isNotBlank()) item {
-            NoteRow(tr(R.string.work_plan), work.outline) { summary = true }
+            NoteRow(tr(R.string.work_plan), work.outline) { summary = work }
         }
         items(outlines, key = { it.id }) { a ->
             NoteRow(listOf(a.book, a.title.ifBlank { tr(R.string.art_untitled) }).filter { it.isNotBlank() }
@@ -65,10 +69,10 @@ internal fun WorkOutlines(
                 n.eventId != null -> eventLabels[n.eventId] ?: tr(R.string.work_event_gone)
                 else -> null
             }
-            NoteRow(n.title, n.text, listOfNotNull(tr(n.kind.label), source).joinToString(" · ")) { note = n }
+            NoteRow(n.title, n.text, listOfNotNull(tr(n.kind.label), source).joinToString(" · ")) { if (work != null) note = work to n }
         }
         if (outlines.isEmpty() && plans.isEmpty() && (!showGeneral || work?.outline.isNullOrBlank())) item {
-            WorkEmpty(R.string.work_no_plan, R.string.work_add_plan) { localAdd = true }
+            WorkEmpty(R.string.work_no_plan, R.string.work_add_plan, icon = Icons.Outlined.Description) { localAdd = true }
         }
     }
     fun dismiss() { localAdd = false; close() }
@@ -81,7 +85,7 @@ internal fun WorkOutlines(
         if (types.size == 1 && filter == PlanType.Chapter) {
             LaunchedEffect(Unit) { dismiss(); choose = true }
         } else if (types.size == 1) {
-            LaunchedEffect(Unit) { dismiss(); note = WorkPlan() }
+            LaunchedEffect(Unit) { dismiss(); if (work != null) note = work to WorkPlan() }
         } else OcDialog(onDismissRequest = ::dismiss, title = { Text(tr(R.string.work_add_plan)) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -89,14 +93,14 @@ internal fun WorkOutlines(
                         Text(tr(label), Modifier.fillMaxWidth().clickable {
                             dismiss()
                             when (label) {
-                                R.string.work_plan -> summary = true
+                                R.string.work_plan -> summary = work
                                 R.string.work_by_chapter -> choose = true
                                 else -> {
                                     category = PlanType.entries.first { it.label == label }
-                                    note = WorkPlan()
+                                    if (work != null) note = work to WorkPlan()
                                 }
                             }
-                        }.padding(vertical = 12.dp))
+                        }.padding(vertical = Spacing.md))
                     }
                 }
             }, confirmButton = { TextButton(tr(R.string.cancel), onClick = ::dismiss) })
@@ -106,25 +110,40 @@ internal fun WorkOutlines(
         choose = false
         chapters.firstOrNull { it.id == id }?.let(editChapter)
     }
-    if (summary && work != null) {
-        var text by rememberSaveable { mutableStateOf(work.outline) }
-        OcDialog(onDismissRequest = { summary = false }, title = { Text(tr(R.string.work_plan)) },
-            text = { TextField(text, { text = it }, Modifier.fillMaxWidth(), minLines = 5, maxLines = 12) },
-            confirmButton = { TextButton(tr(R.string.action_save), onClick = {
+    summary?.let { original ->
+        val changed = work != null && work.outline != original.outline
+        var text by rememberSaveable { mutableStateOf(original.outline) }
+        val exit = guardedExit(text != original.outline, dialogs.saving.value) { summary = null }
+        OcDialog(onDismissRequest = exit, title = { Text(tr(R.string.work_plan)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    TextField(text, { text = it }, Modifier.fillMaxWidth(), enabled = !saving, minLines = 5, maxLines = 12)
+                    if (work != null && changed) ReviewChange(work.outline, saving) { summary = work }
+                }
+            },
+            confirmButton = { TextButton(tr(R.string.action_save), enabled = !saving && !changed, onClick = {
                 val outline = text
-                update { it.copy(outline = outline) }
-                summary = false
+                update(original, { summary = null }) { it.copy(outline = outline) }
             }) },
-            dismissButton = { TextButton(tr(R.string.cancel), onClick = { summary = false }) })
+            dismissButton = { TextButton(tr(R.string.cancel), onClick = exit) })
     }
-    note?.let { n ->
-        val existing = work?.plans?.any { it.id == n.id } == true
+    note?.let { (original, n) ->
+        val existing = original.plans.any { it.id == n.id }
         val kind = if (existing) n.kind else category
-        var target by remember { mutableStateOf(n.ocId ?: n.eventId) }
+        var target by rememberSaveable { mutableStateOf(n.ocId ?: n.eventId) }
+        val latest = work?.plans?.find { it.id == n.id }
+        val changed = existing && latest != n
         NoteEditor(kind.label, n.title, n.text, { note = null },
-            valid = kind == PlanType.General || target != null,
-            remove = if (!existing) null else { { update { w -> w.copy(plans = w.plans - n) } } },
+            valid = !changed && (kind == PlanType.General || target != null),
+            saving = saving, referencesChanged = target != (n.ocId ?: n.eventId),
+            remove = if (!existing || changed) null else { { update(original, { note = null }) { w -> w.copy(plans = w.plans - n) } } },
             fields = {
+                if (changed && latest != null) {
+                    val label = ocLabels[latest.ocId] ?: eventLabels[latest.eventId]
+                    ReviewChange(listOfNotNull(latest.title, label, latest.text).joinToString("\n"), saving) {
+                        note = work to latest
+                    }
+                } else if (changed) Text(tr(R.string.work_gone))
                 if (kind == PlanType.Character || kind == PlanType.Event) {
                     val oc = kind == PlanType.Character
                     ReferenceField(if (oc) R.string.chapter_add_cast else R.string.art_moment_pick,
@@ -133,51 +152,58 @@ internal fun WorkOutlines(
             }) { title, text ->
             val next = n.copy(title = title, text = text, ocId = target.takeIf { kind == PlanType.Character },
                 eventId = target.takeIf { kind == PlanType.Event })
-            update { w -> w.copy(plans = if (existing) w.plans.map { if (it.id == n.id) next else it } else w.plans + next) }
+            update(original, { note = null }) { w -> w.copy(plans = if (existing) w.plans.map { if (it.id == n.id) next else it } else w.plans + next) }
         }
     }
 }
 
 @Composable
 internal fun WorkClues(
-    work: StoryWork, chapters: List<Article>, adding: Boolean, close: () -> Unit,
-    update: ((StoryWork) -> StoryWork) -> Unit, open: (String) -> Unit,
+    work: StoryWork, chapters: List<Article>, adding: Boolean, close: () -> Unit, saving: Boolean,
+    update: WorkUpdate, open: (String) -> Unit,
 ) {
     val labels = chapters.chapterOptions()
     val names = labels.toMap()
     var filter by rememberSaveable { mutableIntStateOf(0) }
-    var editing by remember { mutableStateOf<WorkClue?>(null) }
+    var editing by writingDialogs(work.id).clue
     fun resolved(c: WorkClue) = c.resolvedIn(names.keys)
     val shown = work.clues.filter { filter == 0 || resolved(it) == (filter == 2) }
     WorkFilters(listOf(R.string.art_all_cats, R.string.work_pending, R.string.work_resolved), filter) { filter = it }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 32.dp)) {
-        if (shown.isEmpty()) item { WorkEmpty(R.string.work_no_clues, R.string.work_add_clue) { editing = WorkClue() } }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.xxl)) {
+        if (shown.isEmpty()) item { WorkEmpty(R.string.work_no_clues, R.string.work_add_clue, icon = Icons.Outlined.Link) { editing = work to WorkClue() } }
         items(shown, key = { it.id }) { clue ->
             NoteRow(clue.title, clue.text, tr(if (resolved(clue)) R.string.work_resolved else R.string.work_pending),
-                onClick = { editing = clue }, footer = {
+                onClick = { editing = work to clue }, footer = {
                     listOf(R.string.work_setup to clue.setupId, R.string.work_payoff to clue.payoffId).forEach { (label, id) ->
                         val target = if (id == null) tr(R.string.work_not_set) else names[id] ?: tr(R.string.work_chapter_gone)
                         Text(tr(label) + "  ·  " + target, Modifier.fillMaxWidth().clickable {
-                            if (id != null && id in names) open(id) else editing = clue
-                        }.padding(vertical = 9.dp), style = MaterialTheme.typography.bodyMedium,
+                            if (id != null && id in names) open(id) else editing = work to clue
+                        }.padding(vertical = Spacing.snug), style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary)
                     }
                 })
         }
     }
-    LaunchedEffect(adding) { if (adding) { editing = WorkClue(); close() } }
-    editing?.let { clue ->
-        val existing = work.clues.any { it.id == clue.id }
-        var setup by remember { mutableStateOf(clue.setupId) }
-        var payoff by remember { mutableStateOf(clue.payoffId) }
+    LaunchedEffect(adding) { if (adding) { editing = work to WorkClue(); close() } }
+    editing?.let { (original, clue) ->
+        val existing = original.clues.any { it.id == clue.id }
+        var setup by rememberSaveable { mutableStateOf(clue.setupId) }
+        var payoff by rememberSaveable { mutableStateOf(clue.payoffId) }
+        val latest = work.clues.find { it.id == clue.id }
+        val changed = existing && latest != clue
         NoteEditor(R.string.work_clues, clue.title, clue.text, { editing = null },
-            remove = if (!existing) null else { { update { w -> w.copy(clues = w.clues - clue) } } },
+            valid = !changed, saving = saving, referencesChanged = setup != clue.setupId || payoff != clue.payoffId,
+            remove = if (!existing || changed) null else { { update(original, { editing = null }) { w -> w.copy(clues = w.clues - clue) } } },
             fields = {
+                if (changed && latest != null) {
+                    ReviewChange(listOfNotNull(latest.title, latest.text, names[latest.setupId],
+                        names[latest.payoffId]).joinToString("\n"), saving) { editing = work to latest }
+                } else if (changed) Text(tr(R.string.work_gone))
                 ReferenceField(R.string.work_setup, labels, setup) { setup = it }
                 ReferenceField(R.string.work_payoff, labels, payoff) { payoff = it }
             }) { title, text ->
             val next = clue.copy(title = title, text = text, setupId = setup, payoffId = payoff)
-            update { w -> w.copy(clues = if (existing) w.clues.map { if (it.id == clue.id) next else it } else w.clues + next) }
+            update(original, { editing = null }) { w -> w.copy(clues = if (existing) w.clues.map { if (it.id == clue.id) next else it } else w.clues + next) }
             filter = 0
         }
     }
@@ -187,8 +213,8 @@ internal fun WorkClues(
 private fun NoteRow(
     title: String, text: String, category: String? = null, footer: @Composable () -> Unit = {}, onClick: () -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = Spacing.listHorizontal, vertical = Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         if (category != null) Text(category, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
         Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         if (text.isNotBlank()) Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 4,
@@ -206,7 +232,7 @@ private fun ReferenceField(
     Row(verticalAlignment = Alignment.CenterVertically) {
         val current = if (value == null) null else choices.firstOrNull { it.first == value }?.second ?: tr(R.string.work_gone)
         Text(listOfNotNull(tr(label), current).joinToString(" · "), Modifier.weight(1f)
-            .clickable { picking = true }.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.primary)
+            .clickable { picking = true }.padding(vertical = Spacing.md), color = MaterialTheme.colorScheme.primary)
         if (value != null) TextButton(tr(R.string.stamp_clear), onClick = { select(null) })
     }
     if (picking) WorkPicker(label, choices, { picking = false }) { select(it); picking = false }
@@ -215,23 +241,24 @@ private fun ReferenceField(
 @Composable
 private fun NoteEditor(
     label: Int, initialTitle: String, initialText: String, dismiss: () -> Unit, valid: Boolean = true,
-    remove: (() -> Unit)?, fields: @Composable () -> Unit, save: (String, String) -> Unit,
+    saving: Boolean, referencesChanged: Boolean, remove: (() -> Unit)?, fields: @Composable () -> Unit, save: (String, String) -> Unit,
 ) {
-    var title by remember { mutableStateOf(initialTitle) }
-    var text by remember { mutableStateOf(initialText) }
+    var title by rememberSaveable { mutableStateOf(initialTitle) }
+    var text by rememberSaveable { mutableStateOf(initialText) }
     var confirm by remember { mutableStateOf(false) }
-    OcDialog(onDismissRequest = dismiss, title = { Text(tr(label)) }, text = {
+    val exit = guardedExit(referencesChanged || title != initialTitle || text != initialText, saving, close = dismiss)
+    OcDialog(onDismissRequest = exit, title = { Text(tr(label)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            TextField(title, { title = it }, Modifier.fillMaxWidth(), label = tr(R.string.work_note_title), singleLine = true)
-            TextField(text, { text = it }, Modifier.fillMaxWidth(), label = tr(R.string.work_note_text), minLines = 3, maxLines = 8)
-            fields()
+            TextField(title, { title = it }, Modifier.fillMaxWidth(), enabled = !saving, label = tr(R.string.work_note_title), singleLine = true)
+            TextField(text, { text = it }, Modifier.fillMaxWidth(), enabled = !saving, label = tr(R.string.work_note_text), minLines = 3, maxLines = 8)
+            if (!saving) fields()
             if (remove != null) OcTextButtonEx(tr(if (confirm) R.string.ans_delete_confirm else R.string.label_delete),
-                onClick = { if (confirm) { remove(); dismiss() } else confirm = true },
+                enabled = !saving, onClick = { if (confirm) { remove() } else confirm = true },
                 contentColor = MaterialTheme.colorScheme.error)
         }
-    }, confirmButton = { TextButton(tr(R.string.action_save), enabled = valid && title.isNotBlank(),
-        onClick = { save(title.trim(), text); dismiss() }) },
-        dismissButton = { TextButton(tr(R.string.cancel), onClick = dismiss) })
+    }, confirmButton = { TextButton(tr(R.string.action_save), enabled = !saving && valid && title.isNotBlank(),
+        onClick = { save(title.trim(), text) }) },
+        dismissButton = { TextButton(tr(R.string.cancel), onClick = exit) })
 }
 
 @Composable
@@ -248,4 +275,12 @@ internal fun ChapterOutlineEditor(chapter: Article, creating: Boolean, dismiss: 
     }, confirmButton = { TextButton(tr(R.string.action_save), enabled = !saving && (!creating || outline.isNotBlank()),
         onClick = { save(chapter.copy(title = title, chapterOutline = outline)) }) },
         dismissButton = { TextButton(tr(R.string.cancel), onClick = exit) })
+}
+
+@Composable
+private fun ReviewChange(latest: String, saving: Boolean, accept: () -> Unit) {
+    Text(tr(R.string.work_review_new), style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.error)
+    androidx.compose.foundation.text.selection.SelectionContainer { Text(latest) }
+    TextButton(tr(R.string.work_keep_draft), enabled = !saving, onClick = accept)
 }

@@ -175,7 +175,7 @@ private fun WorkCard(title: String, chapters: List<Article>, names: Map<String, 
 }
 
 @Composable
-internal fun WorkDialog(project: Project, work: StoryWork?, dismiss: () -> Unit, saving: Boolean = false, save: (StoryWork) -> Unit) {
+internal fun WorkDialog(project: Project, work: StoryWork?, dismiss: () -> Unit, saving: Boolean, save: (StoryWork) -> Unit) {
     var title by rememberSaveable { mutableStateOf(work?.title.orEmpty()) }
     var synopsis by rememberSaveable { mutableStateOf(work?.synopsis.orEmpty()) }
     val exit = guardedExit(title != work?.title.orEmpty() || synopsis != work?.synopsis.orEmpty(), saving, close = dismiss)

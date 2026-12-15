@@ -15,6 +15,7 @@ import com.whitemoon319.ocvault.data.db.ConflictEntity
 import com.whitemoon319.ocvault.data.repo.VaultRepo
 import com.whitemoon319.ocvault.data.model.Kind
 import com.whitemoon319.ocvault.data.model.Article
+import com.whitemoon319.ocvault.data.model.applyDraft
 import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.roleplay.KnowledgeNote
@@ -31,8 +32,8 @@ import com.whitemoon319.ocvault.data.model.Volume
 import com.whitemoon319.ocvault.data.model.StoryWork
 import com.whitemoon319.ocvault.data.model.withVolumes
 import com.whitemoon319.ocvault.data.model.withWork
-import com.whitemoon319.ocvault.data.model.work
 import com.whitemoon319.ocvault.data.model.editWork
+import com.whitemoon319.ocvault.data.model.work
 import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.WritingLog
 import com.whitemoon319.ocvault.data.model.newId
@@ -458,8 +459,13 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         if (projectId == _currentProjectId.value) onResult(saved)
     }
 
-    fun editWork(projectId: String, id: String, edit: (StoryWork) -> StoryWork) = saveGuarded(projectId) {
-        repo.editDirectory(projectId) { project -> project.editWork(id, edit) }
+    fun editWork(projectId: String, expected: StoryWork, edit: (StoryWork) -> StoryWork,
+                 onResult: (Boolean) -> Unit) = scope.launch {
+        val draft = edit(expected)
+        onResult(repo.editDirectory(projectId) { project ->
+            val next = project.work(expected.id)?.applyDraft(expected, draft) ?: return@editDirectory null
+            project.editWork(expected.id) { next }.takeIf { it.work(expected.id) == next }
+        })
     }
 
     fun saveVolumes(project: Project, workId: String?, list: List<Volume>, failed: () -> Unit, done: (() -> Unit)? = null) = scope.launch {
