@@ -135,11 +135,25 @@ jobs:
           zip -q -9 -j "out/mapping-$VERSION.zip" app/build/outputs/mapping/release/mapping.txt
           ls -lh out/
 
+      - name: 查找当前标签的手写发布说明
+        id: notes
+        run: |
+          NOTE="docs/releases/$TAG.md"
+          if [ -f "$NOTE" ] && grep -q '[^[:space:]]' "$NOTE"; then
+            cp "$NOTE" notes.md
+            echo "manual=true" >> "$GITHUB_OUTPUT"
+            echo "使用 $NOTE"
+          else
+            echo "manual=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: 安装 git-cliff
+        if: steps.notes.outputs.manual == 'false'
         # setup-git-cliff 停在 Node 20 且已停止维护，改用 PyPI 官方包（同 MAA-Meow）
         run: pipx install git-cliff
 
-      - name: 生成更新说明
+      - name: 自动生成更新说明
+        if: steps.notes.outputs.manual == 'false'
         run: |
           # checkout 的是 tag 对应的代码，历史 tag 里没有 cliff.toml —— 从 main 取一份。
           # 不取的话 git-cliff 会用默认配置，tag_pattern 对不上，直接报 No suitable tags found。
@@ -177,6 +191,12 @@ jobs:
             } > notes.md
           fi
 
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 核对发布说明
+        run: |
+          grep -q '[^[:space:]]' notes.md
           if [ "${{ steps.gate.outputs.buildable }}" != "true" ]; then
             {
               echo ""
@@ -185,8 +205,6 @@ jobs:
             } >> notes.md
           fi
           echo "--- notes.md ---"; cat notes.md
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: 创建 GitHub Release
         run: |

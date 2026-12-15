@@ -98,10 +98,18 @@ python3 tools/verify.py
 | 来源 | 版本与产物 |
 | --- | --- |
 | [dev 工作流](../.github/workflows/build-dev.yml) | 推送到 `dev` 后执行资源校验、单测和 Release 构建。当前显式传入 `0.2.0-dev.<run_number>`，下载产物名为 `dev-apk-<run_number>`。 |
-| [发布工作流](../.github/workflows/build-release.yml) | 准备发布时合并到 `main` 并打 `v*` 标签。工作流也支持手动指定标签。正式 APK 命名为 `chisu-<版本>.apk`，更新说明由 [cliff.toml](../cliff.toml) 控制。 |
+| [发布工作流](../.github/workflows/build-release.yml) | 准备发布时合并到 `main` 并打 `v*` 标签。工作流也支持手动指定标签。正式 APK 命名为 `chisu-<版本>.apk`，发布说明优先采用该标签下的手写稿。 |
 | 本地 Gradle | 默认从 Git 历史推导版本。可用 `-PversionCode=N -PversionName=X` 覆盖，适合无 Git 历史的构建环境。 |
 
 开发版 CI 和本地 `assembleRelease` 使用正式应用 ID。安装到已有正式版的设备前核对签名、版本和数据备份。不要用开发版的显示版本号推断它基于哪个正式版，排查时请记录提交号与工作流运行号。
+
+### 正式版发布前
+
+1. 从上一正式版开始核对本轮变化。在 [CHANGELOG.md](../CHANGELOG.md) 保留各预发布版本的记录，单独汇总正式版的升级要点。发布时把「待发布」改为对应标签链接和北京时间日期，同步更新 README 中的当前版本、下载入口和安装包名。
+2. 将面向使用者的说明保存为 `docs/releases/<完整标签>.md`，例如 [v2.0.0.md](releases/v2.0.0.md)。在打标签前提交该文件。正文会直接显示在 GitHub Release 页面，链接请用绝对地址。
+3. 确认候选版之后的改动、构建结果、签名及版本号。发布后核对正文、预发布标记、APK 和对应的 mapping 压缩包。
+
+工作流只读取当前标签对应的非空稿件。缺少稿件或只有空白时，按 [cliff.toml](../cliff.toml) 自动生成相邻标签间的更新说明，失败再回退到 Git 日志。正式版紧跟 RC 时，这个区间通常只包含最后几处调整，应提前写好整个版本的说明。
 
 ## 版本规则
 
