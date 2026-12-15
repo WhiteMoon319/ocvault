@@ -68,6 +68,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.data.model.Article
+import com.whitemoon319.ocvault.data.model.ChapterTimeline
+import com.whitemoon319.ocvault.data.model.atEvent
+import com.whitemoon319.ocvault.data.model.pathIn
+import com.whitemoon319.ocvault.ui.article.NewChapterDialog
 import com.whitemoon319.ocvault.data.model.Era
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Stamp
@@ -93,16 +97,12 @@ fun TimelineScreen(vm: VaultViewModel, onOpenArticle: (String) -> Unit = {}) {
     val timeline by vm.timeline.collectAsStateWithLifecycle()
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val worlds by vm.worlds.collectAsStateWithLifecycle()
-    /*
-     * 挂在时间轴上的文章。
-     *
-     * 按 stamp 分组 —— 和事件「同一刻」的文章就出现在那张卡下面。用 stamp
-     * 相等而不是「区间包含」：时间轴上的事件本身就是点，不是段；写文章时
-     * 选的也是某个具体事件（见 ArticleInfoDialog），天然对得上。
-     */
     val articles by vm.articles.collectAsStateWithLifecycle()
-    val articlesByStamp = remember(articles) {
-        articles.filter { it.stamp != null }.groupBy { it.stamp!! }
+    val project by vm.currentProject.collectAsStateWithLifecycle()
+    val articlesByEvent = remember(articles, timeline) { ChapterTimeline(timeline).byEvent(articles) }
+    var writing by remember(timeline.projectId) { mutableStateOf<Article?>(null) }
+    val writeHere: (TimelineEvent) -> Unit = { event ->
+        writing = Article(projectId = timeline.projectId).atEvent(event)
     }
     var editing by remember { mutableStateOf<TimelineEvent?>(null) }
     var showEras by remember { mutableStateOf(false) }
@@ -202,7 +202,8 @@ fun TimelineScreen(vm: VaultViewModel, onOpenArticle: (String) -> Unit = {}) {
                             prev = block.prev,
                             events = events,
                             eras = timeline.eras,
-                            articles = articlesByStamp[block.event.stamp].orEmpty(),
+                            articles = articlesByEvent[block.event.id].orEmpty(),
+                            project = project, onWrite = writeHere,
                             onOpenArticle = onOpenArticle,
                             ocById = ocById,
                             worldById = worldById,
@@ -230,7 +231,8 @@ fun TimelineScreen(vm: VaultViewModel, onOpenArticle: (String) -> Unit = {}) {
                                         prev = if (j == 0) block.prev else block.items[j - 1],
                                         events = events,
                                         eras = timeline.eras,
-                                        articles = articlesByStamp[ev.stamp].orEmpty(),
+                                        articles = articlesByEvent[ev.id].orEmpty(),
+                                        project = project, onWrite = writeHere,
                                         onOpenArticle = onOpenArticle,
                                         ocById = ocById,
                                         worldById = worldById,
@@ -246,6 +248,7 @@ fun TimelineScreen(vm: VaultViewModel, onOpenArticle: (String) -> Unit = {}) {
         }
     }
 
+    writing?.let { NewChapterDialog(vm, it, { writing = null }, onOpenArticle) }
     if (showEras) {
         EraDialog(
             eras = timeline.eras,
@@ -287,6 +290,8 @@ private fun EventCard(
     events: List<TimelineEvent>,
     eras: List<Era>,
     articles: List<Article>,
+    project: com.whitemoon319.ocvault.data.model.Project?,
+    onWrite: (TimelineEvent) -> Unit,
     onOpenArticle: (String) -> Unit,
     ocById: Map<String, Oc>,
     worldById: Map<String, WorldEntry>,
@@ -458,6 +463,7 @@ private fun EventCard(
              * 不放正文摘要 —— 时间轴是「看全局」的地方，把正文塞进来会让每张
              * 事件卡拉成三屏，一眼扫不出这条线上发生过什么。
              */
+            TextButton(tr(R.string.chapter_write_event), onClick = { onWrite(event) })
             if (articles.isNotEmpty()) {
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.surfaceVariant,
@@ -471,7 +477,8 @@ private fun EventCard(
                             .padding(vertical = Spacing.xs),
                     ) {
                         Text(
-                            a.title.ifBlank { tr(R.string.art_untitled) },
+                            listOf(a.pathIn(project), a.title.ifBlank { tr(R.string.art_untitled) })
+                                .filter { it.isNotBlank() }.joinToString(" › "),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         val names = a.linkedOcIds.mapNotNull { ocById[it]?.name?.ifBlank { null } }
