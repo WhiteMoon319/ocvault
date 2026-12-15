@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.data
 
+import androidx.core.graphics.scale
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -43,7 +44,7 @@ object AvatarStore {
 
         val side = minOf(full.width, full.height)
         val square = Bitmap.createBitmap(full, (full.width - side) / 2, (full.height - side) / 2, side, side)
-        val scaled = Bitmap.createScaledBitmap(square, SIDE, SIDE, true)
+        val scaled = square.scale(SIDE, SIDE)
 
         val name = "$ocId.jpg"
         FileOutputStream(fileOf(ctx, name)).use { out ->
@@ -107,7 +108,7 @@ object AvatarStore {
             val full = decodePhoto(ctx, uri, SIDE) ?: return@runCatching null
             val side = minOf(full.width, full.height)
             val square = Bitmap.createBitmap(full, (full.width - side) / 2, (full.height - side) / 2, side, side)
-            val scaled = Bitmap.createScaledBitmap(square, SIDE, SIDE, true)
+            val scaled = square.scale(SIDE, SIDE)
             val out = java.io.ByteArrayOutputStream()
             scaled.compress(Bitmap.CompressFormat.JPEG, 80, out)
             full.recycle()

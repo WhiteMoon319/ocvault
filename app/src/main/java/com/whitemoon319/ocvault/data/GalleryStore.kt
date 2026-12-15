@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.data
 
+import androidx.core.graphics.scale
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -85,6 +86,6 @@ object GalleryStore {
         val ratio = maxSide.toFloat() / longest
         val w = (src.width * ratio).toInt().coerceAtLeast(1)
         val h = (src.height * ratio).toInt().coerceAtLeast(1)
-        return Bitmap.createScaledBitmap(src, w, h, true)
+        return src.scale(w, h)
     }
 }
