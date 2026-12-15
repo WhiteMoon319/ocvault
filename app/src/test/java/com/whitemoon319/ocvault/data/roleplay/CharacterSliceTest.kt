@@ -38,6 +38,18 @@ class CharacterSliceTest {
     private fun slice(before: Boolean) =
         (archive.resolve(SliceAnchor(at, before)) as SliceResult.Ready).value
 
+    @Test fun chapterUsesLinkedEventTimeAndExplicitCastForCharacterSlice() {
+        val chapter = Article("linked", "p", title = "未来章节", linkedOcIds = listOf("a"),
+            workId = "work", eventId = "4", stamp = old)
+        val other = chapter.copy(id = "other", title = "另一个角色", linkedOcIds = listOf("b"))
+        val updated = (readArchive("p", "a", rows + listOf(row("linked", Kind.Article, chapter),
+            row("other", Kind.Article, other)), emptySet()) as ArchiveRead.Ready).archive
+        assertEquals(future, updated.articles.single { it.id == chapter.id }.stamp)
+        assertFalse(updated.articles.any { it.id == other.id })
+        assertFalse("未来章节" in (updated.resolve(SliceAnchor(at)) as SliceResult.Ready).value.articleTitles)
+        assertTrue("未来章节" in (updated.resolve(SliceAnchor(future)) as SliceResult.Ready).value.articleTitles)
+    }
+
     @Test fun castingIsAnExplicitSnapshotNotAnArchive() {
         val cast = slice(false).casting("p", "a", SliceAnchor(at), timeline.eras.first())
         assertEquals(cast, archive.casting(SliceAnchor(at)))

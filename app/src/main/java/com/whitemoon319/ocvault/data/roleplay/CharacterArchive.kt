@@ -121,8 +121,17 @@ internal fun readArchive(
             next = world.parentId
         }
     }
+    val chapterTimeline = ChapterTimeline(timeline)
     val articles = decode(Kind.Article, { archiveJson.decodeFromString<Article>(it) }, Article::id, Article::projectId)
         .filter { ocId in it.linkedOcIds }
+        .map { article ->
+            if (article.eventId == null) article
+            else {
+                val moment = chapterTimeline.moment(article)
+                if (moment == null) incomplete = true
+                article.copy(stamp = moment)
+            }
+        }
     val answers = decode(Kind.Answer, { archiveJson.decodeFromString<AnswerLog>(it) }, AnswerLog::id, AnswerLog::projectId)
         .filter { it.ocId == ocId }
     val knowledge = decode(Kind.Knowledge, { archiveJson.decodeFromString<KnowledgeNote>(it).normalized() }, KnowledgeNote::id, KnowledgeNote::projectId)
