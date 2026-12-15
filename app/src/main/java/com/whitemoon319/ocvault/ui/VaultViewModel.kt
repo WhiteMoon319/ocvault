@@ -450,8 +450,10 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveProject(project: Project) = saveGuarded(project.id) { repo.saveProject(project) }
 
-    fun createWork(projectId: String, work: StoryWork, onResult: (Boolean) -> Unit) = saveGuarded(projectId) {
-        val saved = repo.editDirectory(projectId) { it.withWork(work) }
+    fun createWork(projectId: String, work: StoryWork, onResult: (Boolean) -> Unit) = scope.launch {
+        val saved = repo.editDirectory(projectId) { project ->
+            project.withWork(work).takeUnless { it == project }
+        }
         if (projectId == _currentProjectId.value) onResult(saved)
     }
 

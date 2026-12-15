@@ -8,6 +8,7 @@ import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Kind
 import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.inVolume
+import com.whitemoon319.ocvault.data.model.directory
 import com.whitemoon319.ocvault.data.model.work
 import com.whitemoon319.ocvault.data.model.allTags
 import com.whitemoon319.ocvault.data.model.Oc
@@ -167,45 +168,66 @@ class VaultRepo(
     suspend fun getArticle(id: String): Article? =
         items.get(uid, id)?.takeIf { !it.deleted }?.let { decodeArticle(it) }
 
-    internal suspend fun editDirectory(projectId: String, edit: (Project) -> Project): Boolean = db.withTransaction {
+    internal suspend fun editDirectory(projectId: String, edit: (Project) -> Project?): Boolean = db.withTransaction {
+        if (conflicts.hasOpen(projectId)) return@withTransaction false
         val project = items.get(uid, projectId)?.takeIf { !it.deleted && it.kind == Kind.Project.wire }
             ?.let(::decodeProject) ?: return@withTransaction false
-        val next = edit(project)
-        if (next == project) return@withTransaction false
-        saveProject(next)
+        val next = edit(project) ?: return@withTransaction false
+        if (next != project) saveProject(next)
         true
     }
 
-    /** 从当前数据库而非筛选后的列表决定末尾位置。 */
-    internal suspend fun appendChapter(draft: Article): Boolean = db.withTransaction {
-        val project = items.get(uid, draft.projectId)?.takeIf { !it.deleted && it.kind == Kind.Project.wire }
-            ?.let(::decodeProject) ?: return@withTransaction false
-        if (draft.workId != null && project.work(draft.workId) == null) return@withTransaction false
-        val last = items.listKind(uid, Kind.Article.wire).asSequence().mapNotNull(::decodeArticle)
-            .filter { it.inVolume(project.id, draft.workId, draft.book) }
-            .maxOfOrNull { it.order } ?: -1
-        saveArticle(draft.copy(order = last + 1), countWords = false)
-        true
-    }
-
-    suspend fun changeVolume(projectId: String, from: String, to: String, workId: String? = null) = db.withTransaction {
-        if (projectId.isBlank() || from.isBlank() || from == to) return@withTransaction
-        val project = items.get(uid, projectId)?.takeIf { !it.deleted && it.kind == Kind.Project.wire }
-            ?.let(::decodeProject) ?: return@withTransaction
-        items.listKind(uid, Kind.Article.wire).forEach { row ->
-            val article = decodeArticle(row) ?: return@forEach
-            if (article.inVolume(projectId, workId, from)) {
-                saveArticle(article.copy(book = to), countWords = false)
-            }
+    private suspend fun validLinks(next: Article, previous: Article? = null): Boolean {
+        val pid = next.projectId
+        val project = items.get(uid, pid)?.takeIf { !it.deleted && it.kind == Kind.Project.wire }
+            ?.let(::decodeProject) ?: return false
+        if (next.workId != null && next.workId != previous?.workId &&
+            (project.work(next.workId) == null || conflicts.hasOpen(pid))) return false
+        if (next.eventId != null && next.eventId != previous?.eventId &&
+            (conflicts.hasOpen(timelineId(pid)) || loadTimeline(pid).events.none { it.id == next.eventId })) return false
+        for (id in next.linkedOcIds - previous?.linkedOcIds.orEmpty().toSet()) {
+            val oc = items.get(uid, id)?.takeIf { !it.deleted && it.kind == Kind.Oc.wire }?.let(::decodeOc)
+            if (oc?.projectId != pid) return false
         }
+        return true
+    }
+
+    private suspend fun atEndOfVolume(draft: Article): Article {
+        val last = items.listKind(uid, Kind.Article.wire).asSequence().mapNotNull(::decodeArticle)
+            .filter { it.id != draft.id && it.inVolume(draft.projectId, draft.workId, draft.book) }
+            .maxOfOrNull { it.order } ?: -1
+        return draft.copy(order = last + 1)
+    }
+
+    internal suspend fun appendChapter(draft: Article): Boolean = db.withTransaction {
+        if (items.get(uid, draft.id) != null || !validLinks(draft)) return@withTransaction false
+        saveArticle(atEndOfVolume(draft), countWords = false)
+        true
+    }
+
+    internal suspend fun changeVolume(projectId: String, from: String, to: String, workId: String?): Boolean = db.withTransaction {
+        if (projectId.isBlank() || from.isBlank() || from == to || conflicts.hasOpen(projectId)) return@withTransaction false
+        val project = items.get(uid, projectId)?.takeIf { !it.deleted && it.kind == Kind.Project.wire }
+            ?.let(::decodeProject) ?: return@withTransaction false
+        if (workId != null && project.work(workId) == null) return@withTransaction false
+        val chapters = items.listKind(uid, Kind.Article.wire).mapNotNull(::decodeArticle)
+            .filter { it.projectId == projectId && it.workId == workId }
+        val directory = project.directory(workId, chapters)
+        if (directory.none { it.name == from } || directory.any { it.name == to }) return@withTransaction false
+        val affected = chapters.filter { it.book.trim() == from }
+        if (affected.any { conflicts.hasOpen(it.id) }) return@withTransaction false
+        affected.forEach { saveArticle(it.copy(book = to), countWords = false) }
         val next = project.changeVolume(from, to, workId)
         if (project != next) saveProject(next)
+        true
     }
 
     suspend fun reorderArticles(projectId: String, ids: List<String>) = db.withTransaction {
         val articles = items.listKind(uid, Kind.Article.wire).mapNotNull { decodeArticle(it) }
             .filter { it.projectId == projectId }
-        for (article in reorderedArticles(articles, ids)) saveArticle(article, countWords = false)
+        val changed = reorderedArticles(articles, ids)
+        if (changed.any { conflicts.hasOpen(it.id) }) return@withTransaction
+        for (article in changed) saveArticle(article, countWords = false)
     }
 
     internal suspend fun updateChapter(expected: Article, next: Article): Boolean = db.withTransaction {
