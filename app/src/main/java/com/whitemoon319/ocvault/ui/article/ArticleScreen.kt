@@ -112,6 +112,12 @@ private fun ChapterDirectory(
     val names = remember(people) { people.associate { it.id to it.name } }
     var mode by rememberSaveable { mutableIntStateOf(0) }
     val planning = mode == 1
+    var castId by rememberSaveable { mutableStateOf<String?>(null) }
+    val linkedCast = remember(people, articles) {
+        val linked = articles.flatMap { it.linkedOcIds }.toSet()
+        people.filter { it.id in linked }.sortedBy { it.name }
+    }
+    val activeOc = castId?.takeIf { mode == 2 && linkedCast.any { oc -> oc.id == it } }
     var editWork by remember { mutableStateOf(false) }
     var seed by remember { mutableStateOf<Article?>(null) }
     var editing by remember { mutableStateOf<Article?>(null) }
@@ -172,6 +178,10 @@ private fun ChapterDirectory(
     /* 行高约 76dp（标题 + 预览 + 元信息行）。拖过一格的距离就换位 */
     val stepPx = with(androidx.compose.ui.platform.LocalDensity.current) { 76.dp.toPx() }
     val ordered = remember(localIds, byId) { localIds.mapNotNull { byId[it] } }
+    val sequence = remember(ordered, links, activeOc, mode) {
+        if (mode == 2) links.chronology(ordered, activeOc) else emptyList()
+    }
+    val exportList = if (activeOc == null) ordered else ordered.filter { activeOc in it.linkedOcIds }
     val groups = remember(ordered, volumes) {
         /*
          * 分组顺序跟卷表走，不再按卷名字母排。
@@ -219,10 +229,10 @@ private fun ChapterDirectory(
                             contentDescription = tr(R.string.vol_title),
                         )
                     }
-                    IconButton(onClick = { showExport = true }, enabled = ordered.isNotEmpty()) {
+                    IconButton(onClick = { showExport = true }, enabled = exportList.isNotEmpty()) {
                         Icon(
                             Icons.Outlined.IosShare,
-                            contentDescription = tr(if (ordered.size == articles.size) R.string.art_export_all else R.string.work_export_filtered),
+                            contentDescription = tr(if (exportList.size == articles.size) R.string.art_export_all else R.string.work_export_filtered),
                         )
                     }
                 },
@@ -231,7 +241,7 @@ private fun ChapterDirectory(
         },
         floatingActionButton = {
             OcExtendedFab(
-                onClick = { seed = Article(projectId = project.id, workId = work?.id) },
+                onClick = { seed = Article(projectId = project.id, workId = work?.id, linkedOcIds = listOfNotNull(activeOc)) },
                 icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
                 text = { Text(tr(if (work != null) R.string.chapter_new else R.string.art_new), style = MaterialTheme.typography.titleSmall) },
             )
@@ -251,7 +261,21 @@ private fun ChapterDirectory(
                     label = { Text(tr(R.string.chapter_list)) })
                 OcFilterChip(selected = planning, onClick = { mode = 1 },
                     label = { Text(tr(R.string.chapter_outlines)) })
+                OcFilterChip(selected = mode == 2, onClick = { mode = 2 },
+                    label = { Text(tr(R.string.chapter_chronology)) })
                 if (work != null) TextButton(tr(R.string.work_settings), onClick = { editWork = true })
+            }
+            if (mode == 2 && linkedCast.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    .padding(horizontal = Spacing.lg), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    OcFilterChip(selected = activeOc == null, onClick = { castId = null },
+                        label = { Text(tr(R.string.chapter_all_cast)) })
+                    linkedCast.forEach { oc ->
+                        OcFilterChip(selected = activeOc == oc.id, onClick = { castId = oc.id },
+                            label = { Text(listOf(oc.name.ifBlank { tr(R.string.ed_untitled) }, oc.subtitle)
+                                .filter { it.isNotBlank() }.joinToString(" · ")) })
+                    }
+                }
             }
             if (planning && work != null) {
                 Text(work.outline.ifBlank { tr(R.string.work_plan) },
@@ -335,7 +359,7 @@ private fun ChapterDirectory(
                     }
                 }
 
-                ordered.isEmpty() -> Box(
+                exportList.isEmpty() -> Box(
                     Modifier.fillMaxSize().padding(32.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -356,6 +380,19 @@ private fun ChapterDirectory(
                     ),
                     verticalArrangement = Arrangement.spacedBy(0.dp),
                 ) {
+                    if (mode == 2) {
+                        item {
+                            Text(tr(R.string.chapter_chronology_hint), style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        items(sequence, key = { it.id }) { a ->
+                            ArticleRow(a, dragging = false, preview = a.book,
+                                links = { ChapterLinks(a, timeline, links, names) { editing = a } },
+                                onClick = { onOpen(a.id) })
+                            HorizontalDivider()
+                        }
+                        return@LazyColumn
+                    }
                     groups.forEach { (book, list) ->
                         item(key = "book-$book") {
                             Text(
@@ -478,24 +515,24 @@ private fun ChapterDirectory(
         val exportOk = tr(R.string.art_export_ok)
         val exportFail = tr(R.string.art_export_fail)
         ExportDialog(
-            scopeLabel = tr(R.string.work_export_scope, ordered.size, articles.size),
+            scopeLabel = tr(R.string.work_export_scope, exportList.size, articles.size),
             onPick = { kind ->
                 showExport = false
                 /* 文件名带时间戳：连导两次不会互相覆盖 */
                 val base = safeName(work?.title.orEmpty(), "尺素寸心-文章合集") + "-${System.currentTimeMillis()}"
                 val ok = when (kind) {
                     "txt" -> saveBytes(
-                        ctx, "$base.txt", "text/plain", textOfAll(ordered).toByteArray(Charsets.UTF_8),
+                        ctx, "$base.txt", "text/plain", textOfAll(exportList).toByteArray(Charsets.UTF_8),
                     )
 
                     "docx" -> saveBytes(
                         ctx,
                         "$base.docx",
                         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                        docxOfAll(ordered),
+                        docxOfAll(exportList),
                     )
 
-                    else -> saveMarkdown(ctx, "$base.md", markdownOfAll(ordered))
+                    else -> saveMarkdown(ctx, "$base.md", markdownOfAll(exportList))
                 }
                 android.widget.Toast.makeText(
                     ctx,
