@@ -4,6 +4,7 @@ import com.whitemoon319.ocvault.data.model.*
 import com.whitemoon319.ocvault.data.repo.changeVolume
 import com.whitemoon319.ocvault.data.repo.reorderedArticles
 import com.whitemoon319.ocvault.ui.article.ArticleMentions
+import com.whitemoon319.ocvault.ui.article.matchesChapter
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Assert.*
@@ -108,5 +109,15 @@ class ChapterLinksTest {
         assertEquals(listOf("lin"), one.linkedOcIds)
         val marked = first.copy(body = "@沈渡 接过信")
         assertEquals("沈渡 接过信", refs.confirmLinks(marked, marked.copy(linkedOcIds = emptyList())).body)
+    }
+
+    @Test fun searchFindsLinkedPeopleEventsAndOutlinesWithoutPuttingThemInBody() {
+        val links = ChapterTimeline(timeline)
+        val names = mapOf("lin" to "林照夜", "du" to "沈渡")
+        assertTrue(second.matchesChapter("林照夜", names, links))
+        assertFalse(first.matchesChapter("林照夜", names, links))
+        assertTrue(first.matchesChapter("靠岸", names, links))
+        assertFalse(second.matchesChapter("靠岸", names, links))
+        assertTrue(first.matchesChapter("埋线", names, links))
     }
 }
