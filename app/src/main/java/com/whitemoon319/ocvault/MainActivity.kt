@@ -16,9 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
-import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.ui.VaultApp
 import com.whitemoon319.ocvault.ui.appearance.Backdrop
@@ -72,34 +70,9 @@ class MainActivity : ComponentActivity() {
         com.whitemoon319.ocvault.data.sync.SyncBackendStore.attach(this)
 
         setContent {
-            /*
-             * 返回事件分发器。
-             *
-             * miuix 的弹窗（SuperDialog 的 DialogContentLayout）在内部注册了返回
-             * 处理，它要从 LocalNavigationEventDispatcherOwner 取分发器。这个 Local
-             * 由 navigation-compose 2.9+ 的 NavHost 或 activity-compose 1.11+ 的
-             * ComponentActivity 提供 —— 我们两者都还不到那个版本，于是取到 null，
-             * 一点弹窗就崩：
-             *   IllegalStateException: No NavigationEventDispatcher was provided
-             *   via LocalNavigationEventDispatcherOwner
-             *
-             * 自己在根节点提供一个。放得比 OcTheme 还外层：弹窗会开在单独的窗口
-             * 里，但它的 composition 仍继承这里的 CompositionLocal。
-             */
-            /*
-             * parent 必须显式传 null —— 这是根分发器。
-             *
-             * 默认参数是 parent = LocalNavigationEventDispatcherOwner.current，
-             * 而它在求值时发现 current 为 null 就直接抛：
-             *   No NavigationEventDispatcherOwner provided in
-             *   LocalNavigationEventDispatcherOwner. If you intended to create
-             *   a root dispatcher, explicitly pass null as the parent.
-             * 也就是说「不传」和「传 null」语义不同：不传是「接父级」。
-             */
-            val backOwner: NavigationEventDispatcherOwner =
-                rememberNavigationEventDispatcherOwner(parent = null)
+            // Give overlay dialogs the same dispatcher as system back and the navigation host.
             CompositionLocalProvider(
-                LocalNavigationEventDispatcherOwner provides backOwner,
+                LocalNavigationEventDispatcherOwner provides this@MainActivity,
             ) {
             OcTheme {
                 /*

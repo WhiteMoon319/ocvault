@@ -222,8 +222,8 @@ ksp {
 }
 
 dependencies {
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.activity:activity-compose:1.9.1")
+    implementation("androidx.core:core-ktx:1.16.0")
+    implementation("androidx.activity:activity-compose:1.12.4")
 
     // 主题里用了 IndicationNodeFactory 自己做「无水波纹」的 indication，
     // 那是 Compose foundation 1.7 才有的接口；2024.06.00（1.6.8）编不过
@@ -266,24 +266,16 @@ dependencies {
     implementation("com.materialkolor:material-kolor:5.0.1")
     implementation("top.yukonga.miuix.kmp:miuix-icons-android:0.9.4")
 
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.4")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.4")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.4")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.4")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
     implementation("androidx.navigation:navigation-compose:2.7.7")
 
     /*
-     * 返回事件分发。
-     *
-     * miuix 的弹窗（SuperDialog → DialogContentLayout）内部用
-     * androidx.navigationevent.compose 的 NavigationEventHandler 处理返回，
-     * 它要从 LocalNavigationEventDispatcherOwner 取分发器。这个 Local 一般由
-     * navigation-compose 2.9+ 的 NavHost 或 activity-compose 1.11+ 的
-     * ComponentActivity 提供 —— 我们两个都还没到，于是它取到 null，一点弹窗就崩。
-     *
-     * 原本它只是 miuix 带进来的传递依赖（implementation 不可见），这里显式声明
-     * 一份以便在根节点自己 provide。版本跟 miuix 要求的对齐（1.0.2）。
+     * miuix 弹窗使用 NavigationEventHandler，根节点显式提供分发器，
+     * 保持弹窗与应用内返回手势的优先级一致。
      */
-    implementation("androidx.navigationevent:navigationevent-compose:1.0.2")
+    implementation("androidx.navigationevent:navigationevent-compose:1.1.2")
 
 
     // Room 2.8 起才完整支持 KSP2；2.6.1 的 processor 在 KSP2 下会炸
@@ -291,8 +283,8 @@ dependencies {
     implementation("androidx.room:room-ktx:2.8.5")
     ksp("androidx.room:room-compiler:2.8.5")
 
-    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     // M2：只用 OkHttp，不引 Retrofit —— 一共三个接口，Retrofit 的
     // 注解 + converter 反而多一层，调试时还得多看一层堆栈
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
