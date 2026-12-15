@@ -7,6 +7,7 @@ import com.whitemoon319.ocvault.data.db.SyncStateEntity
 import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Kind
 import com.whitemoon319.ocvault.data.model.Article
+import com.whitemoon319.ocvault.data.model.inVolume
 import com.whitemoon319.ocvault.data.model.allTags
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Project
@@ -161,17 +162,24 @@ class VaultRepo(
     suspend fun getArticle(id: String): Article? =
         items.get(uid, id)?.takeIf { !it.deleted }?.let { decodeArticle(it) }
 
-    suspend fun changeVolume(projectId: String, from: String, to: String) = db.withTransaction {
+    internal suspend fun editDirectory(projectId: String, edit: (Project) -> Project) = db.withTransaction {
+        val project = items.get(uid, projectId)?.takeIf { !it.deleted && it.kind == Kind.Project.wire }
+            ?.let(::decodeProject) ?: return@withTransaction
+        val next = edit(project)
+        if (next != project) saveProject(next)
+    }
+
+    suspend fun changeVolume(projectId: String, from: String, to: String, workId: String? = null) = db.withTransaction {
         if (projectId.isBlank() || from.isBlank() || from == to) return@withTransaction
         val project = items.get(uid, projectId)?.takeIf { !it.deleted && it.kind == Kind.Project.wire }
             ?.let(::decodeProject) ?: return@withTransaction
         items.listKind(uid, Kind.Article.wire).forEach { row ->
             val article = decodeArticle(row) ?: return@forEach
-            if (article.projectId == projectId && article.book.trim() == from) {
+            if (article.inVolume(projectId, workId, from)) {
                 saveArticle(article.copy(book = to), countWords = false)
             }
         }
-        val next = project.changeVolume(from, to)
+        val next = project.changeVolume(from, to, workId)
         if (project != next) saveProject(next)
     }
 
