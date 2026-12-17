@@ -2,6 +2,9 @@ package com.whitemoon319.ocvault.data.roleplay
 
 import com.whitemoon319.ocvault.data.model.PlayVisibility
 
+// A slash is not a valid record ID character. Keep the original World key as the parent gate.
+internal const val SECTION_SEPARATOR = "/section/"
+
 /** A renamed field or a belief later confirmed as true keeps its rule. Never match by label. */
 internal val Detail.ruleKey: String get() = when (kind) {
     TraitKind.Role -> "role"
@@ -17,9 +20,14 @@ internal fun Casting.restrict(rules: Map<String, PlayVisibility>, clock: SliceCl
     if (rules.isEmpty()) return this
     val audience = mutableMapOf<String, String>()
     val allowed = options.filter { item ->
-        val rule = rules[item.ruleKey] ?: return@filter true
-        if (rule.hidden || !clock.active(rule.from, rule.until)) return@filter false
-        rule.partnerId?.let { id ->
+        val source = item.sourceId.orEmpty()
+        val parent = if (item.kind == TraitKind.World && SECTION_SEPARATOR in source)
+            item.copy(sourceId = source.substringBefore(SECTION_SEPARATOR)).ruleKey else null
+        val applicable = listOfNotNull(parent?.let(rules::get), rules[item.ruleKey])
+        if (applicable.any { it.hidden || !clock.active(it.from, it.until) }) return@filter false
+        val partners = applicable.mapNotNull { it.partnerId }.distinct()
+        if (partners.size > 1) return@filter false
+        partners.singleOrNull()?.let { id ->
             if (id.isBlank() || contacts.none { it.id == id }) return@filter false
             audience[item.ruleKey] = id
         }

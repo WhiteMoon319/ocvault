@@ -154,7 +154,13 @@ internal fun CharacterSlice.casting(projectId: String, ocId: String, at: SliceAn
                 knowledgeMode = mode.takeIf { it == KnowledgeMode.Secret || it == KnowledgeMode.Rumor },
             ))
         }
-        worlds.forEach { add(Detail(TraitKind.World, it.title, it.content, it.id)) }
+        worlds.forEach { world ->
+            add(Detail(TraitKind.World, world.title, world.content, world.id))
+            world.sections.forEach { section ->
+                add(Detail(TraitKind.World, "${world.title} · ${section.title}", section.body,
+                    world.id + SECTION_SEPARATOR + section.id))
+            }
+        }
         experiences.forEach {
             add(Detail(TraitKind.Event, it.title, it.action, it.id,
                 time = EventTime(it.eraName, it.stamp.year, it.stamp.month, it.stamp.day)))

@@ -13,7 +13,10 @@ internal data class Connection(
 @kotlinx.serialization.Serializable
 internal data class Contact(val id: String, val name: String, val age: Int?)
 internal data class Experience(val id: String, val stamp: Stamp, val title: String, val action: String, val eraName: String)
-internal data class SettingAt(val id: String, val title: String, val category: String, val content: String)
+internal data class SettingAt(
+    val id: String, val title: String, val category: String, val content: String,
+    val sections: List<WorldSection> = emptyList(),
+)
 internal data class CharacterSlice(
     val name: String,
     val role: String,
@@ -60,7 +63,7 @@ internal sealed interface SliceResult {
     data class Ready(val value: CharacterSlice) : SliceResult
 }
 
-internal fun CharacterArchive.resolve(anchor: SliceAnchor?): SliceResult {
+internal fun CharacterArchive.resolve(anchor: SliceAnchor?, scopedCast: Map<String, Oc>? = null): SliceResult {
     val eras = timeline.eras
     val clock = anchor?.let { SliceClock(eras, it) }
     var missing = incomplete
@@ -81,7 +84,7 @@ internal fun CharacterArchive.resolve(anchor: SliceAnchor?): SliceResult {
         if (clock.key(it.stamp) == null) missing = true
         clock.includes(it.stamp)
     })
-    val projected = TimelineMath.castAt(cast.values.toList(), timeline.copy(events = events), anchor?.stamp)
+    val projected = scopedCast ?: TimelineMath.castAt(cast.values.toList(), timeline.copy(events = events), anchor?.stamp)
         .associateBy { it.id }
     val oc = projected.getValue(subject.id)
     val links = relations.filter { active(it.since, it.until) }.mapNotNull { rel ->
@@ -94,10 +97,8 @@ internal fun CharacterArchive.resolve(anchor: SliceAnchor?): SliceResult {
         Connection(rel.id, other.name, rel.typeList, if (outgoing) rel.fromView else rel.toView,
             other.id, rel.intensity.coerceIn(1, 5))
     }
-    val places = worlds.filter { active(it.founded, it.ended) }.map { base ->
-        val w = if (anchor == null) base else TimelineMath.applyOverrides(base,
-            TimelineMath.overridesAt(eras, events, anchor.stamp, base.id))
-        SettingAt(w.id, w.title, w.category, w.content)
+    val places = projectWorlds(worlds.filter { active(it.founded, it.ended) }, events).map { w ->
+        SettingAt(w.id, w.title, w.category, w.content, w.sections.filter { it.body.isNotBlank() })
     }
     val history = events.filter { oc.id in it.actorIds || oc.id in it.overrides }.map {
         Experience(it.id, it.stamp, it.title, if (oc.id in it.actorIds) it.action else "",

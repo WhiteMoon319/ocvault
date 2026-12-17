@@ -103,4 +103,44 @@ class WorldSectionTest {
         val removed = PayloadDelta.rebuild(full, PayloadDelta.flat(storage.encodeToString(empty)))
         assertEquals(empty, storage.decodeFromString<WorldEntry>(removed))
     }
+
+    @Test fun emptySectionHasNoRoleplayContentUntilItsFirstChange() {
+        val source = archive().copy(worlds = listOf(country.editSection(economy.copy(body = ""))))
+        assertFalse(source.casting(SliceAnchor(at, true))!!.options.any { it.label.endsWith("经济") })
+        assertTrue(source.casting(SliceAnchor(at))!!.options.any { it.label.endsWith("经济") })
+    }
+
+    private fun archive(rules: Map<String, PlayVisibility> = emptyMap()): CharacterArchive {
+        val actor = Oc("a", "p", name = "甲", playVisibility = rules)
+        val partner = Oc("b", "p", name = "乙")
+        return CharacterArchive(Project(id = "p"), actor, mapOf("a" to actor, "b" to partner), timeline,
+            emptyList(), listOf(country), emptyList(), emptyList(), emptyList(), false)
+    }
+
+    @Test fun roleplayCanChooseEconomyAloneWithoutFutureOrPolitics() {
+        val cast = archive().casting(SliceAnchor(at, true))!!
+        val index = cast.options.indexOfFirst { it.label.endsWith("经济") }
+        assertTrue(index >= 0 && index !in cast.defaults)
+        val session = cast.freeze(listOf(index), "", onDemand = listOf(index))
+        val result = SliceSearch(session).find(SliceTool.World, "经济").toString()
+        assertTrue("盐业" in result)
+        assertFalse("新货币" in result || "议会" in result || "section/" in result)
+        assertTrue(SliceSearch(session).find(SliceTool.World, "政治").isEmpty())
+        assertTrue(archive().casting(SliceAnchor(at))!!.options.any { it.text == "新货币" })
+    }
+
+    @Test fun hiddenParentIntervalAndAudienceGateEverySection() {
+        val root = "World:nation"
+        val moment = SliceAnchor(at)
+        for (rule in listOf(PlayVisibility(hidden = true), PlayVisibility(until = at))) {
+            assertFalse(archive(mapOf(root to rule)).casting(moment)!!.options.any { it.kind == TraitKind.World })
+        }
+        val cast = archive(mapOf(root to PlayVisibility(partnerId = "b"))).casting(moment)!!
+        val item = cast.options.single { it.label.endsWith("经济") }
+        assertFalse(cast.permits(item, Identity()))
+        assertTrue(cast.permits(item, Identity(IdentityMode.Character, contact = cast.contacts.single())))
+        val hidden = archive(mapOf(item.ruleKey to PlayVisibility(hidden = true))).casting(moment)!!
+        assertFalse(hidden.options.any { it.label.endsWith("经济") })
+        assertTrue(hidden.options.any { it.label.endsWith("政治") })
+    }
 }

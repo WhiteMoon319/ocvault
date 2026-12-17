@@ -271,7 +271,10 @@ private fun LazyListScope.profile(archive: CharacterArchive, slice: CharacterSli
     section(R.string.slice_relations, slice.relations) {
         Entry(listOf(it.name, it.types.joinToString(" · ")).filter(String::isNotBlank).joinToString(" · "), it.view)
     }
-    section(R.string.slice_world, slice.worlds) { Entry(it.title, it.content) }
+    section(R.string.slice_world, slice.worlds) { world ->
+        Entry(world.title, world.content)
+        world.sections.forEach { Entry(it.title, it.body) }
+    }
     if (at != null) section(R.string.slice_events, slice.experiences) {
         Entry(stampText(archive.timeline.eras, it.stamp) + " · " + it.title, it.action)
     }
