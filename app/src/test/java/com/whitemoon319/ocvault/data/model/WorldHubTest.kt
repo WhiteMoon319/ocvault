@@ -117,4 +117,44 @@ class WorldHubTest {
         assertEquals(listOf(invalid),WorldSnapshot(data,null).docs)
         assertTrue(WorldSnapshot(data,SliceAnchor(day5)).docs.isEmpty())
     }
+
+    @Test fun worldIndexScaleAndScope() {
+        val roots=(1..3).map { root.copy(id="w$it") }
+        val entries=roots+(0 until 5000).map { city.copy(id="place$it",parentId=roots[it%3].id) }
+        val people=(0 until 1000).map { actor.copy(id="oc$it") }
+        val edges=(0 until 10000).map {
+            val n=it%5000
+            link.copy(id="l$it",rootId=roots[n%3].id,ownerId="place$n",target=TargetKind.Oc,
+                targetId="oc${it%1000}",eventId=null,until=null)
+        }
+        val docs=(0 until 500).map { article.copy(id="a$it",eventId="e$it",body="文".repeat(10000),linkedWorldIds=listOf("place$it")) }
+        val timeline=axis.copy(events=(0 until 3000).map { event.copy(id="e$it",overrides=mapOf("place$it" to mapOf("content" to "x"))) })
+        val data=WorldIndex(roots.first(),entries,people,docs,timeline,edges)
+        val shot=WorldSnapshot(data,SliceAnchor(day5))
+        assertEquals(1668,shot.entries.size)
+        assertEquals(3334,shot.notes.size)
+        assertEquals(167,shot.docs.size)
+        assertEquals(1000,shot.history.size)
+        assertEquals(2,shot.adjacent["place0"]?.size)
+        assertFalse("place1" in shot.entries)
+        val graph = shot.graph("oc0", null)
+        assertTrue(graph.depth.size <= 40)
+        assertTrue(graph.links.all { it.ownerId in shot.entries })
+    }
+
+    @Test fun searchFollowsConfirmedAliasesAndGraphEdgesWithinVisibleTime() {
+        val alias=rule.copy(id="alias",kind=NoteKind.Alias,label="京师",text="")
+        val s=WorldSnapshot(index(listOf(alias,link)), SliceAnchor(day1))
+        for (limit in listOf(0,100)) {
+            val engine=WorldSearch(s,limit)
+            assertTrue(engine.search("京师 新都",true).any { it.id==root.id && it.related })
+            assertFalse(engine.search("京师 新都",false).any { it.related })
+            assertTrue(engine.search("镜线",true).isEmpty())
+        }
+        assertEquals(2,s.graph(root.id,link.label).depth.size)
+        assertTrue(s.graph(root.id,null,1).limited)
+        assertEquals(1,s.graph(root.id,"missing").depth.size)
+        val late=WorldSnapshot(s.index, SliceAnchor(day5))
+        assertTrue(late.graph(root.id,null).links.isEmpty())
+    }
 }
