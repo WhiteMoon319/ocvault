@@ -27,13 +27,14 @@ import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.ui.theme.Spacing
 
 internal fun LazyListScope.worldSections(
-    entry: WorldEntry, baseline: Boolean, timeline: Timeline, update: (WorldEntry) -> Unit,
+    entry: WorldEntry, baseline: Boolean, timeline: Timeline, vm: VaultViewModel, root: String?, templates: List<WorldNote>, update: (WorldEntry) -> Unit,
 ) {
     item("section-tools") {
         Column {
             Text(tr(R.string.section_heading), style = MaterialTheme.typography.titleMedium)
             if (baseline) {
                 SectionTools(entry, update)
+                Templates(vm, entry, root, templates, update)
             }
             else Text(tr(R.string.section_moment), style = MaterialTheme.typography.bodySmall)
         }
@@ -169,5 +170,62 @@ private fun SectionDialog(
                 dismissButton = { TextButton(tr(R.string.label_cancel), onClick = dismiss) },
             )
         }
+    }
+}
+
+@Composable
+private fun Templates(vm: VaultViewModel, entry: WorldEntry, root: String?, custom: List<WorldNote>, update: (WorldEntry) -> Unit) {
+    val builtIn = tr(R.string.hub_presets).split('；').map { it.substringBefore(" · ") to it.substringAfter(" · ").split('、') }
+    val options = builtIn + custom.map { it.label to it.fields() }
+    var picking by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    var failed by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        OcAssistChip({ picking = true }, { Text(tr(R.string.hub_templates)) })
+        if (root != null && entry.sections.isNotEmpty()) OcAssistChip({ saving = true },
+            { Text(tr(R.string.hub_save_template)) })
+    }
+    if (!picking && !saving) return
+    OpaqueTheme {
+        OcDialog(onDismissRequest = { if (!busy) { picking = false; saving = false } },
+            title = { Text(tr(if (saving) R.string.hub_save_template else R.string.hub_templates)) },
+            text = {
+                LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item { Text(tr(R.string.hub_template_hint)) }
+                    if (saving) item {
+                        TextField(name, { name = it }, Modifier.fillMaxWidth(), label = tr(R.string.hub_heading), singleLine = true)
+                        if (failed) Text(tr(R.string.hub_changed))
+                    } else {
+                        if (entry.sections.isEmpty()) item { CompatibilityNote() }
+                        items(options.size) { i ->
+                            val (label, titles) = options[i]
+                            Column(Modifier.fillMaxWidth().clickable {
+                                update(entry.addSections(titles))
+                                picking = false
+                            }.padding(vertical = 8.dp)) {
+                                Text(label, color = MaterialTheme.colorScheme.primary)
+                                Text(titles.joinToString(" · "), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                if (saving && root != null) TextButton(tr(R.string.hub_save), {
+                    busy = true
+                    scope.launch {
+                        val note = WorldNote(projectId = entry.projectId, rootId = root, ownerId = root,
+                            kind = NoteKind.Template, label = name.trim(), text = entry.sections.joinToString("\n") { it.title })
+                        failed = !runCatching { vm.changeWorldNote(null, note) }.getOrDefault(false)
+                        busy = false
+                        saving = failed
+                        if (!failed) name = ""
+                    }
+                }, enabled = !busy && name.isNotBlank() && name.length <= 120 &&
+                    options.none { it.first.equals(name.trim(), true) })
+            }, dismissButton = { TextButton(tr(R.string.label_cancel), { saving = false; picking = false }, enabled = !busy) })
     }
 }

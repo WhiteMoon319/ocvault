@@ -107,6 +107,10 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
 
     val notes by vm.worldNotes.collectAsStateWithLifecycle()
     val files by vm.worldFiles.files.collectAsStateWithLifecycle(emptyList())
+    val root = remember(worlds, id) { WorldTree(worlds).rootById[id] }
+    val templates = remember(notes, root) { notes.filter { it.rootId == root &&
+        it.kind == com.whitemoon319.ocvault.data.model.NoteKind.Template } }
+
     var momentTimeline by remember(id) { mutableStateOf(vm.timeline.value) }
     var recovered by remember(id) { mutableStateOf(vm.retainedWorld(id)) }
     val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
@@ -447,7 +451,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                     if (tags != entry.tags) draft = entry.copy(tags = tags)
                 }, Modifier.fillMaxWidth(), label = tr(R.string.hub_tags), singleLine = true)
             }
-            worldSections(entry, atStamp == null, timeline) { draft = it }
+            worldSections(entry, atStamp == null, timeline, vm, root, templates) { draft = it }
             item {
                 /*
                  * 建立 / 灭亡。两个都填 → 国祚；只填建立 → 不算（没有「现在」这个
