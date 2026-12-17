@@ -2039,6 +2039,8 @@
     <string name="hub_root_lit">单独复归顶层</string>
     <string name="hub_notes">世界资料</string>
     <string name="hub_notes_lit">舆志</string>
+    <string name="hub_strict">本场仅列出此世界的关联资料，默认不选。共享角色的无来源认知和未归属的经历会被排除。基础档案仍可能跨世界共用，请逐项核对。</string>
+    <string name="hub_strict_lit">本场仅列出此世界的关联资料，默认不选。共享角色的无来源认知和未归属的经历会被排除。基础档案仍可能跨世界共用，请逐项核对。</string>
     <string name="hub_file">世界附件</string>
     <string name="hub_file_lit">附卷</string>
     <string name="hub_file_failed">文件不完整、存在冲突或暂时无法打开。请先完成同步并检查文件。</string>

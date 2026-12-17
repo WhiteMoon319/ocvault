@@ -64,7 +64,7 @@ internal enum class Panel(val label: Int) {
 @Composable
 internal fun CharacterScreen(
     vm: VaultViewModel, projectId: String, id: String, initial: String,
-    onSetup: (SliceAnchor) -> Unit, onChat: (String) -> Unit, startPanel: Panel = Panel.Profile,
+    onSetup: (SliceAnchor) -> Unit, onChat: (String) -> Unit, startPanel: Panel = Panel.Profile, initialBefore: Boolean = false,
     onBack: () -> Unit,
 ) = key(projectId, id) {
     val savedContent = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
@@ -96,7 +96,7 @@ internal fun CharacterScreen(
             }), modifier.padding(Spacing.listHorizontal))
         } else {
             savedContent.SaveableStateProvider(id) {
-                CharacterContent(vm, archive, initial, modifier, onSetup, onChat, startPanel)
+                CharacterContent(vm, archive, initial, modifier, onSetup, onChat, startPanel, initialBefore)
             }
         }
     }
@@ -105,11 +105,11 @@ internal fun CharacterScreen(
 @Composable
 private fun CharacterContent(
     vm: VaultViewModel, archive: CharacterArchive, initial: String, modifier: Modifier,
-    onSetup: (SliceAnchor) -> Unit, onChat: (String) -> Unit, startPanel: Panel,
+    onSetup: (SliceAnchor) -> Unit, onChat: (String) -> Unit, startPanel: Panel, initialBefore: Boolean,
 ) {
     var panel by rememberSaveable { mutableStateOf(startPanel) }
     var encoded by rememberSaveable { mutableStateOf(initial) }
-    var before by rememberSaveable { mutableStateOf(false) }
+    var before by rememberSaveable { mutableStateOf(initialBefore) }
     var picking by rememberSaveable { mutableStateOf(false) }
     var managing by rememberSaveable { mutableStateOf(false) }
     // Keep the original revision for the repository's concurrent edit check.

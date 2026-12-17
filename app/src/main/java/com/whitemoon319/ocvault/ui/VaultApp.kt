@@ -655,23 +655,28 @@ fun VaultApp(
                         vm, project, id, back.arguments?.getString("anchor").orEmpty(),
                         onSetup = { nav.navigate(setupRoute(project, id, it)) },
                         onChat = { nav.navigate("dialogue/${Uri.encode(it)}") },
+                        initialBefore = back.arguments?.getString("tool") == "knowledge-before",
                         startPanel = when (back.arguments?.getString("tool")) {
+                            "knowledge", "knowledge-before" -> Panel.Knowledge
                             AiTool.Play.name -> Panel.Play
                             AiTool.Review.name -> Panel.Review
                             else -> Panel.Profile
                         },
                     ) { nav.popBackStack() }
                 }
-                composable("casting/{project}/{id}/{anchor}/{before}") { back ->
+                composable("casting/{project}/{id}/{anchor}/{before}?world={world}", arguments = listOf(
+                    navArgument("world") { type = androidx.navigation.NavType.StringType; nullable = true; defaultValue = null }
+                )) { back ->
                     CastingScreen(
                         vm, back.arguments?.getString("project").orEmpty(),
                         back.arguments?.getString("id").orEmpty(),
                         back.arguments?.getString("anchor").orEmpty(),
                         back.arguments?.getString("before").toBoolean(),
+                        rootId = back.arguments?.getString("world"),
                         onBack = { nav.popBackStack() },
                         onCreated = { id ->
                             if (nav.currentBackStackEntry == back) nav.navigate("dialogue/${Uri.encode(id)}") {
-                                popUpTo("casting/{project}/{id}/{anchor}/{before}") { inclusive = true }
+                                popUpTo("casting/{project}/{id}/{anchor}/{before}?world={world}") { inclusive = true }
                             }
                         },
                     )

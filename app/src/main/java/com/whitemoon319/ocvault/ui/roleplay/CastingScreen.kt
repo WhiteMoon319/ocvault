@@ -132,8 +132,8 @@ internal fun RecastScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, on
 internal fun CastingScreen(
     vm: VaultViewModel, project: String, oc: String, encoded: String, before: Boolean,
     onBack: () -> Unit, onCreated: (String) -> Unit,
-    previous: RoleplaySession? = null, onDirty: (Boolean) -> Unit = {},
-) = key(project, oc, encoded, before) {
+    previous: RoleplaySession? = null, rootId: String? = previous?.rootId, onDirty: (Boolean) -> Unit = {},
+) = key(project, oc, encoded, before, rootId) {
     val draft = rememberCastingDraft(previous)
     val task = viewModel<OpeningTask>().request
     val submission by task.state.collectAsStateWithLifecycle()
@@ -156,7 +156,7 @@ internal fun CastingScreen(
     LaunchedEffect(archive) {
         val next = withContext(Dispatchers.Default) {
             if (archive != null && anchor != null) {
-                val cast = archive.casting(anchor) ?: return@withContext null
+                val cast = archive.casting(anchor, rootId) ?: return@withContext null
                 val digest = MessageDigest.getInstance("SHA-256")
                     .digest(Json.encodeToString(Casting.serializer(), cast).toByteArray())
                 cast to digest.joinToString(".")
@@ -251,6 +251,7 @@ private fun CastingForm(
                 verticalArrangement = Arrangement.spacedBy(Spacing.listItemVertical)) {
                 item {
                     SectionTitle(moment(snapshot))
+                    if (casting.rootId != null) Hint(tr(R.string.hub_strict))
                     snapshot.persona.age?.let { Hint(tr(R.string.slice_age, it)) }
                     Spacer(Modifier.height(Spacing.sm))
                     Hint(tr(if (previous == null) R.string.rp_scope else R.string.rp_diff_scope))

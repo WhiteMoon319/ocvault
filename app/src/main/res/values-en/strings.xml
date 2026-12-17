@@ -2020,6 +2020,8 @@
     <string name="hub_root_lit">Restore at top level and move later</string>
     <string name="hub_notes">World notes</string>
     <string name="hub_notes_lit">World notes</string>
+    <string name="hub_strict">Only linked material in this world is listed. Nothing is preselected. Unassigned experiences and unsourced knowledge of shared characters are excluded. Check shared profile fields.</string>
+    <string name="hub_strict_lit">Only linked material in this world is listed. Nothing is preselected. Unassigned experiences and unsourced knowledge of shared characters are excluded. Check shared profile fields.</string>
     <string name="hub_file">World attachment</string>
     <string name="hub_file_lit">World attachment</string>
     <string name="hub_file_failed">File incomplete, conflicted or unavailable. Finish sync and check the file.</string>
