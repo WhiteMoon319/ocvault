@@ -95,12 +95,13 @@ import com.whitemoon319.ocvault.ui.text.tr
  * 一横排就挤成一团。竖排 + 卡片能好好写字。
  */
 @Composable
-fun TimelineScreen(vm: VaultViewModel, onOpenArticle: (String) -> Unit = {}) {
+fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArticle: (String) -> Unit = {}) {
     val timeline by vm.timeline.collectAsStateWithLifecycle()
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val worlds by vm.worlds.collectAsStateWithLifecycle()
     val articles by vm.articles.collectAsStateWithLifecycle()
     val project by vm.currentProject.collectAsStateWithLifecycle()
+    val hubIndex = com.whitemoon319.ocvault.ui.world.rememberBacklinks(vm)
     val articlesByEvent = remember(articles, timeline) { ChapterTimeline(timeline).byEvent(articles) }
     var writing by writingDialogs(timeline.projectId).seed
     val writeHere: (TimelineEvent) -> Unit = { event ->
@@ -208,7 +209,7 @@ fun TimelineScreen(vm: VaultViewModel, onOpenArticle: (String) -> Unit = {}) {
                             eras = timeline.eras,
                             articles = articlesByEvent[block.event.id].orEmpty(),
                             project = project, onWrite = writeHere,
-                            onOpenArticle = onOpenArticle,
+                            onOpenArticle = onOpenArticle, onHub = onHub, hubIndex = hubIndex,
                             ocById = ocById,
                             worldById = worldById,
                             onEdit = { editing = block.event to false },
@@ -237,7 +238,7 @@ fun TimelineScreen(vm: VaultViewModel, onOpenArticle: (String) -> Unit = {}) {
                                         eras = timeline.eras,
                                         articles = articlesByEvent[ev.id].orEmpty(),
                                         project = project, onWrite = writeHere,
-                                        onOpenArticle = onOpenArticle,
+                                        onOpenArticle = onOpenArticle, onHub = onHub, hubIndex = hubIndex,
                                         ocById = ocById,
                                         worldById = worldById,
                                         onEdit = { editing = ev to false },
@@ -304,6 +305,8 @@ private fun EventCard(
     project: com.whitemoon319.ocvault.data.model.Project?,
     onWrite: (TimelineEvent) -> Unit,
     onOpenArticle: (String) -> Unit,
+    hubIndex: com.whitemoon319.ocvault.ui.world.WorldBacklinkIndex,
+    onHub: (String) -> Unit,
     ocById: Map<String, Oc>,
     worldById: Map<String, WorldEntry>,
     onEdit: () -> Unit,
@@ -476,6 +479,8 @@ private fun EventCard(
              * 不放正文摘要 —— 时间轴是「看全局」的地方，把正文塞进来会让每张
              * 事件卡拉成三屏，一眼扫不出这条线上发生过什么。
              */
+            com.whitemoon319.ocvault.ui.world.BacklinkRows(hubIndex, event.id, event.stamp,
+                event.overrides.keys.toList() + articles.flatMap { it.linkedWorldIds }, onHub)
             TextButton(tr(R.string.chapter_write_event), onClick = { onWrite(event) })
             if (articles.isNotEmpty()) {
                 HorizontalDivider(

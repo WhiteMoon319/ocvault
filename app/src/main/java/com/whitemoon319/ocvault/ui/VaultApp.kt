@@ -752,7 +752,7 @@ fun VaultApp(
                 }
 
                 composable("timeline") {
-                    TimelineScreen(vm) { nav.navigate("article/$it") }
+                    TimelineScreen(vm, onHub = { nav.navigate(it) }) { nav.navigate("article/$it") }
                 }
                 composable("quiz") { AiHub(vm) { nav.navigate(it) } }
                 composable("ai-pick/{tool}") { back ->
