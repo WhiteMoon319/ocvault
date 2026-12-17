@@ -19,6 +19,7 @@ import com.whitemoon319.ocvault.data.model.applyDraft
 import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.roleplay.KnowledgeNote
+import com.whitemoon319.ocvault.data.roleplay.WorldPacket
 import com.whitemoon319.ocvault.data.model.WorldNote
 import com.whitemoon319.ocvault.data.model.PlayVisibility
 import com.whitemoon319.ocvault.data.roleplay.CharacterArchive
@@ -269,8 +270,11 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         all.filter { it.projectId == pid && pid.isNotBlank() }
     }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    internal suspend fun changeWorldNote(old: WorldNote?, next: WorldNote?): Boolean =
-        (next ?: old)?.projectId == currentProjectId.value && repo.changeWorldNote(old, next)
+    internal suspend fun worldSourcesCurrent(root: String, packet: WorldPacket) =
+        packet.axis.projectId == currentProjectId.value && repo.worldSourcesCurrent(root, packet)
+
+    internal suspend fun changeWorldNote(old: WorldNote?, next: WorldNote?, packet: WorldPacket? = null): Boolean =
+        (next ?: old)?.projectId == currentProjectId.value && repo.changeWorldNote(old, next, packet)
 
     val worlds: StateFlow<List<WorldEntry>> =
         combine(allWorlds, currentProjectId) { all, pid ->

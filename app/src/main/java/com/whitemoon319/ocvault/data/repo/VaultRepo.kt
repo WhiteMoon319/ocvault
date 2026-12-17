@@ -23,6 +23,7 @@ import com.whitemoon319.ocvault.data.model.replaceWorkEvent
 import com.whitemoon319.ocvault.data.model.withSource
 import com.whitemoon319.ocvault.data.model.editWork
 import com.whitemoon319.ocvault.data.roleplay.KnowledgeNote
+import com.whitemoon319.ocvault.data.roleplay.WorldPacket
 import com.whitemoon319.ocvault.data.model.PlayVisibility
 import com.whitemoon319.ocvault.data.roleplay.ArchiveRead
 import com.whitemoon319.ocvault.data.roleplay.CharacterArchive
@@ -491,7 +492,57 @@ class VaultRepo(
         return WorldIndex(root, entries, actors.mapNotNull { getOc(it) }, sources, timeline, other).issue(n) == null
     }
 
-    internal suspend fun changeWorldNote(old: WorldNote?, next: WorldNote?): Boolean = db.withTransaction {
+    /** Recheck the exact references before transmission and again in the approval transaction. */
+    internal suspend fun worldSourcesCurrent(rootId: String, packet: WorldPacket): Boolean = db.withTransaction {
+        val axis = packet.axis
+        val expected = packet.used
+        val notes = packet.notes
+        val article = packet.article
+        if (!liveProject(axis.projectId) ||
+            editableTimeline(axis.projectId)?.copy(updatedAt = axis.updatedAt) != axis) return@withTransaction false
+        val rows = listWorlds().filter { it.projectId == axis.projectId }.associateBy { it.id }
+        val roots = WorldTree(rows.values.toList()).rootById
+        val blocked = conflicts.openIds().toSet()
+        val checked = mutableSetOf<String>()
+        for (entry in expected) {
+            if (rows[entry.id] != entry || roots[entry.id] != rootId) return@withTransaction false
+            var id: String? = entry.id
+            while (id != null && checked.add(id)) {
+                if (id in blocked) return@withTransaction false
+                id = rows[id]?.parentId
+            }
+        }
+        if (article != null && (article.id in blocked || article.projectId != axis.projectId ||
+            getArticle(article.id) != article)) return@withTransaction false
+        for (person in packet.subjects) if (person.id in blocked || items.get(uid,person.id)?.let {
+            it.deleted || it.kind != Kind.Oc.wire || decodeOc(it) != person
+        } != false) return@withTransaction false
+        for (doc in packet.docs) if (doc.id in blocked || getArticle(doc.id) != doc) return@withTransaction false
+        for (item in notes) {
+            val current = items.get(uid, item.id)
+            if (current == null || current.deleted || item.id in blocked || current.kind != Kind.WorldNote.wire ||
+                item.rootId != rootId || worldNote(current) != item || !item.confirmed) return@withTransaction false
+            item.sourceId?.let { id ->
+                if (id in blocked || getArticle(id)?.evidenceHash() != item.sourceHash) return@withTransaction false
+            }
+            item.targetId?.let { id ->
+                if (id in blocked) return@withTransaction false
+                if (item.target == TargetKind.Oc || item.target == TargetKind.Article) {
+                    val target = items.get(uid, id)
+                    if (target == null || target.deleted) return@withTransaction false
+                }
+            }
+        }
+        val root = rows[rootId] ?: return@withTransaction false
+        val kinds = listOf(Kind.Oc, Kind.WorldNote, Kind.Article).map { it.wire }
+        val sources = items.archiveCandidates(uid,axis.projectId,kinds).groupBy { it.kind }
+        val records = sources[Kind.WorldNote.wire].orEmpty().mapNotNull(::worldNote)
+        val people = sources[Kind.Oc.wire].orEmpty().mapNotNull(::decodeOc)
+        val documents = sources[Kind.Article.wire].orEmpty().mapNotNull(::decodeArticle)
+        packet.matches(WorldIndex(root,rows.values.toList(),people,documents,axis,records))
+    }
+
+    internal suspend fun changeWorldNote(old: WorldNote?, next: WorldNote?, packet: WorldPacket? = null): Boolean = db.withTransaction {
         val n = next ?: old ?: return@withTransaction false
         val row = items.get(uid, n.id)
         if (conflicts.hasOpen(n.id) || !liveProject(n.projectId)) return@withTransaction false
@@ -505,6 +556,8 @@ class VaultRepo(
             if (n.cover && items.listKind(uid, Kind.WorldNote.wire).any { item ->
                     item.id != n.id && worldNote(item)?.let { it.cover && it.rootId == n.rootId } == true
                 }) return@withTransaction false
+            if (packet != null && (!n.confirmed || n.evidence.isEmpty() || !worldSourcesCurrent(n.rootId, packet)))
+                return@withTransaction false
             write(n.id, Kind.WorldNote, json.encodeToString(WorldNote.serializer(), n), history = false)
         }
         true

@@ -93,6 +93,51 @@ class WorldHubTest {
         assertTrue(index(tl=axis.copy(events=listOf(event,double))).diagnostics().contains(WorldIssue.Collision to city.id))
     }
 
+    @Test fun noUnconfirmedOrOtherWorldMaterialInPreview() {
+        val secret=rule.copy(id="pending",text="未审核",confirmed=false)
+        val s=WorldSnapshot(index(listOf(secret,rule,link)),SliceAnchor(day1))
+        val packet=WorldContextBuilder.author(s,city.id,WorldTask.Organize,"",article.id)
+        val raw=packet.request().input
+        assertTrue("宵禁" in raw && "史书" in raw && "新都" in raw)
+        assertFalse("未来" in raw || "未审核" in raw || "镜线机密" in raw)
+        val small=WorldContextBuilder.author(s,city.id,WorldTask.Organize,"",budget=40)
+        assertTrue(small.skipped>0)
+        assertTrue(small.excerpts.sumOf { it.title.length+it.text.length }<=40)
+    }
+
+    @Test fun authorBudgetCountsEscapedJsonAndKeepsEvidenceNumbers() {
+        val s=WorldSnapshot(index(listOf(rule.copy(text="😀\n".repeat(1000)))),null)
+        val p=WorldContextBuilder.author(s,city.id,WorldTask.Retrieve,"国都")
+        assertNull(p.limitedTo(1))
+        val clipped=p.limitedTo(p.inputBytes()-300)!!
+        assertTrue(clipped.inputBytes()<=p.inputBytes()-300)
+        assertEquals(p.excerpts.first(),clipped.excerpts.first())
+        assertTrue(clipped.excerpts.none { it.text.last().isHighSurrogate() })
+    }
+
+    @Test fun reviewReprojectsAgainstCurrentMembershipAndIdentityBeforeSaving() {
+        val person = link.copy(target=TargetKind.Oc, targetId=actor.id)
+        val old = index(listOf(person,rule))
+        val packet = WorldContextBuilder.author(WorldSnapshot(old,SliceAnchor(day1)), city.id,
+            WorldTask.Extract,"材料",article.id).limitedTo(4096)!!
+        assertTrue(packet.matches(index(listOf(rule,person))))
+        val local = rule.copy(id="a-local",ownerId=root.id,kind=NoteKind.Identity,
+            label="改名",text="新身份",target=TargetKind.Oc,targetId=actor.id)
+        assertFalse(packet.matches(index(listOf(rule,person,local))))
+        val other = link.copy(id="b",rootId=peer.id,ownerId=peer.id,target=TargetKind.Event,
+            targetId=event.id,eventId=null,until=null)
+        assertFalse(packet.matches(index(listOf(rule,person,other))))
+    }
+
+    @Test fun reviewRequiresRealDistinctEvidenceAndWellFormedOutput() {
+        val p=WorldContextBuilder.author(WorldSnapshot(index(),null),city.id,WorldTask.Check,"")
+        fun parse(ids:String)=p.parse("""{"items":[{"label":"a","text":"b","evidence":[$ids]}]}""")
+        assertEquals(1,parse("1,2").size)
+        for (ids in listOf("1", "1,1", "1,99", "-1,2")) assertTrue(runCatching { parse(ids) }.isFailure)
+        assertTrue(runCatching { p.parse("""{"items":[""") }.isFailure)
+        assertTrue(runCatching { p.parse("{}") }.isFailure)
+    }
+
     @Test fun foreignAndUnassignedHistoryCannotLeakThroughAnActorOrCitation() {
         val foreign = event.copy(id="private",actorIds=listOf(actor.id),overrides=mapOf(peer.id to mapOf("content" to "秘密")))
         val t=axis.copy(events=axis.events+foreign)
@@ -169,6 +214,15 @@ class WorldHubTest {
         assertEquals(1,s.graph(root.id,"missing").depth.size)
         val late=WorldSnapshot(s.index, SliceAnchor(day5))
         assertTrue(late.graph(root.id,null).links.isEmpty())
+    }
+
+    @Test fun pictureIsNotPartOfTextEvidenceOrExport() {
+        val pic=rule.copy(ownerId=root.id,kind=NoteKind.Summary,image="/9j/abcdef",text="",cover=true)
+        assertTrue(pic.validShape())
+        assertFalse(pic.copy(ownerId=city.id).validShape())
+        val s=WorldSnapshot(index(listOf(pic)),null)
+        assertFalse("/9j/" in WorldContextBuilder.author(s,root.id,WorldTask.Check,"").request().input)
+        assertFalse("/9j/" in s.guide())
     }
 
     @Test fun protocolAndMigrationKeepRecordsAtomic() {
