@@ -700,6 +700,7 @@ fun VaultApp(
                 }
                 composable("oc/{id}?tool={tool}", arguments = toolArgument) { back ->
                     OcEditScreen(
+                        onHub = { nav.navigate(it) },
                         vm = vm,
                         ocId = back.arguments?.getString("id").orEmpty(),
                         openStructure = back.arguments?.getString("tool") == AiTool.Structure.name,

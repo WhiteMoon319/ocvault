@@ -106,6 +106,7 @@ fun OcEditScreen(
     onBack: () -> Unit,
     onOpenArticle: (String) -> Unit = {},
     onOpenRelation: (String) -> Unit = {},
+    onHub: (String) -> Unit = {},
     openStructure: Boolean = false,
     openCheck: Boolean = false,
 ) {
@@ -976,6 +977,8 @@ fun OcEditScreen(
             }
 
             item {
+                com.whitemoon319.ocvault.ui.world.WorldBacklinks(vm, ocId, atStamp,
+                    worlds.filter { ocId in it.linkedOcIds }.map { it.id }, onHub)
                 OcTextButtonEx(tr(R.string.chapter_write_oc), onClick = {
                     val event = timeline.events.singleOrNull { it.stamp == atStamp }
                     writing = Article(projectId = oc.projectId, linkedOcIds = listOf(ocId),
