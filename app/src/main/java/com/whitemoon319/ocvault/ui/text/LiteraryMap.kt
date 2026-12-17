@@ -245,6 +245,7 @@ internal object LiteraryMap {
     R.string.proj_manage to R.string.proj_manage_lit,
     R.string.proj_current to R.string.proj_current_lit,
     R.string.proj_set_current to R.string.proj_set_current_lit,
+    R.string.proj_rename to R.string.proj_rename_lit,
     R.string.proj_delete_menu to R.string.proj_delete_menu_lit,
     R.string.prof_at_all to R.string.prof_at_all_lit,
     R.string.prof_at_pick to R.string.prof_at_pick_lit,

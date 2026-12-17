@@ -984,6 +984,8 @@
     <string name="proj_current_lit">在此</string>
     <string name="proj_set_current">设为当前</string>
     <string name="proj_set_current_lit">移至此</string>
+    <string name="proj_rename">重命名企划</string>
+    <string name="proj_rename_lit">为此册易名</string>
     <string name="proj_delete_menu">删除企划</string>
     <string name="proj_delete_menu_lit">除企划</string>
     <string name="proj_more_cd">更多操作</string>

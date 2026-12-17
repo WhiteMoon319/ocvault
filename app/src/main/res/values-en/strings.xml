@@ -975,6 +975,8 @@
     <string name="proj_more_cd">More actions</string>
     <string name="proj_current_lit">Current</string>
     <string name="proj_set_current_lit">Set as current</string>
+    <string name="proj_rename">Rename project</string>
+    <string name="proj_rename_lit">Rename project</string>
     <string name="proj_delete_menu_lit">Delete project</string>
     <string name="proj_manage_lit">Manage projects</string>
     <!-- Profile: show everyone at one moment -->

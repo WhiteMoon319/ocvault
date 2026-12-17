@@ -450,7 +450,10 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         block()
     }
 
-    fun saveProject(project: Project) = saveGuarded(project.id) { repo.saveProject(project) }
+    fun renameProject(id: String, expectedName: String, name: String, onResult: (Boolean) -> Unit) = scope.launch {
+        // 只校验打开弹窗时的名称，保留期间写入的作品和卷。
+        onResult(id !in deletedIds && repo.editDirectory(id) { it.renamed(expectedName, name) })
+    }
 
     fun createWork(projectId: String, work: StoryWork, onResult: (Boolean) -> Unit) = scope.launch {
         val saved = repo.editDirectory(projectId) { project ->

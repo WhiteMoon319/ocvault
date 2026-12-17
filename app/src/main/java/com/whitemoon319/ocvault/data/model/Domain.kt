@@ -106,6 +106,12 @@ data class Project(
     val createdAt: Long = nowMs(),
     val updatedAt: Long = nowMs(),
 ) {
+    internal fun renamed(expectedName: String, input: String): Project? {
+        val next = input.trim()
+        if (name != expectedName || next.isEmpty() || next == name) return null
+        return copy(name = next)
+    }
+
     companion object {
         /*
          * 企划识色。

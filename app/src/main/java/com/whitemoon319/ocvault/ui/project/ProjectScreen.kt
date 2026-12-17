@@ -46,6 +46,7 @@ import com.whitemoon319.ocvault.ui.text.tr
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,8 +94,9 @@ fun ProjectScreen(
     val allWorlds by vm.allWorlds.collectAsStateWithLifecycle()
     val allRelations by vm.allRelations.collectAsStateWithLifecycle()
 
-    var showCreate by remember { mutableStateOf(false) }
-    var newName by remember { mutableStateOf("") }
+    var showCreate by rememberSaveable { mutableStateOf(false) }
+    var renameId by rememberSaveable { mutableStateOf<String?>(null) }
+    var originalName by rememberSaveable { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<Project?>(null) }
 
     /*
@@ -145,10 +147,7 @@ fun ProjectScreen(
         },
         floatingActionButton = {
             OcExtendedFab(
-                onClick = {
-                    newName = ""
-                    showCreate = true
-                },
+                onClick = { showCreate = true },
                 icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
                 text = { Text(tr(R.string.proj_new), style = MaterialTheme.typography.titleSmall) },
                 containerColor = MaterialTheme.colorScheme.primary,
@@ -177,6 +176,10 @@ fun ProjectScreen(
                         vm.openInProject(p.id) { onOpenProject() }
                     },
                     onSetCurrent = { vm.setCurrentProject(p.id) },
+                    onRename = {
+                        renameId = p.id
+                        originalName = p.name
+                    },
                     onDelete = { pendingDelete = p },
                 )
             }
@@ -202,32 +205,61 @@ fun ProjectScreen(
         }
     }
 
-    if (showCreate) {
+    val targetId = renameId
+    if (showCreate || targetId != null) {
+        var newName by rememberSaveable(targetId) { mutableStateOf(if (targetId == null) "" else originalName) }
+        var saving by remember { mutableStateOf(false) }
+        var failed by remember { mutableStateOf(false) }
+        val dismiss = {
+            if (!saving) {
+                showCreate = false
+                renameId = null
+            }
+        }
         OpaqueTheme {
             OcDialog(
                 /* 键盘弹起时对话框要浮上去，否则单行输入框会被盖住 */
                 properties = DialogProperties(decorFitsSystemWindows = false),
-                onDismissRequest = { showCreate = false },
-                title = { Text(tr(R.string.proj_new)) },
+                onDismissRequest = dismiss,
+                title = { Text(if (targetId == null) tr(R.string.proj_new) else tr(R.string.proj_rename)) },
                 text = {
-                    TextField(
-                        value = newName,
-                        onValueChange = { newName = it },
-                        label = tr(R.string.proj_name_hint),
-
-                        useLabelAsPlaceholder = true,
-                        singleLine = true,
-                        modifier = Modifier.imePadding(),
-                    )
+                    Column(Modifier.imePadding(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        TextField(
+                            value = newName,
+                            onValueChange = { newName = it },
+                            enabled = !saving,
+                            label = tr(R.string.proj_name_hint),
+                            useLabelAsPlaceholder = true,
+                            singleLine = true,
+                        )
+                        if (failed) {
+                            Text(tr(R.string.work_changed), color = MaterialTheme.colorScheme.error)
+                        }
+                    }
                 },
                 confirmButton = {
-                    TextButton(tr(R.string.proj_create), onClick = {
-                        showCreate = false
-                        vm.createProject(newName) { onOpenProject() }
-                    })
+                    if (targetId == null) {
+                        TextButton(tr(R.string.proj_create), onClick = {
+                            showCreate = false
+                            vm.createProject(newName) { onOpenProject() }
+                        })
+                    } else {
+                        TextButton(
+                            tr(R.string.action_save),
+                            enabled = !saving && newName.isNotBlank() && newName.trim() != originalName,
+                            onClick = {
+                                saving = true
+                                vm.renameProject(targetId, originalName, newName) { saved ->
+                                    saving = false
+                                    failed = !saved
+                                    if (saved) renameId = null
+                                }
+                            },
+                        )
+                    }
                 },
                 dismissButton = {
-                    TextButton(tr(R.string.label_cancel), onClick = { showCreate = false })
+                    TextButton(tr(R.string.label_cancel), onClick = dismiss, enabled = !saving)
                 },
             )
         }
@@ -266,6 +298,7 @@ private fun ProjectCard(
     relationCount: Int,
     onClick: () -> Unit,
     onSetCurrent: () -> Unit,
+    onRename: () -> Unit,
     onDelete: () -> Unit,
 ) {
     val accent = Color(project.colorArgb.normalizedAccent().toInt())
@@ -375,6 +408,13 @@ private fun ProjectCard(
                             },
                         )
                     }
+                    OcDropdownMenuItem(
+                        text = { Text(tr(R.string.proj_rename)) },
+                        onClick = {
+                            menu = false
+                            onRename()
+                        },
+                    )
                     OcDropdownMenuItem(
                         text = { Text(tr(R.string.proj_delete_menu)) },
                         onClick = {
