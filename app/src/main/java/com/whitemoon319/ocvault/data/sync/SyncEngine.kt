@@ -244,14 +244,16 @@ class SyncEngine(
         var since = repo.syncStore.syncCursor()
         var rounds = 0
 
-        while (rounds++ < MAX_PULL_ROUNDS) {
+        while (transport is com.whitemoon319.ocvault.data.webdav.WebDavTransport || rounds++ < MAX_PULL_ROUNDS) {
             val resp = transport.pull(since, PULL_PAGE)
             val next = nextPullCursor(since, resp.serverSeq, resp.changes.size, resp.hasMore)
             resp.changes.forEach { rec ->
                 if (repo.syncStore.applyRemote(rec)) pulled++
             }
             since = next
-            repo.syncStore.savePulled(since, nowMs())
+            // If a fresh WebDAV scan is interrupted it must retry with since = 0.
+            if (!resp.hasMore || transport !is com.whitemoon319.ocvault.data.webdav.WebDavTransport)
+                repo.syncStore.savePulled(since, nowMs())
 
             transport.confirmPull()
             if (!resp.hasMore) return PullOutcome(pulled)

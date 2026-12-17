@@ -88,7 +88,9 @@ class WebDavTransport internal constructor(
             }
             val existingEtag = response?.second
 
-            if (existing != null && existing.rev != op.baseRev) {
+            val binary = op.kind == Kind.WorldFile.wire || op.kind == Kind.WorldPart.wire
+            if (existing != null && (existing.rev != op.baseRev ||
+                    binary && existing.payload.isNotEmpty() && existing.payload != op.payload)) {
                 /*
                  * 版本对不上。这和自建后端返回 conflict 是一样的处境：
                  * 把云端那一份原样交回去，由引擎决定是「内容相同就收工」
@@ -165,45 +167,45 @@ class WebDavTransport internal constructor(
         return SyncPushResponse(results = results, deviceId = deviceId, serverTime = System.currentTimeMillis())
     }
 
+    // Build one directory snapshot per scan. Advance only after the caller commits the page.
+    private var remaining: ArrayDeque<DavEntry>? = null
+    private var pageSize = 0
+
     override suspend fun pull(since: Long, limit: Int): SyncPullResponse {
-        val changes = ArrayList<SyncRecord>()
-        var maxSeq = since
-
-        for (kind in Kind.entries) {
-            val entries = runCatching { client.list(kind.wire) }
-                /* 目录不存在 = 这个类型还没有任何记录，不是错误 */
-                .getOrElse { if (it is DavException && it.isNotFound) emptyList() else throw it }
-
-            for (entry in entries) {
-                if (entry.isDirectory) continue
-                if (!entry.path.endsWith(".json")) continue
-                /*
-                 * 只下载 ETag 变过的。这是「增量」的全部来源 ——
-                 * 不再需要服务端维护游标。
-                 */
-                val known = etagOf(entry.path)
-                if (canSkipDavFile(since, known, entry.etag)) {
-                    maxSeq = maxOf(maxSeq, entry.lastModified)
-                    continue
+        val queue = remaining ?: ArrayDeque<DavEntry>().also { work ->
+            for (kind in Kind.entries) {
+                val entries = try { client.list(kind.wire) }
+                    catch (e: DavException) { if (e.isNotFound) emptyList() else throw e }
+                for (entry in entries) {
+                    if (entry.isDirectory || !entry.path.endsWith(".json")) continue
+                    val name = entry.path.removePrefix(kind.wire + "/").removeSuffix(".json")
+                    require(name.isNotBlank() && '/' !in name && '\\' !in name &&
+                        entry.path == pathOf(kind.wire, name) && name.none { it in "?#%" }) { "远端目录与记录不匹配" }
+                    if (!canSkipDavFile(since, etagOf(entry.path), entry.etag)) work.add(entry)
                 }
-                val bytes = client.get(entry.path) ?: continue
-                val rec = checkNotNull(parseRecord(bytes)) { "无法读取远端记录：${entry.path}" }
-                pending[entry.path] = entry.etag
-                changes.add(rec)
-                maxSeq = maxOf(maxSeq, entry.lastModified, rec.serverSeq)
             }
+            remaining = work.takeIf { it.isNotEmpty() }
         }
-
-        return SyncPullResponse(
-            changes = changes,
-            /*
-             * WebDAV 没有单调递增的序列号，这里给的是「见到的最新修改时间」。
-             * 引擎拿它推进游标只影响下次要不要再扫一遍，不影响正确性 ——
-             * 是否下载由 ETag 决定。所以即使两台设备的时钟不一致也没关系。
-             */
-            serverSeq = maxSeq,
-            hasMore = false,
-        )
+        pageSize = 0
+        pending.clear()
+        val changes = arrayListOf<SyncRecord>()
+        var bytes = 0L
+        var maxSeq = since
+        for (entry in queue) {
+            if (changes.size >= limit.coerceAtLeast(1) || bytes >= 4L * 1024 * 1024) break
+            pageSize++
+            val body = client.get(entry.path) ?: continue
+            val record = checkNotNull(parseRecord(body)) { "无法读取远端记录：${entry.path}" }
+            require(record.kind in Kind.entries.map { it.wire } && pathOf(record.kind, record.id) == entry.path &&
+                '/' !in record.id && '\\' !in record.id) { "远端文件归属不匹配" }
+            pending[entry.path] = entry.etag
+            changes.add(record)
+            bytes += body.size
+            maxSeq = maxOf(maxSeq, entry.lastModified, record.serverSeq)
+        }
+        val more = pageSize < queue.size
+        // DAV cursors indicate an initialized target. ETags, not clocks, govern skipping.
+        return SyncPullResponse(changes, if (more) maxOf(since + 1, maxSeq) else maxSeq, more)
     }
 
     private fun parseRecord(bytes: ByteArray): SyncRecord? = runCatching {
@@ -211,6 +213,11 @@ class WebDavTransport internal constructor(
     }.getOrNull()
 
     override fun confirmPull() {
+        remaining?.let { queue ->
+            repeat(pageSize) { queue.removeFirst() }
+            if (queue.isEmpty()) remaining = null
+        }
+        pageSize = 0
         pending.forEach { (path, etag) -> rememberEtag(path, etag) }
         pending.clear()
     }
