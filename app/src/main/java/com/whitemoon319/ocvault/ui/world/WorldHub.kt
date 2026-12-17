@@ -268,6 +268,11 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
                         (q.isEmpty() || s.heading(it).contains(q,true) || it.text.contains(q,true)) }
                     if (links) {
                         val chosen = focus
+                        if (q.isEmpty()) item {
+                            val start = chosen ?: root.id.takeIf { id -> s.adjacent[id].orEmpty().any { it.kind == NoteKind.Link } }
+                                ?: rows.firstOrNull()?.ownerId ?: root.id
+                            WorldNetwork(s, start) { select(Pane.Links, it) }
+                        }
                         val backlinks = if (chosen == null) emptyList() else
                             (index.articles[chosen]?.linkedWorldIds.orEmpty() +
                                 index.events[chosen]?.overrides.orEmpty().keys +

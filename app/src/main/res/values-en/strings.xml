@@ -2253,6 +2253,14 @@
     <string name="hub_global_lit">Search entries, people, history and sources</string>
     <string name="hub_expand_links">Include confirmed neighbours</string>
     <string name="hub_expand_links_lit">Include confirmed neighbours</string>
+    <string name="hub_small_graph">Show paginated view</string>
+    <string name="hub_small_graph_lit">Show paginated view</string>
+    <string name="hub_big_graph">Explore two hops</string>
+    <string name="hub_big_graph_lit">Explore two hops</string>
+    <string name="hub_graph_hint">Pan, pinch and tap to refocus. Faint edges await review.</string>
+    <string name="hub_graph_hint_lit">Pan, pinch and tap to refocus. Faint edges await review.</string>
+    <string name="hub_graph_cap">Up to 40 nodes and 100 edges. Filter or browse the list below.</string>
+    <string name="hub_graph_cap_lit">Up to 40 nodes and 100 edges. Filter or browse the list below.</string>
     <string name="hub_move_blocked">Resolve references and attachments before moving this branch out of the world.</string>
     <string name="hub_move_blocked_lit">Resolve references and attachments before moving this branch out of the world.</string>
     <string name="hub_retain">References kept · %1$d. Files kept · %2$d. Restore original entries to regain access.</string>

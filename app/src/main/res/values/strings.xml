@@ -2272,6 +2272,14 @@
     <string name="hub_global_lit">全文搜索条目、人物、历史与资料</string>
     <string name="hub_expand_links">同时显示已确认的关联对象</string>
     <string name="hub_expand_links_lit">同时显示已确认的关联对象</string>
+    <string name="hub_small_graph">切回分页视图</string>
+    <string name="hub_small_graph_lit">切回分页视图</string>
+    <string name="hub_big_graph">展开两层关系图</string>
+    <string name="hub_big_graph_lit">展开两层关系图</string>
+    <string name="hub_graph_hint">拖动、双指缩放，点节点切换中心。浅线表示待确认。</string>
+    <string name="hub_graph_hint_lit">拖动、双指缩放，点节点切换中心。浅线表示待确认。</string>
+    <string name="hub_graph_cap">图中最多 40 个节点、100 条边。可按关系筛选或在下方查阅列表。</string>
+    <string name="hub_graph_cap_lit">图中最多 40 个节点、100 条边。可按关系筛选或在下方查阅列表。</string>
     <string name="hub_move_blocked">该子树仍有关联资料或附件。请先处理关联，再移出当前世界。</string>
     <string name="hub_move_blocked_lit">该子树仍有关联资料或附件。请先处理关联，再移出当前世界。</string>
     <string name="hub_retain">保留 %1$d 条关联资料和 %2$d 个附件。恢复原条目后可重新访问。</string>
