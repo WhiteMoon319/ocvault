@@ -665,6 +665,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      */
     val unreadable = repo.unreadable
 
+    internal val worldFiles get() = repo.worldFiles
     internal suspend fun exportAll(out: java.io.Writer) = repo.exportAll(out)
 
     /* --------------------------- 批量 --------------------------- */

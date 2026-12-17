@@ -35,6 +35,8 @@ import com.whitemoon319.ocvault.data.roleplay.normalized
 import com.whitemoon319.ocvault.data.roleplay.validFor
 import com.whitemoon319.ocvault.data.sync.ConflictMerge
 import com.whitemoon319.ocvault.data.model.WorldEntry
+import com.whitemoon319.ocvault.data.model.matchingSection
+import com.whitemoon319.ocvault.data.model.WorldTree
 import com.whitemoon319.ocvault.data.model.WritingLog
 import com.whitemoon319.ocvault.data.model.logId
 import com.whitemoon319.ocvault.data.model.newId
@@ -82,6 +84,12 @@ class VaultRepo(
         encodeDefaults = true
         explicitNulls = false
     }
+
+    internal val worldFiles = WorldFiles(db, uid, json, { file, recovering ->
+        val tree = WorldTree(listWorlds().filter { it.projectId == file.projectId })
+        liveProject(file.projectId) && (tree.rootById[file.ownerId] != file.rootId) == recovering &&
+            !conflicts.hasOpen(file.rootId) && !conflicts.hasOpen(file.ownerId)
+    }) { id, kind, payload -> write(id, kind, payload, history = false) }
 
     /* --------------------------- 读 --------------------------- */
 
@@ -994,6 +1002,7 @@ class VaultRepo(
     }
 
     suspend fun deleteProject(projectId: String) = db.withTransaction {
+        worldFiles.deleteProject(projectId)
         roleplay.deleteProject(projectId)
         items.listKind(uid, Kind.Oc.wire).forEach { e ->
             if (decodeOc(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())

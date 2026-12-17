@@ -48,7 +48,7 @@ interface ItemDao {
      * 回收站「删掉的」。共用一个查询再在内存里过滤，迟早有人忘了过滤。
      */
     @Query(
-        "SELECT * FROM oc_item WHERE ownerUid = :uid AND deleted = 1 " +
+        "SELECT * FROM oc_item WHERE ownerUid = :uid AND deleted = 1 AND kind != 'worldPart' " +
             "ORDER BY updatedAt DESC"
     )
     fun observeDeleted(uid: String): Flow<List<ItemEntity>>
@@ -101,6 +101,13 @@ interface ItemDao {
      */
     @Query("SELECT id FROM oc_item WHERE ownerUid = :uid AND deleted = 0 ORDER BY kind, id")
     suspend fun exportIds(uid: String): List<String>
+
+    @Query("SELECT id FROM oc_item WHERE ownerUid = :uid AND kind = :kind AND deleted = 0")
+    suspend fun idsByKind(uid: String, kind: String): List<String>
+
+    @Query("""SELECT id FROM oc_item WHERE ownerUid = :uid AND kind = 'worldPart' AND deleted = 0
+        AND NOT EXISTS (SELECT 1 FROM oc_conflict WHERE itemId = oc_item.id AND resolved = 0)""")
+    fun observeAvailableParts(uid: String): Flow<List<String>>
 
     /** 整条覆盖。rev 由仓库层算好再写，DAO 不猜 */
     @Upsert
