@@ -167,6 +167,8 @@ object PayloadDiff {
      * 十进制数字（4282132824）没人看得懂，转成 #AARRGGBB。
      */
     private fun render(key: String, el: JsonElement?): String {
+        if (key == "data" && el is JsonPrimitive && el.isString) return "附件 · " + el.content.length
+        if (key == "image" && el is JsonPrimitive && el.isString) return "图片 · " + el.content.length
         if (el == null) return "（没有）"
         if (el is JsonPrimitive) {
             if (el.isString) return el.content.ifBlank { "（空）" }

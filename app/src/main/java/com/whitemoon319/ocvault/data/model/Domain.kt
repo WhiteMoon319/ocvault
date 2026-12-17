@@ -52,6 +52,9 @@ enum class Kind(val wire: String) {
     WritingLog("writingLog"),
     /** 一条角色认知独立同步，旧端编辑角色或事件不会覆盖它。 */
     Knowledge("knowledge"),
+    WorldNote("worldNote"),
+    WorldPart("worldPart"),
+    WorldFile("worldFile"),
     RoleplaySession("roleplaySession"),
     RoleplayTurn("roleplayTurn"),
 }

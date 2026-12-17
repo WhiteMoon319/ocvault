@@ -189,6 +189,8 @@ private fun kindLabel(kind: String): String = when (kind) {
     "oc" -> tr(R.string.conf_kind_oc)
     "project" -> tr(R.string.conf_kind_project)
     "relation" -> tr(R.string.conf_kind_relation)
+    "worldFile", "worldPart" -> tr(R.string.hub_file)
+    "worldNote" -> tr(R.string.hub_notes)
     "world" -> tr(R.string.conf_kind_world)
     "answer" -> tr(R.string.conf_kind_answer)
     "question" -> tr(R.string.conf_kind_question)

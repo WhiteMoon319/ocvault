@@ -2031,4 +2031,8 @@
     <string name="work_review_new_lit">阅新稿</string>
     <string name="work_keep_draft">保留我的修改并继续编辑</string>
     <string name="work_keep_draft_lit">留吾稿续编</string>
+    <string name="hub_notes">世界资料</string>
+    <string name="hub_notes_lit">舆志</string>
+    <string name="hub_file">世界附件</string>
+    <string name="hub_file_lit">附卷</string>
 </resources>

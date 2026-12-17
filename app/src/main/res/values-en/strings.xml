@@ -2012,4 +2012,8 @@
     <string name="work_review_new_lit">Review latest</string>
     <string name="work_keep_draft">Keep my edits and continue</string>
     <string name="work_keep_draft_lit">Keep my edits and continue</string>
+    <string name="hub_notes">World notes</string>
+    <string name="hub_notes_lit">World notes</string>
+    <string name="hub_file">World attachment</string>
+    <string name="hub_file_lit">World attachment</string>
 </resources>
