@@ -40,7 +40,9 @@ internal fun CharacterArchive.lintPlan(): ArchiveLintPlan {
         return TimelineMath.timelineStampLabel(eras, s)
     }
     fun period(start: Stamp?, end: Stamp?) = "[${stamp(start)}, ${stamp(end)})"
-    fun field(key: String) = when {
+    fun field(targetId: String, key: String) = when {
+        key.startsWith(WorldSection.PREFIX) -> worlds.firstOrNull { it.id == targetId }
+            ?.sections?.firstOrNull { it.key == key }?.title ?: "已移除分区"
         key.startsWith("f:") || key.startsWith("-") -> {
             val id = key.removePrefix("f:").removePrefix("-")
             val i = oc.fields.indexOfFirst { it.id == id }
@@ -91,7 +93,7 @@ internal fun CharacterArchive.lintPlan(): ArchiveLintPlan {
                     "_free" -> "事件补充"
                     else -> worldNames[id] ?: return@forEach
                 }
-                changes.forEach { (key, value) -> appendLine("$target ${field(key)} = $value") }
+                changes.forEach { (key, value) -> appendLine("$target ${field(id, key)} = $value") }
             }
         })
     }
@@ -105,7 +107,7 @@ internal fun CharacterArchive.lintPlan(): ArchiveLintPlan {
     }
     worlds.forEach { w ->
         record("世界 · ${w.category} · ${w.title} · ${period(w.founded, w.ended)}",
-            "上级 ${worldNames[w.parentId].orEmpty()} · ${w.tags.joinToString()}\n${w.content}")
+            "上级 ${worldNames[w.parentId].orEmpty()} · ${w.tags.joinToString()}\n${w.describedText()}")
     }
     knowledge.forEach { note ->
         val f = note.fact

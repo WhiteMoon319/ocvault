@@ -24,6 +24,9 @@ import com.whitemoon319.ocvault.data.model.Timeline
 import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.WorldEntry
+import com.whitemoon319.ocvault.data.model.describedText
+import com.whitemoon319.ocvault.data.roleplay.SliceAnchor
+import com.whitemoon319.ocvault.data.roleplay.worldsAt
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -294,25 +297,15 @@ class AiController internal constructor(
             }
         }
 
-        /*
-         * 规则：这个角色所在的世界条目，取该时刻的形态。
-         *
-         * 「公元 618 年国号为唐」这种硬事实最该拿去卡矛盾 —— 角色在这段里
-         * 提到「明」，就是真的错了。只在知道是哪一刻时才给，否则世界条目的
-         * 国号本身也在变，拿一个说不清是哪年的当硬规则只会制造假冲突。
-         */
-        val rules = buildList {
-            if (at != null) {
-                worlds.filter { it.projectId == oc.projectId && oc.id in it.linkedOcIds }.take(3).forEach { w ->
-                    val cur = TimelineMath.applyOverrides(
-                        w,
-                        TimelineMath.overridesAt(tl.eras, tl.events, at, w.id),
-                    )
-                    val name = cur.title.ifBlank { "（未命名）" }
-                    val cat = if (cur.category.isNotBlank()) "（${cur.category}）" else ""
-                    val body = if (cur.content.isNotBlank()) "：${cur.content.take(120)}" else ""
-                    add("此刻「$name$cat$body」是该角色所在的世界，其中的名称与归属以此为准")
-                }
+        // Free-form lore is evidence for the author, never an unconditional rule.
+        if (at != null) {
+            val related = tl.worldsAt(worlds.filter { oc.id in it.linkedOcIds }, SliceAnchor(at))
+            if (related.size > 3) truncatedByClient = true
+            related.take(3).forEachIndexed { index, w ->
+                val text = w.describedText()
+                if (text.length > 480) truncatedByClient = true
+                digest["世界背景 ${index + 1} · ${w.title}（${w.category}，仅供参考）"] =
+                    text.take(480).dropLastWhile { it.isHighSurrogate() }
             }
         }
 
@@ -329,7 +322,6 @@ class AiController internal constructor(
                 LintRequest(
                     entry = entry,
                     digest = digest,
-                    rules = rules,
                     mode = mode,
                     timeline = timelineText,
                 ),
