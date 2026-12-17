@@ -28,6 +28,7 @@ import com.whitemoon319.ocvault.data.model.Project
 import com.whitemoon319.ocvault.data.model.Question
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.Settings
+import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.Timeline
 import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.data.model.Volume
@@ -718,7 +719,15 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     /* -------------------------- 世界 -------------------------- */
 
-    fun saveWorld(entry: WorldEntry) = saveGuarded(entry.id) { repo.saveWorld(entry) }
+    internal data class WorldDraft(val entry: WorldEntry, val at: Stamp?)
+    private val worldDrafts = mutableMapOf<String, WorldDraft>()
+    internal fun retainedWorld(id: String) = worldDrafts[id]
+    internal fun retainWorld(value: WorldDraft) { worldDrafts[value.entry.id] = value }
+    internal fun forgetWorld(id: String) { worldDrafts.remove(id) }
+
+    internal fun editWorld(base: WorldEntry, draft: WorldEntry, result: (Boolean) -> Unit) = scope.launch {
+        result(base.id !in deletedIds && repo.editWorld(base, draft))
+    }
 
     internal suspend fun restoreWorldNote(row: TrashItem) =
         row.kind == Kind.WorldNote.wire && repo.restoreItem(row.id, row.at)
@@ -729,9 +738,9 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
-    fun createWorld(parentId: String?, category: String, onCreated: (String) -> Unit) {
+    fun createWorld(parentId: String?, category: String, onCreated: (String?) -> Unit) {
         val pid = _currentProjectId.value
-        if (pid.isBlank()) return
+        if (pid.isBlank()) return onCreated(null)
         val blank = WorldEntry(
             projectId = pid,
             parentId = parentId,
@@ -740,28 +749,17 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             content = "",
         )
         scope.launch {
-            repo.saveWorld(blank)
-            onCreated(blank.id)
+            onCreated(blank.id.takeIf { repo.createWorld(blank) && pid == _currentProjectId.value })
         }
     }
 
     suspend fun loadWorld(id: String): WorldEntry? = repo.getWorld(id)
 
-    /**
-     * 删一个世界条目时，它下面的子孙也要一起打墓碑。
-     *
-     * 否则会留下一堆 parentId 指向已删节点的孤儿 —— 树里看不见，
-     * 但它们还在库里，以后同步还会推上去。
-     *
-     * 这里就是「世界条目删了又冒出来」的现场：目标 id 立刻登记，子孙在
-     * 协程里递归算出来后追加登记 —— 每个 id 都在**它自己的墓碑落库之前**
-     * 就进了登记表，所以那一瞬间的任何迟到保存都会被拦下。
-     */
-    fun deleteWorldCascade(id: String, onDone: () -> Unit = {}) {
-        deletedIds += id
+    internal fun deleteWorldCascade(id: String, expected: Set<String>, onDone: (Boolean) -> Unit) {
         scope.launch {
-            deletedIds.addAll(repo.deleteWorldTree(id))
-            onDone()
+            val removed = repo.deleteWorldTree(id, expected)
+            deletedIds.addAll(removed)
+            onDone(id in removed)
         }
     }
 
@@ -1072,7 +1070,9 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     /** 回滚后重读关系。理由同 [reloadOc]：draft 是本地状态，不重读就看不到回滚 */
     suspend fun reloadRelation(id: String): Relation? = repo.getRelation(id)
 
-    /** 世界条目回滚后重读。理由同上 */
+    internal suspend fun restoreWorldVersion(id: String, seq: Int, expected: String) =
+        repo.restoreWorldVersion(id, seq, expected)
+
     suspend fun reloadWorld(id: String): WorldEntry? = repo.getWorld(id)
 
     suspend fun restoreVersion(itemId: String, seq: Int, expectedPayload: String): Boolean =

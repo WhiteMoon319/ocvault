@@ -37,6 +37,8 @@ import com.whitemoon319.ocvault.data.roleplay.validFor
 import com.whitemoon319.ocvault.data.sync.ConflictMerge
 import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.matchingSection
+import com.whitemoon319.ocvault.data.model.mergeWorldDraft
+import com.whitemoon319.ocvault.data.model.sectionInUse
 import com.whitemoon319.ocvault.data.model.WorldTree
 import com.whitemoon319.ocvault.data.model.WorldIndex
 import com.whitemoon319.ocvault.data.model.evidenceHash
@@ -394,6 +396,64 @@ class VaultRepo(
     private suspend fun liveProject(id: String): Boolean {
         val row = items.get(uid, id) ?: return false
         return !row.deleted && row.kind == Kind.Project.wire && !conflicts.hasOpen(id)
+    }
+
+    internal suspend fun createWorld(entry: WorldEntry): Boolean = db.withTransaction {
+        if (!liveProject(entry.projectId) || items.get(uid, entry.id) != null) return@withTransaction false
+        val parent = entry.parentId
+        if (parent != null && (getWorld(parent)?.projectId != entry.projectId || conflicts.hasOpen(parent)))
+            return@withTransaction false
+        saveWorld(entry)
+        true
+    }
+
+    internal suspend fun editWorld(base: WorldEntry, draft: WorldEntry): Boolean = db.withTransaction {
+        val live = getWorld(base.id) ?: return@withTransaction false
+        if (!liveProject(live.projectId) || conflicts.hasOpen(live.id)) return@withTransaction false
+        val next = live.mergeWorldDraft(base, draft) ?: return@withTransaction false
+        if (!validWorldChange(live, next)) return@withTransaction false
+        if (next != live) saveWorld(next)
+        true
+    }
+
+    internal suspend fun restoreWorldVersion(id: String, seq: Int, expected: String): Boolean = db.withTransaction {
+        val live = getWorld(id) ?: return@withTransaction false
+        if (!liveProject(live.projectId) || conflicts.hasOpen(id)) return@withTransaction false
+        val raw = versionStore.payloadAt(id, seq) ?: return@withTransaction false
+        val next = runCatching { json.decodeFromString(WorldEntry.serializer(), raw) }.getOrNull()
+            ?: return@withTransaction false
+        if (!validWorldChange(live, next)) return@withTransaction false
+        // A pre-section version has no sections field. Write an explicit empty list so that
+        // the server can distinguish deliberate restoration from an outdated serializer.
+        if (live.sections.isNotEmpty() && next.sections.isEmpty() && "sections" !in
+            (json.parseToJsonElement(raw) as JsonObject)) {
+            val row = items.get(uid, id) ?: return@withTransaction false
+            if (!row.canRestoreFromPreview(expected)) return@withTransaction false
+            return@withTransaction write(id, Kind.World, json.encodeToString(WorldEntry.serializer(), next))
+        }
+        versionStore.restoreVersion(id, seq, expected)
+    }
+
+    private suspend fun validWorldChange(live: WorldEntry, next: WorldEntry): Boolean {
+        if (next.id != live.id || next.projectId != live.projectId) return false
+        if (next.founded != live.founded || next.ended != live.ended) {
+            val eras = editableTimeline(live.projectId)?.eras ?: return false
+            if (!SliceClock(eras, SliceAnchor(Stamp(year=1))).valid(next.founded, next.ended)) return false
+        }
+        if (next.parentId != live.parentId) {
+            val tree = WorldTree(listWorlds().filter { it.projectId == live.projectId })
+            if (tree.leavesRoot(live.id, next.parentId) && tree.hasLinkedMaterial(live.id,
+                    items.listKind(uid, Kind.WorldNote.wire).mapNotNull(::worldNote),
+                    items.listKind(uid, Kind.WorldFile.wire).mapNotNull(worldFiles::decode))) return false
+            if (!tree.canMove(live.id, next.parentId) ||
+                (next.parentId != null && conflicts.hasOpen(next.parentId))) return false
+        }
+        val removed = live.sections.map { it.key } - next.sections.map { it.key }.toSet()
+        if (removed.isNotEmpty()) {
+            val timeline = editableTimeline(live.projectId) ?: return false
+            if (removed.any { timeline.sectionInUse(live.id, it) }) return false
+        }
+        return true
     }
 
     private suspend fun editableTimeline(pid: String): Timeline? {
@@ -1140,24 +1200,13 @@ class VaultRepo(
         }
     }
 
-    /**
-     * 删企划 = 把它下面的东西一起打墓碑。
-     *
-     * 只删企划本身会留下「孤儿角色」：它们在列表里看不见，但还占着库、
-     * 将来还会被同步推上去。级联删更符合直觉，代价是 UI 必须二次确认。
-     */
-    suspend fun deleteWorldTree(id: String): Set<String> = db.withTransaction {
-        val all = listWorlds()
-        val root = all.firstOrNull { it.id == id } ?: return@withTransaction emptySet()
-        val children = all.filter { it.projectId == root.projectId }.groupBy { it.parentId }
-        val pending = ArrayDeque<String>()
-        val ids = mutableSetOf<String>()
-        pending.add(id)
-        while (pending.isNotEmpty()) {
-            val current = pending.removeFirst()
-            if (!ids.add(current)) continue
-            children[current].orEmpty().forEach { pending.add(it.id) }
-        }
+    /** Reject a stale deletion preview if sync or a move changed the subtree. */
+    internal suspend fun deleteWorldTree(id: String, expected: Set<String>): Set<String> = db.withTransaction {
+        val root = getWorld(id) ?: return@withTransaction emptySet()
+        if (!liveProject(root.projectId)) return@withTransaction emptySet()
+        val tree = WorldTree(listWorlds().filter { it.projectId == root.projectId })
+        val ids = tree.descendants(listOf(id))
+        if (ids != expected || ids.any { conflicts.hasOpen(it) }) return@withTransaction emptySet()
         val now = nowMs()
         ids.forEach { items.tombstone(uid, it, now) }
         ids

@@ -2,21 +2,20 @@ package com.whitemoon319.ocvault.ui.world
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import com.whitemoon319.ocvault.ui.design.OcDialog
 import androidx.compose.material3.MaterialTheme
 import com.whitemoon319.ocvault.ui.design.Text
 import com.whitemoon319.ocvault.ui.design.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,6 +25,7 @@ import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.data.model.WorldEntry
+import com.whitemoon319.ocvault.data.model.WorldTree
 import com.whitemoon319.ocvault.ui.text.tr
 
 /**
@@ -53,26 +53,47 @@ fun WorldMoveDialog(
     onDismiss: () -> Unit,
     onPick: (String?) -> Unit,
 ) {
-    val candidates = remember(entry.id, all) { parentCandidates(all, entry.id) }
+    val tree = remember(all) { WorldTree(all) }
+    var pending by remember(entry.id) { mutableStateOf<Pair<String?, String>?>(null) }
+    pending?.let { (target, title) ->
+        OpaqueTheme {
+            OcDialog(onDismissRequest = { pending = null },
+                title = { Text(tr(R.string.hub_move)) },
+                text = { Text(tr(R.string.hub_impact, title, tree.descendants(listOf(entry.id)).size)) },
+                confirmButton = { TextButton(tr(R.string.hub_move), onClick = { onPick(target) }) },
+                dismissButton = { TextButton(tr(R.string.label_cancel), onClick = { pending = null }) })
+        }
+        return
+    }
+    fun choose(parent: String?, name: String) {
+        if (entry.parentId == parent) onDismiss()
+        else if (tree.rootById[entry.id] == null || tree.rootById[entry.id] != (parent?.let(tree.rootById::get) ?: entry.id))
+            pending = parent to name
+        else onPick(parent)
+    }
+    val top = tr(R.string.world_parent_top)
+    val candidates = remember(entry.id, all) { WorldTree(all).rows(exclude = entry.id) }
     OpaqueTheme {
         OcDialog(
             onDismissRequest = onDismiss,
             title = { Text(tr(R.string.world_parent_pick)) },
             text = {
-                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                    MoveTargetRow(
-                        depth = 0,
-                        label = tr(R.string.world_parent_top),
-                        hint = null,
-                        current = entry.parentId == null,
-                    ) { onPick(null) }
-                    candidates.forEach { row ->
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    item {
+                        MoveTargetRow(
+                            depth = 0,
+                            label = tr(R.string.world_parent_top),
+                            hint = null,
+                            current = entry.parentId == null,
+                        ) { choose(null, top) }
+                    }
+                    items(candidates, key = { it.entry.id }) { row ->
                         MoveTargetRow(
                             depth = row.depth + 1,
                             label = row.entry.title.ifBlank { tr(R.string.ed_untitled) },
                             hint = row.entry.category.takeIf { it.isNotBlank() },
                             current = entry.parentId == row.entry.id,
-                        ) { onPick(row.entry.id) }
+                        ) { choose(row.entry.id, row.entry.title) }
                     }
                 }
             },
@@ -81,41 +102,6 @@ fun WorldMoveDialog(
             },
         )
     }
-}
-
-/** 候选：条目 + 它在树里的深度（只用于缩进） */
-private data class MoveTarget(val entry: WorldEntry, val depth: Int)
-
-/**
- * 候选上级：整棵树全部展开，剔除自己与自己所有的后代。
- *
- * 用「反复扫描直到不再增长」而不是递归：数据里如果有孤儿或历史遗留的
- * 怪循环，递归会栈溢出，而这个写法最多把所有条目扫一遍。
- */
-private fun parentCandidates(all: List<WorldEntry>, excludeId: String): List<MoveTarget> {
-    val blocked = mutableSetOf(excludeId)
-    var grew = true
-    while (grew) {
-        grew = false
-        for (e in all) {
-            val pid = e.parentId
-            if (pid != null && pid in blocked && e.id !in blocked) {
-                blocked += e.id
-                grew = true
-            }
-        }
-    }
-    val out = mutableListOf<MoveTarget>()
-    fun walk(pid: String?, depth: Int) {
-        all.filter { it.parentId == pid && it.id !in blocked }
-            .sortedBy { it.title }
-            .forEach { e ->
-                out += MoveTarget(e, depth)
-                walk(e.id, depth + 1)
-            }
-    }
-    walk(null, 0)
-    return out
 }
 
 @Composable
@@ -131,7 +117,7 @@ private fun MoveTargetRow(
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.small)
             .clickable { onClick() }
-            .padding(start = Spacing.xs + (depth * 14).dp, end = Spacing.sm, top = 9.dp, bottom = 9.dp),
+            .padding(start = Spacing.xs + (depth.coerceAtMost(5) * 14).dp, end = Spacing.sm, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (hint != null) {

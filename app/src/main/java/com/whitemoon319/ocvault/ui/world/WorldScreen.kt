@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.data.model.WorldEntry
+import com.whitemoon319.ocvault.data.model.WorldTree
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.theme.Spacing
@@ -67,18 +68,22 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
     val worlds by vm.worlds.collectAsStateWithLifecycle()
     val project by vm.currentProject.collectAsStateWithLifecycle()
 
-    var expanded by remember { mutableStateOf(setOf<String>()) }
+    val notes by vm.worldNotes.collectAsStateWithLifecycle()
+    val files by vm.worldFiles.files.collectAsStateWithLifecycle(emptyList())
+    val tree = remember(worlds) { WorldTree(worlds) }
+    val blocked = tr(R.string.hub_move_blocked)
+    var toggled by remember(project?.id) { mutableStateOf(emptySet<String>()) }
     var creating by remember { mutableStateOf(false) }
-    /* 正在挑上级的那一条（null = 选择器没开） */
     var moving by remember { mutableStateOf<WorldEntry?>(null) }
+    val openSet = remember(tree, toggled) { (tree.roots - toggled) + (toggled - tree.roots) }
+    val rows = remember(tree, openSet) { tree.rows(openSet) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val changed = tr(R.string.world_changed)
 
-    // 默认展开所有顶层世界，不然打开是一片折叠状态，什么都看不见
-    val autoExpanded = remember(worlds) {
-        worlds.filter { it.parentId == null }.map { it.id }.toSet()
+    fun openCreated(id: String?) {
+        if (id != null) onOpen(id)
+        else android.widget.Toast.makeText(context, changed, android.widget.Toast.LENGTH_LONG).show()
     }
-    val openSet = expanded + autoExpanded
-
-    val rows = remember(worlds, openSet) { flattenTree(worlds, openSet) }
 
     /*
      * 悬浮底栏压在内容上的高度，交给 Scaffold 的 contentWindowInsets。
@@ -109,7 +114,7 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                     creating = true
                     vm.createWorld(null, newWorldCategory) { id ->
                         creating = false
-                        onOpen(id)
+                        openCreated(id)
                     }
                 },
                 icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
@@ -154,20 +159,31 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                 ),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                if (tree.unplaced.isNotEmpty()) {
+                    item {
+                        Column {
+                            Text(tr(R.string.world_unplaced, tree.unplaced.size), color = MaterialTheme.colorScheme.error)
+                            Text(tr(R.string.world_unplaced_hint), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    items(tree.unplaced, key = { it.id }) { e ->
+                        WorldRow(e, 0, false, false, {}, { onOpen(e.id) }, {}, { moving = e }, allowChild = false)
+                    }
+                }
                 items(rows, key = { it.entry.id }) { row ->
                     val e = row.entry
-                    val hasChild = worlds.any { it.parentId == e.id }
+                    val hasChild = tree.hasChildren(e.id)
                     WorldRow(
                         entry = e,
                         depth = row.depth,
                         hasChild = hasChild,
                         expanded = e.id in openSet,
                         onToggle = {
-                            expanded = if (e.id in expanded) expanded - e.id else expanded + e.id
+                            toggled = if (e.id in toggled) toggled - e.id else toggled + e.id
                         },
                         onClick = { onOpen(e.id) },
                         onAddChild = {
-                            vm.createWorld(e.id, "") { id -> onOpen(id) }
+                            vm.createWorld(e.id, "", ::openCreated)
                         },
                         onMove = { moving = e },
                     )
@@ -183,35 +199,14 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
             onDismiss = { moving = null },
             onPick = { parentId ->
                 moving = null
-                /* 只改归属，正文和关联角色都不动；updatedAt 由 repo 统一刷新 */
-                vm.saveWorld(target.copy(parentId = parentId))
+                if (tree.leavesRoot(target.id, parentId) && tree.hasLinkedMaterial(target.id, notes, files)) {
+                    android.widget.Toast.makeText(context, blocked, android.widget.Toast.LENGTH_LONG).show()
+                } else vm.editWorld(target, target.copy(parentId = parentId)) { ok ->
+                    if (!ok) android.widget.Toast.makeText(context, changed, android.widget.Toast.LENGTH_LONG).show()
+                }
             },
         )
     }
-}
-
-private data class Row(val entry: WorldEntry, val depth: Int)
-
-/**
- * 把树拍平成「(节点, 深度)」列表，只包含当前展开的部分。
- *
- * 不用 LazyColumn 的树形组件（也没有），扁平化之后 items() 能直接
- * 复用 LazyColumn 的回收能力，比手写嵌套 Column 稳。
- */
-private fun flattenTree(
-    all: List<WorldEntry>,
-    open: Set<String>,
-    parentId: String? = null,
-    depth: Int = 0,
-    out: MutableList<Row> = mutableListOf(),
-): List<Row> {
-    all.filter { it.parentId == parentId }
-        .sortedBy { it.updatedAt }
-        .forEach { e ->
-            out.add(Row(e, depth))
-            if (e.id in open) flattenTree(all, open, e.id, depth + 1, out)
-        }
-    return out
 }
 
 @Composable
@@ -224,11 +219,12 @@ private fun WorldRow(
     onClick: () -> Unit,
     onAddChild: () -> Unit,
     onMove: () -> Unit,
+    allowChild: Boolean = true,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = (depth * 16).dp)
+            .padding(start = (depth.coerceAtMost(4) * 16).dp)
             .clip(MaterialTheme.shapes.small)
             .clickable { onClick() }
             .padding(vertical = Spacing.sm, horizontal = Spacing.tight),
@@ -296,7 +292,7 @@ private fun WorldRow(
             )
         }
 
-        IconButton(onClick = onAddChild, modifier = Modifier.size(32.dp)) {
+        if (allowChild) IconButton(onClick = onAddChild, modifier = Modifier.size(32.dp)) {
             Icon(
                 Icons.Outlined.Add,
                 contentDescription = tr(R.string.world_new_child),

@@ -66,6 +66,7 @@ fun VersionHistoryDialog(
     currentPayload: String,
     loadPayload: suspend (Int) -> String?,
     onRestore: suspend (Int) -> Boolean,
+    previewNotice: @Composable (String) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -73,6 +74,7 @@ fun VersionHistoryDialog(
     var failed by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Int?>(null) }
     var diff by remember { mutableStateOf<List<DiffRow>?>(null) }
+    var preview by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
 
     /*
@@ -87,7 +89,9 @@ fun VersionHistoryDialog(
         }
         loading = true
         diff = null
+        preview = null
         val payload = loadPayload(s)
+        preview = payload
         diff = payload?.let { PayloadDiff.diff(currentPayload, it) }
         loading = false
     }
@@ -124,6 +128,7 @@ fun VersionHistoryDialog(
                                 },
                             )
                             if (selected == v.seq) {
+                                if (!loading) preview?.let { previewNotice(it) }
                                 VersionDetail(
                                     loading = loading || restoring,
                                     diff = diff,
