@@ -2087,6 +2087,14 @@
     <string name="hub_strict_lit">Only linked material in this world is listed. Nothing is preselected. Unassigned experiences and unsourced knowledge of shared characters are excluded. Check shared profile fields.</string>
     <string name="hub_tags">Tags separated by commas</string>
     <string name="hub_tags_lit">Tags separated by commas</string>
+    <string name="hub_image">Add reference image</string>
+    <string name="hub_image_lit">Add reference image</string>
+    <string name="hub_image_hint">Images are compressed to 720 px and 120 KB. No image data is sent to AI.</string>
+    <string name="hub_image_hint_lit">Images are compressed to 720 px and 120 KB. No image data is sent to AI.</string>
+    <string name="hub_media_fail">Cannot import. Check format and size.</string>
+    <string name="hub_media_fail_lit">Cannot import. Check format and size.</string>
+    <string name="hub_import">Append TXT or Markdown (UTF-8, max 16000 characters)</string>
+    <string name="hub_import_lit">Append TXT or Markdown (UTF-8, max 16000 characters)</string>
     <string name="hub_delete_impact">Linked notes and relationships %1$d. References are retained for restoration.</string>
     <string name="hub_delete_impact_lit">Linked notes and relationships %1$d. References are retained for restoration.</string>
     <string name="hub_file">World attachment</string>

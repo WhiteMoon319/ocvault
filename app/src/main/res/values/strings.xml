@@ -2106,6 +2106,14 @@
     <string name="hub_strict_lit">本场仅列出此世界的关联资料，默认不选。共享角色的无来源认知和未归属的经历会被排除。基础档案仍可能跨世界共用，请逐项核对。</string>
     <string name="hub_tags">标签，用顿号或逗号分隔</string>
     <string name="hub_tags_lit">签目，以顿号分隔</string>
+    <string name="hub_image">添加参考图</string>
+    <string name="hub_image_lit">添加参考图</string>
+    <string name="hub_image_hint">图片压缩至最长边 720 像素，最大 120 KB。图片不提供给 AI。</string>
+    <string name="hub_image_hint_lit">图片压缩至最长边 720 像素，最大 120 KB。图片不提供给 AI。</string>
+    <string name="hub_media_fail">无法导入，请检查格式或大小</string>
+    <string name="hub_media_fail_lit">无法导入，请检查格式或大小</string>
+    <string name="hub_import">追加 TXT 或 Markdown（UTF-8，最多 16000 字）</string>
+    <string name="hub_import_lit">追加 TXT 或 Markdown（UTF-8，最多 16000 字）</string>
     <string name="hub_delete_impact">关联资料和关系共 %1$d 条，将保留引用。恢复条目后可重新查看。</string>
     <string name="hub_delete_impact_lit">关联资料和关系共 %1$d 条，将保留引用。恢复条目后可重新查看。</string>
     <string name="hub_file">世界附件</string>
