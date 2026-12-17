@@ -60,6 +60,7 @@ internal fun WorldAssistant(vm: VaultViewModel, s: WorldSnapshot) {
     var reviewing by remember(s.at, account, settings) { mutableStateOf<WorldPacket?>(null) }
     var options by remember(reviewing, account, settings) { mutableStateOf<List<WorldSuggestion>?>(null) }
     var selected by remember(reviewing, account, settings) { mutableStateOf<Pair<Int,WorldNote>?>(null) }
+    var batching by remember(reviewing) { mutableStateOf(false) }
     var submitted by remember(reviewing) { mutableStateOf(emptySet<Int>()) }
     var job by remember { mutableStateOf<Job?>(null) }
     var usage by remember(reviewing) { mutableStateOf<DialogueUsage?>(null) }
@@ -135,6 +136,14 @@ internal fun WorldAssistant(vm: VaultViewModel, s: WorldSnapshot) {
                                 e.title + "\n" + e.text
                             })
                     })
+                }
+            }
+            val suggestions = options.orEmpty().withIndex().filter { it.index !in submitted }
+            if (s.at == null && suggestions.isNotEmpty()) {
+                TextButton(tr(R.string.hub_batch), { batching = true })
+                if (batching) WorldBatch(vm, s.index, p, owner, suggestions.map { it.value }, { batching = false }) { ids ->
+                    submitted = submitted + ids.map { suggestions[it].index }
+                    batching = false
                 }
             }
             selected?.let { (i, note) ->

@@ -118,6 +118,27 @@ class WorldHubTest {
         assertTrue(clipped.excerpts.none { it.text.last().isHighSurrogate() })
     }
 
+    @Test fun approvalUsesAuthorIdsSourcesAndDatesAndRejectsBrokenBatches() {
+        val data=index()
+        val p=WorldContextBuilder.author(WorldSnapshot(data,null),city.id,WorldTask.Extract,"",article.id)
+        assertNull(p.citedBy(WorldSuggestion("无关","证言",listOf(1))))
+        fun draft(kind:ApprovalKind,title:String)=WorldDraft(WorldSuggestion(title,"证言",listOf(1,requireNotNull(p.articleNumber))),city.id,kind)
+        val country=draft(ApprovalKind.Entry,"大昭").copy(category="国家")
+        val oc=draft(ApprovalKind.Person,"小明")
+        val moved=draft(ApprovalKind.Event,"迁居").copy(stamp=day5)
+        val edge=draft(ApprovalKind.Link,"居民").copy(owner=country.id,target=TargetKind.Oc,targetId=oc.id)
+        val group=listOf(country,oc,moved,edge)
+        val batch=p.approve(data,group)
+        assertEquals(7,batch.ids.size)
+        assertEquals(day5,batch.events.single().stamp)
+        assertEquals(country.id,batch.records.last().ownerId)
+        assertTrue(batch.records.all { it.confirmed && it.sourceHash==article.evidenceHash() && it.evidence.first().contains("国都") })
+        for (bad in listOf(group-oc,group-country,group+oc,listOf(moved.copy(stamp=null)),listOf(country.copy(category="")),
+            listOf(edge.copy(owner=city.id,target=TargetKind.World,targetId=peer.id)),emptyList())) {
+            assertTrue(runCatching { p.approve(data,bad) }.isFailure)
+        }
+    }
+
     @Test fun reviewReprojectsAgainstCurrentMembershipAndIdentityBeforeSaving() {
         val person = link.copy(target=TargetKind.Oc, targetId=actor.id)
         val old = index(listOf(person,rule))

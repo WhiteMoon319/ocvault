@@ -602,6 +602,22 @@ class VaultRepo(
         packet.matches(WorldIndex(root,rows.values.toList(),people,documents,axis,records))
     }
 
+    internal suspend fun approveWorld(batch: com.whitemoon319.ocvault.data.roleplay.WorldApproval): Timeline? =
+        db.withTransaction {
+            if (!worldSourcesCurrent(batch.rootId, batch.packet) ||
+                batch.ids.any { items.get(uid,it) != null || conflicts.hasOpen(it) }) return@withTransaction null
+            val axis = batch.axis
+            val next = if (batch.events.isEmpty()) axis else
+                axis.copy(events = axis.events + batch.events, updatedAt = nowMs())
+            // Throw after the first write so even the last failed reference rolls back the entire batch.
+            for (entry in batch.entries) check(createWorld(entry))
+            for (person in batch.actors) writeOc(person)
+            if (next !== axis) saveTimeline(next)
+            for (n in batch.records) check(n.rootId == batch.rootId && n.projectId == axis.projectId &&
+                n.confirmed && n.evidence.isNotEmpty() && changeWorldNote(null, n))
+            next
+        }
+
     internal suspend fun changeWorldNote(old: WorldNote?, next: WorldNote?, packet: WorldPacket? = null): Boolean = db.withTransaction {
         val n = next ?: old ?: return@withTransaction false
         val row = items.get(uid, n.id)

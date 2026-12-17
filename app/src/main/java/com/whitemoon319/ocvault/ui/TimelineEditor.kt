@@ -134,6 +134,17 @@ class TimelineEditor internal constructor(
         commitTimeline(cur.copy(eras = list))
     }
 
+    internal suspend fun approveWorld(batch: com.whitemoon319.ocvault.data.roleplay.WorldApproval): Boolean =
+        timelineWrites.withLock {
+            val current = _timeline.value
+            if (current != batch.axis) return@withLock false
+            kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                val saved = repo.approveWorld(batch) ?: return@withContext false
+                if (_timeline.value === current) _timeline.value = saved
+                true
+            }
+        }
+
     internal fun saveWorkEvent(
         pid: String, original: TimelineEvent?, event: TimelineEvent?, pinTo: String?, result: (Boolean) -> Unit,
     ) = scope.launch {
