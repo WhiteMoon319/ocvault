@@ -26,9 +26,11 @@ class ChapterLinksTest {
     private val second = first.copy(id = "2", linkedOcIds = listOf("lin"), order = 1).atEvent(meeting)
 
     @Test fun chapterAndDirectorySurviveSnapshotRoundTrip() {
-        assertEquals(project, Json.decodeFromString<Project>(Json.encodeToString(project)))
-        assertEquals(first, Json.decodeFromString<Article>(Json.encodeToString(first)))
-        assertEquals(second, Json.decodeFromString<Article>(Json.encodeToString(second)))
+        // 与 VaultRepo 一样写出默认值，避免同一毫秒生成的时间戳在解码时被重新计算。
+        val storage = Json { encodeDefaults = true }
+        assertEquals(project, storage.decodeFromString<Project>(storage.encodeToString(project)))
+        assertEquals(first, storage.decodeFromString<Article>(storage.encodeToString(first)))
+        assertEquals(second, storage.decodeFromString<Article>(storage.encodeToString(second)))
     }
 
     @Test fun oldGroupsStayUnassignedAndLegacyDatesRemainVisible() {
