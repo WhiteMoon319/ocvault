@@ -238,6 +238,7 @@ private fun MergePicks(
                 Text(
                     when (ch.key) {
                         "/works" -> tr(R.string.work_shelf)
+                        "/sections" -> tr(R.string.section_heading)
                         "/workId" -> tr(R.string.chapter_directory_group)
                         "/eventId" -> tr(R.string.art_moment)
                         "/linkedOcIds" -> tr(R.string.work_cast)

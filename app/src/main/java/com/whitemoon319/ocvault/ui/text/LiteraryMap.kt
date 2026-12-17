@@ -490,6 +490,7 @@ internal object LiteraryMap {
         R.string.world_entry_kind to R.string.world_entry_kind_lit,
         R.string.world_entry_kind_hint to R.string.world_entry_kind_hint_lit,
         R.string.world_entry_kind_note to R.string.world_entry_kind_note_lit,
+        R.string.section_heading to R.string.section_heading_lit,
         R.string.world_entry_body to R.string.world_entry_body_lit,
         R.string.world_entry_body_hint to R.string.world_entry_body_hint_lit,
         R.string.world_entry_links to R.string.world_entry_links_lit,

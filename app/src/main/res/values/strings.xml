@@ -596,6 +596,8 @@
     <string name="world_entry_kind_hint_lit">地 / 组织 / 规制……自书</string>
     <string name="world_entry_kind_note">下面是一些常用词，点一下填进去。类型只是标签，不影响层级。</string>
     <string name="world_entry_kind_note_lit">下列常用之词，点之即入。类者标签而已，不涉层第。</string>
+    <string name="section_heading">设定分区</string>
+    <string name="section_heading_lit">分目</string>
     <string name="world_entry_body">内容</string>
     <string name="world_entry_body_lit">文</string>
     <string name="world_entry_body_hint">写清楚这条设定背后的为什么，以及它会怎么影响人。</string>

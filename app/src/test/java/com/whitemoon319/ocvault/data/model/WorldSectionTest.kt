@@ -74,10 +74,33 @@ class WorldSectionTest {
         assertNull(country.mergeWorldDraft(country, country.copy(projectId = "other")))
     }
 
+    @Test fun versionDiffAndConflictMergeKeepIdsAndLongContentTogether() {
+        val long = country.editSection(country.sections.first().copy(body = "长文".repeat(300)))
+        val next = long.editSection(economy.copy(body = "新货币"))
+        val a = storage.encodeToString(long)
+        val b = storage.encodeToString(next)
+        assertTrue(PayloadDiff.diff(a, b).any { it.kind == DiffKind.Added && it.value == "新货币" && "经济" in it.label })
+        assertEquals(listOf("/sections"), ConflictMerge.choices(a, b).map { it.key })
+        assertEquals(long, Json.decodeFromString<WorldEntry>(ConflictMerge.merge(a, b, setOf("/sections"))))
+        val flat = PayloadDelta.flat(a)
+        val patch = PayloadDelta.diff(flat, PayloadDelta.flat(b))
+        assertEquals(next, Json.decodeFromString<WorldEntry>(PayloadDelta.rebuild(a, PayloadDelta.apply(flat, patch))))
+    }
+
     @Test fun matchingAndAuthorTextIncludeOnlyWrittenSections() {
         val next = country.addSections(listOf("未写过的秘密"))
         assertEquals(economy, next.matchingSection("经济"))
         assertEquals(economy, next.matchingSection("盐业"))
         assertEquals("海边\n\n【政治】\n议会\n\n【经济】\n盐业", next.describedText())
+    }
+
+    @Test fun preSectionVersionAnchorRebuildsAnArrayOnTheFirstEditAndAfterRemovingAllSections() {
+        val old = """{"id":"nation","projectId":"p","content":"海边"}"""
+        val full = storage.encodeToString(country)
+        val rebuilt = PayloadDelta.rebuild(old, PayloadDelta.flat(full))
+        assertEquals(country, storage.decodeFromString<WorldEntry>(rebuilt))
+        val empty = country.copy(sections = emptyList())
+        val removed = PayloadDelta.rebuild(full, PayloadDelta.flat(storage.encodeToString(empty)))
+        assertEquals(empty, storage.decodeFromString<WorldEntry>(removed))
     }
 }

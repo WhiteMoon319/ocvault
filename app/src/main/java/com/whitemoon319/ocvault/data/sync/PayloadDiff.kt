@@ -82,6 +82,8 @@ object PayloadDiff {
         "tags" to "标签",
         "summary" to "简介",
         "title" to "标题",
+        "sections" to "设定分区",
+        "content" to "概述",
         "text" to "内容",
         "body" to "正文",
         "questionText" to "题面",
@@ -123,7 +125,7 @@ object PayloadDiff {
         val out = mutableListOf<DiffRow>()
 
         /* 顶层字段。fields 跳过，下面单独处理 */
-        val keys = ((a.keys + b.keys) - SKIP - "fields").sorted()
+        val keys = ((a.keys + b.keys) - SKIP - "fields" - "sections").sorted()
         keys.forEach { k ->
             val label = LABELS[k] ?: k
             val ha = a.containsKey(k)
@@ -145,6 +147,9 @@ object PayloadDiff {
         val fa = a["fields"] as? JsonArray
         val fb = b["fields"] as? JsonArray
         if (fa != null || fb != null) out += diffFields(fa, fb)
+        val left = a["sections"] as? JsonArray
+        val right = b["sections"] as? JsonArray
+        if (left != null || right != null) out += diffFields(left, right, sections = true)
 
         return out
     }
@@ -176,15 +181,15 @@ object PayloadDiff {
         return if (s.length > 120) s.take(120) + "…" else s
     }
 
-    private fun diffFields(a: JsonArray?, b: JsonArray?): List<DiffRow> {
+    private fun diffFields(a: JsonArray?, b: JsonArray?, sections: Boolean = false): List<DiffRow> {
         /** 保持原顺序，而不是排序 —— 字段顺序是作者自己排的，有语义 */
         fun ordered(arr: JsonArray?): List<Pair<String, String>> {
             val list = mutableListOf<Pair<String, String>>()
-            arr?.forEach { el ->
-                val o = el as? JsonObject ?: return@forEach
-                val n = (o["name"] as? JsonPrimitive)?.contentOrNull ?: return@forEach
-                val v = (o["value"] as? JsonPrimitive)?.contentOrNull ?: ""
-                list += n to v
+            arr?.forEachIndexed { index, el ->
+                val o = el as? JsonObject ?: return@forEachIndexed
+                val n = (o[if (sections) "title" else "name"] as? JsonPrimitive)?.contentOrNull ?: return@forEachIndexed
+                val v = (o[if (sections) "body" else "value"] as? JsonPrimitive)?.contentOrNull ?: ""
+                list += (if (sections) "分区 ${index + 1} · $n" else n) to v
             }
             return list
         }

@@ -588,6 +588,8 @@
     <string name="world_entry_kind_hint_lit">Region / faction / rule… your call</string>
     <string name="world_entry_kind_note">Common words below; tap to fill. A kind is only a label and leaves hierarchy untouched.</string>
     <string name="world_entry_kind_note_lit">Common words below; tap to fill. A kind is only a label and leaves hierarchy untouched.</string>
+    <string name="section_heading">Sections</string>
+    <string name="section_heading_lit">Sections</string>
     <string name="world_entry_body">Content</string>
     <string name="world_entry_body_lit">Content</string>
     <string name="world_entry_body_hint">Write why this setting exists, and how it moves the people in it.</string>

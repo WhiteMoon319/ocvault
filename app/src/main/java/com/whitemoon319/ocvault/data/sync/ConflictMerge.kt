@@ -79,6 +79,7 @@ object ConflictMerge {
         listOf("workId", "book", "order"),
         listOf("eventId", "stamp"),
         listOf("linkedOcIds"),
+        listOf("sections"),
     )
 
     private fun objectOrNull(payload: String) =

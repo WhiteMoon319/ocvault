@@ -118,7 +118,13 @@ object PayloadDelta {
             ?: JsonObject(emptyMap())
 
         /* 先把数组索引对齐 —— 见 normalizeArrays 的说明 */
-        val aligned = normalizeArrays(root, map)
+        // Older world anchors predate sections. Without the array shape, /sections/0
+        // is rebuilt as an object with a numeric key and the restored entry is unreadable.
+        val shaped = if (root is JsonObject && "sections" !in root &&
+            map.keys.any { it.startsWith("/sections/") }) {
+            JsonObject(root + ("sections" to JsonArray(emptyList())))
+        } else root
+        val aligned = normalizeArrays(shaped, map)
 
         var cur: JsonElement = aligned.template
 
