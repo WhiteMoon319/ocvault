@@ -80,6 +80,7 @@ import com.whitemoon319.ocvault.data.model.Timeline
 import com.whitemoon319.ocvault.data.model.TimelineEvent
 import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.data.model.WorldEntry
+import com.whitemoon319.ocvault.data.model.WorldSection
 import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.text.tr
@@ -432,6 +433,8 @@ private fun EventCard(
                     ch.key == "title" -> tr(R.string.tl_ch_title)
                     ch.key == "content" -> tr(R.string.tl_ch_content)
                     ch.key == "category" -> tr(R.string.tl_ch_category)
+                    ch.key.startsWith(WorldSection.PREFIX) -> worldById[ch.targetId]?.sections
+                        ?.firstOrNull { it.key == ch.key }?.title ?: tr(R.string.tl_ch_removed)
                     ch.key.startsWith("f:") ->
                         ocById[ch.targetId]?.fields
                             ?.firstOrNull { "f:" + it.id == ch.key }?.name

@@ -474,7 +474,7 @@ object TimelineMath {
     /**
      * 世界条目的「那一刻」。
      *
-     * 只覆盖 title / content / category 三项文本。
+     * 标题、概述、类型和分区正文可单独覆盖。分区结构归基线，按 ID 寻址。
      * [WorldEntry.founded] / [WorldEntry.ended] 不参与覆盖 —— 它们描述的是这个
      * 条目本身的存续区间，不是「某一刻它长什么样」。给国号做时间切片的正确做法是
      * 在 content 里写「618 年改国号为唐」，或者另建一个条目。
@@ -485,6 +485,9 @@ object TimelineMath {
             title = ov[KEY_TITLE] ?: base.title,
             content = ov[KEY_CONTENT] ?: base.content,
             category = ov[KEY_CATEGORY] ?: base.category,
+            sections = base.sections.map { section ->
+                ov[section.key]?.let { section.copy(body = it) } ?: section
+            },
         )
     }
 
@@ -499,6 +502,11 @@ object TimelineMath {
         if (draft.title != cur.title) out[KEY_TITLE] = draft.title
         if (draft.content != cur.content) out[KEY_CONTENT] = draft.content
         if (draft.category != cur.category) out[KEY_CATEGORY] = draft.category
+        val byId = cur.sections.associateBy { it.id }
+        draft.sections.forEach { section ->
+            val before = byId[section.id] ?: return@forEach
+            if (section.body != before.body) out[section.key] = section.body
+        }
         return out
     }
 

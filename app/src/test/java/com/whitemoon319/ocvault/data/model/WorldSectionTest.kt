@@ -29,6 +29,39 @@ class WorldSectionTest {
         assertEquals(next, storage.decodeFromString<WorldEntry>(storage.encodeToString(next)))
     }
 
+    @Test fun renameAndReorderDoNotMoveHistoryToAnotherSection() {
+        val renamed = country.editSection(economy.copy(title = "财税")).moveSection(economy.id, -1)
+        val result = timeline.worldsAt(listOf(renamed), SliceAnchor(at)).single()
+        assertEquals(WorldSection("eco", "财税", "新货币"), result.sections.first())
+        assertEquals(country.sections.first(), result.sections.last())
+        assertTrue(timeline.sectionInUse(country.id, economy.key))
+        assertFalse(timeline.sectionInUse(country.id, country.sections.first().key))
+        assertEquals(result, result.moveSection(economy.id, -1))
+        assertEquals(result, result.editSection(economy.copy(title = "政治")))
+    }
+
+    @Test fun changesAndExplicitEmptyBodiesRemainLocalToTheirMoment() {
+        val edited = country.editSection(economy.copy(body = "新货币"))
+        val diff = TimelineMath.overlayDiff(country, emptyMap(), edited)
+        assertEquals(mapOf(economy.key to "新货币"), diff)
+        val cleared = country.editSection(economy.copy(body = ""))
+        val empty = TimelineMath.overlayDiff(country, diff, cleared)
+        assertEquals("", empty[economy.key])
+        val future = TimelineMath.replaceMoment(timeline, country.id, Stamp(year = 110), empty)
+        assertEquals("盐业", future.worldsAt(listOf(country), SliceAnchor(at, true)).single().sections.last().body)
+        assertEquals("新货币", future.worldsAt(listOf(country), SliceAnchor(at)).single().sections.last().body)
+        assertEquals("", future.worldsAt(listOf(country), SliceAnchor(Stamp(year = 110))).single().sections.last().body)
+        assertTrue(TimelineMath.overlayDiff(country, diff, edited).isEmpty())
+    }
+
+    @Test fun projectionRejectsWrongProjectExpiredAndUnknownDates() {
+        val entries = listOf(country.copy(projectId = "other"), country.copy(ended = at),
+            country.copy(founded = Stamp(year = 120)), country.copy(founded = Stamp(eraId = "gone", year = 1)))
+        assertTrue(timeline.worldsAt(entries, SliceAnchor(at)).isEmpty())
+        assertTrue(timeline.worldsAt(listOf(country), SliceAnchor(Stamp())).isEmpty())
+        assertEquals(country, timeline.worldsAt(listOf(country), null).single())
+    }
+
     @Test fun editorMergesUnrelatedChangesAndRejectsConflictingContentOrDeletion() {
         val external = country.editSection(economy.copy(body = "新货币"))
         assertEquals(external.copy(parentId = "root"),
