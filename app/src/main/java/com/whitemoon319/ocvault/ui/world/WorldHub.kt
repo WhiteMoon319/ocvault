@@ -32,7 +32,7 @@ import kotlinx.coroutines.withContext
 private enum class Pane(val title: Int) {
     Overview(R.string.hub_overview), Entries(R.string.hub_catalog), People(R.string.hub_people),
     Links(R.string.hub_links), History(R.string.hub_history), Notes(R.string.hub_notes),
-    Check(R.string.hub_check)
+    Check(R.string.hub_check), AI(R.string.hub_ai)
 }
 
 @Composable
@@ -160,7 +160,7 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
                         TextButton(tr(R.string.hub_base), { date = "base"; before = false })
                     }
                     if (pane == Pane.Overview) Hint(tr(R.string.hub_scope))
-                    if (pane != Pane.Check)
+                    if (pane !in listOf(Pane.Check, Pane.AI))
                         TextField(query, { query = it.take(160) }, Modifier.fillMaxWidth(),
                             label = tr(if (pane == Pane.Overview) R.string.hub_global else R.string.hub_search), singleLine = true)
                     if (searchQuery.isNotEmpty()) OcFilterChip(related, { related = !related }, { Text(tr(R.string.hub_expand_links)) })
@@ -399,6 +399,7 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
                         }
                     }
                 }
+                Pane.AI -> item { WorldAssistant(vm,s) }
             }
         }
     }
