@@ -2098,6 +2098,8 @@
     <string name="hub_template_hint_lit">只复用分区标题，不复制正文。可在本世界工作台的资料中管理模板。</string>
     <string name="hub_heading">名称</string>
     <string name="hub_heading_lit">名目</string>
+    <string name="hub_use">添加分区</string>
+    <string name="hub_use_lit">增目</string>
     <string name="hub_save">保存</string>
     <string name="hub_save_lit">存录</string>
     <string name="hub_overview">概览</string>
@@ -2118,6 +2120,8 @@
     <string name="hub_now_lit">所观之时</string>
     <string name="hub_search">在此世界搜索</string>
     <string name="hub_search_lit">检索此界</string>
+    <string name="hub_all">全部</string>
+    <string name="hub_all_lit">全部</string>
     <string name="hub_add">新建资料</string>
     <string name="hub_add_lit">添录</string>
     <string name="hub_add_link">建立关系</string>
@@ -2282,10 +2286,18 @@
     <string name="hub_no_date_lit">未选择时刻，资料可能覆盖多个时期。</string>
     <string name="hub_origin">查看审核时的证据</string>
     <string name="hub_origin_lit">查看审核时的证据</string>
+    <string name="hub_local">当前设备</string>
+    <string name="hub_local_lit">当前设备</string>
+    <string name="hub_done">完成</string>
+    <string name="hub_done_lit">完成</string>
     <string name="hub_tags">标签，用顿号或逗号分隔</string>
     <string name="hub_tags_lit">签目，以顿号分隔</string>
     <string name="hub_explicit">直接关联</string>
     <string name="hub_explicit_lit">直接关联</string>
+    <string name="hub_send_rules">仅发送作者勾选确认的规则与事实，普通正文仅供参考。</string>
+    <string name="hub_send_rules_lit">仅发送作者勾选确认的规则与事实，普通正文仅供参考。</string>
+    <string name="hub_shared">此世界的角色有其他世界的记录，请核对人物状态。</string>
+    <string name="hub_shared_lit">此世界的角色有其他世界的记录，请核对人物状态。</string>
     <string name="hub_image">添加参考图</string>
     <string name="hub_image_lit">添加参考图</string>
     <string name="hub_cover">用作世界封面（先取消原封面）</string>

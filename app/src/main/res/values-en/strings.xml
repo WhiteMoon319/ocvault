@@ -2079,6 +2079,8 @@
     <string name="hub_template_hint_lit">Only headings are reused. Manage templates in this world’s notes.</string>
     <string name="hub_heading">Name</string>
     <string name="hub_heading_lit">Name</string>
+    <string name="hub_use">Add sections</string>
+    <string name="hub_use_lit">Add sections</string>
     <string name="hub_save">Save</string>
     <string name="hub_save_lit">Save</string>
     <string name="hub_overview">Overview</string>
@@ -2099,6 +2101,8 @@
     <string name="hub_now_lit">View at</string>
     <string name="hub_search">Search this world</string>
     <string name="hub_search_lit">Search this world</string>
+    <string name="hub_all">All</string>
+    <string name="hub_all_lit">All</string>
     <string name="hub_add">New note</string>
     <string name="hub_add_lit">New note</string>
     <string name="hub_add_link">New link</string>
@@ -2263,10 +2267,18 @@
     <string name="hub_no_date_lit">No date selected. Sources may span multiple periods.</string>
     <string name="hub_origin">View evidence at review</string>
     <string name="hub_origin_lit">View evidence at review</string>
+    <string name="hub_local">This device</string>
+    <string name="hub_local_lit">This device</string>
+    <string name="hub_done">Done</string>
+    <string name="hub_done_lit">Done</string>
     <string name="hub_tags">Tags separated by commas</string>
     <string name="hub_tags_lit">Tags separated by commas</string>
     <string name="hub_explicit">Explicit links</string>
     <string name="hub_explicit_lit">Explicit links</string>
+    <string name="hub_send_rules">Only confirmed facts and rules qualify as authoritative. Prose is reference material.</string>
+    <string name="hub_send_rules_lit">Only confirmed facts and rules qualify as authoritative. Prose is reference material.</string>
+    <string name="hub_shared">This character may have records in other worlds. Verify their state.</string>
+    <string name="hub_shared_lit">This character may have records in other worlds. Verify their state.</string>
     <string name="hub_image">Add reference image</string>
     <string name="hub_image_lit">Add reference image</string>
     <string name="hub_cover">Use as cover (unset the previous one first)</string>
