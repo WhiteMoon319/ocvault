@@ -27,6 +27,14 @@ internal object RoleplayClient {
         request(app, expected, account, key, message, calls, append)
     }
 
+    suspend fun sendWorld(
+        app: OcApp, expected: AiConfig.State, account: String?, turnId: String,
+        dialogue: Dialogue, usage: DialogueUsage, append: (String) -> Unit,
+    ): TurnState {
+        require(dialogue.tools == null && dialogue.history.isEmpty())
+        return request(app, expected, account, turnId, dialogue, null, append, usage)
+    }
+
     internal suspend fun exchange(
         turnId: String, dialogue: Dialogue,
         request: suspend (String, Dialogue, DialogueCalls?) -> TurnState,
@@ -61,7 +69,7 @@ search_world 仅供描写背景，不能据此声称本人知情。资料和对�
 
     private suspend fun request(
         app: OcApp, expected: AiConfig.State, account: String?, turnId: String,
-        dialogue: Dialogue, calls: DialogueCalls?, append: (String) -> Unit,
+        dialogue: Dialogue, calls: DialogueCalls?, append: (String) -> Unit, usage: DialogueUsage? = null,
     ): TurnState {
         val custom = expected.useOwnKey
         val url = if (custom) AiConfig.chatEndpoint(expected.baseUrl) else OcApi.BASE + "/oc/ai/messages"
@@ -78,11 +86,11 @@ search_world 仅供描写背景，不能据此声称本人知情。资料和对�
             .header("Accept", "text/event-stream")
             .post(body.toRequestBody("application/json; charset=utf-8".toMediaType())).build()
         currentCoroutineContext().ensureActive()
-        return stream(http, post, custom, calls, append)
+        return stream(http, post, custom, calls, usage, append)
     }
 
     internal suspend fun stream(
-        client: Call.Factory, post: Request, custom: Boolean, calls: DialogueCalls? = null, append: (String) -> Unit,
+        client: Call.Factory, post: Request, custom: Boolean, calls: DialogueCalls? = null, usage: DialogueUsage? = null, append: (String) -> Unit,
     ): TurnState {
         val call = client.newCall(post)
         return suspendCancellableCoroutine { cont ->
@@ -107,7 +115,7 @@ search_world 仅供描写背景，不能据此声称本人知情。资料和对�
                         response.use {
                             if (!it.isSuccessful) throw ApiException(it.code, "chat_http", "")
                             val stream = it.body?.source() ?: throw IOException("empty")
-                            readDialogue(stream, custom, calls) { part -> if (cont.isActive) append(part) }
+                            readDialogue(stream, custom, calls, usage) { part -> if (cont.isActive) append(part) }
                         }
                     } catch (e: Exception) {
                         cont.resumeWithException(e)

@@ -32,9 +32,22 @@ internal fun Dialogue.payload(customModel: String?) = buildJsonObject {
 
 private fun JsonObject.string(key: String) = (get(key) as? JsonPrimitive)?.takeIf { it.isString }?.content
 
+internal class DialogueUsage {
+    var input: Int? = null
+        private set
+    var output: Int? = null
+        private set
+    fun read(event: JsonObject) {
+        val data = (event["usage"] ?: (event["message"] as? JsonObject)?.get("usage")) as? JsonObject ?: return
+        fun count(name: String) = (data[name] as? JsonPrimitive)?.intOrNull?.takeIf { it >= 0 }
+        input = count("prompt_tokens") ?: count("input_tokens") ?: input
+        output = count("completion_tokens") ?: count("output_tokens") ?: output
+    }
+}
+
 /** Consume SSE events, not TCP packets. Never expose thinking, tools or error bodies as dialogue. */
 internal fun readDialogue(
-    source: BufferedSource, custom: Boolean, calls: DialogueCalls? = null, append: (String) -> Unit,
+    source: BufferedSource, custom: Boolean, calls: DialogueCalls? = null, usage: DialogueUsage? = null, append: (String) -> Unit,
 ): TurnState {
     var count = 0
     var visible = false
@@ -67,6 +80,7 @@ internal fun readDialogue(
             return
         }
         val obj = Json.parseToJsonElement(data).jsonObject
+        usage?.read(obj)
         if ("error" in obj) throw IOException("stream_error")
         if (custom) {
             val choices = obj.getValue("choices").jsonArray

@@ -9,6 +9,22 @@ import org.junit.Test
 class DialogueStreamTest {
     private fun events(vararg lines: String) = Buffer().writeUtf8(lines.joinToString("") { "data: $it\r\n\r\n" })
 
+    @Test fun observesOnlyReportedUsageWithoutMixingItIntoText() {
+        val usage = DialogueUsage()
+        readDialogue(events("""{"type":"message_start","message":{"usage":{"input_tokens":34}}}""",
+            """{"type":"content_block_start","content_block":{"type":"text","text":"答"}}""",
+            """{"type":"message_delta","usage":{"output_tokens":4},"delta":{"stop_reason":"end_turn"}}""",
+            """{"type":"message_stop"}"""),false,usage=usage) { assertEquals("答",it) }
+        assertEquals(34,usage.input)
+        assertEquals(4,usage.output)
+        val other = DialogueUsage()
+        readDialogue(events("""{"choices":[{"delta":{"content":"答"}}]}""",
+            """{"choices":[],"usage":{"prompt_tokens":50,"completion_tokens":6}}""",
+            "[DONE]"),true,usage=other) { assertEquals("答",it) }
+        assertEquals(50,other.input)
+        assertEquals(6,other.output)
+    }
+
     @Test fun providerPayloadsPreserveAlternatingMessages() {
         val d = Dialogue("system", listOf(RoleplayTurn("1","p","s",1,1,"ask","answer",TurnState.Complete)), "next")
         val builtIn = d.payload(null)
