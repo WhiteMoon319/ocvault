@@ -2035,4 +2035,6 @@
     <string name="hub_notes_lit">舆志</string>
     <string name="hub_file">世界附件</string>
     <string name="hub_file_lit">附卷</string>
+    <string name="hub_timeline_retry">时间轴已变化，本次修改未保存。已重新读取，请核对后再编辑。</string>
+    <string name="hub_timeline_retry_lit">时间轴已变化，本次修改未保存。已重新读取，请核对后再编辑。</string>
 </resources>

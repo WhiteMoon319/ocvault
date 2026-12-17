@@ -6,6 +6,7 @@ import com.whitemoon319.ocvault.data.db.ItemEntity
 import com.whitemoon319.ocvault.data.db.SyncStateEntity
 import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Kind
+import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.inVolume
 import com.whitemoon319.ocvault.data.model.directory
@@ -264,7 +265,8 @@ class VaultRepo(
 
     suspend fun getRelation(id: String): Relation? = items.get(uid, id)?.let { decodeRelation(it) }
 
-    suspend fun getWorld(id: String): WorldEntry? = items.get(uid, id)?.let { decodeWorld(it) }
+    suspend fun getWorld(id: String): WorldEntry? = items.get(uid, id)
+        ?.takeIf { !it.deleted && it.kind == Kind.World.wire }?.let(::decodeWorld)?.takeIf { it.id == id }
 
     /* --------------------------- 写 --------------------------- */
 
@@ -374,6 +376,20 @@ class VaultRepo(
     suspend fun saveWorld(entry: WorldEntry) {
         val next = entry.copy(updatedAt = nowMs())
         write(next.id, Kind.World, json.encodeToString(WorldEntry.serializer(), next))
+    }
+
+    private suspend fun liveProject(id: String): Boolean {
+        val row = items.get(uid, id) ?: return false
+        return !row.deleted && row.kind == Kind.Project.wire && !conflicts.hasOpen(id)
+    }
+
+    private suspend fun editableTimeline(pid: String): Timeline? {
+        val tid = timelineId(pid)
+        if (conflicts.hasOpen(tid)) return null
+        val row = items.get(uid, tid) ?: return Timeline(projectId = pid)
+        if (row.deleted || row.kind != Kind.Timeline.wire) return null
+        return runCatching { json.decodeFromString(Timeline.serializer(), row.payload) }.getOrNull()
+            ?.takeIf { it.projectId == pid && it.eras.isNotEmpty() }
     }
 
     suspend fun saveRelation(relation: Relation) {
@@ -535,6 +551,25 @@ class VaultRepo(
         saveTimeline(next)
         next
     }
+
+    /** Never let a queued OC/era edit overwrite a batch or a sync that won the timeline lock. */
+    internal suspend fun saveTimelineIfCurrent(expected: Timeline, next: Timeline): Boolean =
+        db.withTransaction {
+            if (next.projectId != expected.projectId || !liveProject(next.projectId)) return@withTransaction false
+            val live = editableTimeline(next.projectId) ?: return@withTransaction false
+            if (live.copy(updatedAt = expected.updatedAt) != expected) return@withTransaction false
+            saveTimeline(next)
+            true
+        }
+
+    internal suspend fun saveWorldMoment(base: WorldEntry, expected: Timeline, next: Timeline): Boolean =
+        db.withTransaction {
+            if (base.projectId != expected.projectId || next.projectId != expected.projectId ||
+                !liveProject(base.projectId) || conflicts.hasOpen(base.id)) return@withTransaction false
+            val current = getWorld(base.id) ?: return@withTransaction false
+            if (current.copy(updatedAt = base.updatedAt) != base) return@withTransaction false
+            saveTimelineIfCurrent(expected,next)
+        }
 
     suspend fun saveTimeline(timeline: Timeline) {
         if (timeline.projectId.isBlank()) return

@@ -167,6 +167,9 @@ fun VaultApp(
     LaunchedEffect(vm) {
         vm.ai.hint.collect { pendingHint = it }
     }
+    LaunchedEffect(vm.timelineEditor) {
+        vm.timelineEditor.staleWrites.collect { pendingHint = UiHint(R.string.hub_timeline_retry) }
+    }
     val hintText = pendingHint?.let { h ->
         h.raw ?: tr(h.res, *h.args.toTypedArray())
     }

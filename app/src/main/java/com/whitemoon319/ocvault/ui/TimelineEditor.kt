@@ -5,6 +5,7 @@ import com.whitemoon319.ocvault.data.model.Timeline
 import com.whitemoon319.ocvault.data.model.TimelineEvent
 import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.data.model.Stamp
+import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.nowMs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -32,10 +33,24 @@ class TimelineEditor internal constructor(
      */
     private val timelineWrites = kotlinx.coroutines.sync.Mutex()
 
+    private val stale = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    internal val staleWrites: kotlinx.coroutines.flow.SharedFlow<Unit> = stale
+
     private fun commitTimeline(next: Timeline) {
+        val expected = _timeline.value
         val stamped = next.copy(updatedAt = nowMs())
         _timeline.value = stamped
-        scope.launch { timelineWrites.withLock { repo.saveTimeline(stamped) } }
+        scope.launch {
+            timelineWrites.withLock {
+                if (!repo.saveTimelineIfCurrent(expected, stamped)) {
+                    val latest = repo.loadTimeline(expected.projectId)
+                    if (_timeline.value === stamped) {
+                        _timeline.value = latest
+                        stale.tryEmit(Unit)
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -53,6 +68,29 @@ class TimelineEditor internal constructor(
         val cur = _timeline.value
         val next = TimelineMath.replaceMoment(cur, targetId, stamp, overlay)
         if (next != cur) commitTimeline(next)
+    }
+
+    /** Publish immediately for rapid moment switches, but only write the exact timeline the editor saw. */
+    internal fun editWorldMoment(
+        base: WorldEntry, expected: Timeline, stamp: Stamp, overlay: Map<String, String>,
+        failed: () -> Unit,
+    ) {
+        if (_timeline.value != expected || expected.projectId != base.projectId ||
+            TimelineMath.orderKey(expected.eras, stamp) == null) return failed()
+        // An empty event can still be an anchor for a chapter or knowledge note. Keep its identity.
+        val edited = TimelineMath.replaceMoment(expected, base.id, stamp, overlay, independent = true)
+        if (edited == expected) return
+        val next = edited.copy(updatedAt = nowMs())
+        _timeline.value = next
+        scope.launch {
+            timelineWrites.withLock {
+                if (!repo.saveWorldMoment(base, expected, next)) {
+                    val latest = repo.loadTimeline(base.projectId)
+                    if (_timeline.value === next) _timeline.value = latest
+                    failed()
+                }
+            }
+        }
     }
 
     /**

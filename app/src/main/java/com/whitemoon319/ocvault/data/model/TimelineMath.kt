@@ -161,11 +161,11 @@ object TimelineMath {
     }
 
     fun replaceMoment(timeline: Timeline, target: String, stamp: Stamp,
-                      overlay: Map<String, String>, clear: Boolean = false): Timeline {
+                      overlay: Map<String, String>, clear: Boolean = false, independent: Boolean = false): Timeline {
         val key = orderKey(timeline.eras, stamp) ?: return timeline
         val same = timeline.events.filter { orderKey(timeline.eras, it.stamp) == key }
         val owner = same.filter { target in it.overrides }.maxByOrNull { it.id }
-            ?: same.maxByOrNull { it.id }
+            ?: if (independent) null else same.maxByOrNull { it.id }
         if (owner == null) {
             if (overlay.isEmpty()) return timeline
             val event = TimelineEvent(stamp = stamp, overrides = mapOf(target to overlay))

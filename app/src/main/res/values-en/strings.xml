@@ -2016,4 +2016,6 @@
     <string name="hub_notes_lit">World notes</string>
     <string name="hub_file">World attachment</string>
     <string name="hub_file_lit">World attachment</string>
+    <string name="hub_timeline_retry">The timeline changed. This edit was not saved. Review the refreshed timeline and retry.</string>
+    <string name="hub_timeline_retry_lit">The timeline changed. This edit was not saved. Review the refreshed timeline and retry.</string>
 </resources>

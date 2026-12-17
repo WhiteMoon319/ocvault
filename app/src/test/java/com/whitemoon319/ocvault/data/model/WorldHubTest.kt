@@ -104,6 +104,19 @@ class WorldHubTest {
         assertFalse(future.id in WorldSnapshot(index(listOf(cite)),SliceAnchor(day5)).explicit)
     }
 
+    @Test fun independentMomentDoesNotAttachToAnotherWorldAtSameDate() {
+        val old=event.copy(overrides=mapOf(peer.id to mapOf("content" to "镜线")))
+        val t=axis.copy(events=listOf(old))
+        val changed=TimelineMath.replaceMoment(t,city.id,day1,mapOf("content" to "京师"),independent=true)
+        assertEquals(old, changed.events.first())
+        assertEquals(2, changed.events.size)
+        val shot=WorldSnapshot(index(emptyList(), changed),SliceAnchor(day1))
+        assertEquals("京师",shot.entries[city.id]?.content)
+        assertFalse(old.id in shot.explicit)
+        assertFalse(old.id in shot.eventNames)
+        assertEquals(WorldIssue.Missing,shot.index.issue(link.copy(eventId=old.id)))
+    }
+
     @Test fun brokenCausalOrderAndMissingSectionAreReported() {
         val bad=event.copy(causeIds=listOf(future.id), overrides=mapOf(city.id to mapOf("section:gone" to "曾经")))
         val issues=index(tl=axis.copy(events=listOf(bad,future))).diagnostics()
