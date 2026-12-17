@@ -69,6 +69,8 @@ import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.ChapterTimeline
 import com.whitemoon319.ocvault.data.model.TimelineMath
+import com.whitemoon319.ocvault.data.roleplay.SliceAnchor
+import com.whitemoon319.ocvault.data.roleplay.worldsAt
 import com.whitemoon319.ocvault.data.model.pathIn
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.text.tr
@@ -100,6 +102,7 @@ fun ArticleEditScreen(
     id: String,
     onBack: () -> Unit,
     onOpenOc: (String) -> Unit = {},
+    onHub: (String) -> Unit = {},
     openPolish: Boolean = false,
 ) {
     var submitted by remember(id) { mutableStateOf<Article?>(null) }
@@ -721,12 +724,22 @@ fun ArticleEditScreen(
     if (showCast) {
         val moment = links.moment(a)
         val cast = remember(ocs, timeline, moment) { TimelineMath.castAt(ocs, timeline, moment) }
+        val places = remember(worlds, timeline, moment, a.eventId, a.linkedWorldIds) {
+            if (a.eventId != null && moment == null) emptyList()
+            else timeline.worldsAt(worlds.filter { it.id in a.linkedWorldIds }, moment?.let { SliceAnchor(it) })
+        }
         CastDialog(
             article = mentions.resolve(a).copy(stamp = moment),
             ocs = cast,
-            worlds = worlds,
+            worlds = places,
             eras = timeline.eras,
             onOpenOc = onOpenOc,
+            backlinks = {
+                com.whitemoon319.ocvault.ui.world.WorldBacklinks(vm, a.id, moment, a.linkedWorldIds) {
+                    showCast = false
+                    onHub(it)
+                }
+            },
             onDismiss = { showCast = false },
         )
     }

@@ -784,6 +784,7 @@ fun VaultApp(
                 }
                 composable("article/{id}?tool={tool}", arguments = toolArgument) { back ->
                     ArticleEditScreen(
+                        onHub = { nav.navigate(it) },
                         vm = vm,
                         openPolish = back.arguments?.getString("tool") == AiTool.Polish.name,
                         id = back.arguments?.getString("id").orEmpty(),

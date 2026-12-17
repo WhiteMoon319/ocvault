@@ -120,6 +120,7 @@ internal fun CastDialog(
     worlds: List<WorldEntry>,
     eras: List<Era>,
     onOpenOc: (String) -> Unit,
+    backlinks: @Composable () -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val cast = remember(article.linkedOcIds, ocs) {
@@ -146,6 +147,7 @@ internal fun CastDialog(
                     )
                     Spacer(Modifier.height(Spacing.tight))
                 }
+                backlinks()
                 if (cast.isEmpty() && places.isEmpty()) {
                     Text(
                         tr(R.string.art_cast_empty),
