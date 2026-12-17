@@ -174,8 +174,11 @@ interface ItemDao {
     )
     suspend fun countOrphans(uid: String, kind: String): Int
 
-    @Query("SELECT * FROM oc_item WHERE ownerUid = :uid AND dirty = 1 AND NOT EXISTS (SELECT 1 FROM oc_conflict WHERE itemId=oc_item.id AND resolved=0) ORDER BY updatedAt ASC")
-    suspend fun dirtyOf(uid: String): List<ItemEntity>
+    @Query("SELECT id FROM oc_item WHERE ownerUid = :uid AND dirty = 1 AND NOT EXISTS (SELECT 1 FROM oc_conflict WHERE itemId=oc_item.id AND resolved=0) ORDER BY updatedAt ASC")
+    suspend fun dirtyIds(uid: String): List<String>
+
+    @Query("SELECT * FROM oc_item WHERE ownerUid = :uid AND id IN (:ids) AND dirty = 1 AND NOT EXISTS (SELECT 1 FROM oc_conflict WHERE itemId=oc_item.id AND resolved=0) ORDER BY updatedAt ASC")
+    suspend fun dirtyPage(uid: String, ids: List<String>): List<ItemEntity>
 
     @Query("SELECT COUNT(*) FROM oc_item WHERE ownerUid = :uid AND dirty = 1")
     fun observeDirtyCount(uid: String): Flow<Int>

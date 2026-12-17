@@ -166,11 +166,10 @@ class SyncEngine(
         var pushed = 0
         var conflicts = 0
 
-        val dirty = repo.dirtyItems()
+        val dirty = repo.dirtyIds()
         if (dirty.isEmpty()) return PushOutcome(0, 0)
         val stat = transport.capabilities()
-        val pending = dirty.filter { stat.canPush(it.kind) }
-        if (pending.isEmpty()) return PushOutcome(0, 0, dirty.size)
+        var deferred = 0
         val v2 = stat.pushProtocol() == 2
         val limit = stat.maxPushOps.coerceIn(1, MAX_OPS_PER_PUSH)
         val batch = mutableListOf<ItemEntity>()
@@ -216,7 +215,9 @@ class SyncEngine(
 
         withContext(Dispatchers.Default) {
             var bytes = 0L
-            for (row in pending) {
+            // Keep file chunks out of the initial in-memory dirty snapshot.
+            for (page in dirty.chunked(12)) for (row in repo.dirtyPage(page)) {
+                if (!stat.canPush(row.kind)) { deferred++; continue }
                 val base = if (v2) repo.syncStore.baseFor(row) else null
                 val op = row.toSyncOp(base)
                 val size = op.encodedBytes()
@@ -230,8 +231,8 @@ class SyncEngine(
             }
             flush()
         }
-        repo.syncStore.savePushed(nowMs())
-        return PushOutcome(pushed, conflicts, dirty.size - pending.size)
+        if (pushed + conflicts > 0) repo.syncStore.savePushed(nowMs())
+        return PushOutcome(pushed, conflicts, deferred)
     }
 
     /* ═════════════════════ ② 拉 ═════════════════════ */

@@ -31,7 +31,6 @@ import com.whitemoon319.ocvault.data.roleplay.SliceClock
 import com.whitemoon319.ocvault.data.roleplay.authorCasting
 import com.whitemoon319.ocvault.data.roleplay.ruleKey
 import com.whitemoon319.ocvault.data.roleplay.normalized
-import com.whitemoon319.ocvault.data.model.matchingSection
 import com.whitemoon319.ocvault.data.roleplay.validFor
 import com.whitemoon319.ocvault.data.sync.ConflictMerge
 import com.whitemoon319.ocvault.data.model.WorldEntry
@@ -1037,7 +1036,8 @@ class VaultRepo(
     /* ------------------------- 同步（M3） ------------------------- */
 
     /** 待推送的本地改动，按 updatedAt 升序 —— 先改的先推，冲突时行为更可预期 */
-    suspend fun dirtyItems(): List<ItemEntity> = items.dirtyOf(uid)
+    internal suspend fun dirtyIds() = items.dirtyIds(uid)
+    internal suspend fun dirtyPage(ids: List<String>) = items.dirtyPage(uid, ids)
 
     /** 取原始行（不解码成领域对象）。同步层要的是 payload 字符串本身 */
     suspend fun rawItem(id: String): ItemEntity? = items.get(uid, id)
