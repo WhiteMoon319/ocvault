@@ -70,7 +70,16 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit, onHub: (String) ->
 
     val notes by vm.worldNotes.collectAsStateWithLifecycle()
     val files by vm.worldFiles.files.collectAsStateWithLifecycle(emptyList())
+    val available by vm.worldFiles.availableParts.collectAsStateWithLifecycle(hashSetOf())
     val tree = remember(worlds) { WorldTree(worlds) }
+    val pid = project?.id
+    val detached = remember(tree, pid, files) {
+        files.filter { it.projectId == pid && tree.rootById[it.ownerId] != it.rootId }
+    }
+    val lostNotes = remember(tree, pid, notes) {
+        notes.filter { it.projectId == pid && it.rootId !in tree.roots }
+    }
+    var showDetached by remember(pid) { mutableStateOf(false) }
     val blocked = tr(R.string.hub_move_blocked)
     var toggled by remember(project?.id) { mutableStateOf(emptySet<String>()) }
     var creating by remember { mutableStateOf(false) }
@@ -124,7 +133,7 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit, onHub: (String) ->
             )
         },
     ) { pad ->
-        if (worlds.isEmpty()) {
+        if (worlds.isEmpty() && detached.isEmpty() && lostNotes.isEmpty()) {
             Box(Modifier
             .padding(
                 start = pad.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
@@ -159,6 +168,26 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit, onHub: (String) ->
                 ),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                if (detached.isNotEmpty() || lostNotes.isNotEmpty()) {
+                    item {
+                        com.whitemoon319.ocvault.ui.design.TextButton(
+                            tr(R.string.hub_detached, detached.size + lostNotes.size),
+                            { showDetached = !showDetached })
+                    }
+                    if (showDetached) {
+                        item { Text(tr(R.string.hub_detached_help), style = MaterialTheme.typography.bodySmall) }
+                        items(detached, key = { "detached-file-" + it.id }) { f ->
+                            AttachmentCard(vm, f, f.ownerId.take(8),
+                                (0 until f.count).count { f.partId(it) in available }, recovering = true)
+                        }
+                        items(lostNotes, key = { "detached-note-" + it.id }) { n ->
+                            HubCard(n.label, tr(n.kind.word) + " · " + n.ownerId.take(8)) {
+                                n.image?.let { WorldPicture(it, n.label) }
+                                androidx.compose.foundation.text.selection.SelectionContainer { Text(n.text) }
+                            }
+                        }
+                    }
+                }
                 if (tree.unplaced.isNotEmpty()) {
                     item {
                         Column {

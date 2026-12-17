@@ -2287,4 +2287,8 @@
     <string name="hub_incomplete_file_lit">Local blocks available · %1$d / %2$d. Sync and resolve conflicts before opening.</string>
     <string name="hub_timeline_retry">The timeline changed. This edit was not saved. Review the refreshed timeline and retry.</string>
     <string name="hub_timeline_retry_lit">The timeline changed. This edit was not saved. Review the refreshed timeline and retry.</string>
+    <string name="hub_detached">Material with missing owners · %1$d</string>
+    <string name="hub_detached_lit">Material with missing owners · %1$d</string>
+    <string name="hub_detached_help">Finish syncing or restore original entries from trash. Copy text or save complete files here. Nothing is reassigned to another world.</string>
+    <string name="hub_detached_help_lit">Finish syncing or restore original entries from trash. Copy text or save complete files here. Nothing is reassigned to another world.</string>
 </resources>

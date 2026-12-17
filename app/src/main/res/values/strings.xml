@@ -2306,4 +2306,8 @@
     <string name="hub_incomplete_file_lit">本地可用分块 %1$d / %2$d。请完成同步并处理冲突后再打开。</string>
     <string name="hub_timeline_retry">时间轴已变化，本次修改未保存。已重新读取，请核对后再编辑。</string>
     <string name="hub_timeline_retry_lit">时间轴已变化，本次修改未保存。已重新读取，请核对后再编辑。</string>
+    <string name="hub_detached">归属待恢复的资料 · %1$d</string>
+    <string name="hub_detached_lit">归属待恢复的资料 · %1$d</string>
+    <string name="hub_detached_help">先完成同步，或从回收站恢复原条目。下方可复制文字或另存完整附件，资料不会自动转入其他世界。</string>
+    <string name="hub_detached_help_lit">先完成同步，或从回收站恢复原条目。下方可复制文字或另存完整附件，资料不会自动转入其他世界。</string>
 </resources>

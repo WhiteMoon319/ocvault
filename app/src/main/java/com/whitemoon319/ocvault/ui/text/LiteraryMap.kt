@@ -604,6 +604,8 @@ internal object LiteraryMap {
         R.string.hub_section_missing to R.string.hub_section_missing_lit,
         R.string.hub_incomplete_file to R.string.hub_incomplete_file_lit,
         R.string.hub_timeline_retry to R.string.hub_timeline_retry_lit,
+        R.string.hub_detached to R.string.hub_detached_lit,
+        R.string.hub_detached_help to R.string.hub_detached_help_lit,
         R.string.section_heading to R.string.section_heading_lit,
         R.string.section_intro to R.string.section_intro_lit,
         R.string.section_add to R.string.section_add_lit,
