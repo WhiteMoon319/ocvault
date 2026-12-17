@@ -190,12 +190,11 @@ fun SettingsScreen(
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         exportScope.launch {
-            val text = runCatching { vm.exportAll() }.getOrNull()
-            val ok = text != null && runCatching {
-                ctx.contentResolver.openOutputStream(uri)?.use {
-                    it.write(text.toByteArray(Charsets.UTF_8))
-                } != null
-            }.getOrDefault(false)
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching {
+                    requireNotNull(ctx.contentResolver.openOutputStream(uri, "wt")).bufferedWriter().use { vm.exportAll(it) }
+                }.isSuccess
+            }
             exportNote = if (ok) R.string.set_export_ok else R.string.set_export_fail
         }
     }

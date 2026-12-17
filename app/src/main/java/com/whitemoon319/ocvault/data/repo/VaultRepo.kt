@@ -604,34 +604,19 @@ class VaultRepo(
      * 固化进备份：以后加了字段、改了默认值、删了字段，旧备份再读就缺东西。
      * 原文最忠实，而且导出文件本身就能被别的工具直接读。
      */
-    suspend fun exportAll(): String = withContext(Dispatchers.IO) {
-        val rows = items.listAll(uid)
-        val arr = JsonArray(
-            rows.map { e ->
-                JsonObject(
-                    linkedMapOf(
-                        "kind" to JsonPrimitive(e.kind),
-                        "id" to JsonPrimitive(e.id),
-                        "rev" to JsonPrimitive(e.rev),
-                        "updatedAt" to JsonPrimitive(e.clientUpdatedAt),
-                        "payload" to (
-                            runCatching { json.parseToJsonElement(e.payload) }.getOrNull()
-                                ?: JsonPrimitive(e.payload)
-                            ),
-                    )
-                )
-            }
-        )
-        JsonObject(
-            linkedMapOf(
-                "app" to JsonPrimitive("ocvault"),
-                /* 格式版本：以后格式变了，读的人能据此判断怎么解 */
-                "format" to JsonPrimitive(1),
-                "exportedAt" to JsonPrimitive(nowMs()),
-                "count" to JsonPrimitive(rows.size),
-                "items" to arr,
-            )
-        ).toString()
+    internal suspend fun exportAll(out: java.io.Writer) = db.withTransaction {
+        val ids = items.exportIds(uid)
+        out.write("{\"app\":\"ocvault\",\"format\":1,\"exportedAt\":${nowMs()},\"count\":${ids.size},\"items\":[")
+        ids.forEachIndexed { i, id ->
+            val e = checkNotNull(items.get(uid, id))
+            if (i > 0) out.write(",")
+            val payload = runCatching { json.parseToJsonElement(e.payload) }.getOrElse { JsonPrimitive(e.payload) }
+            out.write(JsonObject(linkedMapOf("kind" to JsonPrimitive(e.kind), "id" to JsonPrimitive(id),
+                "rev" to JsonPrimitive(e.rev), "updatedAt" to JsonPrimitive(e.clientUpdatedAt),
+                "payload" to payload)).toString())
+        }
+        out.write("]}")
+        out.flush()
     }
 
     /**
