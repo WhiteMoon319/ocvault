@@ -74,6 +74,10 @@ fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
     var restoring by remember { mutableStateOf<TrashItem?>(null) }
     val scope = rememberCoroutineScope()
     restoring?.let { row ->
+        val note = row.kind == Kind.WorldNote.wire
+        val file = row.kind == Kind.WorldFile.wire
+        val world = row.kind == Kind.World.wire
+        var asRoot by remember(row) { mutableStateOf(false) }
         val singleTurn = row.kind == Kind.RoleplayTurn.wire
         val parent by produceState<RoleplaySession?>(null, row) {
             if (singleTurn) value = vm.roleplay.turnParent(row)
@@ -92,7 +96,20 @@ fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
                         }
                         Text(row.title)
                     }
-                    Text(if (failed) tr(if (singleTurn) R.string.rp_restore_turn_failed else R.string.rp_restore_failed)
+                    if (note) {
+                        Text(row.title)
+                        Text(tr(if (failed) R.string.hub_note_restore_fail else R.string.hub_note_restore))
+                    } else if (file) {
+                        Text(row.title)
+                        Text(tr(if (failed) R.string.hub_file_failed else R.string.hub_file_restore))
+                    } else if (world) {
+                        Text(row.title.ifBlank { tr(R.string.label_untitled) })
+                        Text(tr(if (failed) R.string.world_restore_failed else R.string.world_restore_hint))
+                        com.whitemoon319.ocvault.ui.design.OcFilterChip(asRoot, {
+                            asRoot = !asRoot
+                            failed = false
+                        }, { Text(tr(R.string.hub_root)) })
+                    } else Text(if (failed) tr(if (singleTurn) R.string.rp_restore_turn_failed else R.string.rp_restore_failed)
                         else if (singleTurn) tr(R.string.rp_restore_turn)
                         else tr(R.string.rp_restore, row.title.ifBlank { tr(R.string.label_untitled) }, row.turnIds.size))
                 }
@@ -102,7 +119,13 @@ fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
                     saving = true
                     scope.launch {
                         failed = !runCatching {
-                            if (singleTurn) vm.roleplay.restoreTurn(row) else vm.roleplay.restore(row)
+                            when {
+                                note -> vm.restoreWorldNote(row)
+                                file -> vm.worldFiles.restore(row)
+                                world -> vm.restoreWorld(row, asRoot)
+                                singleTurn -> vm.roleplay.restoreTurn(row)
+                                else -> vm.roleplay.restore(row)
+                            }
                         }.getOrDefault(false)
                         saving = false
                         if (!failed) restoring = null
@@ -165,7 +188,7 @@ fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
             }
             items(rows, key = { it.id }) { row ->
                 TrashRow(row = row, onRestore = {
-                    if (row.kind == Kind.RoleplaySession.wire || row.kind == Kind.RoleplayTurn.wire)
+                    if (row.kind == Kind.WorldNote.wire || row.kind == Kind.WorldFile.wire || row.kind == Kind.World.wire || row.kind == Kind.RoleplaySession.wire || row.kind == Kind.RoleplayTurn.wire)
                         restoring = row else vm.restoreFromTrash(row.id)
                 })
                 ListItemDivider()
@@ -230,6 +253,8 @@ private fun TrashRow(row: TrashItem, onRestore: () -> Unit) {
  */
 private fun kindLabel(kind: String): Int = when (kind) {
     "oc" -> R.string.label_character
+    "worldFile" -> R.string.hub_file
+    "worldNote" -> R.string.hub_notes
     "world" -> R.string.label_lore
     "relation" -> R.string.label_relation
     "article" -> R.string.label_article

@@ -716,6 +716,15 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     fun saveWorld(entry: WorldEntry) = saveGuarded(entry.id) { repo.saveWorld(entry) }
 
+    internal suspend fun restoreWorldNote(row: TrashItem) =
+        row.kind == Kind.WorldNote.wire && repo.restoreItem(row.id, row.at)
+
+    internal suspend fun restoreWorld(row: TrashItem, asRoot: Boolean = false): Boolean {
+        val ids = repo.restoreWorld(row, asRoot) ?: return false
+        deletedIds.removeAll(ids)
+        return true
+    }
+
     fun createWorld(parentId: String?, category: String, onCreated: (String) -> Unit) {
         val pid = _currentProjectId.value
         if (pid.isBlank()) return

@@ -748,6 +748,8 @@ class VaultRepo(
                 TrashItem(e.id, e.kind, str("text"), "", e.updatedAt)
             Kind.Answer.wire -> TrashItem(e.id, e.kind, str("questionText"), str("answer"), e.updatedAt)
             Kind.Article.wire -> TrashItem(e.id, e.kind, str("title"), str("book"), e.updatedAt)
+            Kind.WorldFile.wire -> TrashItem(e.id, e.kind, str("name"), "", e.updatedAt)
+            Kind.WorldNote.wire -> TrashItem(e.id, e.kind, str("label"), str("text").take(80), e.updatedAt)
             Kind.Knowledge.wire -> TrashItem(e.id, e.kind, decodeNote(e)?.fact?.text.orEmpty(), "", e.updatedAt)
             Kind.RoleplaySession.wire -> {
                 val name = ((root?.get("persona") as? JsonObject)?.get("name") as? JsonPrimitive)?.content.orEmpty()
@@ -777,14 +779,54 @@ class VaultRepo(
      * 推送成功后服务端把 `deleted` 列改回 0 并再自增一次 rev；拉回来的
      * `rec.rev > prev.rev`，[applyRemote] 正常接受，不需要任何特判。
      */
-    suspend fun restoreItem(id: String): Boolean = db.withTransaction {
+    suspend fun restoreItem(id: String, expectedAt: Long? = null): Boolean = db.withTransaction {
         val cur = items.get(uid, id) ?: return@withTransaction false
-        if (cur.kind == Kind.RoleplaySession.wire || cur.kind == Kind.RoleplayTurn.wire) return@withTransaction false
+        if (cur.kind in setOf(Kind.RoleplaySession.wire, Kind.RoleplayTurn.wire, Kind.World.wire, Kind.WorldFile.wire, Kind.WorldPart.wire)) return@withTransaction false
+        if (expectedAt != null && (cur.updatedAt != expectedAt || !cur.deleted)) return@withTransaction false
+        if (cur.kind == Kind.WorldNote.wire) {
+            val n = worldNote(cur) ?: return@withTransaction false
+            if (conflicts.hasOpen(id) || !validNote(n)) return@withTransaction false
+            if (n.cover && items.listKind(uid, Kind.WorldNote.wire).mapNotNull(::worldNote)
+                .any { it.cover && it.rootId == n.rootId }) return@withTransaction false
+        }
         if (!cur.deleted) return@withTransaction true
         if (cur.payload == "{}") return@withTransaction false
         val ts = nowMs()
         items.upsert(cur.copy(deleted = false, dirty = true, clientUpdatedAt = ts, updatedAt = ts))
         true
+    }
+
+    /** Check every ancestor before restoring any row. Do not revive siblings or an entire project. */
+    internal suspend fun restoreWorld(expected: TrashItem, asRoot: Boolean = false): Set<String>? = db.withTransaction {
+        val rows = mutableListOf<ItemEntity>()
+        val visited = mutableSetOf<String>()
+        var id: String? = expected.id
+        var project: String? = null
+        while (id != null) {
+            if (!visited.add(id) || conflicts.hasOpen(id)) return@withTransaction null
+            val row = items.get(uid, id) ?: return@withTransaction null
+            if (row.kind != Kind.World.wire || row.payload == "{}") return@withTransaction null
+            if (id == expected.id && (!row.deleted || row.updatedAt != expected.at)) return@withTransaction null
+            val entry = decodeWorld(row) ?: return@withTransaction null
+            if (entry.id != id || (project != null && entry.projectId != project)) return@withTransaction null
+            project = entry.projectId
+            if (asRoot) {
+                if (entry.parentId != null && (items.listKind(uid, Kind.WorldFile.wire).mapNotNull(worldFiles::decode)
+                        .any { it.ownerId == entry.id } || items.listKind(uid, Kind.WorldNote.wire).mapNotNull(::worldNote)
+                        .any { it.ownerId == entry.id || it.target == TargetKind.World && it.targetId == entry.id }))
+                    return@withTransaction null
+                rows.add(row.copy(payload = json.encodeToString(WorldEntry.serializer(), entry.copy(parentId = null))))
+                break
+            }
+            if (row.deleted) rows.add(row)
+            id = entry.parentId
+        }
+        if (project == null || !liveProject(project)) return@withTransaction null
+        // Old tombstones can refer to an era deleted meanwhile. Restore the author's text,
+        // then let diagnostics flag its dates. Invalid intervals never enter a dated snapshot.
+        val ts = nowMs()
+        rows.asReversed().forEach { items.upsert(it.copy(deleted = false, dirty = true, clientUpdatedAt = ts, updatedAt = ts)) }
+        rows.mapTo(mutableSetOf()) { it.id }
     }
 
     /** 删除 = 墓碑。绝不留一个 DELETE 让人手滑 */

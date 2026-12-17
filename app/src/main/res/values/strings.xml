@@ -598,6 +598,10 @@
     <string name="world_entry_kind_note_lit">下列常用之词，点之即入。类者标签而已，不涉层第。</string>
     <string name="section_heading">设定分区</string>
     <string name="section_heading_lit">分目</string>
+    <string name="world_restore_hint">一并恢复此条目缺失的上级。子条目仍可分别恢复。</string>
+    <string name="world_restore_hint_lit">此条与已删上属一并复原。下属各条可另复之。</string>
+    <string name="world_restore_failed">请先恢复所属企划，并检查上级条目是否已清理或有冲突。</string>
+    <string name="world_restore_failed_lit">请先复其企划，再查上属是否已佚或有异本。</string>
     <string name="world_entry_body">内容</string>
     <string name="world_entry_body_lit">文</string>
     <string name="world_entry_body_hint">写清楚这条设定背后的为什么，以及它会怎么影响人。</string>
@@ -2031,10 +2035,20 @@
     <string name="work_review_new_lit">阅新稿</string>
     <string name="work_keep_draft">保留我的修改并继续编辑</string>
     <string name="work_keep_draft_lit">留吾稿续编</string>
+    <string name="hub_root">单独恢复为顶层，稍后再移动</string>
+    <string name="hub_root_lit">单独复归顶层</string>
     <string name="hub_notes">世界资料</string>
     <string name="hub_notes_lit">舆志</string>
     <string name="hub_file">世界附件</string>
     <string name="hub_file_lit">附卷</string>
+    <string name="hub_file_failed">文件不完整、存在冲突或暂时无法打开。请先完成同步并检查文件。</string>
+    <string name="hub_file_failed_lit">文件不完整、存在冲突或暂时无法打开。请先完成同步并检查文件。</string>
+    <string name="hub_file_restore">恢复前会检查所属世界、全部分块及文件摘要。</string>
+    <string name="hub_file_restore_lit">恢复前会检查所属世界、全部分块及文件摘要。</string>
+    <string name="hub_note_restore">恢复前会检查世界、引用和来源。</string>
+    <string name="hub_note_restore_lit">恢复前会检查世界、引用和来源。</string>
+    <string name="hub_note_restore_fail">未恢复。请检查所属条目、来源、有效期、封面重复或同步冲突。</string>
+    <string name="hub_note_restore_fail_lit">未恢复。请检查所属条目、来源、有效期、封面重复或同步冲突。</string>
     <string name="hub_timeline_retry">时间轴已变化，本次修改未保存。已重新读取，请核对后再编辑。</string>
     <string name="hub_timeline_retry_lit">时间轴已变化，本次修改未保存。已重新读取，请核对后再编辑。</string>
 </resources>
