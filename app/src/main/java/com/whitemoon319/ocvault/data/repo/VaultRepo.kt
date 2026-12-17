@@ -37,6 +37,10 @@ import com.whitemoon319.ocvault.data.sync.ConflictMerge
 import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.matchingSection
 import com.whitemoon319.ocvault.data.model.WorldTree
+import com.whitemoon319.ocvault.data.model.WorldIndex
+import com.whitemoon319.ocvault.data.model.evidenceHash
+import com.whitemoon319.ocvault.data.model.WorldNote
+import com.whitemoon319.ocvault.data.model.TargetKind
 import com.whitemoon319.ocvault.data.model.WritingLog
 import com.whitemoon319.ocvault.data.model.logId
 import com.whitemoon319.ocvault.data.model.newId
@@ -449,6 +453,63 @@ class VaultRepo(
      */
     private fun timelineId(projectId: String) = "timeline-$projectId"
 
+    private fun worldNote(row: ItemEntity): WorldNote? =
+        runCatching { json.decodeFromString(WorldNote.serializer(), row.payload) }
+            .onFailure { reportUnreadable(row) }.getOrNull()?.takeIf { it.id == row.id && it.validShape() }
+
+    internal fun observeWorldNotes() = items.observeKind(uid, Kind.WorldNote.wire).map { rows ->
+        rows.mapNotNull(::worldNote)
+    }.flowOn(Dispatchers.Default)
+
+    private suspend fun validNote(n: WorldNote): Boolean {
+        if (!n.validShape() || !liveProject(n.projectId)) return false
+        val root = getWorld(n.rootId) ?: return false
+        if (root.projectId != n.projectId || root.parentId != null) return false
+        val timeline = editableTimeline(n.projectId) ?: return false
+        val docs = listOfNotNull(n.sourceId, n.targetId.takeIf { n.target == TargetKind.Article }).distinct()
+        val actors = listOfNotNull(n.targetId.takeIf { n.target == TargetKind.Oc })
+        val entries = listWorlds().filter { it.projectId == n.projectId }
+        val byId = entries.associateBy { it.id }
+        val seen = mutableSetOf<String>()
+        for (id in listOfNotNull(n.ownerId, n.targetId.takeIf { n.target == TargetKind.World })) {
+            var cursor: String? = id
+            while (cursor != null && seen.add(cursor)) {
+                if (conflicts.hasOpen(cursor)) return false
+                cursor = byId[cursor]?.parentId
+            }
+        }
+        for (id in docs + actors) {
+            val row = items.get(uid, id) ?: return false
+            if (row.deleted || conflicts.hasOpen(id) ||
+                row.kind != (if (id in docs) Kind.Article else Kind.Oc).wire) return false
+        }
+        val scopedEvent = n.target == TargetKind.Event || n.eventId != null
+        val sources = if (scopedEvent) items.listKind(uid,Kind.Article.wire).mapNotNull(::decodeArticle)
+            else docs.mapNotNull { getArticle(it) }
+        val other = if (scopedEvent) items.listKind(uid,Kind.WorldNote.wire).mapNotNull(::worldNote)
+            .filter { it.rootId != n.rootId } else emptyList()
+        return WorldIndex(root, entries, actors.mapNotNull { getOc(it) }, sources, timeline, other).issue(n) == null
+    }
+
+    internal suspend fun changeWorldNote(old: WorldNote?, next: WorldNote?): Boolean = db.withTransaction {
+        val n = next ?: old ?: return@withTransaction false
+        val row = items.get(uid, n.id)
+        if (conflicts.hasOpen(n.id) || !liveProject(n.projectId)) return@withTransaction false
+        if (old == null && row != null || old != null && (old.id != n.id || old.projectId != n.projectId ||
+                old.rootId != n.rootId || row == null || row.deleted || row.kind != Kind.WorldNote.wire ||
+                worldNote(row) != old)) return@withTransaction false
+        if (next == null) {
+            items.tombstone(uid, n.id, nowMs())
+        } else {
+            if (!validNote(n)) return@withTransaction false
+            if (n.cover && items.listKind(uid, Kind.WorldNote.wire).any { item ->
+                    item.id != n.id && worldNote(item)?.let { it.cover && it.rootId == n.rootId } == true
+                }) return@withTransaction false
+            write(n.id, Kind.WorldNote, json.encodeToString(WorldNote.serializer(), n), history = false)
+        }
+        true
+    }
+
     private fun decodeNote(row: ItemEntity): KnowledgeNote? =
         runCatching { json.decodeFromString(KnowledgeNote.serializer(), row.payload).normalized() }.getOrNull()
 
@@ -506,7 +567,7 @@ class VaultRepo(
             return@withTransaction null
         val migration = EraMigration(current, id)
         val writes = mutableListOf<suspend () -> Unit>()
-        val kinds = listOf(Kind.Oc, Kind.Relation, Kind.World, Kind.Article, Kind.Knowledge)
+        val kinds = listOf(Kind.Oc, Kind.Relation, Kind.World, Kind.Article, Kind.Knowledge, Kind.WorldNote)
         val rows = items.archiveCandidates(uid, pid, kinds.map { it.wire })
         for (row in rows) {
             val count = writes.size
@@ -526,6 +587,12 @@ class VaultRepo(
                 Kind.Article.wire -> decodeArticle(row)?.takeIf { it.projectId == pid }?.let {
                     val next = migration.migrate(it)
                     if (next != it) writes += { saveArticle(next, countWords = false) }
+                }
+                Kind.WorldNote.wire -> worldNote(row)?.takeIf { it.projectId == pid }?.let {
+                    val next = migration.migrate(it)
+                    if (next != it) writes += {
+                        write(row.id, Kind.WorldNote, json.encodeToString(WorldNote.serializer(), next), history = false)
+                    }
                 }
                 Kind.Knowledge.wire -> decodeNote(row)?.takeIf { it.projectId == pid }?.let {
                     val next = migration.migrate(it)
@@ -1030,6 +1097,9 @@ class VaultRepo(
         items.tombstone(uid, timelineId(projectId), nowMs())
         items.listKind(uid, Kind.Answer.wire).forEach { e ->
             if (decodeAnswer(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
+        }
+        items.listKind(uid, Kind.WorldNote.wire).forEach { e ->
+            if (worldNote(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
         }
         items.listKind(uid, Kind.Knowledge.wire).forEach { e ->
             if (decodeNote(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())

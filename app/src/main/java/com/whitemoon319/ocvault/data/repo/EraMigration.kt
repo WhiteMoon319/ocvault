@@ -24,6 +24,7 @@ internal class EraMigration(private val original: Timeline, private val removed:
             rule.copy(from = rule.from?.let(::move), until = rule.until?.let(::move))
         },
     )
+    fun migrate(n: WorldNote) = n.copy(since = n.since?.let(::move), until = n.until?.let(::move))
     fun migrate(r: Relation) = r.copy(since = r.since?.let(::move), until = r.until?.let(::move))
     fun migrate(w: WorldEntry) = w.copy(founded = w.founded?.let(::move), ended = w.ended?.let(::move))
     fun migrate(a: Article) = a.copy(stamp = a.stamp?.let(::move))

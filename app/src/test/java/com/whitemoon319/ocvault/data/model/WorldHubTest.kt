@@ -170,4 +170,18 @@ class WorldHubTest {
         val late=WorldSnapshot(s.index, SliceAnchor(day5))
         assertTrue(late.graph(root.id,null).links.isEmpty())
     }
+
+    @Test fun protocolAndMigrationKeepRecordsAtomic() {
+        val stat=SyncStatResponse()
+        assertFalse(stat.canPush("worldNote"))
+        assertTrue(stat.copy(kinds=listOf("worldNote")).canPush("worldNote"))
+        assertFalse(ConflictMerge.allowsFieldMerge("worldNote"))
+        val codec=Json { encodeDefaults=true }
+        val row=ItemEntity("local",link.id,"worldNote",rev=1,payload=codec.encodeToString(link))
+        assertFalse(row.toSyncOp("{}").merge)
+        assertEquals(link,codec.decodeFromString<WorldNote>(row.payload))
+        val era=Timeline.DEFAULT_ERA.copy(id="other")
+        val migration=EraMigration(axis.copy(eras=axis.eras+era),era.id)
+        assertEquals(Timeline.DEFAULT_ERA_ID,migration.migrate(link.copy(until=day5.copy(eraId=era.id))).until?.eraId)
+    }
 }
