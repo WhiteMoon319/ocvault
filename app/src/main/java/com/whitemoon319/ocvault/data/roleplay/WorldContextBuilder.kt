@@ -145,4 +145,46 @@ internal object WorldContextBuilder {
         return WorldPacket(task, out, skipped, used.mapNotNull(s.index.entries::get), notes, article, prompt,
             s.index.timeline, subjects.distinctBy { it.id }, docs.distinctBy { it.id }, articleNumber, id, s.at, budget)
     }
+
+    /** Filter by world and time before visibility or tool selection. Linked setting text is never personal knowledge. */
+    fun casting(a: CharacterArchive, at: SliceAnchor, rootId: String): Casting? {
+        if (a.timeline.projectId != a.project.id) return null
+        val root = a.worldData.singleOrNull { it.id == rootId && it.parentId == null && it.projectId == a.project.id } ?: return null
+        val index = WorldIndex(root, a.worldData, a.cast.values.toList(), a.worldArticles, a.timeline,
+            a.worldNotes.filter { it.confirmed || it.rootId != rootId })
+        val s = WorldSnapshot(index, at)
+        if (rootId !in s.entries || s.cast.none { it.id == a.subject.id }) return null
+        val allowed = s.cast.mapTo(mutableSetOf()) { it.id }
+        val direct = s.entries.values.filter { a.subject.id in it.linkedOcIds }.map { it.id } +
+            s.notes.filter { it.target == TargetKind.Oc && it.targetId == a.subject.id }.map { it.ownerId }
+        val visible = mutableSetOf<String>()
+        for (id in direct) {
+            var cursor: String? = id
+            while (cursor != null && visible.add(cursor)) cursor = s.entries[cursor]?.parentId
+        }
+        if (a.subject.id in s.ambiguous || a.incomplete) return null
+        val shared = index.shared
+        val explicit = s.explicit
+        val projected = s.cast.filter { it.id !in s.ambiguous }.associateBy { it.id }
+        val subject = projected[a.subject.id] ?: return null
+        // Do not apply event overlays a second time over scoped identities.
+        val local = a.copy(worlds = a.worldData.filter { it.id in visible },
+            subject = subject, cast = projected,
+            timeline = a.timeline.copy(events = s.localEvents),
+            relations = a.relations.filter { it.fromId in allowed && it.toId in allowed },
+            knowledge = a.knowledge.filter { if (it.fact.eventId == null) a.subject.id !in shared else it.fact.eventId in explicit })
+        val era = TimelineMath.eraOf(a.timeline.eras, at.stamp.eraId) ?: return null
+        val state = (local.resolve(at, projected) as? SliceResult.Ready)?.value ?: return null
+        val cast = state.casting(a.project.id, subject.id, at, era)
+        val options = cast.options.filter {
+            when (it.kind) {
+                TraitKind.Event -> it.sourceId in explicit
+                TraitKind.Relation -> a.subject.id !in shared && it.peerId !in shared
+                else -> true
+            }
+        } +
+            s.notes.filter { it.ownerId in visible && it.text.isNotBlank() && it.kind in setOf(NoteKind.Fact, NoteKind.Rule, NoteKind.Summary) }
+                .map { Detail(TraitKind.World, s.heading(it), it.text, it.ownerId + SECTION_SEPARATOR + "note-" + it.id) }
+        return cast.copy(options = options, rootId = rootId)
+    }
 }

@@ -24,8 +24,9 @@ internal val Detail.sliceTool: SliceTool?
 internal const val MAX_LOOKUP = 64_000
 internal val RoleplaySession.lookupSize get() = if (lookup.isEmpty()) 0 else Json.encodeToString(lookup).length
 internal fun RoleplaySession.supported() = when (template) {
-    in 1..3 -> lookup.isEmpty()
-    4 -> lookup.isNotEmpty() && lookup.all { it.sliceTool != null } && lookupSize <= MAX_LOOKUP
+    in 1..3 -> rootId == null && lookup.isEmpty()
+    5 -> !rootId.isNullOrBlank() && lookup.all { it.sliceTool != null } && lookupSize <= MAX_LOOKUP
+    4 -> rootId == null && lookup.isNotEmpty() && lookup.all { it.sliceTool != null } && lookupSize <= MAX_LOOKUP
     else -> false
 }
 

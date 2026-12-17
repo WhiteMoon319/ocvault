@@ -19,7 +19,7 @@ internal fun observeChanges(vm: VaultViewModel, session: RoleplaySession): Snaps
     val compare = remember {
         vm.characters.observe(session.projectId, session.ocId).map { read ->
             if (read == ArchiveRead.Loading) null
-            else session.compareWith((read as? ArchiveRead.Ready)?.archive?.casting(session.anchor))
+            else session.compareWith((read as? ArchiveRead.Ready)?.archive?.casting(session.anchor, session.rootId))
         }.flowOn(Dispatchers.Default)
     }
     compare.collectAsStateWithLifecycle(initialValue = null).value

@@ -44,7 +44,7 @@ internal fun Casting.permits(item: Detail, identity: Identity): Boolean {
 
 internal fun Casting.accepts(session: RoleplaySession): Boolean {
     val who = session.identity
-    if (session.ocId != ocId || session.projectId != projectId || session.anchor != anchor ||
+    if (session.rootId != rootId || session.ocId != ocId || session.projectId != projectId || session.anchor != anchor ||
         session.era != era || session.persona.name != name || session.persona.age != age) return false
     if (who.mode == IdentityMode.Character) {
         if (who.contact == null || who.contact !in contacts) return false

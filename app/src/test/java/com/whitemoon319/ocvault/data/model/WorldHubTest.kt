@@ -27,6 +27,9 @@ class WorldHubTest {
     private val list = listOf(root,peer,city)
     private fun index(notes:List<WorldNote> = listOf(link,rule), tl:Timeline=axis) =
         WorldIndex(root,list,listOf(actor),listOf(article),tl,notes)
+    private fun archive() = CharacterArchive(Project("p"),actor,mapOf(actor.id to actor),axis,emptyList(),
+        list,emptyList(),emptyList(),emptyList(),false,worldNotes=listOf(rule,link))
+
     @Test fun moveChecksDescendantReferencesAndPreservesSameRootReordering() {
         val child = city.copy(id="child",parentId=city.id)
         val tree = WorldTree(list + child)
@@ -136,6 +139,59 @@ class WorldHubTest {
         for (ids in listOf("1", "1,1", "1,99", "-1,2")) assertTrue(runCatching { parse(ids) }.isFailure)
         assertTrue(runCatching { p.parse("""{"items":[""") }.isFailure)
         assertTrue(runCatching { p.parse("{}") }.isFailure)
+    }
+
+    @Test fun strictCastingDoesNotGrantMirrorOrFutureAndHonorsParentVisibility() {
+        val at=SliceAnchor(day1)
+        val allowed=archive().casting(at,root.id)!!
+        assertTrue(allowed.defaults.isEmpty())
+        assertFalse(allowed.options.any { "镜线" in it.text || "未来" in it.label })
+        val pick=allowed.options.indexOfFirst { it.text=="宵禁" }
+        assertTrue(pick>=0)
+        val chat=allowed.freeze(listOf(pick),"")
+        assertTrue(allowed.accepts(chat))
+        val hidden=archive().copy(subject=actor.copy(playVisibility=mapOf("World:city" to PlayVisibility(hidden=true))))
+        assertFalse(hidden.casting(at,root.id)!!.accepts(chat))
+        assertFalse(archive().casting(at,peer.id)!!.accepts(chat))
+        assertNull(archive().casting(at,"gone"))
+    }
+
+    @Test fun knowledgeIsAcquiredOnlyOnReceiptAndInvalidatedAfterSourceEdit() {
+        val n=KnowledgeNote("n","p",actor.id,Perspective("获知迁都",day5,eventId=event.id,eventDigest=event.digest()))
+        val a=archive().copy(knowledge=listOf(n))
+        assertFalse(a.casting(SliceAnchor(day5,true),root.id)!!.options.any { it.label=="获知迁都" })
+        assertTrue(a.casting(SliceAnchor(day5),root.id)!!.options.any { it.label=="获知迁都" })
+        val revised=a.copy(timeline=axis.copy(events=listOf(event.copy(title="变更"))))
+        assertFalse(revised.casting(SliceAnchor(day5),root.id)!!.options.any { it.label=="获知迁都" })
+    }
+
+    @Test fun sharedActorDoesNotInheritUnassignedChangesOrKnowledge() {
+        val secret = event.copy(id="private",overrides=mapOf(actor.id to mapOf("role" to "镜线身份")))
+        val a=archive().copy(timeline=axis.copy(events=listOf(event,secret)),
+            knowledge=listOf(KnowledgeNote("x","p",actor.id,Perspective("无来源",day1))))
+        val cast=a.casting(SliceAnchor(day1),root.id)!!
+        assertFalse(cast.options.any { "镜线身份" in it.label || "无来源" in it.label })
+        val session=cast.freeze(emptyList(),"")
+        assertTrue(session.supported())
+        assertEquals(5,session.template)
+        assertFalse(session.copy(rootId=null).supported())
+        assertFalse(session.copy(template=3).supported())
+    }
+
+    @Test fun localIdentityIsTimeBoundAndAmbiguityBlocksCasting() {
+        val local = rule.copy(kind=NoteKind.Identity,target=TargetKind.Oc,targetId=actor.id,
+            label="小甲",text="国师",since=day1,until=day5)
+        val a = archive().copy(worldNotes=listOf(local))
+        val active = a.casting(SliceAnchor(day1),root.id)!!
+        assertEquals("小甲", active.name)
+        assertTrue(active.options.any { it.kind==TraitKind.Role && it.label=="国师" })
+        val ended = a.casting(SliceAnchor(day5),root.id)!!
+        assertEquals(actor.name, ended.name)
+        assertFalse(ended.options.any { it.kind==TraitKind.Role })
+        assertFalse(ended.accepts(active.freeze(emptyList(),"")))
+        val duplicate = a.copy(worldNotes=listOf(local,local.copy(id="conflicting",label="军师")))
+        assertNull(duplicate.casting(SliceAnchor(day1),root.id))
+        assertTrue(index(duplicate.worldNotes).diagnostics().any { it.first==WorldIssue.Overlap })
     }
 
     @Test fun foreignAndUnassignedHistoryCannotLeakThroughAnActorOrCitation() {

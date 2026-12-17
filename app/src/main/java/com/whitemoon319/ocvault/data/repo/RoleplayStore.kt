@@ -164,7 +164,7 @@ internal class RoleplayStore(
         val read = CharacterSource(db, uid).current(session.projectId, session.ocId)
         if (!session.supported() || !expected.accepts(session) ||
             items.get(uid, session.id) != null || read !is ArchiveRead.Ready ||
-            read.archive.casting(session.anchor) != expected ||
+            read.archive.casting(session.anchor, session.rootId) != expected ||
             RoleplayPrompt.system(session).length > RoleplayPrompt.MAX_SYSTEM) return@withTransaction false
         save(session.id, Kind.RoleplaySession, codec.encodeToString(session))
     }.also(::notifyCommit)
@@ -195,6 +195,12 @@ internal class RoleplayStore(
     suspend fun begin(expected: Transcript, input: String): RoleplayTurn? = db.withTransaction {
         if (expected.readOnly || input.isBlank() || input.length > RoleplayPrompt.MAX_INPUT ||
             read(expected.session.id) != expected) return@withTransaction null
+        val frozen = expected.session
+        if (frozen.rootId != null) {
+            val read = CharacterSource(db, uid).current(frozen.projectId, frozen.ocId)
+            if (read !is ArchiveRead.Ready ||
+                read.archive.casting(frozen.anchor, frozen.rootId)?.accepts(frozen) != true) return@withTransaction null
+        }
         val sequence = (expected.turns.lastOrNull()?.sequence ?: 0L) + 1
         if (sequence <= 0L) return@withTransaction null
         val turn = RoleplayTurn(newId(), expected.session.projectId, expected.session.id, sequence, nowMs(), input)

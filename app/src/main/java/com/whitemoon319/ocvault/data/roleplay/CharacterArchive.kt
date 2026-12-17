@@ -24,6 +24,9 @@ internal data class CharacterArchive(
     val answers: List<AnswerLog>,
     val knowledge: List<KnowledgeNote>,
     val incomplete: Boolean,
+    val worldData: List<WorldEntry> = worlds,
+    val worldNotes: List<WorldNote> = emptyList(),
+    val worldArticles: List<Article> = articles,
 )
 
 internal sealed interface ArchiveRead {
@@ -57,7 +60,7 @@ internal class CharacterSource(private val db: AppDb, private val uid: String) {
         }.flowOn(Dispatchers.Default)
 }
 
-private val archiveKinds = listOf(Kind.Oc, Kind.Relation, Kind.World, Kind.Article, Kind.Answer, Kind.Knowledge)
+private val archiveKinds = listOf(Kind.Oc, Kind.Relation, Kind.World, Kind.Article, Kind.Answer, Kind.Knowledge, Kind.WorldNote)
     .map { it.wire }
 
 private val archiveJson = Json { ignoreUnknownKeys = true }
@@ -122,8 +125,8 @@ internal fun readArchive(
         }
     }
     val chapterTimeline = ChapterTimeline(timeline)
-    val articles = decode(Kind.Article, { archiveJson.decodeFromString<Article>(it) }, Article::id, Article::projectId)
-        .filter { ocId in it.linkedOcIds }
+    val allArticles = decode(Kind.Article, { archiveJson.decodeFromString<Article>(it) }, Article::id, Article::projectId)
+    val articles = allArticles.filter { ocId in it.linkedOcIds }
         .map { article ->
             if (article.eventId == null) article
             else {
@@ -136,6 +139,7 @@ internal fun readArchive(
         .filter { it.ocId == ocId }
     val knowledge = decode(Kind.Knowledge, { archiveJson.decodeFromString<KnowledgeNote>(it).normalized() }, KnowledgeNote::id, KnowledgeNote::projectId)
         .filter { it.ocId == ocId }
+    val notes = decode(Kind.WorldNote, { archiveJson.decodeFromString<WorldNote>(it) }, WorldNote::id, WorldNote::projectId)
     return ArchiveRead.Ready(CharacterArchive(project, subject, cast, timeline, relations,
-        worlds.values.toList(), articles, answers, knowledge, incomplete))
+        worlds.values.toList(), articles, answers, knowledge, incomplete, allWorlds.values.toList(), notes, allArticles))
 }

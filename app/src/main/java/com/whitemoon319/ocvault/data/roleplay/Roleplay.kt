@@ -59,6 +59,7 @@ internal data class RoleplaySession(
     val lookup: List<Detail> = emptyList(),
     val title: String = "",
     val pinned: Boolean = false,
+    val rootId: String? = null,
 ) {
     fun organized(title: String, pinned: Boolean): RoleplaySession {
         val line = title.trim()
@@ -96,10 +97,11 @@ internal data class Casting(
     val name: String, val age: Int?, val options: List<Detail>,
     val contacts: List<Contact>,
     val audiences: Map<String, String> = emptyMap(),
+    val rootId: String? = null,
 ) {
     // Indices refer to this exact immutable list, even for duplicate field labels.
     private val digest by lazy { sourceDigest() }
-    val defaults get() = options.indices.filter {
+    val defaults get() = if (rootId != null) emptyList() else options.indices.filter {
         options[it].kind !in setOf(TraitKind.World, TraitKind.Event) &&
             options[it].knowledgeMode != KnowledgeMode.Secret && permits(options[it], Identity())
     }
@@ -122,11 +124,12 @@ internal data class Casting(
             memoryTools = memoryTools,
             lookup = options.filterIndexed { index, _ -> index in deferred },
             template = when {
+                rootId != null -> 5
                 deferred.isNotEmpty() -> 4
                 memoryTools || persona.details.any { it.knowledgeMode != null } -> 3
                 else -> 2
             },
-            identity = identity, supplement = supplement.trim(), sourceDigest = digest)
+            identity = identity, supplement = supplement.trim(), sourceDigest = digest, rootId = rootId)
     }
 }
 
@@ -136,8 +139,10 @@ internal fun CharacterArchive.authorCasting(at: SliceAnchor): Casting? {
     return slice.casting(project.id, subject.id, at, era)
 }
 
-internal fun CharacterArchive.casting(at: SliceAnchor): Casting? =
-    authorCasting(at)?.restrict(subject.playVisibility, SliceClock(timeline.eras, at))
+internal fun CharacterArchive.casting(at: SliceAnchor, rootId: String? = null): Casting? {
+    val raw = if (rootId == null) authorCasting(at) else WorldContextBuilder.casting(this, at, rootId)
+    return raw?.restrict(subject.playVisibility, SliceClock(timeline.eras, at))
+}
 
 internal fun CharacterSlice.casting(projectId: String, ocId: String, at: SliceAnchor, era: Era) =
     Casting(projectId, ocId, at, era, name, age, buildList {
@@ -192,7 +197,7 @@ internal object RoleplayPrompt {
     const val MAX_REPLY = 24000
 
     fun system(session: RoleplaySession): String {
-        require(session.template in 1..4)
+        require(session.template in 1..5)
         val stamp = session.anchor.stamp
         val point = listOf(stamp.year.toString(), stamp.month.takeIf { it > 0 }, stamp.day.takeIf { it > 0 })
             .filterNotNull().joinToString("-")
