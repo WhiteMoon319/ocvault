@@ -429,12 +429,25 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                     value = entry.content,
                     onValueChange = { draft = entry.copy(content = it) },
                     modifier = Modifier.fillMaxWidth(),
-                    label = tr(R.string.world_entry_body),
+                    label = tr(if (entry.sections.isEmpty()) R.string.world_entry_body else R.string.section_intro),
                     useLabelAsPlaceholder = true,
-                    minLines = 6,
+                    minLines = if (entry.sections.isEmpty()) 6 else 3,
                     maxLines = 20,
                 )
             }
+            if (atStamp == null) item {
+                var rawTags by remember(id) { mutableStateOf(entry.tags.joinToString("、")) }
+                LaunchedEffect(entry.tags) {
+                    if (rawTags.split('、', ',', '，').map(String::trim).filter(String::isNotBlank).distinct() != entry.tags)
+                        rawTags = entry.tags.joinToString("、")
+                }
+                TextField(rawTags, { value ->
+                    rawTags = value
+                    val tags = value.split('、', ',', '，').map(String::trim).filter(String::isNotBlank).distinct()
+                    if (tags != entry.tags) draft = entry.copy(tags = tags)
+                }, Modifier.fillMaxWidth(), label = tr(R.string.hub_tags), singleLine = true)
+            }
+            worldSections(entry, atStamp == null, timeline) { draft = it }
             item {
                 /*
                  * 建立 / 灭亡。两个都填 → 国祚；只填建立 → 不算（没有「现在」这个
