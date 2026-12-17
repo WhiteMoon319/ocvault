@@ -1,0 +1,120 @@
+package com.whitemoon319.ocvault.data.model
+
+import com.whitemoon319.ocvault.data.roleplay.*
+import com.whitemoon319.ocvault.data.sync.*
+import com.whitemoon319.ocvault.data.net.SyncStatResponse
+import com.whitemoon319.ocvault.data.repo.EraMigration
+import com.whitemoon319.ocvault.data.db.ItemEntity
+import org.junit.Assert.*
+import org.junit.Test
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.encodeToString
+
+class WorldHubTest {
+    private val day1 = Stamp(year = 105, month = 1, day = 1)
+    private val day5 = day1.copy(day = 5)
+    private val actor = Oc("person_a","p",name="甲")
+    private val root = WorldEntry("root","p", title="甲界", content="世界概述")
+    private val peer = root.copy(id="mirror", title="镜界", content="镜线机密", linkedOcIds=listOf(actor.id))
+    private val city = root.copy(id="city",parentId=root.id,title="国都",content="旧都",linkedOcIds=listOf(actor.id))
+    private val event = TimelineEvent("change",day1,"迁都",overrides=mapOf(city.id to mapOf("content" to "新都")))
+    private val future = TimelineEvent("future",day5,"未来",actorIds=listOf(actor.id),causeIds=listOf(event.id))
+    private val axis = Timeline("p",events=listOf(future,event))
+    private val article = Article("doc","p","来源","史书",linkedWorldIds=listOf(city.id),eventId=event.id)
+    private val link = WorldNote("edge","p","root","city",NoteKind.Link,"治所",target=TargetKind.World,
+        targetId=root.id,eventId=event.id,until=day5,confirmed=true)
+    private val rule = WorldNote("rule","p","root","city",NoteKind.Rule,"通行","宵禁",confirmed=true)
+    private val list = listOf(root,peer,city)
+    private fun index(notes:List<WorldNote> = listOf(link,rule), tl:Timeline=axis) =
+        WorldIndex(root,list,listOf(actor),listOf(article),tl,notes)
+    @Test fun moveChecksDescendantReferencesAndPreservesSameRootReordering() {
+        val child = city.copy(id="child",parentId=city.id)
+        val tree = WorldTree(list + child)
+        assertFalse(tree.leavesRoot(child.id,root.id))
+        assertTrue(tree.leavesRoot(city.id,null))
+        assertTrue(tree.leavesRoot(city.id,peer.id))
+        val incoming = link.copy(ownerId=root.id,targetId=child.id)
+        assertTrue(tree.hasLinkedMaterial(city.id,listOf(incoming),emptyList()))
+        val file = WorldFile(projectId="p",rootId=root.id,ownerId=child.id,name="m",size=1,digest="x",pdf=false)
+        assertTrue(tree.hasLinkedMaterial(city.id,emptyList(),listOf(file)))
+        assertFalse(tree.hasLinkedMaterial(peer.id,listOf(incoming),listOf(file)))
+    }
+
+    @Test fun rootAndProjectAreNotInterchangeable() {
+        val i = WorldIndex(root,list + city.copy(id="other",projectId="q"),listOf(actor),listOf(article),
+            axis,listOf(link,rule.copy(projectId="q"),link.copy(rootId="mirror")))
+        assertEquals(setOf(root.id,city.id),i.ids)
+        assertEquals(listOf(link),i.valid)
+        assertEquals(WorldIssue.Missing,i.issue(link.copy(targetId=peer.id)))
+        assertEquals(WorldIssue.Missing,i.issue(link.copy(ownerId=peer.id)))
+        assertEquals(WorldIssue.Missing,i.issue(link.copy(targetId="gone")))
+    }
+
+    @Test fun eventAndIntervalReprojectWhenEventMoves() {
+        val i = index()
+        assertFalse(link in WorldSnapshot(i,SliceAnchor(day1,true)).notes)
+        assertTrue(link in WorldSnapshot(i,SliceAnchor(day1)).notes)
+        assertTrue(link in WorldSnapshot(i,SliceAnchor(day5,true)).notes)
+        assertFalse(link in WorldSnapshot(i,SliceAnchor(day5)).notes)
+        val later = index(tl=axis.copy(events=listOf(event.copy(stamp=day1.copy(day=3)))))
+        assertFalse(link in WorldSnapshot(later,SliceAnchor(day1)).notes)
+        assertEquals(WorldIssue.Missing,index(tl=axis.copy(events=emptyList())).issue(link))
+        assertEquals(WorldIssue.Interval,i.issue(link.copy(until=day1)))
+    }
+
+    @Test fun sourceChangeQuarantinesConfirmedData() {
+        val sourced = rule.copy(sourceId=article.id,sourceHash=article.evidenceHash())
+        val i=index(listOf(sourced))
+        assertEquals(listOf(sourced),i.valid)
+        assertTrue(WorldSnapshot(i,SliceAnchor(day1,true)).notes.isEmpty())
+        assertEquals(listOf(sourced),WorldSnapshot(i,SliceAnchor(day1)).notes)
+        assertEquals(WorldIssue.Source,i.issue(sourced.copy(sourceHash=article.copy(body="修订").evidenceHash())))
+        assertEquals(WorldIssue.Source,i.issue(sourced.copy(sourceId="missing")))
+    }
+
+    @Test fun historyAndReverseReferencesStayBoundToIds() {
+        val i=index(listOf(link,rule,link.copy(id="bound",eventId=null,until=null,target=TargetKind.Event,targetId=future.id)))
+        assertEquals(listOf(link),i.references[event.id])
+        assertEquals(listOf(link),i.references[root.id])
+        val early=WorldSnapshot(i,SliceAnchor(day1,true))
+        val late=WorldSnapshot(i,SliceAnchor(day5))
+        assertTrue(early.history.isEmpty())
+        assertEquals(listOf(future.id),late.effects[event.id])
+        assertTrue(early.changes(late).any { "旧都 → 新都" in it.second })
+        assertTrue("新都" in late.guide())
+        assertFalse("镜线机密" in late.guide())
+    }
+
+    @Test fun diagnosesOverlapsButNotTouchingIntervals() {
+        val next=rule.copy(id="other",text="解禁",since=day5)
+        assertTrue(index(listOf(rule,next)).diagnostics().contains(WorldIssue.Overlap to next.id))
+        assertFalse(index(listOf(rule.copy(until=day5),next)).diagnostics().any { it.first==WorldIssue.Overlap })
+        val double = event.copy(id="e2",overrides=mapOf(city.id to mapOf("content" to "另一个值")))
+        assertTrue(index(tl=axis.copy(events=listOf(event,double))).diagnostics().contains(WorldIssue.Collision to city.id))
+    }
+
+    @Test fun foreignAndUnassignedHistoryCannotLeakThroughAnActorOrCitation() {
+        val foreign = event.copy(id="private",actorIds=listOf(actor.id),overrides=mapOf(peer.id to mapOf("content" to "秘密")))
+        val t=axis.copy(events=axis.events+foreign)
+        val shot=WorldSnapshot(index(tl=t), SliceAnchor(day5))
+        assertEquals(listOf(event.id), shot.history.map { it.id })
+        val delayed=link.copy(target=TargetKind.Event,targetId=future.id,eventId=null,until=null,since=day5.copy(day=6))
+        assertFalse(future.id in WorldSnapshot(index(listOf(delayed)),SliceAnchor(day5)).explicit)
+        val cite=rule.copy(eventId=future.id)
+        assertFalse(future.id in WorldSnapshot(index(listOf(cite)),SliceAnchor(day5)).explicit)
+    }
+
+    @Test fun brokenCausalOrderAndMissingSectionAreReported() {
+        val bad=event.copy(causeIds=listOf(future.id), overrides=mapOf(city.id to mapOf("section:gone" to "曾经")))
+        val issues=index(tl=axis.copy(events=listOf(bad,future))).diagnostics()
+        assertTrue(WorldIssue.Causality to bad.id in issues)
+        assertTrue(WorldIssue.Section to bad.id in issues)
+    }
+
+    @Test fun brokenArticleEventDoesNotBindBySameDate() {
+        val invalid=article.copy(eventId="gone",stamp=day1)
+        val data=WorldIndex(root,list,listOf(actor),listOf(invalid),axis,emptyList())
+        assertEquals(listOf(invalid),WorldSnapshot(data,null).docs)
+        assertTrue(WorldSnapshot(data,SliceAnchor(day5)).docs.isEmpty())
+    }
+}
