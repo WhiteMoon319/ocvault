@@ -31,6 +31,7 @@ import com.whitemoon319.ocvault.data.roleplay.SliceClock
 import com.whitemoon319.ocvault.data.roleplay.authorCasting
 import com.whitemoon319.ocvault.data.roleplay.ruleKey
 import com.whitemoon319.ocvault.data.roleplay.normalized
+import com.whitemoon319.ocvault.data.model.matchingSection
 import com.whitemoon319.ocvault.data.roleplay.validFor
 import com.whitemoon319.ocvault.data.sync.ConflictMerge
 import com.whitemoon319.ocvault.data.model.WorldEntry
@@ -829,8 +830,14 @@ class VaultRepo(
             val worldHits = items.listKind(uid, Kind.World.wire).mapNotNull { decodeWorld(it) }
                 .asSequence()
                 .mapNotNull { w ->
+                    val section = w.matchingSection(q)
                     when {
                         w.title.contains(q, true) ->
+                            SearchHit(w.id, Kind.World.wire, w.title, w.category, proj(w.projectId), w.projectId)
+                        section != null ->
+                            SearchHit(w.id, Kind.World.wire, w.title,
+                                section.title + " · " + clip(section.body, q), proj(w.projectId), w.projectId)
+                        w.category.contains(q, true) ->
                             SearchHit(w.id, Kind.World.wire, w.title, w.category, proj(w.projectId), w.projectId)
                         w.content.contains(q, true) ->
                             SearchHit(w.id, Kind.World.wire, w.title, clip(w.content, q), proj(w.projectId), w.projectId)
