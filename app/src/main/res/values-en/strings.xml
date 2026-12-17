@@ -2245,6 +2245,16 @@
     <string name="hub_file_failed_lit">File incomplete, conflicted or unavailable. Finish sync and check the file.</string>
     <string name="hub_file_restore">Restoration checks the world, every part and the file digest.</string>
     <string name="hub_file_restore_lit">Restoration checks the world, every part and the file digest.</string>
+    <string name="hub_attach">Import PDF or another file</string>
+    <string name="hub_attach_lit">Import PDF or another file</string>
+    <string name="hub_attach_hint">Up to 16 MiB each. Files sync with this world and are excluded from AI requests.</string>
+    <string name="hub_attach_hint_lit">Up to 16 MiB each. Files sync with this world and are excluded from AI requests.</string>
+    <string name="hub_import_error">Cannot import. Check file size, permissions and duplicates.</string>
+    <string name="hub_import_error_lit">Cannot import. Check file size, permissions and duplicates.</string>
+    <string name="hub_pdf">Preview PDF</string>
+    <string name="hub_pdf_lit">Preview PDF</string>
+    <string name="hub_download">Save a copy</string>
+    <string name="hub_download_lit">Save a copy</string>
     <string name="hub_identity">World identity</string>
     <string name="hub_identity_lit">World identity</string>
     <string name="hub_identity_hint">Use the local name as the title and role as the body. Only one confirmed identity can apply at a time.</string>
@@ -2273,6 +2283,8 @@
     <string name="hub_causality_lit">Self-reference or cause after effect</string>
     <string name="hub_section_missing">History refers to a missing section</string>
     <string name="hub_section_missing_lit">History refers to a missing section</string>
+    <string name="hub_incomplete_file">Local blocks available · %1$d / %2$d. Sync and resolve conflicts before opening.</string>
+    <string name="hub_incomplete_file_lit">Local blocks available · %1$d / %2$d. Sync and resolve conflicts before opening.</string>
     <string name="hub_timeline_retry">The timeline changed. This edit was not saved. Review the refreshed timeline and retry.</string>
     <string name="hub_timeline_retry_lit">The timeline changed. This edit was not saved. Review the refreshed timeline and retry.</string>
 </resources>

@@ -132,6 +132,8 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
         }
     } }
     val linked = focus?.let { s.adjacent[it].orEmpty() } ?: s.notes
+    val files by vm.worldFiles.files.collectAsStateWithLifecycle(emptyList())
+    val available by vm.worldFiles.availableParts.collectAsStateWithLifecycle(hashSetOf())
     val shotCast = remember(s) { s.cast.associateBy { it.id } }
     val issues by produceState(emptyList<Pair<WorldIssue,String>>(), index) {
         value = withContext(Dispatchers.Default) { index.diagnostics() }
@@ -323,12 +325,19 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
                         }
                     }
                     if (!links) {
+                        val attachments = if (at != null) emptyList() else files.filter { it.projectId == index.project && it.rootId == root.id &&
+                            it.ownerId in s.entries && (focus == null || focus == it.ownerId) && it.name.contains(q, true) }
+                        if (at == null) item(key = "world-import") { ImportAttachment(vm, root, focus?.takeIf { it in index.entries } ?: root.id) }
+                        items(attachments, key = { "file-" + it.id }) { file ->
+                            AttachmentCard(vm, file, s.entries.getValue(file.ownerId).title,
+                                (0 until file.count).count { file.partId(it) in available })
+                        }
                         val docs = s.docs.filter { a ->
                             (focus == null || focus == a.id || focus in a.linkedWorldIds ||
                                 linked.any { it.sourceId == a.id || it.targetId == a.id }) &&
                                 (a.title.contains(q,true) || a.body.contains(q,true))
                         }
-                        if (docs.isEmpty() && rows.isEmpty()) emptyHub()
+                        if (docs.isEmpty() && rows.isEmpty() && attachments.isEmpty()) emptyHub()
                         items(docs) { a ->
                             HubCard(a.title, a.category) {
                                 Text(a.body, maxLines = 3)
