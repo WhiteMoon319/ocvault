@@ -364,11 +364,16 @@ data class WorldEntry(
     val tags: List<String> = emptyList(),
     val linkedOcIds: List<String> = emptyList(),
     val updatedAt: Long = nowMs(),
+    val sections: List<WorldSection> = emptyList(),
 ) {
+    init {
+        require(sections.none { it.id.isBlank() || '/' in it.id } && sections.distinctBy { it.id }.size == sections.size)
+    }
+
     companion object {
         /** 输入建议，不是限制 */
         val SUGGESTED = listOf(
-            "世界", "地区", "城市", "地点", "组织", "势力", "门派",
+            "世界", "国家", "地区", "城市", "地点", "组织", "势力", "门派",
             "规则", "法则", "体系", "物品", "道具", "事件", "历史",
             "种族", "职业", "信仰", "语言", "货币",
         )
