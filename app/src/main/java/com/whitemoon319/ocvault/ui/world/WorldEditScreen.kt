@@ -74,7 +74,7 @@ import com.whitemoon319.ocvault.ui.profile.VersionHistoryDialog
 private val worldHistoryJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
 
 @Composable
-fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenArticle: (String) -> Unit = {}) {
+fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenArticle: (String) -> Unit = {}, onHub: (String, String) -> Unit = { _, _ -> }) {
     /* 建立 / 灭亡、国祚都按当前企划的纪元表换算 */
     val timeline by vm.timeline.collectAsStateWithLifecycle()
     /* 反查用：哪些文章把这个条目挂进了 linkedWorldIds */
@@ -450,6 +450,9 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                     val tags = value.split('、', ',', '，').map(String::trim).filter(String::isNotBlank).distinct()
                     if (tags != entry.tags) draft = entry.copy(tags = tags)
                 }, Modifier.fillMaxWidth(), label = tr(R.string.hub_tags), singleLine = true)
+            }
+            if (root != null) item {
+                TextButton(tr(R.string.hub_related), { persistDraft(entry); onHub(root, id) })
             }
             worldSections(entry, atStamp == null, timeline, vm, root, templates) { draft = it }
             item {

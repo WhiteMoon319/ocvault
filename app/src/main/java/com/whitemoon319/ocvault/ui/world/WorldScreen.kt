@@ -64,7 +64,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
  * 需要「同时看到上下文」，跳进跳出会丢失位置感。
  */
 @Composable
-fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
+fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit, onHub: (String) -> Unit) {
     val worlds by vm.worlds.collectAsStateWithLifecycle()
     val project by vm.currentProject.collectAsStateWithLifecycle()
 
@@ -186,6 +186,7 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit) {
                             vm.createWorld(e.id, "", ::openCreated)
                         },
                         onMove = { moving = e },
+                        onHub = if (row.depth == 0) ({ onHub(e.id) }) else null,
                     )
                 }
             }
@@ -220,6 +221,7 @@ private fun WorldRow(
     onAddChild: () -> Unit,
     onMove: () -> Unit,
     allowChild: Boolean = true,
+    onHub: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -274,7 +276,8 @@ private fun WorldRow(
             modifier = Modifier.weight(1f),
         )
 
-        if (entry.linkedOcIds.isNotEmpty()) {
+        if (onHub != null) com.whitemoon319.ocvault.ui.design.TextButton(tr(R.string.hub_open), onHub)
+        else if (entry.linkedOcIds.isNotEmpty()) {
             Text(
                 tr(R.string.world_linked_n, entry.linkedOcIds.size),
                 style = MaterialTheme.typography.labelSmall,

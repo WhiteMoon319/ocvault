@@ -714,10 +714,20 @@ fun VaultApp(
                     WorldScreen(
                         vm = vm,
                         onOpen = { nav.navigate("world/$it") },
+                        onHub = { nav.navigate("world-hub/$it/$it") },
                     )
+                }
+                composable("world-hub/{root}/{focus}?at={at}", arguments = listOf(navArgument("at") {
+                    type = androidx.navigation.NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                })) { back ->
+                    com.whitemoon319.ocvault.ui.world.WorldHub(vm, back.arguments?.getString("root").orEmpty(),
+                        back.arguments?.getString("focus").orEmpty(), back.arguments?.getString("at"), { nav.popBackStack() }, { nav.navigate(it) })
                 }
                 composable("world/{id}") { back ->
                     WorldEditScreen(
+                        onHub = { root, focus -> nav.navigate("world-hub/$root/$focus") },
                         vm = vm,
                         id = back.arguments?.getString("id").orEmpty(),
                         onBack = { nav.popBackStack() },
