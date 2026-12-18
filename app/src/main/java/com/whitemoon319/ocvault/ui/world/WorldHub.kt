@@ -29,10 +29,42 @@ import com.whitemoon319.ocvault.ui.roleplay.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private enum class Pane(val title: Int) {
+internal enum class Pane(val title: Int) {
     Overview(R.string.hub_overview), Entries(R.string.hub_catalog), People(R.string.hub_people),
     Links(R.string.hub_links), History(R.string.hub_history), Notes(R.string.hub_notes),
     Check(R.string.hub_check), AI(R.string.hub_ai)
+}
+
+// Keep the selection across tabs, applying it only where that kind of item can be shown.
+internal class HubSelection(private val index: WorldIndex, private val id: String?) {
+    private val type = when {
+        id == null -> null
+        id in index.entries -> TargetKind.World
+        id in index.cast -> TargetKind.Oc
+        id in index.articles -> TargetKind.Article
+        index.events[id]?.let(index::foreign) == false -> TargetKind.Event
+        else -> null
+    }
+    val owner = when {
+        id == null -> index.root.id
+        type == TargetKind.World -> id
+        type == null -> null // A deleted or moved selection must never redirect writes to the root.
+        else -> index.root.id
+    }
+
+    fun focus(pane: Pane): String? = when (pane) {
+        Pane.Entries -> id.takeIf { type == TargetKind.World }
+        Pane.People -> id.takeIf { type == TargetKind.Oc }
+        Pane.Links, Pane.Notes, Pane.History -> id
+        else -> null
+    }
+
+    fun newNote(kind: NoteKind): WorldNote? {
+        val target = if (kind == NoteKind.Link) type ?: TargetKind.World else null
+        return WorldNote(projectId = index.project, rootId = index.root.id, ownerId = owner ?: return null,
+            kind = kind, target = target, targetId = id.takeIf { target != null && target != TargetKind.World },
+            label = "")
+    }
 }
 
 @Composable
@@ -67,7 +99,7 @@ internal fun WorldHub(vm: VaultViewModel, rootId: String, initial: String, encod
 private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, encoded: String?, open: (String) -> Unit) {
     val root = current.root
     var pane by rememberSaveable { mutableStateOf(if (initial == root.id) Pane.Overview else Pane.Links) }
-    var focus by rememberSaveable { mutableStateOf(initial.takeUnless { it == root.id }) }
+    var selected by rememberSaveable { mutableStateOf(initial.takeUnless { it == root.id }) }
     var filter by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var date by rememberSaveable { mutableStateOf(encoded ?: "base") }
@@ -100,20 +132,18 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
             if (result.isFailure) android.widget.Toast.makeText(context, error, android.widget.Toast.LENGTH_LONG).show()
         }
     }
-    fun select(next: Pane, id: String? = null) {
-        pane = next; focus = id; query = ""; filter = null
+    fun select(next: Pane, id: String? = selected) {
+        pane = next
+        selected = id
+        query = ""
+        filter = null
         scope.launch { list.scrollToItem(0) }
     }
+    val selection = remember(index, selected) { HubSelection(index, selected) }
+    val focus = selection.focus(pane)
+    val owner = selection.owner
     fun create(kind: NoteKind) {
-        val owner = focus?.takeIf { it in index.entries } ?: root.id
-        val target = if (kind != NoteKind.Link) null else when (focus) {
-            in index.cast -> TargetKind.Oc
-            in index.articles -> TargetKind.Article
-            in index.events -> TargetKind.Event
-            else -> TargetKind.World
-        }
-        edit = WorldNote(projectId = index.project, rootId = root.id, kind = kind, ownerId = owner,
-            target = target, targetId = focus?.takeIf { target != null && target != TargetKind.World }, label = "") to null
+        selection.newNote(kind)?.let { edit = it to null }
     }
     val heading = s.entries[root.id] ?: root.copy(title = "", content = "")
     val q = query.trim()
@@ -146,7 +176,7 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
     Column {
         LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
             items(Pane.entries) { p ->
-                OcFilterChip(p == pane, { select(p) }, { Text(tr(p.title) + if (p == Pane.Check) " · ${issues.size}" else "") })
+                OcFilterChip(p == pane, { if (p != pane) select(p) }, { Text(tr(p.title) + if (p == Pane.Check) " · ${issues.size}" else "") })
             }
         }
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(16.dp),
@@ -165,9 +195,11 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
                             label = tr(if (pane == Pane.Overview) R.string.hub_global else R.string.hub_search), singleLine = true)
                     if (searchQuery.isNotEmpty()) OcFilterChip(related, { related = !related }, { Text(tr(R.string.hub_expand_links)) })
                     if (focus != null) {
-                        val id = focus
-                        TextButton((s.entries[id]?.title ?: shotCast[id]?.name ?: s.eventNames[id] ?:
-                            s.docs.firstOrNull { it.id == id }?.title ?: id.orEmpty().take(8)) + " ×", { focus = null })
+                        val name = s.entries[focus]?.title ?: shotCast[focus]?.name ?: s.eventNames[focus] ?:
+                            s.docs.firstOrNull { it.id == focus }?.title
+                        val caption = if (owner == null) tr(R.string.hub_missing)
+                            else name?.ifBlank { tr(R.string.ed_untitled) } ?: focus.take(8)
+                        TextButton("$caption · " + tr(R.string.hub_clear), { selected = null })
                     }
                 }
             }
@@ -261,10 +293,12 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
                 }
                 Pane.Links, Pane.Notes -> {
                     val links = pane == Pane.Links
-                    if (at == null) item {
-                        if (!links) AddPicture(index, focus) { edit = it to null }
+                    if (at == null && owner != null) item {
                         TextButton(tr(if (links) R.string.hub_add_link else R.string.hub_add),
                             { create(if (links) NoteKind.Link else NoteKind.Fact) })
+                    }
+                    if (!links && at == null && owner != null) item {
+                        AddPicture(index, owner) { edit = it to null }
                     }
                     val rows = linked.filter { (it.kind == NoteKind.Link) == links &&
                         (q.isEmpty() || s.heading(it).contains(q,true) || it.text.contains(q,true)) }
@@ -329,7 +363,9 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
                     if (!links) {
                         val attachments = if (at != null) emptyList() else files.filter { it.projectId == index.project && it.rootId == root.id &&
                             it.ownerId in s.entries && (focus == null || focus == it.ownerId) && it.name.contains(q, true) }
-                        if (at == null) item(key = "world-import") { ImportAttachment(vm, root, focus?.takeIf { it in index.entries } ?: root.id) }
+                        if (at == null && owner != null) item(key = "world-import") {
+                            ImportAttachment(vm, root, owner)
+                        }
                         items(attachments, key = { "file-" + it.id }) { file ->
                             AttachmentCard(vm, file, s.entries.getValue(file.ownerId).title,
                                 (0 until file.count).count { file.partId(it) in available })
@@ -403,7 +439,10 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
                         }
                     }
                 }
-                Pane.AI -> item { WorldAssistant(vm,s) }
+                Pane.AI -> item {
+                    if (owner == null) TextButton(tr(R.string.hub_missing) + " · " + tr(R.string.hub_clear), { selected = null })
+                    else WorldAssistant(vm, s, owner)
+                }
             }
         }
     }

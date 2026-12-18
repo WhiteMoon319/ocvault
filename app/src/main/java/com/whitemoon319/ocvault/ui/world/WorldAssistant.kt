@@ -30,14 +30,14 @@ import com.whitemoon319.ocvault.ui.roleplay.*
 import kotlinx.coroutines.*
 
 @Composable
-internal fun WorldAssistant(vm: VaultViewModel, s: WorldSnapshot) {
+internal fun WorldAssistant(vm: VaultViewModel, s: WorldSnapshot, initialOwner: String) {
     val app = LocalContext.current.applicationContext as OcApp
     val session by vm.session.collectAsStateWithLifecycle()
     val account = session?.userId
     val config by AiConfig.state.collectAsStateWithLifecycle()
     val provider = dialogueProvider(config, account)
     val root = s.index.root
-    var owner by rememberSaveable { mutableStateOf(root.id) }
+    var owner by rememberSaveable(initialOwner) { mutableStateOf(initialOwner) }
     var article by rememberSaveable { mutableStateOf<String?>(null) }
     var goal by rememberSaveable { mutableStateOf("") }
     var task by rememberSaveable { mutableStateOf(WorldTask.Organize) }

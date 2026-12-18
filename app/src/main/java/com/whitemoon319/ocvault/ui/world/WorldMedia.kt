@@ -38,12 +38,11 @@ internal fun WorldPicture(encoded: String, title: String) = key(encoded) {
 }
 
 @Composable
-internal fun AddPicture(index: WorldIndex, focus: String?, open: (WorldNote) -> Unit) {
+internal fun AddPicture(index: WorldIndex, owner: String, open: (WorldNote) -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val error = tr(R.string.hub_media_fail)
     val label = tr(R.string.hub_image)
-    val owner = focus?.takeIf { it in index.entries } ?: index.root.id
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) scope.launch {
             val image = GalleryStore.encode(context, uri)
