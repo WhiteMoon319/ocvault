@@ -2,7 +2,6 @@ package com.whitemoon319.ocvault.ui.world
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -30,7 +29,7 @@ internal fun LazyListScope.worldSections(
     entry: WorldEntry, baseline: Boolean, timeline: Timeline, vm: VaultViewModel, root: String?, templates: List<WorldNote>, update: (WorldEntry) -> Unit,
 ) {
     item("section-tools") {
-        Column {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Text(tr(R.string.section_heading), style = MaterialTheme.typography.titleMedium)
             if (baseline) {
                 SectionTools(entry, update)
@@ -42,8 +41,9 @@ internal fun LazyListScope.worldSections(
     itemsIndexed(entry.sections, key = { _, section -> section.key }) { index, section ->
         var folded by rememberSaveable(section.id) { mutableStateOf(false) }
         var editing by remember(section.id) { mutableStateOf(false) }
-        Column {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Row(Modifier.weight(1f).clickable { folded = !folded }.padding(vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Icon(if (folded) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess,
@@ -81,7 +81,7 @@ private fun SectionTools(entry: WorldEntry, update: (WorldEntry) -> Unit) {
     var country by remember { mutableStateOf(false) }
     val labels = tr(R.string.section_presets).split('、')
     val available = labels.filter { title -> entry.sections.none { it.title.equals(title, true) } }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+    Actions {
         OcAssistChip({ custom = true }, { Text(tr(R.string.section_add)) })
         if (available.isNotEmpty()) OcAssistChip({ country = true }, { Text(tr(R.string.section_country)) })
     }
@@ -97,7 +97,7 @@ private fun SectionTools(entry: WorldEntry, update: (WorldEntry) -> Unit) {
                         verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         Text(tr(R.string.section_choose))
                         if (entry.sections.isEmpty()) CompatibilityNote()
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        Actions {
                             available.forEach { name ->
                                 val on = name in chosen
                                 OcFilterChip(on, { chosen = if (on) chosen - name else chosen + name }, { Text(name) })
@@ -183,7 +183,7 @@ private fun Templates(vm: VaultViewModel, entry: WorldEntry, root: String?, cust
     var failed by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+    Actions {
         OcAssistChip({ picking = true }, { Text(tr(R.string.hub_templates)) })
         if (root != null && entry.sections.isNotEmpty()) OcAssistChip({ saving = true },
             { Text(tr(R.string.hub_save_template)) })

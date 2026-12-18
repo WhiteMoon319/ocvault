@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import com.whitemoon319.ocvault.ui.design.TextField
 import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
+import com.whitemoon319.ocvault.ui.design.Actions
 import com.whitemoon319.ocvault.ui.design.TextButton
 import com.whitemoon319.ocvault.ui.design.TopAppBar
 import androidx.compose.runtime.Composable
@@ -314,6 +315,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                         Spacer(Modifier.height(Spacing.xs))
                         Row(
                             Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -366,7 +368,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(Spacing.tight))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.tight)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     items(WorldEntry.SUGGESTED) { word ->
                         OcAssistChip(
                             onClick = { draft = entry.copy(category = word) },
@@ -504,7 +506,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                     Spacer(Modifier.height(Spacing.sm))
                 }
                 item {
-                    Column {
+                    Actions {
                         ocs.forEach { oc ->
                             val on = oc.id in entry.linkedOcIds
                             OcAssistChip(
@@ -518,7 +520,6 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                                 label = {
                                     Text(oc.name.ifBlank { tr(R.string.ed_untitled) } + if (on) " ✓" else "")
                                 },
-                                modifier = Modifier.padding(end = Spacing.sm, bottom = Spacing.xs),
                             )
                         }
                     }
@@ -547,7 +548,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         related.forEach { a ->
                             Column(
                                 Modifier
