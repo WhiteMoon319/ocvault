@@ -29,9 +29,9 @@ import androidx.compose.ui.unit.dp
  * 从 M3 的 Shape 里取出圆角值给 miuix 用。
  *
  * 不是所有 Shape 都是 RoundedCornerShape（还有 CutCornerShape、自定义 Path），
- * 取不到就退回 16dp —— 那是 MIUI X 卡片的默认圆角。
+ * 按控件类型使用项目统一的圆角值。
  */
-private fun Shape.cornerRadiusDp(fallback: Dp = 16.dp): Dp = fallback
+private fun Shape.cornerRadiusDp(fallback: Dp): Dp = fallback
 
 /**
  * 卡片。
@@ -54,7 +54,7 @@ fun Card(
         if (onClick != null) {
             top.yukonga.miuix.kmp.basic.Card(
                 modifier = modifier,
-                cornerRadius = shape.cornerRadiusDp(),
+                cornerRadius = shape.cornerRadiusDp(fallback = Radius.card),
                 colors = miuixColors,
                 onClick = onClick,
                 content = { content() },
@@ -62,7 +62,7 @@ fun Card(
         } else {
             top.yukonga.miuix.kmp.basic.Card(
                 modifier = modifier,
-                cornerRadius = shape.cornerRadiusDp(),
+                cornerRadius = shape.cornerRadiusDp(fallback = Radius.card),
                 colors = miuixColors,
                 content = { content() },
             )

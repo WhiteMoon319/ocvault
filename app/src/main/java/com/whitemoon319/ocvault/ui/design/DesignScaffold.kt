@@ -1,5 +1,7 @@
 package com.whitemoon319.ocvault.ui.design
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Arrangement
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.PaddingValues
@@ -153,7 +155,7 @@ fun OcTopAppBar(
              * 着状态栏那排图标，看着像「被压住」。小米的设置页在状态栏与标题之
              * 间还留了一段空白，所以标题是「居中于一段留白」，不是「顶着状态栏」。
              */
-            .padding(top = 12.dp),
+            .padding(top = Spacing.md),
     ) {
         Row(
             modifier = Modifier
@@ -170,12 +172,13 @@ fun OcTopAppBar(
                  * TopAppBarDefaults.TitlePadding = 26.dp。设置、搜索、文章这些
                  * 走 miuix 原生 TopAppBar 的页面本来就是 26dp，两个顶栏现在对齐了。
                  */
-                .padding(start = 26.dp, end = 8.dp),
+                .padding(start = 26.dp, end = Spacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             navigationIcon()
             Column(modifier = Modifier.weight(1f)) {
-                top.yukonga.miuix.kmp.basic.Text(
+                Text(
                     text = title,
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -183,7 +186,7 @@ fun OcTopAppBar(
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (subtitle != null) {
-                    top.yukonga.miuix.kmp.basic.Text(
+                    Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -223,7 +226,7 @@ fun OcTopAppBar(
              * 着状态栏那排图标，看着像「被压住」。小米的设置页在状态栏与标题之
              * 间还留了一段空白，所以标题是「居中于一段留白」，不是「顶着状态栏」。
              */
-            .padding(top = 12.dp),
+            .padding(top = Spacing.md),
     ) {
         Row(
             modifier = Modifier
@@ -240,7 +243,8 @@ fun OcTopAppBar(
                  * TopAppBarDefaults.TitlePadding = 26.dp。设置、搜索、文章这些
                  * 走 miuix 原生 TopAppBar 的页面本来就是 26dp，两个顶栏现在对齐了。
                  */
-                .padding(start = 26.dp, end = 8.dp),
+                .padding(start = 26.dp, end = Spacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             navigationIcon()
