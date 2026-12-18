@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import com.whitemoon319.ocvault.ui.design.OcDialog
+import com.whitemoon319.ocvault.ui.design.Actions
+import androidx.compose.foundation.layout.heightIn
 import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import com.whitemoon319.ocvault.ui.design.Text
@@ -76,7 +78,7 @@ fun ConflictDialog(
                 } else {
                     Column(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sectionGap),
                     ) {
                         conflicts.forEachIndexed { i, c ->
                             ConflictBlock(c, onKeepLocal, onKeepServer, onKeepBoth, onMerge)
@@ -163,7 +165,7 @@ private fun ConflictBlock(
             MergePicks(c, choices, onMerge)
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+        Actions {
             ActionButton(tr(R.string.conf_keep_local)) { onKeepLocal(c) }
             ActionButton(tr(R.string.conf_keep_server)) { onKeepServer(c) }
             if (!c.localDeleted && !c.serverDeleted && ConflictMerge.allowsCopy(c.kind))
@@ -175,7 +177,7 @@ private fun ConflictBlock(
 @Composable
 private fun ActionButton(text: String, onClick: () -> Unit) {
     OcTextButtonEx(text, onClick = onClick,
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),)
+        contentPadding = PaddingValues(horizontal = Spacing.sm, vertical = Spacing.sm),)
 }
 
 /**
@@ -225,7 +227,7 @@ private fun MergePicks(
     /* key → 是否取本地值 */
     var picks by remember(c) { mutableStateOf(emptySet<String>()) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Text(
             tr(R.string.conf_merge_title),
             style = MaterialTheme.typography.labelMedium,
@@ -234,7 +236,8 @@ private fun MergePicks(
         choices.forEach { ch ->
             val localOn = ch.key in picks
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -261,7 +264,6 @@ private fun MergePicks(
                         picks = picks - ch.key
                     },
                 )
-                Spacer(Modifier.width(Spacing.xs))
                 SideValue(
                     text = ch.localValue,
                     selected = localOn,
@@ -288,6 +290,6 @@ private fun SideValue(text: String, selected: Boolean, modifier: Modifier) {
         fontWeight = if (selected) FontWeight.Medium else null,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
-        modifier = modifier.padding(2.dp),
+        modifier = modifier.heightIn(min = 48.dp).padding(vertical = Spacing.sm),
     )
 }
