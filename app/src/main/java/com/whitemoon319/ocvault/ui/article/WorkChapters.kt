@@ -69,7 +69,7 @@ internal fun ChapterSearch(
 internal fun WorkChapters(
     chapters: List<Article>, volumes: List<Volume>, names: Map<String, String>, timeline: Timeline,
     links: ChapterTimeline, reverse: Boolean, searching: Boolean, allowCreate: Boolean, newChapter: (String) -> Unit,
-    manage: () -> Unit, open: (String) -> Unit, edit: (Article) -> Unit, reorder: (List<String>) -> Unit,
+    manage: () -> Unit, open: (String) -> Unit, edit: (Article) -> Unit, reorder: (List<Article>, List<String>) -> Unit,
 ) {
     var collapsed by rememberSaveable { mutableStateOf(listOf<String>()) }
     val groups = remember(chapters) { chapters.groupBy { it.book.trim() } }
@@ -141,7 +141,7 @@ private fun LazyListScope.chapterRows(
     state: LazyListState,
     list: List<Article>, reverse: Boolean, names: Map<String, String>, timeline: Timeline,
     links: ChapterTimeline, date: java.text.DateFormat, nested: Boolean,
-    open: (String) -> Unit, edit: (Article) -> Unit, reorder: (List<String>) -> Unit,
+    open: (String) -> Unit, edit: (Article) -> Unit, reorder: (List<Article>, List<String>) -> Unit,
 ) {
     items(if (reverse) list.reversed() else list, key = { "chapter-" + it.id }) { a ->
         var delta by remember(list, reverse) { mutableFloatStateOf(0f) }
@@ -164,7 +164,7 @@ private fun LazyListScope.chapterRows(
                 onDragEnd = {
                     val i = list.indexOf(a)
                     val j = dropIndex(centers(), i, delta)
-                    if (i != j) reorder(list.map { it.id }.moved(i, j))
+                    if (i != j) reorder(list, list.map { it.id }.moved(i, j))
                     dragging = false
                     delta = 0f
                 },

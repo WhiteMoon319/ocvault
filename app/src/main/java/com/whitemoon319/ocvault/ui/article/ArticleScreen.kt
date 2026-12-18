@@ -120,7 +120,9 @@ internal fun WorkScreen(
                         query = q; cat = c; tag = t
                     }) { searching = false; query = ""; cat = null; tag = null }
                     WorkChapters(shown, volumes, names, timeline, links, reverse, searching, !missing, write,
-                        { newVolume = true }, onOpen, { editing = it }, vm::reorderArticles)
+                        { newVolume = true }, onOpen, { editing = it }) { expected, ids ->
+                        vm.reorderArticles(expected, ids, failed)
+                    }
                 }
                 WorkTab.Outline -> WorkOutlines(work, manuscript, people, timeline, adding, { adding = false },
                     update, { outlineChapter = it to false }, { outlineChapter = Article(projectId = pid, workId = work?.id) to true })

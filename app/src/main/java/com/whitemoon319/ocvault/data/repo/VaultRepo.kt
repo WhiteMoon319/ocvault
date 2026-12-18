@@ -238,12 +238,14 @@ class VaultRepo(
         true
     }
 
-    suspend fun reorderArticles(projectId: String, ids: List<String>) = db.withTransaction {
-        val articles = items.listKind(uid, Kind.Article.wire).mapNotNull { decodeArticle(it) }
-            .filter { it.projectId == projectId }
-        val changed = reorderedArticles(articles, ids)
-        if (changed.any { conflicts.hasOpen(it.id) }) return@withTransaction
+    internal suspend fun reorderArticles(expected: List<Article>, ids: List<String>): Boolean = db.withTransaction {
+        val first = expected.firstOrNull() ?: return@withTransaction false
+        if (!liveProject(first.projectId)) return@withTransaction false
+        val articles = items.listKind(uid, Kind.Article.wire).mapNotNull(::decodeArticle)
+        val changed = checkedReorder(articles, expected, ids) ?: return@withTransaction false
+        if ((expected + changed).any { conflicts.hasOpen(it.id) }) return@withTransaction false
         for (article in changed) saveArticle(article, countWords = false)
+        true
     }
 
     internal suspend fun updateChapter(

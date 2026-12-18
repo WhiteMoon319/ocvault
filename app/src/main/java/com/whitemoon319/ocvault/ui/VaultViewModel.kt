@@ -631,18 +631,9 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             repo.appendChapter(draft) && pid == _currentProjectId.value)
     }
 
-    /**
-     * 按给定顺序重排文章。
-     *
-     * 只在 order 真的变了才写 —— 拖了一格又拖回去时不该产生任何写入
-     * （每次写都会让这条记录变脏、进同步队列）。
-     *
-     * 序号取整列的下标（跨组连续编号）：排序键是「book → order」，
-     * 同组内的相对大小才是关键，跨组之间谁大谁小没人关心。
-     */
-    fun reorderArticles(orderedIds: List<String>) {
-        val projectId = _currentProjectId.value
-        scope.launch { repo.reorderArticles(projectId, orderedIds) }
+    fun reorderArticles(expected: List<Article>, orderedIds: List<String>, failed: () -> Unit) = scope.launch {
+        if (expected.firstOrNull()?.projectId != _currentProjectId.value ||
+            !repo.reorderArticles(expected, orderedIds)) failed()
     }
 
     /**
