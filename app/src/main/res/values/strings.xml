@@ -1567,7 +1567,7 @@
     <string name="rp_extra_hint">身份、开场和补充设定会随会话保存并发送给 AI，不会修改原档案。</string>
     <string name="rp_extra_hint_lit">身份、起幕与补遗随卷存寄，原档不改。</string>
     <string name="rp_hub">AI 与问答</string>
-    <string name="rp_hub_lit">问答与灵思</string>
+    <string name="rp_hub_lit">@string/tab_quiz_lit</string>
     <string name="rp_hub_characters">角色创作</string>
     <string name="rp_hub_characters_lit">写人</string>
     <string name="rp_hub_play">角色扮演</string>
@@ -1575,7 +1575,7 @@
     <string name="rp_hub_play_hint">选择角色与故事时刻，开始或继续对话</string>
     <string name="rp_hub_play_hint_lit">择人定时，开卷续谈</string>
     <string name="rp_hub_daily">每日一问与 AI 出题</string>
-    <string name="rp_hub_daily_lit">每日一问与拟题</string>
+    <string name="rp_hub_daily_lit">叩寂求音</string>
     <string name="rp_hub_daily_hint">答题、自己出题、回看过往回答</string>
     <string name="rp_hub_daily_hint_lit">作答、拟题、回看旧答</string>
     <string name="rp_hub_review">设定检查</string>
