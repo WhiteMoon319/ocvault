@@ -77,6 +77,7 @@ object ConflictMerge {
     // Treat related fields as a unit, including absent fields on pre-bookshelf clients.
     private val writingGroups = listOf(
         listOf("works"),
+        listOf("volumes"),
         listOf("workId", "book", "order"),
         listOf("eventId", "stamp"),
         listOf("linkedOcIds"),
@@ -87,7 +88,8 @@ object ConflictMerge {
         runCatching { json.parseToJsonElement(payload) as? JsonObject }.getOrNull()
 
     private fun groups(left: JsonObject, right: JsonObject) =
-        writingGroups.filter { it.first() in left || it.first() in right }
+        // Both clients may omit null workId/eventId on independent or date-only drafts.
+        writingGroups.filter { keys -> keys.any { it in left || it in right } }
 
     private fun JsonObject.group(keys: List<String>) = JsonObject(filterKeys { it in keys })
 

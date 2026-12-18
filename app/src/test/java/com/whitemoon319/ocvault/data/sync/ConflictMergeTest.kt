@@ -108,4 +108,23 @@ class ConflictMergeTest {
         assertTrue(ConflictMerge.choices("", server).isEmpty())
         assertTrue(ConflictMerge.choices(local, "null").isEmpty())
     }
+
+    @Test fun looseChaptersAndDateOnlyDraftsKeepTheirGroupsWhenBothIdsAreAbsent() {
+        val mine = """{"book":"新卷","order":5,"stamp":{"year":3,"month":1}}"""
+        val theirs = """{"book":"旧卷","order":2,"stamp":{"year":2,"day":7}}"""
+        val choices = ConflictMerge.choices(mine, theirs)
+        assertEquals(setOf("/workId", "/eventId"), choices.map { it.key }.toSet())
+        assertJson(theirs, ConflictMerge.merge(mine, theirs, setOf("/book", "/stamp/day")))
+        assertJson("""{"book":"新卷","order":5,"stamp":{"year":2,"day":7}}""",
+            ConflictMerge.merge(mine, theirs, setOf("/workId")))
+        assertJson(mine, ConflictMerge.merge(mine, theirs, setOf("/workId", "/eventId")))
+    }
+
+    @Test fun legacyDirectoryIsSelectableWithoutReplacingTheShelf() {
+        val mine = """{"works":[{"id":"a"}],"volumes":[{"name":"上"}]}"""
+        val theirs = """{"works":[{"id":"b"}],"volumes":[{"name":"下"}]}"""
+        assertEquals(setOf("/works", "/volumes"), ConflictMerge.choices(mine, theirs).map { it.key }.toSet())
+        assertJson("""{"works":[{"id":"b"}],"volumes":[{"name":"上"}]}""",
+            ConflictMerge.merge(mine, theirs, setOf("/volumes")))
+    }
 }
