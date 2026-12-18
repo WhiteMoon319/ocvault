@@ -22,6 +22,7 @@ internal class WritingDialogs : ViewModel() {
     val event = mutableStateOf<Pair<TimelineEvent, Boolean>?>(null)
     val form = mutableStateOf<Pair<Article, Article>?>(null)
     val attachment = mutableStateOf<Pair<Article, Article>?>(null)
+    val removingVolume = mutableStateOf<Pair<String, Set<String>>?>(null)
     val pendingWork = mutableStateOf<String?>(null)
 }
 

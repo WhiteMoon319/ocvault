@@ -39,6 +39,14 @@ class VolumeChangeTest {
         assertNull(checkedReorder(all, listOf(first, other), listOf("d", "a")))
     }
 
+    @Test fun removingVolumeAppendsAfterExistingLooseChaptersWithoutInterleaving() {
+        val loose = first.copy(id = "loose", order = 5, book = "")
+        val records = listOf(second, loose, first, third.copy(book = "下"))
+        assertEquals(listOf(first.copy(book = "", order = 6), second.copy(book = "", order = 7)),
+            volumeChanges(records, "上", ""))
+        assertEquals(listOf(second.copy(book = "序"), first.copy(book = "序")), volumeChanges(records, "上", "序"))
+    }
+
     @Test fun legacyVolumeNamesHaveOneStableListKey() {
         val volumes = listOf(Volume(" 上 ", "简介"), Volume("上"), Volume(""), Volume("  "))
         val project = Project("p", works = listOf(StoryWork("w", "书", volumes = volumes)))

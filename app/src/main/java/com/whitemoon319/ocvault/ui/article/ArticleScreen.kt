@@ -7,6 +7,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -184,21 +187,36 @@ internal fun WorkScreen(
     if (showVolumes) {
         /*
          * 篇数按卷名现算。卷表里可能有还没放文章的卷（先建卷再写），
-         * 也可能有文章挂在没登记的卷上 —— counts 只负责显示，不参与删除逻辑。
+         * 也可能有文章挂在没登记的卷上 —— 删除时核对确认框打开时的章节集合。
          */
-        val counts = remember(articles) { articles.groupingBy { it.book.trim() }.eachCount() }
+        val members = remember(articles) {
+            articles.groupBy { it.book.trim() }.mapValues { (_, chapters) -> chapters.map { it.id }.toSet() }
+        }
+        var removing by dialogs.removingVolume
+        fun changeVolume(from: String, to: String, expected: Set<String>) {
+            if (saving) return
+            saving = true
+            vm.renameVolume(project.id, workId, from, to, expected) { ok ->
+                saving = false
+                removing = null
+                if (!ok) failed()
+            }
+        }
         VolumeDialog(
             volumes = volumes,
-            counts = counts,
-            onRename = { from, to -> vm.renameVolume(project.id, workId, from, to, failed) },
+            members = members,
+            removing = removing,
+            confirmRemoval = { removing = it },
+            onRename = { from, to -> changeVolume(from, to, members[from].orEmpty()) },
             onMove = { from, to ->
                 val list = volumes.toMutableList()
-                if (from in list.indices && to in list.indices) {
+                if (!saving && from in list.indices && to in list.indices) {
+                    saving = true
                     list.add(to, list.removeAt(from))
-                    vm.saveVolumes(project, workId, list, failed)
+                    vm.saveVolumes(project, workId, list, { saving = false; failed() }) { saving = false }
                 }
             },
-            onRemove = { name -> vm.renameVolume(project.id, workId, name, "", failed) },
+            onRemove = { (name, ids) -> changeVolume(name, "", ids) },
             saving = saving,
             onAdd = { name, done ->
                 saving = true
@@ -292,16 +310,17 @@ internal fun ExportDialog(
 @Composable
 private fun VolumeDialog(
     volumes: List<Volume>,
-    counts: Map<String, Int>,
+    members: Map<String, Set<String>>,
+    removing: Pair<String, Set<String>>?,
+    confirmRemoval: (Pair<String, Set<String>>?) -> Unit,
     onRename: (String, String) -> Unit,
     onMove: (Int, Int) -> Unit,
-    onRemove: (String) -> Unit,
+    onRemove: (Pair<String, Set<String>>) -> Unit,
     saving: Boolean,
     onAdd: (String, () -> Unit) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var newName by rememberSaveable { mutableStateOf("") }
-    var pendingRemove by remember { mutableStateOf<String?>(null) }
 
     OcDialog(
         onDismissRequest = onDismiss,
@@ -315,23 +334,25 @@ private fun VolumeDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    LazyColumn(Modifier.heightIn(max = 300.dp)) {
-                        itemsIndexed(volumes) { i, v ->
+                    LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 300.dp),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        itemsIndexed(volumes, key = { _, v -> v.name }) { i, v ->
                             VolumeRow(
                                 name = v.name,
-                                count = counts[v.name] ?: 0,
+                                count = members[v.name].orEmpty().size,
+                                saving = saving,
                                 first = i == 0,
                                 last = i == volumes.lastIndex,
                                 onRename = { to -> onRename(v.name, to) },
                                 canRename = { candidate -> volumes.none { it.name == candidate } },
                                 onMove = { delta -> onMove(i, i + delta) },
-                                onRemove = { pendingRemove = v.name },
+                                onRemove = { confirmRemoval(v.name to members[v.name].orEmpty()) },
                             )
                         }
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
                     TextField(
                         value = newName, enabled = !saving,
                         onValueChange = { newName = it },
@@ -353,20 +374,18 @@ private fun VolumeDialog(
         },
     )
 
-    val removing = pendingRemove
     if (removing != null) {
         OcDialog(
-            onDismissRequest = { pendingRemove = null },
+            onDismissRequest = { if (!saving) confirmRemoval(null) },
             title = { Text(tr(R.string.vol_delete)) },
-            text = { Text(tr(R.string.vol_delete_confirm, removing, counts[removing] ?: 0)) },
+            text = { Text(tr(R.string.vol_delete_confirm, removing.first, removing.second.size)) },
             confirmButton = {
-                OcTextButtonEx(tr(R.string.vol_delete), onClick = {
-                    pendingRemove = null
+                OcTextButtonEx(tr(R.string.vol_delete), enabled = !saving, onClick = {
                     onRemove(removing)
                 }, contentColor = MaterialTheme.colorScheme.error)
             },
             dismissButton = {
-                TextButton(tr(R.string.cancel), onClick = { pendingRemove = null })
+                TextButton(tr(R.string.cancel), enabled = !saving, onClick = { confirmRemoval(null) })
             },
         )
     }
@@ -376,6 +395,7 @@ private fun VolumeDialog(
 private fun VolumeRow(
     name: String,
     count: Int,
+    saving: Boolean,
     first: Boolean,
     last: Boolean,
     onRename: (String) -> Unit,
@@ -383,11 +403,11 @@ private fun VolumeRow(
     onMove: (Int) -> Unit,
     onRemove: () -> Unit,
 ) {
-    var draft by remember(name) { mutableStateOf(name) }
-    Column(Modifier.fillMaxWidth().padding(vertical = Spacing.xs)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    var draft by rememberSaveable(name) { mutableStateOf(name) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
             TextField(
-                value = draft,
+                value = draft, enabled = !saving,
                 onValueChange = { draft = it },
                 singleLine = true,
                 modifier = Modifier.weight(1f),
@@ -395,19 +415,23 @@ private fun VolumeRow(
             /* 只有真的改了才出现「改」，否则每行常驻一个按钮，看着像操作栏 */
             if (draft.trim() != name && draft.isNotBlank()) {
                 TextButton(tr(R.string.vol_rename), onClick = { onRename(draft.trim()) },
-                    enabled = canRename(draft.trim()))
+                    enabled = !saving && canRename(draft.trim()))
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        Actions {
             Text(
                 tr(R.string.vol_count, count),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.outline,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.padding(vertical = Spacing.md),
             )
-            TextButton("↑", onClick = { onMove(-1) }, enabled = !first)
-            TextButton("↓", onClick = { onMove(1) }, enabled = !last)
-            OcTextButtonEx(tr(R.string.vol_delete), onClick = onRemove, contentColor = MaterialTheme.colorScheme.error)
+            IconButton({ onMove(-1) }, enabled = !saving && !first) {
+                Icon(Icons.Outlined.KeyboardArrowUp, tr(R.string.ed_move_up))
+            }
+            IconButton({ onMove(1) }, enabled = !saving && !last) {
+                Icon(Icons.Outlined.KeyboardArrowDown, tr(R.string.ed_move_down))
+            }
+            OcTextButtonEx(tr(R.string.vol_delete), enabled = !saving, onClick = onRemove, contentColor = MaterialTheme.colorScheme.error)
         }
     }
 }

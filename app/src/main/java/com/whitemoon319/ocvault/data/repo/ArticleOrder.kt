@@ -18,6 +18,15 @@ internal fun checkedReorder(live: List<Article>, expected: List<Article>, ids: L
     return reorderedArticles(volume, ids)
 }
 
+/** 删除卷时，原卷章节按原有顺序排到未分卷章节之后。 */
+internal fun volumeChanges(chapters: List<Article>, from: String, to: String): List<Article> {
+    val affected = chapters.filter { it.book.trim() == from }
+    if (to.isNotEmpty()) return affected.map { it.copy(book = to) }
+    val last = chapters.filter { it.book.isBlank() }.maxOfOrNull { it.order } ?: -1
+    return affected.sortedWith(compareBy<Article> { it.order }.thenByDescending { it.updatedAt })
+        .mapIndexed { i, article -> article.copy(book = "", order = last + 1 + i) }
+}
+
 /** Replace only visible slots. Normalize tied order values within each changed volume. */
 internal fun reorderedArticles(articles: List<Article>, ids: List<String>): List<Article> {
     val rank = ids.withIndex().associate { it.value to it.index }

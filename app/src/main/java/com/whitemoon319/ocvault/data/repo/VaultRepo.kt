@@ -231,7 +231,9 @@ class VaultRepo(
         getArticle(draft.id) != null
     }
 
-    internal suspend fun changeVolume(projectId: String, from: String, to: String, workId: String?): Boolean = db.withTransaction {
+    internal suspend fun changeVolume(
+        projectId: String, from: String, to: String, workId: String?, expectedIds: Set<String>,
+    ): Boolean = db.withTransaction {
         if (projectId.isBlank() || from.isBlank() || from == to || conflicts.hasOpen(projectId)) return@withTransaction false
         val project = items.get(uid, projectId)?.takeIf { !it.deleted && it.kind == Kind.Project.wire }
             ?.let(::decodeProject) ?: return@withTransaction false
@@ -240,9 +242,10 @@ class VaultRepo(
             .filter { it.projectId == projectId && it.workId == workId }
         val directory = project.directory(workId, chapters)
         if (directory.none { it.name == from } || directory.any { it.name == to }) return@withTransaction false
-        val affected = chapters.filter { it.book.trim() == from }
-        if (affected.any { conflicts.hasOpen(it.id) }) return@withTransaction false
-        affected.forEach { saveArticle(it.copy(book = to), countWords = false) }
+        val affected = volumeChanges(chapters, from, to)
+        if (affected.map { it.id }.toSet() != expectedIds || affected.any { conflicts.hasOpen(it.id) })
+            return@withTransaction false
+        affected.forEach { saveArticle(it, countWords = false) }
         val next = project.changeVolume(from, to, workId)
         if (project != next) saveProject(next)
         true

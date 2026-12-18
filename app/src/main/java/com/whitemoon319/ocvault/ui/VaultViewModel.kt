@@ -493,8 +493,10 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         if (!ok) failed() else done?.invoke()
     }
 
-    fun renameVolume(projectId: String, workId: String?, from: String, to: String, failed: () -> Unit) = scope.launch {
-        if (!repo.changeVolume(projectId, from.trim(), to.trim(), workId)) failed()
+    fun renameVolume(
+        projectId: String, workId: String?, from: String, to: String, expectedIds: Set<String>, result: (Boolean) -> Unit,
+    ) = scope.launch {
+        result(projectId == _currentProjectId.value && repo.changeVolume(projectId, from.trim(), to.trim(), workId, expectedIds))
     }
 
     /* --------------------------- 写作统计 --------------------------- */
