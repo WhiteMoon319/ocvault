@@ -2,6 +2,8 @@ package com.whitemoon319.ocvault.ui.article
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -241,7 +243,7 @@ internal fun ExportDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.exp_title)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 if (scopeLabel != null) Text(scopeLabel, style = MaterialTheme.typography.bodySmall)
                 listOf(
                     Triple("txt", R.string.exp_txt, R.string.exp_txt_hint),

@@ -547,9 +547,9 @@ fun ArticleEditScreen(
                 Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = Spacing.sm, vertical = 2.dp),
+                    .padding(horizontal = Spacing.listHorizontal, vertical = Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
                 IconButton(enabled = history.canUndo, onClick = { editBody(history.undo(field), replay = true) }) {
                     Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = tr(R.string.art_undo))
