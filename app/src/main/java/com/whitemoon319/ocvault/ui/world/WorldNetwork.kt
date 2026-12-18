@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -42,8 +43,8 @@ internal fun WorldNetwork(s: WorldSnapshot, focus: String, onFocus: (String) -> 
     val frame = rows.subList(page * 8, minOf(page * 8 + 8, rows.size))
     val line = MaterialTheme.colorScheme.outlineVariant
     val slots = listOf(0 to 1, 2 to 1, 1 to 0, 1 to 2, 0 to 0, 2 to 2, 2 to 0, 0 to 2)
-    Column {
-        if (last > 0) Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        if (last > 0) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
             TextButton("‹", { page-- }, enabled = page > 0)
             Text("${page + 1} / ${last + 1}")
             TextButton("›", { page++ }, enabled = page < last)

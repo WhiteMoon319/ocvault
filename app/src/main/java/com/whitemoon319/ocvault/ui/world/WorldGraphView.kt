@@ -51,8 +51,8 @@ internal fun WorldGraphView(s: WorldSnapshot, focus: String, names: Map<String,S
     }
     var zoom by remember(graph) { mutableFloatStateOf(0.85f) }
     var pan by remember(graph) { mutableStateOf(Offset.Zero) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { HubPicker(tr(R.string.hub_filter), labels, label, true) { label = it } }
+    HubPicker(tr(R.string.hub_filter), labels, label, true) { label = it }
+    Actions {
         TextButton("−", { zoom = max(.2f, zoom / 1.3f) })
         TextButton("${(zoom*100).roundToInt()}%", { zoom = 1f; pan = Offset.Zero })
         TextButton("+", { zoom = min(3f, zoom * 1.3f) })
