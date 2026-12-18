@@ -6,7 +6,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -300,7 +299,7 @@ private fun CastingForm(
                         }
                         if (checked && detail.sliceTool != null) {
                             val deferred = index in onDemand
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            Actions {
                                 OcFilterChip(!deferred, { onDemand = onDemand - index },
                                     { Text(tr(R.string.rp_lookup_always)) }, enabled = !saving)
                                 OcFilterChip(deferred, { if (!deferred) onDemand = onDemand + index },

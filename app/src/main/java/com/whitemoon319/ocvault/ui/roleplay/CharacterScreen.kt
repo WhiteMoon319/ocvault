@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.material3.Surface
+import com.whitemoon319.ocvault.ui.theme.Radius
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -315,20 +315,20 @@ internal fun Hint(text: String) {
 @Composable
 private fun PanelTabs(panel: Panel, select: (Panel) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(16.dp), color = colors.surfaceVariant) {
+    Surface(shape = RoundedCornerShape(Radius.menu), color = colors.surfaceVariant) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val columns = if (maxWidth < 416.dp * LocalDensity.current.fontScale) 2 else 4
-            FlowRow(Modifier.fillMaxWidth().selectableGroup().padding(4.dp), maxItemsInEachRow = columns,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(Modifier.fillMaxWidth().selectableGroup().padding(Spacing.xs), maxItemsInEachRow = columns,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 Panel.entries.forEach { option ->
                     val chosen = panel == option
-                    Surface(Modifier.weight(1f), shape = RoundedCornerShape(12.dp),
+                    Surface(Modifier.weight(1f), shape = RoundedCornerShape(Radius.button),
                         color = if (chosen) colors.primary else colors.surfaceVariant,
                         contentColor = if (chosen) colors.onPrimary else colors.onSurfaceVariant) {
                         androidx.compose.foundation.layout.Box(
                             Modifier.selectable(chosen, role = Role.Tab) { select(option) }
-                                .heightIn(min = 48.dp).padding(horizontal = 8.dp, vertical = 6.dp),
+                                .heightIn(min = 48.dp).padding(horizontal = Spacing.sm, vertical = Spacing.tight),
                             contentAlignment = Alignment.Center,
                         ) { Text(tr(option.label), style = MaterialTheme.typography.titleSmall) }
                     }
