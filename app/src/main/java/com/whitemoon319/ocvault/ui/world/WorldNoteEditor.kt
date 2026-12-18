@@ -116,7 +116,11 @@ internal fun WorldNoteEditor(vm: VaultViewModel, index: WorldIndex, initial: Wor
     }
     OpaqueTheme {
         OcDialog(onDismissRequest = { if (!busy) close() },
-            title = { Text(tr(if (deleting) R.string.hub_delete else R.string.hub_manage)) },
+            title = { Text(tr(when {
+                deleting -> R.string.hub_delete
+                old == null && n.kind == NoteKind.Link -> R.string.hub_add_link
+                else -> R.string.hub_manage
+            })) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (failed) Text(tr(R.string.hub_changed), color = MaterialTheme.colorScheme.error)
@@ -130,7 +134,9 @@ internal fun WorldNoteEditor(vm: VaultViewModel, index: WorldIndex, initial: Wor
                         }
                     } else Text(tr(n.kind.word))
                     if (save == null) HubPicker(tr(R.string.hub_owners), names.getValue(TargetKind.World), n.ownerId) {
-                        n = n.copy(ownerId = requireNotNull(it), cover = n.cover && it == index.root.id)
+                        val owner = requireNotNull(it)
+                        n = n.copy(ownerId = owner, cover = n.cover && owner == index.root.id,
+                            targetId = n.targetId.takeUnless { n.target == TargetKind.World && it == owner })
                     }
                     TextField(n.label, { n = n.copy(label = it) }, Modifier.fillMaxWidth(), singleLine = true,
                         label = tr(if (n.kind == NoteKind.Link) R.string.hub_label_hint else R.string.hub_heading))
@@ -180,7 +186,8 @@ internal fun WorldNoteEditor(vm: VaultViewModel, index: WorldIndex, initial: Wor
                         }
                         OcFilterChip(n.confirmed, { n = n.copy(confirmed = !n.confirmed) }, { Text(tr(R.string.hub_confirm)) })
                     }
-                    if (issue != null) Text(tr(if (n.validShape()) issue.word else R.string.hub_invalid),
+                    val blankDraft = old == null && save == null && n == initial && n.label.isBlank()
+                    if (issue != null && !blankDraft) Text(tr(if (n.validShape()) issue.word else R.string.hub_invalid),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     if (old != null) TextButton(tr(R.string.ed_delete), { deleting = true }, enabled = !busy)
                 }

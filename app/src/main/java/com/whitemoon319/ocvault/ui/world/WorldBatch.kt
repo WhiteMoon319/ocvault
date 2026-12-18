@@ -70,7 +70,10 @@ internal fun WorldBatch(vm: VaultViewModel, index: WorldIndex, packet: WorldPack
                                     StampField(tr(R.string.hub_now), d.stamp, index.timeline.eras) { update(d.copy(stamp=it)) }
                                 if (d.type == ApprovalKind.Link) {
                                     HubPicker(tr(R.string.hub_owners),names.getValue(TargetKind.World) + created(ApprovalKind.Entry),d.owner) {
-                                        update(d.copy(owner=requireNotNull(it)))
+                                        val next = requireNotNull(it)
+                                        update(d.copy(owner = next, targetId = d.targetId.takeUnless {
+                                            d.target == TargetKind.World && it == next
+                                        }))
                                     }
                                     Actions {
                                         TargetKind.entries.forEach { kind ->
