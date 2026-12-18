@@ -2086,6 +2086,12 @@
     <string name="hub_root_lit">单独复归顶层</string>
     <string name="hub_notes">世界资料</string>
     <string name="hub_notes_lit">舆志</string>
+    <string name="world_expand">展开子条目</string>
+    <string name="world_expand_lit">展子目</string>
+    <string name="world_collapse">收起子条目</string>
+    <string name="world_collapse_lit">收子目</string>
+    <string name="hub_resume">返回基线编辑</string>
+    <string name="hub_resume_lit">归初修订</string>
     <string name="hub_open">工作台</string>
     <string name="hub_open_lit">总览</string>
     <string name="hub_presets">地点 · 地理、气候、居民、建筑、交通、历史；组织 · 宗旨、架构、成员、资源、盟友、历史；种族 · 外貌、生理、社会、习俗、能力、禁忌；物品 · 外观、用途、来源、归属、限制；规则 · 适用范围、生效条件、例外、代价、后果；世界 · 时代、历史、社会、科技、魔法、约束</string>

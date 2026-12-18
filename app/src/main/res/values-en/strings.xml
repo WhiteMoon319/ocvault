@@ -2067,6 +2067,12 @@
     <string name="hub_root_lit">Restore at top level and move later</string>
     <string name="hub_notes">World notes</string>
     <string name="hub_notes_lit">World notes</string>
+    <string name="world_expand">Expand children</string>
+    <string name="world_expand_lit">Expand children</string>
+    <string name="world_collapse">Collapse children</string>
+    <string name="world_collapse_lit">Collapse children</string>
+    <string name="hub_resume">Edit at baseline</string>
+    <string name="hub_resume_lit">Edit at baseline</string>
     <string name="hub_open">Workspace</string>
     <string name="hub_open_lit">Workspace</string>
     <string name="hub_presets">Place · Geography、Climate、Residents、Architecture、Travel、History；Organization · Purpose、Structure、Members、Resources、Allies、History；Species · Appearance、Biology、Society、Customs、Powers、Taboos；Item · Appearance、Uses、Origin、Ownership、Limits；Rule · Scope、Conditions、Exceptions、Cost、Effects；World · Era、History、Society、Technology、Magic、Constraints</string>

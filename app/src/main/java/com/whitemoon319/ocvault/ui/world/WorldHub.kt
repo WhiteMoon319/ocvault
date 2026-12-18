@@ -173,8 +173,16 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
             s.changes(WorldSnapshot(index, other))
         }
     } }
+    val tabs = rememberLazyListState()
+    LaunchedEffect(pane) {
+        val layout = tabs.layoutInfo
+        val tab = layout.visibleItemsInfo.find { it.index == pane.ordinal }
+        if (tab == null || tab.offset < 0 || tab.offset + tab.size > layout.viewportEndOffset - layout.afterContentPadding)
+            tabs.scrollToItem(pane.ordinal)
+    }
     Column {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(horizontal = 16.dp)) {
+        LazyRow(state = tabs, horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+            contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.xs)) {
             items(Pane.entries) { p ->
                 OcFilterChip(p == pane, { if (p != pane) select(p) }, { Text(tr(p.title) + if (p == Pane.Check) " · ${issues.size}" else "") })
             }
@@ -182,12 +190,15 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    StampField(tr(R.string.hub_now), at?.stamp, eras) { date = encodeStamp(it) }
-                    if (at != null) FlowRow {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    StampField(tr(R.string.hub_now), at?.stamp, eras) {
+                        date = encodeStamp(it)
+                        if (it == null) before = false
+                    }
+                    if (at != null) Actions {
                         OcFilterChip(before, { before = true }, { Text(tr(R.string.hub_before)) })
                         OcFilterChip(!before, { before = false }, { Text(tr(R.string.hub_after)) })
-                        TextButton(tr(R.string.hub_base), { date = "base"; before = false })
+                        TextButton(tr(R.string.hub_resume), { date = "base"; before = false })
                     }
                     if (pane == Pane.Overview) Hint(tr(R.string.hub_scope))
                     if (pane !in listOf(Pane.Check, Pane.AI))
@@ -423,8 +434,7 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
                     }
                 }
                 Pane.Check -> {
-                    if (at != null) item { TextButton(tr(R.string.hub_base), { date = "base"; before = false }) }
-                    else if (issues.isEmpty()) emptyHub()
+                    if (at == null && issues.isEmpty()) emptyHub()
                     if (at == null) items(issues) { (issue,id) ->
                         val n = index.notes.firstOrNull { it.id == id }
                         HubCard(tr(issue.word), n?.label ?: index.entries[id]?.title ?: index.events[id]?.title ?: index.articles[id]?.title.orEmpty()) {
