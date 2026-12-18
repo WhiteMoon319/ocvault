@@ -327,7 +327,7 @@ fun ProfileScreen(
                         }
                     },
                     icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                    text = { Text(tr(R.string.prof_new), style = MaterialTheme.typography.titleSmall) },
+                    text = { Text(tr(R.string.prof_new)) },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 )
@@ -451,7 +451,7 @@ fun ProfileScreen(
                     .fillMaxWidth()
                     .padding(horizontal = Spacing.listHorizontal),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
                 /* ── 时刻 ── */
                 Box {
@@ -589,7 +589,7 @@ fun ProfileScreen(
                  * 现在整块连续，只有 0.5dp 的分隔线，滚动时也不会每帧重算
                  * 十几张卡片的圆角与裁剪。
                  */
-                LazyColumn(contentPadding = PaddingValues(bottom = Spacing.fabClearance)) {
+                LazyColumn(contentPadding = PaddingValues(bottom = barInset + Spacing.fabClearance)) {
                     itemsIndexed(shown, key = { _, oc -> oc.id }) { index, oc ->
                         OcRow(
                             oc = oc,

@@ -149,7 +149,7 @@ fun ProjectScreen(
             OcExtendedFab(
                 onClick = { showCreate = true },
                 icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = { Text(tr(R.string.proj_new), style = MaterialTheme.typography.titleSmall) },
+                text = { Text(tr(R.string.proj_new)) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             )
@@ -163,7 +163,7 @@ fun ProjectScreen(
                 end = pad.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
             )
             .fillMaxSize(),
-            contentPadding = PaddingValues(bottom = Spacing.fabClearance),
+            contentPadding = PaddingValues(bottom = barInset + Spacing.fabClearance),
         ) {
             items(projects, key = { it.id }) { p ->
                 ProjectCard(
