@@ -1,6 +1,6 @@
 package com.whitemoon319.ocvault.ui.world
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,11 +15,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.ui.platform.LocalDensity
+import com.whitemoon319.ocvault.ui.design.OcDropdownMenu
+import com.whitemoon319.ocvault.ui.design.OcDropdownMenuItem
+import com.whitemoon319.ocvault.ui.design.TextButton
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -36,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,7 +68,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
  * 需要「同时看到上下文」，跳进跳出会丢失位置感。
  */
 @Composable
-fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit, onHub: (String) -> Unit) {
+fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit, onHub: (String, String) -> Unit) {
     val worlds by vm.worlds.collectAsStateWithLifecycle()
     val project by vm.currentProject.collectAsStateWithLifecycle()
 
@@ -81,7 +85,7 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit, onHub: (String) ->
     }
     var showDetached by remember(pid) { mutableStateOf(false) }
     val blocked = tr(R.string.hub_move_blocked)
-    var toggled by remember(project?.id) { mutableStateOf(emptySet<String>()) }
+    var toggled by rememberSaveable(project?.id) { mutableStateOf(emptySet<String>()) }
     var creating by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf<WorldEntry?>(null) }
     val openSet = remember(tree, toggled) { (tree.roots - toggled) + (toggled - tree.roots) }
@@ -127,7 +131,7 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit, onHub: (String) ->
                     }
                 },
                 icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = { Text(tr(R.string.world_new), style = MaterialTheme.typography.titleSmall) },
+                text = { Text(tr(R.string.world_new)) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
             )
@@ -154,23 +158,22 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit, onHub: (String) ->
             }
         } else {
             LazyColumn(
-                modifier = Modifier
-            .padding(
-                start = pad.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
-                top = pad.calculateTopPadding(),
-                end = pad.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
-            )
-            .fillMaxSize(),
+                modifier = Modifier.padding(
+                    start = pad.calculateStartPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
+                    top = pad.calculateTopPadding(),
+                    end = pad.calculateEndPadding(androidx.compose.ui.platform.LocalLayoutDirection.current),
+                ).fillMaxSize(),
                 contentPadding = PaddingValues(
-                    start = Spacing.lg,
-                    end = Spacing.lg,
-                    bottom = Spacing.fabClearance,
+                    start = Spacing.listHorizontal,
+                    end = Spacing.listHorizontal,
+                    top = Spacing.sm,
+                    bottom = barInset + Spacing.fabClearance,
                 ),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(Spacing.listItemVertical),
             ) {
                 if (detached.isNotEmpty() || lostNotes.isNotEmpty()) {
                     item {
-                        com.whitemoon319.ocvault.ui.design.TextButton(
+                        TextButton(
                             tr(R.string.hub_detached, detached.size + lostNotes.size),
                             { showDetached = !showDetached })
                     }
@@ -215,7 +218,7 @@ fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit, onHub: (String) ->
                             vm.createWorld(e.id, "", ::openCreated)
                         },
                         onMove = { moving = e },
-                        onHub = if (row.depth == 0) ({ onHub(e.id) }) else null,
+                        onHub = tree.rootById[e.id]?.let { root -> { onHub(root, e.id) } },
                     )
                 }
             }
@@ -252,85 +255,71 @@ private fun WorldRow(
     allowChild: Boolean = true,
     onHub: (() -> Unit)? = null,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = (depth.coerceAtMost(4) * 16).dp)
-            .clip(MaterialTheme.shapes.small)
-            .clickable { onClick() }
-            .padding(vertical = Spacing.sm, horizontal = Spacing.tight),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // 展开箭头 / 占位，保证同一层的文字左边缘对齐
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+    var menu by remember(entry.id) { mutableStateOf(false) }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = (depth.coerceAtMost(4) * 12).dp)) {
+        // 深层缩进、窄屏或大字号时，工作台换到标题下方，给条目名称留出空间。
+        val compact = maxWidth / LocalDensity.current.fontScale < 312.dp
+        Row(
+            modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small)
+                .clickable(onClick = onClick).padding(vertical = Spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        ) {
             if (hasChild) {
-                Icon(
-                    if (expanded) Icons.Outlined.ExpandMore else Icons.Outlined.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clickable { onToggle() },
-                )
+                IconButton(onClick = onToggle, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        if (expanded) Icons.Outlined.ExpandMore else Icons.Outlined.ChevronRight,
+                        contentDescription = tr(if (expanded) R.string.world_collapse else R.string.world_expand),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             } else {
-                Box(
-                    Modifier
-                        .size(4.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
-                )
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(5.dp).clip(CircleShape).background(MaterialTheme.colorScheme.outline))
+                }
             }
-        }
-
-        Spacer(Modifier.width(Spacing.xs))
-
-        Text(
-            entry.category,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .clip(MaterialTheme.shapes.extraSmall)
-                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f))
-                .padding(horizontal = 5.dp, vertical = 1.dp),
-        )
-
-        Spacer(Modifier.width(Spacing.sm))
-
-        Text(
-            text = entry.title.ifBlank { tr(R.string.ed_untitled) },
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = if (depth == 0) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-
-        if (onHub != null) com.whitemoon319.ocvault.ui.design.TextButton(tr(R.string.hub_open), onHub)
-        else if (entry.linkedOcIds.isNotEmpty()) {
-            Text(
-                tr(R.string.world_linked_n, entry.linkedOcIds.size),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.outline,
-            )
-            Spacer(Modifier.width(Spacing.tight))
-        }
-
-        IconButton(onClick = onMove, modifier = Modifier.size(32.dp)) {
-            Icon(
-                Icons.Outlined.SwapVert,
-                contentDescription = tr(R.string.world_parent_pick),
-                tint = MaterialTheme.colorScheme.outline,
-                modifier = Modifier.size(18.dp),
-            )
-        }
-
-        if (allowChild) IconButton(onClick = onAddChild, modifier = Modifier.size(32.dp)) {
-            Icon(
-                Icons.Outlined.Add,
-                contentDescription = tr(R.string.world_new_child),
-                tint = MaterialTheme.colorScheme.outline,
-                modifier = Modifier.size(18.dp),
-            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Text(
+                    text = entry.title.ifBlank { tr(R.string.ed_untitled) },
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (depth == 0) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val details = listOfNotNull(
+                    entry.category.takeIf { it.isNotBlank() },
+                    if (entry.linkedOcIds.isNotEmpty()) tr(R.string.world_linked_n, entry.linkedOcIds.size) else null,
+                )
+                if (details.isNotEmpty()) Text(
+                    details.joinToString(" · "), style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+                if (compact && onHub != null) TextButton(tr(R.string.hub_open), onHub)
+            }
+            if (!compact && onHub != null) TextButton(tr(R.string.hub_open), onHub)
+            if (allowChild) {
+                Box {
+                    IconButton(onClick = { menu = true }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Outlined.MoreVert, contentDescription = tr(R.string.proj_more_cd))
+                    }
+                    OcDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        OcDropdownMenuItem(
+                            text = { Text(tr(R.string.world_new_child)) },
+                            leadingIcon = { Icon(Icons.Outlined.Add, null) },
+                            onClick = { menu = false; onAddChild() },
+                        )
+                        OcDropdownMenuItem(
+                            text = { Text(tr(R.string.world_parent_pick)) },
+                            leadingIcon = { Icon(Icons.Outlined.SwapVert, null) },
+                            onClick = { menu = false; onMove() },
+                        )
+                    }
+                }
+            } else {
+                IconButton(onClick = onMove, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Outlined.SwapVert, contentDescription = tr(R.string.world_parent_pick))
+                }
+            }
         }
     }
 }

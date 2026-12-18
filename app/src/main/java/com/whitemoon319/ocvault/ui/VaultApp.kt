@@ -93,6 +93,7 @@ import com.whitemoon319.ocvault.ui.timeline.TimelineScreen
 import com.whitemoon319.ocvault.ui.settings.WallpaperSettingsScreen
 import com.whitemoon319.ocvault.ui.world.WorldEditScreen
 import com.whitemoon319.ocvault.ui.world.WorldScreen
+import com.whitemoon319.ocvault.ui.world.worldHubRoute
 import com.whitemoon319.ocvault.ui.theme.LocalOpaqueColorScheme
 
 private val toolArgument = listOf(navArgument("tool") {
@@ -715,7 +716,7 @@ fun VaultApp(
                     WorldScreen(
                         vm = vm,
                         onOpen = { nav.navigate("world/$it") },
-                        onHub = { nav.navigate("world-hub/$it/$it") },
+                        onHub = { root, focus -> nav.navigate(worldHubRoute(root, focus)) },
                     )
                 }
                 composable("world-hub/{root}/{focus}?at={at}", arguments = listOf(navArgument("at") {
@@ -728,7 +729,7 @@ fun VaultApp(
                 }
                 composable("world/{id}") { back ->
                     WorldEditScreen(
-                        onHub = { root, focus -> nav.navigate("world-hub/$root/$focus") },
+                        onHub = { root, focus -> nav.navigate(worldHubRoute(root, focus)) },
                         vm = vm,
                         id = back.arguments?.getString("id").orEmpty(),
                         onBack = { nav.popBackStack() },

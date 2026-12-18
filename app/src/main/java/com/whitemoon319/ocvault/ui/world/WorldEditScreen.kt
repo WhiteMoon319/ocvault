@@ -352,6 +352,13 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                 )
             }
 
+            if (root != null) item {
+                val label = if (id == root) tr(R.string.hub_open)
+                    else tr(R.string.hub_open) + " · " + tr(R.string.hub_links)
+                // Wait for moves to reach the tree before routing to the owning world.
+                TextButton(label, { persistDraft(entry); onHub(root, id) },
+                    enabled = worlds.firstOrNull { it.id == id }?.parentId == entry.parentId)
+            }
             item {
                 TextField(
                     value = entry.category,
@@ -452,9 +459,6 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                     val tags = value.split('、', ',', '，').map(String::trim).filter(String::isNotBlank).distinct()
                     if (tags != entry.tags) draft = entry.copy(tags = tags)
                 }, Modifier.fillMaxWidth(), label = tr(R.string.hub_tags), singleLine = true)
-            }
-            if (root != null) item {
-                TextButton(tr(R.string.hub_related), { persistDraft(entry); onHub(root, id) })
             }
             worldSections(entry, atStamp == null, timeline, vm, root, templates) { draft = it }
             item {
