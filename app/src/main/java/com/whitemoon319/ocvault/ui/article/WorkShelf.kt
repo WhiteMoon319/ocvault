@@ -80,7 +80,7 @@ internal fun WorkShelf(
             )
         },
     ) { pad ->
-        Column(Modifier.fillMaxSize().padding(pad)) {
+        Column(Modifier.fillMaxSize().padding(pad).imePadding()) {
             if (searching) {
                 val focus = remember { androidx.compose.ui.focus.FocusRequester() }
                 LaunchedEffect(focus) { focus.requestFocus() }
@@ -91,8 +91,9 @@ internal fun WorkShelf(
                     })
             }
             LazyColumn(Modifier.fillMaxSize().weight(1f),
-                contentPadding = PaddingValues(start = Spacing.lg, end = Spacing.lg, bottom = bottom + Spacing.fabClearance),
-                verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                contentPadding = PaddingValues(start = Spacing.listHorizontal, end = Spacing.listHorizontal,
+                    top = Spacing.sm, bottom = bottom + Spacing.fabClearance),
+                verticalArrangement = Arrangement.spacedBy(Spacing.listItemVertical)) {
                 if (logs.isNotEmpty()) item { WritingSummary(logs) { stats = true } }
                 if (query.isNotBlank()) {
                     val books = project.works.filter {
@@ -103,7 +104,8 @@ internal fun WorkShelf(
                     }
                     if (hits.isEmpty() && books.isEmpty()) item { WorkEmpty(R.string.art_no_match, icon = Icons.Outlined.SearchOff) }
                     items(hits, key = { it.id }) { a ->
-                        Column(Modifier.fillMaxWidth().clickable { onOpen(a.id) }.padding(vertical = Spacing.sm)) {
+                        Column(Modifier.fillMaxWidth().clickable { onOpen(a.id) }.padding(vertical = Spacing.listItemVertical),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                             Text(a.pathIn(project).ifBlank { tr(R.string.chapter_independent) },
                                 style = MaterialTheme.typography.labelMedium)
                             Text(a.title.ifBlank { tr(R.string.art_untitled) }, style = MaterialTheme.typography.titleMedium)

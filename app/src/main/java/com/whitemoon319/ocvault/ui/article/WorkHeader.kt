@@ -61,10 +61,11 @@ internal fun WorkHeader(
             }
             if (!missing) IconButton(add, Modifier.size(48.dp)) {
                 Icon(Icons.Outlined.Add, tr(if (!hasWork && (tab == WorkTab.Cast || tab == WorkTab.Plot)) R.string.chapter_new else tab.action), tint = colors.primary)
-            }
+            } else Spacer(Modifier.size(48.dp))
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup()) {
+            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                 WorkTab.entries.forEach { item ->
                     if (missing && item != WorkTab.Chapters || item == WorkTab.Clues && !hasWork) return@forEach
                     val active = item == tab
