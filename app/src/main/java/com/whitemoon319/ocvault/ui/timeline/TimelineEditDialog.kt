@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowDropDown
 import androidx.compose.material.icons.outlined.Close
 import com.whitemoon319.ocvault.ui.design.OcDialog
+import com.whitemoon319.ocvault.ui.design.LinearProgressIndicator
 import com.whitemoon319.ocvault.ui.design.OcAssistChip
 import com.whitemoon319.ocvault.ui.design.OcDropdownMenu
 import com.whitemoon319.ocvault.ui.design.OcDropdownMenuItem
@@ -123,7 +124,7 @@ internal fun TimelineEditDialog(
             Text(if (initial.title.isBlank()) tr(R.string.tl_add) else initial.title)
         },
         text = {
-            if (saving) androidx.compose.material3.LinearProgressIndicator() else Column(
+            if (saving) LinearProgressIndicator() else Column(
                 Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
@@ -303,11 +304,11 @@ TextField(
             })
         },
         dismissButton = {
-            Row {
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 if (onDelete != null) {
                     TextButton(tr(R.string.tl_delete), enabled = !saving, onClick = onDelete)
                 }
-                TextButton(tr(R.string.tl_cancel), onClick = close)
+                TextButton(tr(R.string.tl_cancel), enabled = !saving, onClick = close)
             }
         },
     )

@@ -195,7 +195,7 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    start = 20.dp, end = 20.dp, top = 8.dp,
+                    start = Spacing.listHorizontal, end = Spacing.listHorizontal, top = Spacing.sm,
                     bottom = 32.dp + com.whitemoon319.ocvault.ui.components.LocalFloatingBarInset.current,
                 ),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md),
@@ -479,9 +479,11 @@ private fun EventCard(
              * 不放正文摘要 —— 时间轴是「看全局」的地方，把正文塞进来会让每张
              * 事件卡拉成三屏，一眼扫不出这条线上发生过什么。
              */
-            com.whitemoon319.ocvault.ui.world.BacklinkRows(hubIndex, event.id, event.stamp,
-                event.overrides.keys.toList() + articles.flatMap { it.linkedWorldIds }, onHub)
-            TextButton(tr(R.string.chapter_write_event), onClick = { onWrite(event) })
+            Column(Modifier.padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                com.whitemoon319.ocvault.ui.world.BacklinkRows(hubIndex, event.id, event.stamp,
+                    event.overrides.keys.toList() + articles.flatMap { it.linkedWorldIds }, onHub)
+                TextButton(tr(R.string.chapter_write_event), onClick = { onWrite(event) })
+            }
             if (articles.isNotEmpty()) {
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.surfaceVariant,
@@ -562,11 +564,7 @@ private fun EraDialog(
                 }
                 if (deleting) return@Column
                 if (editing == null) {
-                    androidx.compose.material3.TextButton(onClick = { editing = Era(id = newId()) }) {
-                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(Spacing.tight))
-                        Text(tr(R.string.tl_eras))
-                    }
+                    TextButton("+ " + tr(R.string.tl_eras), onClick = { editing = Era(id = newId()) })
                 } else {
                     val draft = editing!!
                     var name by remember(draft.id) { mutableStateOf(draft.name) }
