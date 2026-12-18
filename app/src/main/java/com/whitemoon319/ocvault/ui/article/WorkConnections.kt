@@ -1,7 +1,7 @@
 package com.whitemoon319.ocvault.ui.article
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -113,7 +113,7 @@ internal fun WorkConnections(
                 }.padding(horizontal = Spacing.listHorizontal, vertical = Spacing.md),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
                     if (oc != null) OcAvatar(oc, size = 40.dp)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
                         if (event != null) Text(TimelineMath.timelineStampLabel(timeline.eras, event.stamp),
                             color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
                         Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -131,23 +131,26 @@ internal fun WorkConnections(
             }
             if (active) {
                 item(key = "actions-$id") {
-                    if (event != null) {
-                        val description = listOf(event.action, event.note).filter { it.isNotBlank() }.joinToString("\n")
-                        if (description.isNotBlank()) WorkCaption(description)
-                        Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = Spacing.md)) {
-                            event.actorIds.mapNotNull { byOc[it] }.forEach { person ->
-                                TextButton(person.name.ifBlank { tr(R.string.ed_untitled) }, onClick = { onOc(person.id) })
+                    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.listHorizontal, vertical = Spacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        if (event != null) {
+                            val description = listOf(event.action, event.note).filter { it.isNotBlank() }.joinToString("\n")
+                            if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodyMedium)
+                            if (event.actorIds.any { it in byOc }) Actions {
+                                event.actorIds.mapNotNull { byOc[it] }.forEach { person ->
+                                    TextButton(person.name.ifBlank { tr(R.string.ed_untitled) }, onClick = { onOc(person.id) })
+                                }
                             }
                         }
-                    }
-                    Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = Spacing.sm)) {
-                        if (oc != null) TextButton(tr(R.string.work_profile), onClick = { onOc(id) })
-                        if (event != null) TextButton(tr(R.string.work_modify_event), onClick = { eventDraft = event to false })
-                        if (oc != null || event != null) {
-                            TextButton(tr(R.string.chapter_new), onClick = { begin(id) })
-                            if (chapters.isNotEmpty()) TextButton(tr(R.string.work_attach), onClick = { connect = id })
+                        Actions {
+                            if (oc != null) TextButton(tr(R.string.work_profile), onClick = { onOc(id) })
+                            if (event != null) TextButton(tr(R.string.work_modify_event), onClick = { eventDraft = event to false })
+                            if (oc != null || event != null) {
+                                TextButton(tr(R.string.chapter_new), onClick = { begin(id) })
+                                if (chapters.isNotEmpty()) TextButton(tr(R.string.work_attach), onClick = { connect = id })
+                            }
+                            if (id in pinned) TextButton(tr(R.string.work_unpin), onClick = { include(id, false) })
                         }
-                        if (id in pinned) TextButton(tr(R.string.work_unpin), onClick = { include(id, false) })
                     }
                 }
                 if (!plot && related.isNotEmpty()) item { WorkCaption(tr(R.string.chapter_chronology_hint)) }
