@@ -258,7 +258,7 @@ fun QuizScreen(vm: VaultViewModel, onBack: () -> Unit) {
                 }
                 if (unfinished.isNotEmpty()) {
                     item {
-                        Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             Text(tr(R.string.quiz_drafts), style = MaterialTheme.typography.labelMedium)
                             unfinished.forEach { key ->
                                 OcTextButtonEx(key.generated!!.text.take(50) + " · " + drafts[key].take(24), {

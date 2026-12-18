@@ -198,7 +198,7 @@ internal fun TargetPicker(vm: VaultViewModel, tool: AiTool, close: () -> Unit, o
 private fun ToolGroup(title: Int, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         SectionTitle(tr(title))
-        Card(Modifier.fillMaxWidth()) { Column(content = content) }
+        Card(Modifier.fillMaxWidth()) { Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm), content = content) }
     }
 }
 
