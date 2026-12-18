@@ -151,7 +151,7 @@ internal fun ChapterDialog(
                     timeline.events.count { it.stamp == draft.stamp } > 1) {
                     Text(tr(R.string.chapter_same_day), style = MaterialTheme.typography.bodySmall)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
                     Text(chapterTime(draft, timeline, links), color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f).clickable(enabled = ready && !saving) { pick = "event" }
                             .padding(vertical = Spacing.sm))
@@ -159,7 +159,7 @@ internal fun ChapterDialog(
                         TextButton(tr(R.string.stamp_clear), enabled = !saving, onClick = { draft = draft.atEvent(null) })
                     }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
                     Text(tr(R.string.art_linked_n, draft.linkedOcIds.size), modifier = Modifier.weight(1f))
                     TextButton(tr(R.string.chapter_add_cast), enabled = !saving, onClick = { pick = "cast" })
                 }

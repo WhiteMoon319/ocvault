@@ -43,13 +43,15 @@ internal fun ChapterSearch(
     val tags = remember(articles) { articles.flatMap { it.allTags }.distinct().sorted() }
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(focus) { focus.requestFocus() }
-    Row(Modifier.padding(start = Spacing.lg, top = Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.padding(horizontal = Spacing.listHorizontal, vertical = Spacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
         TextField(query, { change(it, category, tag) }, Modifier.weight(1f).focusRequester(focus), singleLine = true,
             label = tr(R.string.work_search), useLabelAsPlaceholder = true)
         IconButton(close) { Icon(Icons.Outlined.Close, tr(R.string.label_close)) }
     }
     if (cats.size > 1 || tags.isNotEmpty() || category != null || tag != null) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = Spacing.lg),
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+            .padding(start = Spacing.listHorizontal, end = Spacing.listHorizontal, bottom = Spacing.sm),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             OcFilterChip(category == null && tag == null, { change(query, null, null) },
                 label = { Text(tr(R.string.art_all_cats)) })
@@ -117,7 +119,7 @@ internal fun WorkChapters(
             } }
             item { InlineAdd(R.string.work_new_volume, false, manage) }
             if (chapters.size > 1 && !reverse) item {
-                Text(tr(R.string.art_drag_hint), Modifier.padding(start = Spacing.listHorizontal, top = Spacing.md),
+                Text(tr(R.string.art_drag_hint), Modifier.padding(start = Spacing.listHorizontal, end = Spacing.listHorizontal, top = Spacing.md),
                     color = MaterialTheme.colorScheme.outline, style = MaterialTheme.typography.labelSmall)
             }
         }

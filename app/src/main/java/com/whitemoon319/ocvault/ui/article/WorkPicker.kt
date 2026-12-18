@@ -67,11 +67,11 @@ internal fun WorkPicker(
         name.contains(query.trim(), true) || details[id]?.contains(query.trim(), true) == true
     }
     OcDialog(onDismissRequest = dismiss, title = { Text(tr(label)) }, text = {
-        Column {
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             if (extra != null) TextButton(tr(extra), onClick = create)
             if (options.isNotEmpty() || query.isNotEmpty()) TextField(query, { query = it }, Modifier.fillMaxWidth(),
                 label = tr(R.string.work_pick_search), singleLine = true, useLabelAsPlaceholder = true)
-            LazyColumn(Modifier.heightIn(max = 340.dp)) {
+            LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 340.dp)) {
                 if (filtered.isEmpty()) item { WorkEmpty(R.string.work_pick_none, icon = Icons.Outlined.SearchOff) }
                 items(filtered, key = { it.first }) { (id, name) ->
                     val on = checked?.contains(id) == true

@@ -88,7 +88,7 @@ internal fun WorkOutlines(
             LaunchedEffect(Unit) { dismiss(); if (work != null) note = work to WorkPlan() }
         } else OcDialog(onDismissRequest = ::dismiss, title = { Text(tr(R.string.work_add_plan)) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     types.forEach { label ->
                         Text(tr(label), Modifier.fillMaxWidth().clickable {
                             dismiss()
@@ -116,7 +116,7 @@ internal fun WorkOutlines(
         val exit = guardedExit(text != original.outline, dialogs.saving.value) { summary = null }
         OcDialog(onDismissRequest = exit, title = { Text(tr(R.string.work_plan)) },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     TextField(text, { text = it }, Modifier.fillMaxWidth(), enabled = !saving, minLines = 5, maxLines = 12)
                     if (work != null && changed) ReviewChange(work.outline, saving) { summary = work }
                 }
@@ -229,7 +229,7 @@ private fun ReferenceField(
     label: Int, choices: List<Pair<String, String>>, value: String?, select: (String?) -> Unit,
 ) {
     var picking by remember { mutableStateOf(false) }
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = Alignment.CenterVertically) {
         val current = if (value == null) null else choices.firstOrNull { it.first == value }?.second ?: tr(R.string.work_gone)
         Text(listOfNotNull(tr(label), current).joinToString(" · "), Modifier.weight(1f)
             .clickable { picking = true }.padding(vertical = Spacing.md), color = MaterialTheme.colorScheme.primary)
