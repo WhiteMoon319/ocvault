@@ -69,7 +69,7 @@ internal fun ImportAttachment(vm: VaultViewModel, root: WorldEntry, owner: Strin
             busy = false
         }
     }
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         TextButton(tr(if (busy) R.string.slice_loading else R.string.hub_attach), {
             pending = owner
             launcher.launch(arrayOf("*/*"))
@@ -116,7 +116,7 @@ internal fun AttachmentCard(vm: VaultViewModel, f: WorldFile, title: String, ava
         }
         if (failed) Hint(tr(R.string.hub_file_failed))
         if (busy) Hint(tr(R.string.slice_loading))
-        FlowRow {
+        Actions {
             if (f.pdf) TextButton(tr(R.string.hub_pdf), {
                 execute {
                     val tmp = File.createTempFile("world-", ".pdf", ctx.cacheDir)
@@ -171,10 +171,10 @@ private fun PdfPage(file: File, name: String, close: () -> Unit) {
     }
     OcDialog(onDismissRequest = close, title = { Text(name, maxLines = 1) },
         text = {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 bitmap?.let { Image(it.asImageBitmap(), name, Modifier.fillMaxWidth().heightIn(max = 360.dp)) }
                     ?: Hint(tr(if (failed) R.string.hub_file_failed else R.string.slice_loading))
-                if (count > 0) Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                if (count > 0) Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     TextButton("‹", { page-- }, enabled = page > 0 && (bitmap != null || failed))
                     Text("${page+1} / $count")
                     TextButton("›", { page++ }, enabled = page+1 < count && (bitmap != null || failed))

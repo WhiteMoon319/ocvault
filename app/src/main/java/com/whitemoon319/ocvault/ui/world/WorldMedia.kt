@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.GalleryStore
 import com.whitemoon319.ocvault.data.model.*
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.design.TextButton
 import com.whitemoon319.ocvault.ui.roleplay.Hint
 import com.whitemoon319.ocvault.ui.text.tr
@@ -51,7 +52,7 @@ internal fun AddPicture(index: WorldIndex, focus: String?, open: (WorldNote) -> 
                 kind = NoteKind.Summary, label = label, image = image))
         }
     }
-    Column {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         TextButton(label, { pick.launch("image/*") })
         Hint(tr(R.string.hub_image_hint))
     }
