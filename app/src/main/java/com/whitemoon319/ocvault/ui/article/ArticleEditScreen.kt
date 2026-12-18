@@ -304,7 +304,7 @@ fun ArticleEditScreen(
             confirmButton = {
                 TextButton(tr(R.string.art_copy), enabled = !copying, onClick = {
                     copying = true
-                    vm.duplicateArticle(id, copySuffix, snapshot = a) {
+                    vm.duplicateArticle(id, copySuffix, snapshot = a, onFailure = { copying = false; failed() }) {
                         vm.forgetArticleDraft(id)
                         android.widget.Toast.makeText(app, recoveryText, android.widget.Toast.LENGTH_LONG).show()
                         onBack()
@@ -641,7 +641,7 @@ fun ArticleEditScreen(
             onChange = { draft = it },
             onDuplicate = {
                 showInfo = false
-                vm.duplicateArticle(id, copySuffix, snapshot = draft?.let { mentions.resolve(it) })
+                vm.duplicateArticle(id, copySuffix, snapshot = draft?.let { mentions.resolve(it) }, onFailure = failed)
             },
             worlds = worlds,
         )

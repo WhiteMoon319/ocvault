@@ -182,7 +182,7 @@ class VaultRepo(
         syncState.observe(uid).flowOn(Dispatchers.Default)
 
     suspend fun getArticle(id: String): Article? =
-        items.get(uid, id)?.takeIf { !it.deleted }?.let { decodeArticle(it) }
+        items.get(uid, id)?.takeIf { !it.deleted && it.kind == Kind.Article.wire }?.let { decodeArticle(it) }
 
     internal suspend fun editDirectory(projectId: String, edit: (Project) -> Project?): Boolean = db.withTransaction {
         if (conflicts.hasOpen(projectId)) return@withTransaction false
@@ -219,6 +219,16 @@ class VaultRepo(
         if (items.get(uid, draft.id) != null || !validLinks(draft)) return@withTransaction false
         saveArticle(atEndOfVolume(draft), countWords = false)
         true
+    }
+
+    // A recovery copy may contain dangling references. Preserve them for repair, but
+    // never create a chapter under a deleted project or overwrite an existing item.
+    internal suspend fun appendArticleCopy(draft: Article): Boolean = db.withTransaction {
+        val project = items.get(uid, draft.projectId)
+        if (project == null || project.deleted || project.kind != Kind.Project.wire ||
+            items.get(uid, draft.id) != null) return@withTransaction false
+        saveArticle(atEndOfVolume(draft), countWords = false)
+        getArticle(draft.id) != null
     }
 
     internal suspend fun changeVolume(projectId: String, from: String, to: String, workId: String?): Boolean = db.withTransaction {

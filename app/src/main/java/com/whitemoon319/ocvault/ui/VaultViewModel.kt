@@ -526,17 +526,18 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         id: String,
         suffix: String = "",
         snapshot: Article? = null,
+        onFailure: () -> Unit,
         onCreated: (String) -> Unit = {},
     ) {
         scope.launch {
-            val src = snapshot?.takeIf { it.id == id } ?: repo.getArticle(id) ?: return@launch
+            val src = snapshot?.takeIf { it.id == id } ?: repo.getArticle(id) ?: return@launch onFailure()
             val copy = src.copy(
                 id = newId(),
                 title = (src.title + suffix).ifBlank { suffix },
                 updatedAt = nowMs(),
             )
-            repo.saveArticle(copy, countWords = false)
-            onCreated(copy.id)
+            if (src.projectId == _currentProjectId.value && repo.appendArticleCopy(copy)) onCreated(copy.id)
+            else onFailure()
         }
     }
 
