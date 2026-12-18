@@ -13,7 +13,7 @@
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3F6B58?style=flat-square" alt="MIT 许可证"></a>
 </p>
 
-<p><a href="https://github.com/WhiteMoon319/ocvault/releases/tag/v2.2.0"><strong>下载 v2.2.0</strong></a> · <a href="#安装与升级">安装与升级</a> · <a href="#数据与备份">数据与备份</a> · <a href="docs/DEVELOPING.md">参与开发</a></p>
+<p><a href="https://github.com/WhiteMoon319/ocvault/releases/tag/v2.2.1"><strong>下载 v2.2.1</strong></a> · <a href="#安装与升级">安装与升级</a> · <a href="#数据与备份">数据与备份</a> · <a href="docs/DEVELOPING.md">参与开发</a></p>
 
 <p><sub>函绵邈于尺素，吐滂沛乎寸心。—— 陆机《文赋》</sub></p>
 
@@ -21,7 +21,7 @@
 
 ## 当前版本
 
-**尺素寸心 2.2.0** 新增[世界工作台](docs/WORLD.md)。写一个国家时，可以分开记录政治、经济和文化。选中迁都当日，比较事件前后的设定，再从人物页查看谁已经得知消息。详见[更新日志](CHANGELOG.md)。
+**尺素寸心 2.2.1** 支持从子条目直接进入[世界工作台](docs/WORLD.md)管理关系。切换标签后仍保留所选条目。本版还修复了章节排序、分卷管理和旧稿同步问题，调整了按钮间距与窄屏布局。详见[更新日志](CHANGELOG.md)。
 
 ## 从一封信开始
 
@@ -151,7 +151,7 @@
 
 ## 安装与升级
 
-- **正式版**适用于 Android 8.0（API 26）及以上。在 [v2.2.0 发布页](https://github.com/WhiteMoon319/ocvault/releases/tag/v2.2.0) 的 Assets 中下载 `chisu-2.2.0.apk`，按系统提示安装。
+- **正式版**适用于 Android 8.0（API 26）及以上。在 [v2.2.1 发布页](https://github.com/WhiteMoon319/ocvault/releases/tag/v2.2.1) 的 Assets 中下载 `chisu-2.2.1.apk`，按系统提示安装。
 - **开发版**供尝鲜与测试。在 [dev 构建记录](https://github.com/WhiteMoon319/ocvault/actions/workflows/build-dev.yml) 中选择成功的构建，下载 `dev-apk-构建号` 并解压。它与正式版使用相同包名，可能覆盖现有安装或因签名不同无法安装。
 - **本地调试版**使用独立的 `.dbg` 包名和数据目录，适合与正式版并存。构建步骤见[开发指南](docs/DEVELOPING.md)。
 
@@ -159,7 +159,7 @@
 
 从 2.0 升级后，未编入作品的旧稿可在书架下方找到。原有世界条目的正文会保留，添加模板时只补充缺少的分区。
 
-**多设备用户请先将所有写入端升级到 2.2.0，再编辑世界分区。** 旧版通过 WebDAV 保存条目时可能覆盖新增分区。自建 OCService 也需升级才能同步世界资料与附件，暂不支持的记录会保留在本机等待同步。
+**多设备用户请先将所有写入端升级到 2.2.0 或更高版本，再编辑世界分区。** 旧版通过 WebDAV 保存条目时可能覆盖新增分区。自建 OCService 也需升级才能同步世界资料与附件，暂不支持的记录会保留在本机等待同步。
 
 ## 数据与备份
 
