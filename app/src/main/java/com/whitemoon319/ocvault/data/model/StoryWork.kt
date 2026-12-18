@@ -74,7 +74,9 @@ internal class WorkSources(work: StoryWork?, articles: List<Article>, timeline: 
 internal fun Project.work(id: String?): StoryWork? = works.firstOrNull { it.id == id }
 
 internal fun Project.directory(workId: String?, articles: List<Article>): List<Volume> {
-    val stored = if (workId == null) volumes else work(workId)?.volumes.orEmpty()
+    // Imported directories may contain duplicate/blank keys or untrimmed names.
+    val stored = (if (workId == null) volumes else work(workId)?.volumes.orEmpty())
+        .map { it.copy(name = it.name.trim()) }.filter { it.name.isNotEmpty() }.distinctBy { it.name }
     val names = stored.map { it.name }.toSet()
     val extra = articles.asSequence().filter { it.projectId == id && it.workId == workId }
         .map { it.book.trim() }.filter { it.isNotEmpty() && it !in names }

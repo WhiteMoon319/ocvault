@@ -3,6 +3,8 @@ package com.whitemoon319.ocvault.data.repo
 import com.whitemoon319.ocvault.data.model.Project
 import com.whitemoon319.ocvault.data.model.Volume
 import com.whitemoon319.ocvault.data.model.Article
+import com.whitemoon319.ocvault.data.model.StoryWork
+import com.whitemoon319.ocvault.data.model.directory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -35,5 +37,12 @@ class VolumeChangeTest {
         assertNull(checkedReorder(all, visible, listOf("a", "a")))
         assertNull(checkedReorder(all, visible, listOf("d", "a")))
         assertNull(checkedReorder(all, listOf(first, other), listOf("d", "a")))
+    }
+
+    @Test fun legacyVolumeNamesHaveOneStableListKey() {
+        val volumes = listOf(Volume(" 上 ", "简介"), Volume("上"), Volume(""), Volume("  "))
+        val project = Project("p", works = listOf(StoryWork("w", "书", volumes = volumes)))
+        assertEquals(listOf(Volume("上", "简介"), Volume("下")),
+            project.directory("w", all + third.copy(book = " 下 ")))
     }
 }
