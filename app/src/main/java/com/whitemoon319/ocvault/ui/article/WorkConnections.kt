@@ -49,7 +49,8 @@ internal fun WorkConnections(
     }
     var eventDraft by dialogs.event
     var connect by rememberSaveable { mutableStateOf<String?>(null) }
-    var pending by remember { mutableStateOf<Pair<Article, Article>?>(null) }
+    var pending by dialogs.attachment
+    var saving by dialogs.saving
     var pick by rememberSaveable { mutableStateOf(false) }
     val castChapters = remember(chronological) {
         chronological.flatMap { a -> a.linkedOcIds.map { it to a } }.groupBy({ it.first }, { it.second })
@@ -208,10 +209,10 @@ internal fun WorkConnections(
     pending?.let { (a, next) ->
         val ctx = androidx.compose.ui.platform.LocalContext.current
         val stale = tr(R.string.chapter_stale)
-        OcDialog(onDismissRequest = { pending = null },
+        OcDialog(onDismissRequest = { if (!saving) pending = null },
             title = { Text(tr(R.string.work_attach)) },
             text = {
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     Text(chapters.chapterOptions().toMap()[a.id] ?: tr(R.string.work_gone))
                     if (plot && (a.stamp != null || a.eventId != null)) {
                         Text(tr(R.string.work_replace, chapterTime(a, timeline, links)), color = MaterialTheme.colorScheme.error)
@@ -219,13 +220,16 @@ internal fun WorkConnections(
                     ChapterLinks(next, timeline, links, people.ocOptions().toMap())
                 }
             },
-            confirmButton = { TextButton(tr(R.string.action_save), onClick = {
+            confirmButton = { TextButton(tr(R.string.action_save), enabled = !saving, onClick = {
+                if (saving) return@TextButton
+                saving = true
                 vm.updateChapter(a, next) { ok ->
+                    saving = false
                     if (ok) pending = null
                     else android.widget.Toast.makeText(ctx, stale, android.widget.Toast.LENGTH_LONG).show()
                 }
             }) },
-            dismissButton = { TextButton(tr(R.string.cancel), onClick = { pending = null }) })
+            dismissButton = { TextButton(tr(R.string.cancel), enabled = !saving, onClick = { pending = null }) })
     }
     eventDraft?.let { (initial, creating) ->
         val failed = saveFailure()
