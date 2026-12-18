@@ -199,7 +199,7 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
                         s.notes.singleOrNull { it.cover }?.let { n -> n.image?.let { WorldPicture(it, n.label) } }
                         HubCard(heading.title, tr(R.string.hub_count, s.entries.size, s.cast.size, s.history.size)) {
                             Text(if (root.id in s.entries) heading.content else tr(R.string.hub_empty), maxLines = 6)
-                            FlowRow {
+                            Actions {
                                 TextButton(tr(R.string.hub_read), { open("world/${root.id}") })
                                 if (at == null) TextButton(tr(R.string.hub_new_entry), {
                                     vm.createWorld(root.id, "") { if (it != null) open("world/$it") }
@@ -231,7 +231,7 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
                     items(rows) { w ->
                         HubCard(w.title, listOfNotNull(s.entries[w.parentId]?.title, w.category).joinToString(" / ")) {
                             Text(w.describedText(), maxLines = 8)
-                            FlowRow {
+                            Actions {
                                 TextButton(tr(R.string.hub_read), { open("world/${w.id}") })
                                 TextButton(tr(R.string.hub_links), { select(Pane.Links, w.id) })
                                 TextButton(tr(R.string.hub_history), { select(Pane.History, w.id) })
@@ -245,7 +245,7 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
                     if (rows.isEmpty()) emptyHub()
                     items(rows) { oc ->
                         HubCard(oc.name, oc.role) {
-                            FlowRow {
+                            Actions {
                                 TextButton(tr(R.string.hub_person), { open("oc/${oc.id}") })
                                 TextButton(tr(R.string.hub_links), { select(Pane.Links, oc.id) })
                                 TextButton(tr(R.string.hub_history), { select(Pane.History, oc.id) })
@@ -273,7 +273,9 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
                         if (q.isEmpty()) item {
                             val start = chosen ?: root.id.takeIf { id -> s.adjacent[id].orEmpty().any { it.kind == NoteKind.Link } }
                                 ?: rows.firstOrNull()?.ownerId ?: root.id
-                            WorldNetwork(s, start) { select(Pane.Links, it) }
+                            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                                WorldNetwork(s, start) { select(Pane.Links, it) }
+                            }
                         }
                         val backlinks = if (chosen == null) emptyList() else
                             (index.articles[chosen]?.linkedWorldIds.orEmpty() +
@@ -303,7 +305,7 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
                                 TextButton(tr(R.string.hub_origin), { show = !show })
                                 if (show) n.evidence.forEach { Hint(it) }
                             }
-                            FlowRow {
+                            Actions {
                                 if (at == null) TextButton(tr(R.string.hub_manage), { edit = n to n })
                                 if (links) TextButton(tr(R.string.hub_explicit), { select(Pane.Links, n.ownerId) })
                                 TextButton(tr(R.string.hub_owners), { open("world/${n.ownerId}") })
@@ -341,7 +343,7 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
                         items(docs) { a ->
                             HubCard(a.title, a.category) {
                                 Text(a.body, maxLines = 3)
-                                FlowRow {
+                                Actions {
                                     TextButton(tr(R.string.hub_read), { open("article/${a.id}") })
                                     TextButton(tr(R.string.hub_related), { select(Pane.Links, a.id) })
                                 }
@@ -352,6 +354,8 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
                 Pane.History -> {
                     item {
                         StampField(tr(R.string.hub_compare), other?.stamp, eras) { comparison = encodeStamp(it) }
+                    }
+                    item {
                         TextButton(tr(R.string.label_timeline), { open("timeline") })
                     }
                     if (other != null) {
@@ -372,7 +376,7 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
                             val effects = s.effects[e.id].orEmpty().mapNotNull(s.eventNames::get)
                             if (causes.isNotEmpty()) Hint(tr(R.string.hub_cause) + " · " + causes.joinToString())
                             if (effects.isNotEmpty()) Hint(tr(R.string.hub_effect) + " · " + effects.joinToString())
-                            FlowRow {
+                            Actions {
                                 TextButton(tr(R.string.hub_after), { date = encodeStamp(e.stamp); before = false })
                                 TextButton(tr(R.string.hub_links), { select(Pane.Links, e.id) })
                                 e.overrides.keys.filter { it in index.ids }.forEach { id ->
@@ -411,7 +415,7 @@ private fun LazyListScope.emptyHub() = item { Hint(tr(R.string.hub_empty)) }
 @Composable
 internal fun HubCard(title: String, subtitle: String, body: @Composable ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow,
-        MaterialTheme.shapes.large).padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        MaterialTheme.shapes.large).padding(16.dp), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Text(title.ifBlank { tr(R.string.ed_untitled) }, style = MaterialTheme.typography.titleMedium)
         if (subtitle.isNotBlank()) Hint(subtitle)
         body()

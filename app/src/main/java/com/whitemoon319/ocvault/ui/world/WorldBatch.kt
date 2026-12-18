@@ -51,7 +51,7 @@ internal fun WorldBatch(vm: VaultViewModel, index: WorldIndex, packet: WorldPack
                             OcFilterChip(i in selected, { selected = if (i in selected) selected - i else selected + i },
                                 { Text(tr(R.string.hub_confirm)) })
                             if (i in selected) {
-                                FlowRow {
+                                Actions {
                                     listOf(ApprovalKind.Entry to R.string.hub_new_entry, ApprovalKind.Person to R.string.hub_new_oc,
                                         ApprovalKind.Event to R.string.hub_new_event, ApprovalKind.Link to R.string.hub_link,
                                         ApprovalKind.Fact to R.string.hub_fact).forEach { (type, res) ->
@@ -72,7 +72,7 @@ internal fun WorldBatch(vm: VaultViewModel, index: WorldIndex, packet: WorldPack
                                     HubPicker(tr(R.string.hub_owners),names.getValue(TargetKind.World) + created(ApprovalKind.Entry),d.owner) {
                                         update(d.copy(owner=requireNotNull(it)))
                                     }
-                                    FlowRow {
+                                    Actions {
                                         TargetKind.entries.forEach { kind ->
                                             OcFilterChip(kind==d.target,{ update(d.copy(target=kind,targetId=null)) },{ Text(tr(kind.word)) })
                                         }

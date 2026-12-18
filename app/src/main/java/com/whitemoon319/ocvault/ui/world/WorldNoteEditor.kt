@@ -74,7 +74,7 @@ internal fun HubPicker(label: String, options: Map<String,String>, value: String
     OpaqueTheme {
         OcDialog(onDismissRequest = { open = false }, title = { Text(label) },
             text = {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     TextField(query, { query = it }, Modifier.fillMaxWidth(), label = tr(R.string.hub_search), singleLine = true)
                     LazyColumn(Modifier.heightIn(max = 320.dp)) {
                         items(rows, key = { it.key }) { row ->
@@ -121,7 +121,7 @@ internal fun WorldNoteEditor(vm: VaultViewModel, index: WorldIndex, initial: Wor
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (failed) Text(tr(R.string.hub_changed), color = MaterialTheme.colorScheme.error)
                     if (deleting) { Text(n.label); return@Column }
-                    if (old == null && initial.image == null) FlowRow {
+                    if (old == null && initial.image == null) Actions {
                         NoteKind.entries.filter { save == null || it != NoteKind.Template }.forEach { type ->
                             OcFilterChip(type == n.kind, {
                                 if (type != n.kind) n = initial.copy(kind = type, label = n.label, text = n.text,
@@ -141,7 +141,7 @@ internal fun WorldNoteEditor(vm: VaultViewModel, index: WorldIndex, initial: Wor
                         }
                     }
                     if (n.kind == NoteKind.Link) {
-                        FlowRow {
+                        Actions {
                             TargetKind.entries.forEach { t ->
                                 OcFilterChip(n.target == t, { if (n.target != t) n = n.copy(target = t, targetId = null) },
                                     { Text(tr(t.word)) })
@@ -150,7 +150,7 @@ internal fun WorldNoteEditor(vm: VaultViewModel, index: WorldIndex, initial: Wor
                         val t = n.target ?: TargetKind.World
                         HubPicker(tr(R.string.hub_target), if (t == TargetKind.World) names.getValue(t) - n.ownerId
                             else names.getValue(t), n.targetId) { n = n.copy(target = t, targetId = it) }
-                        FlowRow {
+                        Actions {
                             listOf(R.string.hub_forward, R.string.hub_reverse, R.string.hub_mutual).forEachIndexed { i, res ->
                                 OcFilterChip(i == (if (n.reverse) 1 else if (n.mutual) 2 else 0),
                                     { n = n.copy(reverse = i == 1, mutual = i == 2) }, { Text(tr(res)) })

@@ -68,7 +68,7 @@ internal fun WorldAssistant(vm: VaultViewModel, s: WorldSnapshot) {
     DisposableEffect(reviewing, account, settings) { onDispose { job?.cancel() } }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (reviewing == null) {
-            FlowRow {
+            Actions {
                 listOf(WorldTask.Retrieve to R.string.hub_retrieve, WorldTask.Organize to R.string.hub_organize, WorldTask.Extract to R.string.hub_extract,
                     WorldTask.Check to R.string.hub_audit, WorldTask.Expand to R.string.hub_expand).forEach { (k, r) ->
                     OcFilterChip(task == k, { task = k }, { Text(tr(r)) })
@@ -78,7 +78,7 @@ internal fun WorldAssistant(vm: VaultViewModel, s: WorldSnapshot) {
             HubPicker(tr(R.string.hub_source), s.docs.associate { it.id to it.title }, article, true) { article = it }
             TextField(goal, { if (it.length <= 500) goal = it }, Modifier.fillMaxWidth(), minLines = 2, label = tr(R.string.hub_task))
             Hint(tr(R.string.hub_budget))
-            FlowRow {
+            Actions {
                 for (limit in listOf(4096,8192,16384)) OcFilterChip(limit == budget, { budget = limit },
                     { Text("${limit/1024} KiB") })
             }
