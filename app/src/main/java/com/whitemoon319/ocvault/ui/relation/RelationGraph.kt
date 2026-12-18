@@ -568,7 +568,7 @@ internal fun RelationScopeButton(
             .clickable { onClick() },
     ) {
         Row(
-            Modifier.padding(start = 18.dp, end = 14.dp, top = Spacing.snug, bottom = Spacing.snug),
+            Modifier.padding(horizontal = Spacing.listHorizontal, vertical = Spacing.listItemVertical),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
         ) {
