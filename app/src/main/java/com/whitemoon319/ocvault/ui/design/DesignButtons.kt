@@ -1,6 +1,11 @@
 package com.whitemoon319.ocvault.ui.design
 import com.whitemoon319.ocvault.ui.theme.Alphas
 import com.whitemoon319.ocvault.ui.theme.Radius
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -228,4 +233,11 @@ fun IconButton(
             content = content,
         )
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun Actions(content: @Composable () -> Unit) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(Spacing.sm)) { content() }
 }

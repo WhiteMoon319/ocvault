@@ -306,13 +306,6 @@ internal fun Entry(title: String, body: String) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun Actions(content: @Composable () -> Unit) {
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-        verticalArrangement = Arrangement.spacedBy(Spacing.xs)) { content() }
-}
-
 @Composable
 internal fun Hint(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -83,7 +83,7 @@ fun OcDialog(
                     FlowRow(
                         modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
                         horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                     ) {
                         dismissButton?.invoke()
                         confirmButton()
