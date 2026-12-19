@@ -129,6 +129,7 @@ android {
         minSdk = 26
         /* Android 16。从 34 提到 36 是有意的：停在 34 等于对 15 / 16 的行为变更不表态 */
         targetSdk = 36
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         /*
          * versionCode 走 git 提交数，可以用 -PversionCode=N 手工覆盖
          * （打 zip 分发包、.git 缺失时用得上）。
@@ -298,9 +299,18 @@ dependencies {
     implementation("com.google.android.material:material:1.12.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     // 单元测试。纯 JVM 跑、不需要设备 —— 这个项目最缺的就是「不靠用户手动编译也能验证」
     // 的那条通路，所以先从纯函数（裁剪数学）开始覆盖。
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation(platform("androidx.compose:compose-bom:2026.06.00"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    // Android 17 移除了 InputManager.getInstance；Espresso 3.5 会在 Compose
+    // 测试的 idle / click 路径反射这个方法，导致真机交互测试无法启动。
+    // 3.7 已切换到公开的输入注入路径，兼容当前 compile/target SDK。
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
 
 }
 
