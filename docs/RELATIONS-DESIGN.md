@@ -692,5 +692,9 @@ P0 验收场景包括恋人双向、暗恋单向、亲属无向、双方视角�
 - 增加移动端 Compose 交互测试，验证展开图例、点击类型加入筛选以及再次点击取消筛选。
 - 新增 `GraphEdgeGeometry.kt` 的纯箭头几何函数和 `GraphEdgeGeometryTest`，覆盖单向、反向、双向、无向及退化线段。绘制函数只负责把几何结果交给 `DrawScope`。
 - 原 `RelationGraph.kt` 拆为 `RelationGraphNodes.kt`、`RelationGraphCanvas.kt` 和 `RelationGraphPanels.kt`。布局和导出继续分别位于 `RelationLayout.kt` 和 `RelationExport.kt`。
+- P1 已加入按企划保存的命名关系图视图集合 `Settings.relationGraphViewSets`。默认视图固定为 `default`，旧 `relationGraphViews` 会在读取时迁移为默认命名视图，旧全局 `graphPos` 仅作为默认视图的坐标回退。
+- 关系页提供视图下拉切换、新建、重命名和删除。新视图拥有独立的类型筛选和节点布局，删除视图只删除视图配置，不删除任何 `Relation` 事实。默认视图不可删除，删除活动视图后自动回到默认视图。
+- 命名视图继续复用 `Settings` 的保存、版本和 WebDAV / OCService 同步链路，暂不引入新的同步 kind。`PayloadDiff` 已能显示命名关系图视图字段，旧客户端读取缺失字段时使用序列化默认值。
+- 补充 JVM 序列化、旧数据迁移、同步 diff 和移动端 Compose 交互测试，覆盖创建切换、重命名、删除回退及视图布局隔离。
 
 这批改动暂未引入独立 `RelationView` 记录、可编辑的类型颜色配置或新的同步 kind。当前只有按内置类型名称匹配的主题默认色，它们应在方向绘制和共享图形层稳定后继续扩展。
