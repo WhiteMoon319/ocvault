@@ -245,6 +245,13 @@ data class Oc(
 }
 
 @Serializable
+enum class RelationDirection {
+    Directed,
+    Mutual,
+    Undirected,
+}
+
+@Serializable
 data class Relation(
     val id: String = newId(),
     /** 关系跟着企划走：不同企划的人不该出现在同一张图里 */
@@ -280,6 +287,8 @@ data class Relation(
      * 保证本轮改动之前存下的记录原样显示。
      */
     val types: List<String> = emptyList(),
+    /** 绘图方向。旧记录缺少该字段时按 Directed 解码，保持既有图形。 */
+    val direction: RelationDirection = RelationDirection.Directed,
     /** 他怎么看对方 */
     val fromView: String = "",
     /** 对方怎么看他 —— 双向关系常常不对称，这正是好看的地方 */

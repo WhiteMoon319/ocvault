@@ -91,6 +91,7 @@ object PayloadDiff {
         "date" to "日期",
         "fromId" to "起点",
         "toId" to "终点",
+        "direction" to "方向",
         "type" to "类型",
         "fromView" to "他怎么看对方",
         "toView" to "对方怎么看他",
