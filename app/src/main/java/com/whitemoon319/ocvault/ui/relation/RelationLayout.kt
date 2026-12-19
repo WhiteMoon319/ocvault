@@ -295,42 +295,5 @@ internal fun forceLayout(
     return pos
 }
 
-/**
- * 把一张 Bitmap 写进相册。
- *
- * Android 10 起走 MediaStore 的 `RELATIVE_PATH` + `IS_PENDING`，**不需要任何权限**。
- * 10 以下没有这两个字段，往 `EXTERNAL_CONTENT_URI` 插需要 WRITE_EXTERNAL_STORAGE ——
- * 没申请就失败。
- *
- * 这是有意的取舍：minSdk 是 26，但为两代老系统多要一个存储权限，等于让所有新系统
- * 用户也看那个授权框。宁可老机器上导出失败并提示，也不把权限塞给所有人。
- */
-internal fun savePng(ctx: android.content.Context, bmp: android.graphics.Bitmap): Boolean {
-    val resolver = ctx.contentResolver
-    val values = android.content.ContentValues().apply {
-        put(
-            android.provider.MediaStore.Images.Media.DISPLAY_NAME,
-            "relation-${System.currentTimeMillis()}.png",
-        )
-        put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png")
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-            put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/尺素寸心")
-            /* 写完之前标记 pending，避免相册里出现一张半截图 */
-            put(android.provider.MediaStore.Images.Media.IS_PENDING, 1)
-        }
-    }
-    val uri = runCatching { resolver.insert(
-        android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-        values,
-    ) }.getOrNull() ?: return false
-    val ok = runCatching {
-        check(resolver.openOutputStream(uri)?.use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } == true)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-            values.clear()
-            values.put("is_pending", 0)
-            check(resolver.update(uri, values, null, null) > 0)
-        }
-    }.isSuccess
-    if (!ok) runCatching { resolver.delete(uri, null, null) }
-    return ok
-}
+
+// Layout and export helpers are split into this file and RelationExport.kt.

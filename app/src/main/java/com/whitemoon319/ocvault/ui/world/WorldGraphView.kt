@@ -29,6 +29,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import com.whitemoon319.ocvault.ui.roleplay.Hint
+import com.whitemoon319.ocvault.ui.graph.GraphEdgeDirection
+import com.whitemoon319.ocvault.ui.graph.drawGraphEdge
 import kotlin.math.*
 
 @Composable
@@ -72,15 +74,19 @@ internal fun WorldGraphView(s: WorldSnapshot, focus: String, names: Map<String,S
                 val a = position(n.ownerId)
                 val b = position(requireNotNull(n.targetId))
                 val tint = line.copy(alpha = if (n.confirmed) .65f else .22f)
-                drawLine(tint, a,b, 1.5.dp.toPx())
-                fun arrow(d: Offset) {
-                    val tip = (a+b)*.5f + d*5.dp.toPx()
-                    val wing = Offset(-d.y,d.x)*4.dp.toPx()
-                    for (sign in listOf(1f,-1f)) drawLine(tint, tip, tip-d*8.dp.toPx()+wing*sign,2.dp.toPx())
-                }
-                val dir = (b-a) / (b-a).getDistance().coerceAtLeast(1f)
-                if (!n.reverse || n.mutual) arrow(dir)
-                if (n.reverse || n.mutual) arrow(-dir)
+                drawGraphEdge(
+                    start = a,
+                    end = b,
+                    direction = when {
+                        n.mutual -> GraphEdgeDirection.Mutual
+                        n.reverse -> GraphEdgeDirection.Reverse
+                        else -> GraphEdgeDirection.Forward
+                    },
+                    color = tint,
+                    strokeWidth = 1.5.dp.toPx(),
+                    arrowLength = 8.dp.toPx(),
+                    arrowWidth = 4.dp.toPx(),
+                )
             }
         }
         for ((id, p) in points) {
