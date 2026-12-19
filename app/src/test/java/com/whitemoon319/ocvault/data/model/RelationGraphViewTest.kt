@@ -21,7 +21,10 @@ class RelationGraphViewTest {
     fun relationViewRoundTripsTypeFilter() {
         val source = Settings(
             relationGraphViews = mapOf(
-                "project-a" to RelationGraphView(typeFilter = listOf("恋人", "宿敌")),
+                "project-a" to RelationGraphView(
+                    typeFilter = listOf("恋人", "宿敌"),
+                    graphPos = mapOf("oc-a" to listOf(0.25f, 0.75f)),
+                ),
             ),
         )
 

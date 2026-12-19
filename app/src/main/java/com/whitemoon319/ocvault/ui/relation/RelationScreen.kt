@@ -231,6 +231,9 @@ fun RelationScreen(
     val persistedTypeFilter = remember(settings.relationGraphViews, projectId) {
         settings.relationGraphViews[projectId]?.typeFilter?.toSet().orEmpty()
     }
+    val savedRelationPositions = remember(settings.relationGraphViews, settings.graphPos, projectId) {
+        settings.relationGraphViews[projectId]?.graphPos ?: settings.graphPos
+    }
     var typeFilter by remember(projectId) { mutableStateOf(persistedTypeFilter) }
 
     /* 设置是异步加载的。企划切换或同步完成后，把独立视图里的筛选带回画布。 */
@@ -630,9 +633,11 @@ fun RelationScreen(
                     selectedId = selectedId,
                     onSelect = { selectedId = if (selectedId == it) null else it },
                     resetTick = resetTick,
-                    savedPositions = settings.graphPos,
-                    onPositions = vm::saveGraphPositions,
-                    onResetPositions = vm::clearGraphPositions,
+                    savedPositions = savedRelationPositions,
+                    onPositions = { vm.saveRelationGraphPositions(projectId, it) },
+                    onResetPositions = {
+                        vm.clearRelationGraphPositions(projectId, ocs.map { it.id }.toSet())
+                    },
                     sessionKey = settings.currentProjectId,
                     onBounds = { graphBounds = it },
                     modifier = Modifier.fillMaxWidth().weight(1f),

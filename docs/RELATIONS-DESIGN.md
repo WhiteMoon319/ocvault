@@ -688,7 +688,7 @@ P0 验收场景包括恋人双向、暗恋单向、亲属无向、双方视角�
 - 关系备注改为 3 至 8 行，保留短字段单行规则。
 - 关系图增加可折叠类型图例，复用主题色映射并同时展示方向符号。新建关系对话框可直接选择单向、双向或无向，编辑页保持同一套选择。
 - 图例中的关系类型现在可以直接点击，复用页面的多选类型筛选，选中状态会同步显示在筛选条、关系线和节点范围上。
-- `Settings.relationGraphViews` 按企划保存关系图视图配置，当前持久化类型筛选，并通过现有 `setting` 同步链路迁移到其他设备。旧设置自动使用空视图。
+- `Settings.relationGraphViews` 按企划保存关系图视图配置，当前持久化类型筛选和节点布局，并通过现有 `setting` 同步链路迁移到其他设备。旧设置自动使用空视图，旧版全局 `graphPos` 仅作为未创建独立视图时的兼容回退。
 - 增加移动端 Compose 交互测试，验证展开图例、点击类型加入筛选以及再次点击取消筛选。
 - 新增 `GraphEdgeGeometry.kt` 的纯箭头几何函数和 `GraphEdgeGeometryTest`，覆盖单向、反向、双向、无向及退化线段。绘制函数只负责把几何结果交给 `DrawScope`。
 - 原 `RelationGraph.kt` 拆为 `RelationGraphNodes.kt`、`RelationGraphCanvas.kt` 和 `RelationGraphPanels.kt`。布局和导出继续分别位于 `RelationLayout.kt` 和 `RelationExport.kt`。

@@ -431,6 +431,8 @@ data class AnswerLog(
 @Serializable
 data class RelationGraphView(
     val typeFilter: List<String> = emptyList(),
+    /** 企划关系图的节点位置，key 为角色 id，value 为归一化 [x, y]。 */
+    val graphPos: Map<String, List<Float>> = emptyMap(),
 )
 
 /** 本地设置。走 kind=setting 落库，将来跟云端同步 */

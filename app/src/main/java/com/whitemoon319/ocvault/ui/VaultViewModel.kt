@@ -958,6 +958,29 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         commitSettings(next)
     }
 
+    /** 保存当前企划关系图的节点位置，筛选和位置共用同一张独立视图。 */
+    fun saveRelationGraphPositions(projectId: String, positions: Map<String, List<Float>>) {
+        if (projectId.isBlank()) return
+        val normalized = positions.mapNotNull { (id, value) ->
+            if (id.isBlank() || value.size < 2) null
+            else id to listOf(value[0].coerceIn(0f, 1f), value[1].coerceIn(0f, 1f))
+        }.toMap()
+        if (normalized.isEmpty()) return
+        val current = _settings.value.relationGraphViews[projectId] ?: RelationGraphView()
+        val merged = current.graphPos + normalized
+        if (merged == current.graphPos) return
+        saveRelationGraphView(projectId, current.copy(graphPos = merged))
+    }
+
+    /** 清掉当前企划关系图视图里指定节点的位置，其他企划和其他节点不受影响。 */
+    fun clearRelationGraphPositions(projectId: String, ocIds: Set<String>) {
+        if (projectId.isBlank() || ocIds.isEmpty()) return
+        val current = _settings.value.relationGraphViews[projectId] ?: return
+        val left = current.graphPos.filterKeys { it !in ocIds }
+        if (left == current.graphPos) return
+        saveRelationGraphView(projectId, current.copy(graphPos = left))
+    }
+
     /* ═══════════════════ 关系类型 ═══════════════════ */
 
     /**
