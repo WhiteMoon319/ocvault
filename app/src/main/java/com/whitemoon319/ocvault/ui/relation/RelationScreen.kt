@@ -89,6 +89,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Relation
+import com.whitemoon319.ocvault.data.model.RelationDirection
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.ui.timeline.StampDialog
@@ -132,6 +133,7 @@ fun RelationScreen(
     var showCreate by remember { mutableStateOf(false) }
     var newFrom by remember(projectId) { mutableStateOf<String?>(null) }
     var newTo by remember(projectId) { mutableStateOf<String?>(null) }
+    var newDirection by remember(projectId) { mutableStateOf(RelationDirection.Directed) }
     var resetTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
 
     /*
@@ -579,6 +581,14 @@ fun RelationScreen(
                         )
                     }
                 }
+                RelationLegend(
+                    relations = relations,
+                    selectedTypes = typeFilter,
+                    onToggleType = { type ->
+                        typeFilter = toggleRelationTypeFilter(typeFilter, type)
+                    },
+                    modifier = Modifier.padding(horizontal = Spacing.lg),
+                )
                 Spacer(Modifier.height(Spacing.tight))
 
                 /*
@@ -698,6 +708,7 @@ fun RelationScreen(
                     showCreate = false
                     newFrom = null
                     newTo = null
+                    newDirection = RelationDirection.Directed
                 },
                 title = { Text(tr(R.string.rel_who)) },
                 text = {
@@ -730,6 +741,25 @@ fun RelationScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        Spacer(Modifier.height(Spacing.sm))
+                        Text(
+                            tr(R.string.rel_direction),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            listOf(
+                                RelationDirection.Directed to R.string.rel_direction_directed,
+                                RelationDirection.Mutual to R.string.rel_direction_mutual,
+                                RelationDirection.Undirected to R.string.rel_direction_undirected,
+                            ).forEach { (direction, label) ->
+                                OcFilterChip(
+                                    selected = newDirection == direction,
+                                    onClick = { newDirection = direction },
+                                    label = { Text(tr(label)) },
+                                )
+                            }
+                        }
                         Spacer(Modifier.height(Spacing.sm))
                         TextField(
                             value = query,
@@ -807,9 +837,10 @@ fun RelationScreen(
                             val a = pickedA ?: return@TextButton
                             val b = pickedB ?: return@TextButton
                             showCreate = false
-                            vm.createRelation(a, b) { id -> onCreate(a, b, id) }
+                            vm.createRelation(a, b, newDirection) { id -> onCreate(a, b, id) }
                             newFrom = null
                             newTo = null
+                            newDirection = RelationDirection.Directed
                         },)
                 },
                 dismissButton = {
@@ -817,6 +848,7 @@ fun RelationScreen(
                         showCreate = false
                         newFrom = null
                         newTo = null
+                        newDirection = RelationDirection.Directed
                     })
                 },
             )

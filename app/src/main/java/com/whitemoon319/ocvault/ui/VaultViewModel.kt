@@ -27,6 +27,7 @@ import com.whitemoon319.ocvault.data.roleplay.SliceAnchor
 import com.whitemoon319.ocvault.data.model.Project
 import com.whitemoon319.ocvault.data.model.Question
 import com.whitemoon319.ocvault.data.model.Relation
+import com.whitemoon319.ocvault.data.model.RelationDirection
 import com.whitemoon319.ocvault.data.model.Settings
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.Timeline
@@ -771,10 +772,21 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun createRelation(fromId: String, toId: String, onCreated: (String) -> Unit) {
+    fun createRelation(
+        fromId: String,
+        toId: String,
+        direction: RelationDirection = RelationDirection.Directed,
+        onCreated: (String) -> Unit,
+    ) {
         val pid = _currentProjectId.value
         if (pid.isBlank()) return
-        val blank = Relation(id = newId(), projectId = pid, fromId = fromId, toId = toId)
+        val blank = Relation(
+            id = newId(),
+            projectId = pid,
+            fromId = fromId,
+            toId = toId,
+            direction = direction,
+        )
         scope.launch {
             repo.saveRelation(blank)
             onCreated(blank.id)

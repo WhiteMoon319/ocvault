@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.data.model.Relation
+import com.whitemoon319.ocvault.data.model.RelationDirection
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.ui.timeline.StampField
 import com.whitemoon319.ocvault.ui.VaultViewModel
@@ -226,6 +227,32 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
 
             item {
                 Text(
+                    tr(R.string.rel_direction),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.tight)) {
+                    listOf(
+                        RelationDirection.Directed to R.string.rel_direction_directed,
+                        RelationDirection.Mutual to R.string.rel_direction_mutual,
+                        RelationDirection.Undirected to R.string.rel_direction_undirected,
+                    ).chunked(3).forEach { rowDirections ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            rowDirections.forEach { (direction, label) ->
+                                OcFilterChip(
+                                    selected = rel.direction == direction,
+                                    onClick = { draft = rel.copy(direction = direction) },
+                                    label = { Text(tr(label)) },
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(Spacing.sm))
+            }
+
+            item {
+                Text(
                     tr(R.string.red_intensity, rel.intensity),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -301,7 +328,8 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                     label = tr(R.string.red_note),
                     useLabelAsPlaceholder = true,
-                    singleLine = true,
+                    minLines = 3,
+                    maxLines = 8,
                 )
             }
 
