@@ -90,6 +90,7 @@ import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.RelationDirection
+import com.whitemoon319.ocvault.data.model.RelationGraphView
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.ui.timeline.StampDialog
@@ -227,7 +228,24 @@ fun RelationScreen(
      * 空集 = 全部。多选而不是单选 —— 一段关系常常不止一个类型（宿敌 + 守护），
      * 单选会逼用户在每个类型之间来回切，只是想看「对峙的那几条线」而已。
      */
-    var typeFilter by remember(projectId) { mutableStateOf(setOf<String>()) }
+    val persistedTypeFilter = remember(settings.relationGraphViews, projectId) {
+        settings.relationGraphViews[projectId]?.typeFilter?.toSet().orEmpty()
+    }
+    var typeFilter by remember(projectId) { mutableStateOf(persistedTypeFilter) }
+
+    /* 设置是异步加载的。企划切换或同步完成后，把独立视图里的筛选带回画布。 */
+    LaunchedEffect(projectId, persistedTypeFilter) {
+        typeFilter = persistedTypeFilter
+    }
+
+    fun setTypeFilter(next: Set<String>) {
+        val normalized = next.filter { it.isNotBlank() }.toSet()
+        typeFilter = normalized
+        vm.saveRelationGraphView(
+            projectId,
+            RelationGraphView(typeFilter = normalized.toList()),
+        )
+    }
 
     val shownByType = remember(shownByWorld, typeFilter) {
         if (typeFilter.isEmpty()) {
@@ -488,7 +506,7 @@ fun RelationScreen(
                             OcDropdownMenuItem(
                                 text = { Text(tr(R.string.filter_all)) },
                                 onClick = {
-                                    typeFilter = emptySet()
+                                    setTypeFilter(emptySet())
                                     typeMenu = false
                                 },
                                 leadingIcon = if (typeFilter.isEmpty()) {
@@ -505,11 +523,7 @@ fun RelationScreen(
                                 OcDropdownMenuItem(
                                     text = { Text(t) },
                                     onClick = {
-                                        typeFilter = if (t in typeFilter) {
-                                            typeFilter - t
-                                        } else {
-                                            typeFilter + t
-                                        }
+                                        setTypeFilter(toggleRelationTypeFilter(typeFilter, t))
                                     },
                                     leadingIcon = if (t in typeFilter) {
                                         { Icon(Icons.Outlined.Check, contentDescription = null) }
@@ -574,7 +588,7 @@ fun RelationScreen(
                         OcAssistChip(
                             onClick = {
                                 worldFilter = null
-                                typeFilter = emptySet()
+                                setTypeFilter(emptySet())
                                 atStamp = null
                             },
                             label = { Text(tr(R.string.filter_clear), maxLines = 1) },
@@ -585,7 +599,7 @@ fun RelationScreen(
                     relations = relations,
                     selectedTypes = typeFilter,
                     onToggleType = { type ->
-                        typeFilter = toggleRelationTypeFilter(typeFilter, type)
+                        setTypeFilter(toggleRelationTypeFilter(typeFilter, type))
                     },
                     modifier = Modifier.padding(horizontal = Spacing.lg),
                 )

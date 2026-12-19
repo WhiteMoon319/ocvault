@@ -27,6 +27,7 @@ import com.whitemoon319.ocvault.data.roleplay.SliceAnchor
 import com.whitemoon319.ocvault.data.model.Project
 import com.whitemoon319.ocvault.data.model.Question
 import com.whitemoon319.ocvault.data.model.Relation
+import com.whitemoon319.ocvault.data.model.RelationGraphView
 import com.whitemoon319.ocvault.data.model.RelationDirection
 import com.whitemoon319.ocvault.data.model.Settings
 import com.whitemoon319.ocvault.data.model.Stamp
@@ -942,6 +943,18 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         val left = _settings.value.graphPos.filterKeys { it !in mine }
         if (left == _settings.value.graphPos) return
         val next = _settings.value.copy(graphPos = left)
+        commitSettings(next)
+    }
+
+    /** 保存当前企划的关系图视图配置，不修改任何关系事实。 */
+    fun saveRelationGraphView(projectId: String, view: RelationGraphView) {
+        if (projectId.isBlank()) return
+        val normalized = view.copy(typeFilter = view.typeFilter.distinct().filter { it.isNotBlank() })
+        val current = _settings.value.relationGraphViews[projectId]
+        if (current == normalized) return
+        val next = _settings.value.copy(
+            relationGraphViews = _settings.value.relationGraphViews + (projectId to normalized),
+        )
         commitSettings(next)
     }
 

@@ -422,6 +422,17 @@ data class AnswerLog(
     val createdAt: Long = nowMs(),
 )
 
+/**
+ * 一张关系图视图的轻量配置。
+ *
+ * 关系事实仍然只存一份，视图只保存展示筛选。当前按企划保留一张默认视图，
+ * 字段独立出来后可以继续扩展为多张专题图，而不会把筛选写回 Relation。
+ */
+@Serializable
+data class RelationGraphView(
+    val typeFilter: List<String> = emptyList(),
+)
+
 /** 本地设置。走 kind=setting 落库，将来跟云端同步 */
 @Serializable
 data class Settings(
@@ -453,6 +464,8 @@ data class Settings(
      * 而且 kind=setting 本来就会同步到云端 —— 换设备后构图还在。
      */
     val graphPos: Map<String, List<Float>> = emptyMap(),
+    /** 企划 id → 关系图视图配置。旧设置缺失时使用空视图。 */
+    val relationGraphViews: Map<String, RelationGraphView> = emptyMap(),
     /**
      * 用户自己起的关系类型（「共生」「契约」「被诅咒者」……）。
      *
