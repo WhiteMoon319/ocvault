@@ -4,6 +4,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.ui.theme.OcTheme
@@ -19,7 +22,7 @@ class RelationLegendInteractionTest {
 
     @Test
     fun mobileTapLegendTypeTogglesFilter() {
-        var selected = emptySet<String>()
+        var selected by mutableStateOf(emptySet<String>())
         val relation = Relation(type = "恋人")
 
         composeRule.setContent {
