@@ -93,6 +93,7 @@ object PayloadDiff {
         "toId" to "终点",
         "direction" to "方向",
         "relationGraphViews" to "关系图视图",
+        "relationGraphViewSets" to "命名关系图视图",
         "typeFilter" to "类型筛选",
         "graphPos" to "节点位置",
         "type" to "类型",

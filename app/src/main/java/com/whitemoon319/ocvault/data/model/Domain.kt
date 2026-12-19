@@ -435,6 +435,51 @@ data class RelationGraphView(
     val graphPos: Map<String, List<Float>> = emptyMap(),
 )
 
+const val DEFAULT_RELATION_GRAPH_VIEW_ID = "default"
+
+/** 可由作者命名的关系图视图。关系事实仍然只存在 Relation。 */
+@Serializable
+data class RelationGraphNamedView(
+    val id: String,
+    val name: String = "",
+    val typeFilter: List<String> = emptyList(),
+    val graphPos: Map<String, List<Float>> = emptyMap(),
+)
+
+@Serializable
+data class RelationGraphViewSet(
+    val activeViewId: String = DEFAULT_RELATION_GRAPH_VIEW_ID,
+    val views: List<RelationGraphNamedView> = emptyList(),
+) {
+    fun normalized(): RelationGraphViewSet {
+        val unique = LinkedHashMap<String, RelationGraphNamedView>()
+        views.forEach { view ->
+            if (view.id.isNotBlank()) unique.putIfAbsent(view.id, view)
+        }
+        if (DEFAULT_RELATION_GRAPH_VIEW_ID !in unique) {
+            unique[DEFAULT_RELATION_GRAPH_VIEW_ID] = RelationGraphNamedView(DEFAULT_RELATION_GRAPH_VIEW_ID)
+        }
+        val active = activeViewId.takeIf { it in unique } ?: DEFAULT_RELATION_GRAPH_VIEW_ID
+        return copy(activeViewId = active, views = unique.values.toList())
+    }
+}
+
+/** 从旧版按企划单视图设置迁移到命名视图时使用。 */
+fun Settings.relationGraphViewSet(projectId: String): RelationGraphViewSet {
+    val stored = relationGraphViewSets[projectId]
+    if (stored != null) return stored.normalized()
+    val legacy = relationGraphViews[projectId]
+    return RelationGraphViewSet(
+        views = listOf(
+            RelationGraphNamedView(
+                id = DEFAULT_RELATION_GRAPH_VIEW_ID,
+                typeFilter = legacy?.typeFilter.orEmpty(),
+                graphPos = legacy?.graphPos.orEmpty(),
+            ),
+        ),
+    )
+}
+
 /** 本地设置。走 kind=setting 落库，将来跟云端同步 */
 @Serializable
 data class Settings(
@@ -468,6 +513,8 @@ data class Settings(
     val graphPos: Map<String, List<Float>> = emptyMap(),
     /** 企划 id → 关系图视图配置。旧设置缺失时使用空视图。 */
     val relationGraphViews: Map<String, RelationGraphView> = emptyMap(),
+    /** 企划 id → 命名关系图视图集合。缺失时从 relationGraphViews 兼容迁移。 */
+    val relationGraphViewSets: Map<String, RelationGraphViewSet> = emptyMap(),
     /**
      * 用户自己起的关系类型（「共生」「契约」「被诅咒者」……）。
      *
