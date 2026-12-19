@@ -1,5 +1,5 @@
 plugins {
-    // AGP 9.1.1 与本地自带的 Gradle 9.3.1 匹配（9.1 要求的最低 Gradle 就是 9.3.1），
+    // AGP 9.1.1 要求 Gradle 至少为 9.3.1，项目固定使用 9.4.0 以避开 9.3.1 的 Kotlin DSL 构建脚本兼容问题，
     // build-tools 用本机已有的 36.0.0，不额外装 SDK 组件。
     id("com.android.application") version "9.1.1" apply false
 
