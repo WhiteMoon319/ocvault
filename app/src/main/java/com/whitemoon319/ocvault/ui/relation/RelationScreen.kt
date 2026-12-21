@@ -39,6 +39,8 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.ViewList
+import androidx.compose.material.icons.outlined.AccountTree
 import com.whitemoon319.ocvault.ui.design.OcDialog
 import com.whitemoon319.ocvault.ui.design.OcDropdownMenu
 import com.whitemoon319.ocvault.ui.design.OcDropdownMenuItem
@@ -59,9 +61,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -91,6 +95,9 @@ import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.DEFAULT_RELATION_GRAPH_VIEW_ID
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.RelationDirection
+import com.whitemoon319.ocvault.data.model.RelationGraphDensity
+import com.whitemoon319.ocvault.data.model.relationGraphDensity
+import com.whitemoon319.ocvault.data.model.relationNeighborhood
 import com.whitemoon319.ocvault.data.model.RelationGraphViewSet
 import com.whitemoon319.ocvault.data.model.activeRelationGraphViewId
 import com.whitemoon319.ocvault.data.model.defaultRelationGraphView
@@ -146,6 +153,12 @@ fun RelationScreen(
         ?: relationViewSet.views.first()
 
     var selectedId by remember(projectId) { mutableStateOf<String?>(null) }
+    /* 列表模式：大图或窄屏下比画布好读；临时状态，不写进视图配置 */
+    var listMode by rememberSaveable(projectId) { mutableStateOf(false) }
+    /* 聚焦人物与层数（1/2 层邻居）：角色局部图，临时状态、不写回视图 */
+    var focusId by rememberSaveable(projectId) { mutableStateOf<String?>(null) }
+    var focusDepth by rememberSaveable(projectId) { mutableIntStateOf(1) }
+    var showFocusPick by remember { mutableStateOf(false) }
     /* 「全部关系」抽屉是否打开。原来是常驻贴底的面板，现在只在点开时才有 */
     var sheetOpen by remember(projectId) { mutableStateOf(false) }
     var showCreate by remember { mutableStateOf(false) }
@@ -291,6 +304,19 @@ fun RelationScreen(
     }
 
     /*
+     * 角色局部图：聚焦某人后只保留他一/两层邻居内的边与节点。
+     * 邻接在已经过世界 / 类型 / 时刻筛选的图上算 —— 两组条件叠加，不互相清掉。
+     */
+    val focusScope = remember(shownByType, focusId, focusDepth) {
+        val id = focusId?.takeIf { it.isNotBlank() } ?: return@remember emptySet()
+        relationNeighborhood(shownByType, id, focusDepth)
+    }
+    val scopedRelations = remember(shownByType, focusScope) {
+        if (focusScope.isEmpty()) shownByType
+        else shownByType.filter { it.fromId in focusScope && it.toId in focusScope }
+    }
+
+    /*
      * 图里只画参与了可见关系的节点。
      *
      * 不这么做的话，筛「宿敌」时屏幕上会剩下十几个没有任何连线的孤点 ——
@@ -311,30 +337,39 @@ fun RelationScreen(
      * 时刻为 null 时完全不碰 ocs：正常浏览不该多做一遍覆盖展开。
      */
     val posedOcs = remember(ocs, atStamp, timeline) { TimelineMath.castAt(ocs, timeline, atStamp) }
-    val graphOcs = remember(posedOcs, shownByType, anyFilter) {
-        if (!anyFilter) {
+    val graphOcs = remember(posedOcs, scopedRelations, anyFilter, focusScope) {
+        if (!anyFilter && focusScope.isEmpty()) {
             posedOcs
         } else {
             val keep = HashSet<String>()
-            shownByType.forEach {
+            if (focusScope.isNotEmpty()) keep.addAll(focusScope)
+            scopedRelations.forEach {
                 keep.add(it.fromId)
                 keep.add(it.toId)
             }
             posedOcs.filter { it.id in keep }
         }
     }
+    /* 规模降级档位：边标签、提示语和列表切换都看它 */
+    val density = remember(graphOcs.size, scopedRelations.size) {
+        relationGraphDensity(graphOcs.size, scopedRelations.size)
+    }
 
     /* 用变换后的：关系列表里的名字、定位也该是那一刻的 */
     val selectedOc = graphOcs.firstOrNull { it.id == selectedId }
-    val shown = remember(shownByType, selectedOc?.id) {
+    val shown = remember(scopedRelations, selectedOc?.id) {
         val id = selectedOc?.id
-        if (id == null) shownByType else shownByType.filter { it.fromId == id || it.toId == id }
+        if (id == null) scopedRelations else scopedRelations.filter { it.fromId == id || it.toId == id }
     }
     LaunchedEffect(selectedId, selectedOc?.id) {
         if (selectedId != null && selectedOc == null) {
             selectedId = null
             sheetOpen = false
         }
+    }
+    /* 聚焦的人被删掉或换了企划：自动松开聚焦，别停在一张空图上 */
+    LaunchedEffect(focusId, ocs) {
+        if (focusId != null && ocs.none { it.id == focusId }) focusId = null
     }
     val ocById = remember(posedOcs) { posedOcs.associateBy { it.id } }
 
@@ -376,6 +411,12 @@ fun RelationScreen(
                     else -> tr(R.string.rel_stats, ocs.size, relations.size)
                 },
                 actions = {
+                    IconButton(onClick = { listMode = !listMode }) {
+                        Icon(
+                            if (listMode) Icons.Outlined.AccountTree else Icons.Outlined.ViewList,
+                            contentDescription = tr(if (listMode) R.string.rel_show_graph else R.string.rel_show_list),
+                        )
+                    }
                     IconButton(onClick = { exportGraph() }) {
                         Icon(Icons.Outlined.Save, contentDescription = tr(R.string.rel_export))
                     }
@@ -459,6 +500,7 @@ fun RelationScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = Spacing.lg),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                     verticalAlignment = Alignment.CenterVertically,
@@ -618,13 +660,38 @@ fun RelationScreen(
                         }
                     }
 
+                    /* ── 聚焦人物（角色局部图）：点开搜索选人，选中后只留邻居 ── */
+                    OcAssistChip(
+                        onClick = { showFocusPick = true },
+                        label = {
+                            val focusOc = focusId?.let { id -> ocById[id] }
+                            Text(
+                                if (focusOc != null) tr(R.string.rel_focus_on, focusOc.name.ifBlank { tr(R.string.ed_untitled) })
+                                else tr(R.string.rel_focus),
+                                maxLines = 1,
+                            )
+                        },
+                    )
+                    if (focusId != null) {
+                        OcAssistChip(
+                            onClick = { focusDepth = if (focusDepth == 1) 2 else 1 },
+                            label = {
+                                Text(
+                                    tr(if (focusDepth == 1) R.string.rel_focus_depth_1 else R.string.rel_focus_depth_2),
+                                    maxLines = 1,
+                                )
+                            },
+                        )
+                    }
+
                     /* ── 一键清除（有任何筛选时才出现） ── */
-                    if (anyFilter) {
+                    if (anyFilter || focusId != null) {
                         OcAssistChip(
                             onClick = {
                                 setWorldFilter(null)
                                 setTypeFilter(emptySet())
                                 setAtStamp(null)
+                                focusId = null
                             },
                             label = { Text(tr(R.string.filter_clear), maxLines = 1) },
                         )
@@ -652,10 +719,66 @@ fun RelationScreen(
                 Spacer(Modifier.height(Spacing.tight))
 
                 /*
-                 * 筛选后一个端点都不剩时，别留一块空白 —— 那看起来像卡了。
-                 * 说清楚「这是筛出来的」，比让人去猜强。
+                 * 大图降级提示：超过 100 节点或 300 条边时，图仍能看但已经过密。
+                 * 与其让用户对着一张糊图猜，不如直说「切列表或缩小筛选」。
                  */
-                if (anyFilter && graphOcs.isEmpty()) {
+                if (!listMode && density == RelationGraphDensity.List) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = Spacing.lg),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            tr(R.string.rel_dense_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(tr(R.string.rel_show_list), onClick = { listMode = true })
+                    }
+                }
+
+                /*
+                 * 列表模式：与图共用同一份筛选结果（世界/类型/时刻/聚焦都生效）。
+                 * 大图、窄屏或只要找一条关系时，列表比画布好读。
+                 */
+                if (listMode) {
+                    if (shown.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .padding(32.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                tr(R.string.rel_scope_empty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.snug),
+                            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                        ) {
+                            items(shown, key = { it.id }) { rel ->
+                                RelationRow(
+                                    rel = rel,
+                                    from = ocById[rel.fromId],
+                                    to = ocById[rel.toId],
+                                    onClick = { onOpen(rel.id) },
+                                )
+                            }
+                        }
+                    }
+                } else if ((anyFilter || focusId != null) && graphOcs.isEmpty()) {
+                    /*
+                     * 筛选后一个端点都不剩时，别留一块空白 —— 那看起来像卡了。
+                     * 说清楚「这是筛出来的」，比让人去猜强。
+                     */
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -672,7 +795,7 @@ fun RelationScreen(
                 } else {
                 GraphArea(
                     ocs = graphOcs,
-                    relations = shownByType,
+                    relations = scopedRelations,
                     selectedId = selectedId,
                     onSelect = { selectedId = if (selectedId == it) null else it },
                     resetTick = resetTick,
@@ -682,6 +805,7 @@ fun RelationScreen(
                         vm.clearRelationGraphPositions(projectId, ocs.map { it.id }.toSet())
                     },
                     sessionKey = "${settings.currentProjectId}:${relationViewSet.activeViewId}",
+                    graphDensity = density,
                     onBounds = { graphBounds = it },
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 )
@@ -912,6 +1036,107 @@ fun RelationScreen(
                         newTo = null
                         newDirection = RelationDirection.Directed
                     })
+                },
+            )
+        }
+    }
+
+    /*
+     * 聚焦人物：搜索 + 选人。选中后关系图只画他的一层/两层邻居（局部图）；
+     * 也可以在这里取消聚焦。搜索同时匹配名字与定位，人多了不用在菜单里翻。
+     */
+    if (showFocusPick) {
+        var focusQuery by remember { mutableStateOf("") }
+        val focusMatched = remember(ocs, focusQuery) {
+            val q = focusQuery.trim()
+            if (q.isEmpty()) ocs else ocs.filter { it.name.contains(q, true) || it.subtitle.contains(q, true) }
+        }
+        OpaqueTheme {
+            OcDialog(
+                onDismissRequest = { showFocusPick = false },
+                title = { Text(tr(R.string.rel_focus_title)) },
+                text = {
+                    Column {
+                        TextField(
+                            value = focusQuery,
+                            onValueChange = { focusQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = tr(R.string.rel_focus_search),
+                            useLabelAsPlaceholder = true,
+                            singleLine = true,
+                        )
+                        if (focusId != null) {
+                            TextButton(
+                                tr(R.string.rel_focus_all),
+                                onClick = {
+                                    focusId = null
+                                    showFocusPick = false
+                                },
+                                modifier = Modifier.padding(top = Spacing.tight),
+                            )
+                        }
+                        Spacer(Modifier.height(Spacing.tight))
+                        LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                            items(focusMatched, key = { it.id }) { oc ->
+                                val picked = oc.id == focusId
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(MaterialTheme.shapes.small)
+                                        .background(
+                                            if (picked) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                                            else Color.Transparent
+                                        )
+                                        .clickable {
+                                            focusId = oc.id
+                                            showFocusPick = false
+                                        }
+                                        .padding(horizontal = Spacing.tight, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    OcAvatar(oc = oc, size = 28.dp, modifier = Modifier.clip(CircleShape))
+                                    Spacer(Modifier.width(Spacing.snug))
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            oc.name.ifBlank { tr(R.string.ed_untitled) },
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        if (oc.subtitle.isNotBlank()) {
+                                            Text(
+                                                oc.subtitle,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    if (picked) {
+                                        Icon(
+                                            Icons.Outlined.Check,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
+                            }
+                            if (focusMatched.isEmpty()) {
+                                item {
+                                    Text(
+                                        tr(R.string.rel_search_empty),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(vertical = Spacing.md),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(tr(R.string.label_close), onClick = { showFocusPick = false })
                 },
             )
         }

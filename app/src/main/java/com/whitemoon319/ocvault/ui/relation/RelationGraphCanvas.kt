@@ -93,6 +93,7 @@ import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.RelationDirection
+import com.whitemoon319.ocvault.data.model.RelationGraphDensity
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.ui.timeline.StampDialog
@@ -136,6 +137,8 @@ internal fun GraphArea(
     onResetPositions: () -> Unit,
     /** 换企划等于换一张图，用它触发内存坐标清空 */
     sessionKey: String,
+    /** 规模降级：Compact/List 时只给选中节点的边显示标签（见 relationGraphDensity） */
+    graphDensity: RelationGraphDensity = RelationGraphDensity.Full,
     onBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -357,8 +360,17 @@ internal fun GraphArea(
                         arrowWidth = with(density) { 3.8.dp.toPx() },
                     )
 
-                    // 关系名挂在中点，垫一个胶囊底色，压在线上也读得清
-                    if (rel.type.isNotBlank()) {
+                    /*
+                     * 关系名挂在中点，垫一个胶囊底色，压在线上也读得清。
+                     * 规模降级（Compact / List）时，没选中的边不画标签 ——
+                     * 几十个胶囊叠在一起，图会变成一团字。
+                     */
+                    val showLabel = when (graphDensity) {
+                        RelationGraphDensity.Full -> true
+                        RelationGraphDensity.Compact, RelationGraphDensity.List ->
+                            selectedId != null && touching
+                    }
+                    if (showLabel && rel.type.isNotBlank()) {
                         val midX = (ax + bx) / 2f
                         val midY = (ay + by) / 2f
                         // 复用外部那个 Paint，只改属性，不 new
