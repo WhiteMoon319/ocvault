@@ -143,6 +143,21 @@ class RelationGraphViewTest {
     }
 
     @Test
+    fun copyNameAppendsSuffixAndNumbersOnCollision() {
+        val set = RelationGraphViewSet(
+            views = listOf(
+                RelationGraphNamedView(DEFAULT_RELATION_GRAPH_VIEW_ID),
+                RelationGraphNamedView("named", "战局"),
+            ),
+        )
+
+        assertEquals("战局（副本）", set.suggestCopyName("战局", "（副本）"))
+
+        val withCopy = set.copy(views = set.views + RelationGraphNamedView("copy", "战局（副本）"))
+        assertEquals("战局（副本）2", withCopy.suggestCopyName("战局", "（副本）"))
+    }
+
+    @Test
     fun legacyGlobalPositionsRemainAvailableForDefaultViewFallback() {
         val settings = Settings(graphPos = mapOf("oc-a" to listOf(0.4f, 0.6f)))
 

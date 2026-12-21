@@ -626,6 +626,7 @@ fun RelationScreen(
                     onSelect = ::selectRelationView,
                     onCreate = { vm.createRelationGraphView(projectId, it) != null },
                     onRename = { id, name -> vm.renameRelationGraphView(projectId, id, name) },
+                    onDuplicate = { vm.duplicateRelationGraphView(projectId, relationViewSet.activeViewId, it) != null },
                     onDelete = { id -> vm.deleteRelationGraphView(projectId, id) },
                     modifier = Modifier.padding(horizontal = Spacing.lg),
                 )

@@ -41,6 +41,7 @@ class RelationGraphViewControlsTest {
                         true
                     },
                     onRename = { _, _ -> true },
+                    onDuplicate = { true },
                     onDelete = { true },
                 )
             }
@@ -78,6 +79,7 @@ class RelationGraphViewControlsTest {
                         views = views.map { if (it.id == id) it.copy(name = name.trim()) else it }
                         true
                     },
+                    onDuplicate = { true },
                     onDelete = { id ->
                         views = views.filterNot { it.id == id }
                         active = DEFAULT_RELATION_GRAPH_VIEW_ID
@@ -99,6 +101,58 @@ class RelationGraphViewControlsTest {
         composeRule.runOnIdle {
             assertEquals(listOf(DEFAULT_RELATION_GRAPH_VIEW_ID), views.map { it.id })
             assertEquals(DEFAULT_RELATION_GRAPH_VIEW_ID, active)
+        }
+    }
+
+    @Test
+    fun mobileDuplicateCurrentViewInheritsConfigAndActivatesCopy() {
+        val source = RelationGraphNamedView(
+            id = "named",
+            name = "战局",
+            typeFilter = listOf("宿敌"),
+            worldId = "world-a",
+            graphPos = mapOf("oc-a" to listOf(0.2f, 0.8f)),
+        )
+        var views by mutableStateOf(listOf(RelationGraphNamedView(DEFAULT_RELATION_GRAPH_VIEW_ID), source))
+        var active by mutableStateOf("named")
+        var copied: RelationGraphNamedView? = null
+
+        composeRule.setContent {
+            OcTheme {
+                RelationGraphViewControls(
+                    views = views,
+                    activeViewId = active,
+                    onSelect = { active = it },
+                    onCreate = { false },
+                    onRename = { _, _ -> true },
+                    onDuplicate = { name ->
+                        val origin = views.firstOrNull { it.id == active }
+                        if (origin == null) {
+                            false
+                        } else {
+                            val created = origin.copy(id = "copy", name = name.trim())
+                            copied = created
+                            views = views + created
+                            active = "copy"
+                            true
+                        }
+                    },
+                    onDelete = { true },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("战局").performClick()
+        composeRule.onNodeWithText("复制当前视图").performClick()
+        composeRule.onNodeWithText("复制关系图").assertIsDisplayed()
+        composeRule.onNodeWithText("保存").performClick()
+        composeRule.runOnIdle {
+            assertEquals("copy", active)
+            assertEquals("战局（副本）", copied?.name)
+            assertEquals(listOf("宿敌"), copied?.typeFilter)
+            assertEquals("world-a", copied?.worldId)
+            assertEquals(mapOf("oc-a" to listOf(0.2f, 0.8f)), copied?.graphPos)
+            assertEquals(3, views.size)
         }
     }
 }

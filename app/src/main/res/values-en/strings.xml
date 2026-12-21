@@ -725,6 +725,14 @@
     <string name="rel_view_name_hint_lit">View name</string>
     <string name="rel_view_name_duplicate">Name is required and must be unique.</string>
     <string name="rel_view_name_duplicate_lit">Name is required and must be unique.</string>
+    <string name="rel_view_copy">Duplicate current view</string>
+    <string name="rel_view_copy_lit">Duplicate current view</string>
+    <string name="rel_view_copy_title">Duplicate graph view</string>
+    <string name="rel_view_copy_title_lit">Duplicate graph view</string>
+    <string name="rel_view_copy_suffix"> (copy)</string>
+    <string name="rel_view_copy_suffix_lit"> (copy)</string>
+    <string name="rel_view_copy_note">Inherits the current filters, world scope, time and node positions. Relation data is not duplicated.</string>
+    <string name="rel_view_copy_note_lit">Inherits the current filters, scope, time and node positions. Relation data is not duplicated.</string>
     <string name="red_intensity">Strength  %1$s/5</string>
     <string name="red_intensity_lit">Strength  %1$s/5</string>
     <string name="red_view_how">How %1$s sees %2$s</string>

@@ -465,6 +465,20 @@ data class RelationGraphViewSet(
         }
     }
 
+    /**
+     * 复制视图时建议的默认名称：原名 + 后缀；已被占用就依次追加 2、3…
+     *
+     * 只负责起一个能直接保存的名字，不替代非空/去重校验。
+     * 没有这层，用户每复制一次都要自己起名，复制就不算轻量操作。
+     */
+    fun suggestCopyName(base: String, suffix: String): String {
+        val root = base.trim() + suffix
+        if (!hasName(root)) return root
+        var n = 2
+        while (hasName("$root$n")) n++
+        return "$root$n"
+    }
+
     fun normalized(): RelationGraphViewSet {
         val unique = LinkedHashMap<String, RelationGraphNamedView>()
         views.forEach { view ->

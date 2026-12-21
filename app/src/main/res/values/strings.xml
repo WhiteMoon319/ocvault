@@ -733,6 +733,14 @@
     <string name="rel_view_name_hint_lit">图卷之名</string>
     <string name="rel_view_name_duplicate">名称不能为空且不能重复。</string>
     <string name="rel_view_name_duplicate_lit">名不可空，亦不可重。</string>
+    <string name="rel_view_copy">复制当前视图</string>
+    <string name="rel_view_copy_lit">摹此图卷</string>
+    <string name="rel_view_copy_title">复制关系图</string>
+    <string name="rel_view_copy_title_lit">摹此图卷</string>
+    <string name="rel_view_copy_suffix">（副本）</string>
+    <string name="rel_view_copy_suffix_lit">（摹本）</string>
+    <string name="rel_view_copy_note">继承当前视图的筛选、世界范围、时刻和节点布局，不复制关系数据。</string>
+    <string name="rel_view_copy_note_lit">承此卷之筛选、界域、时刻与布局，交谊数据不复制。</string>
     <string name="red_intensity">强度  %1$s/5</string>
     <string name="red_intensity_lit">厚薄  %1$s/5</string>
     <string name="red_view_how">%1$s 怎么看 %2$s</string>

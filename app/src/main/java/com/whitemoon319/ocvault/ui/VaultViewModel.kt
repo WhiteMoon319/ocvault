@@ -1065,6 +1065,28 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         return id
     }
 
+    /**
+     * 复制一个命名关系图视图：筛选、世界范围、时刻和节点布局全部继承，
+     * 关系数据不复制。名称必须非空且不能与同企划其他视图重名。
+     * 复制成功后自动切换到副本；返回副本 id，失败返回 null。
+     */
+    fun duplicateRelationGraphView(projectId: String, viewId: String, name: String): String? {
+        val trimmed = name.trim()
+        if (projectId.isBlank() || trimmed.isBlank()) return null
+        val current = _settings.value.relationGraphViewSet(projectId)
+        if (current.hasName(trimmed)) return null
+        val source = current.views.firstOrNull { it.id == viewId } ?: return null
+        val id = newId()
+        saveRelationGraphViewSet(
+            projectId,
+            current.copy(
+                activeViewId = id,
+                views = current.views + source.copy(id = id, name = trimmed),
+            ),
+        )
+        return id
+    }
+
     /** 切换当前企划的活动关系图视图。 */
     fun selectRelationGraphView(projectId: String, viewId: String) {
         val current = _settings.value.relationGraphViewSet(projectId)
