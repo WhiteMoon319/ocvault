@@ -2,6 +2,7 @@ package com.whitemoon319.ocvault.data.model
 
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RelationGraphViewTest {
@@ -155,6 +156,114 @@ class RelationGraphViewTest {
 
         val withCopy = set.copy(views = set.views + RelationGraphNamedView("copy", "战局（副本）"))
         assertEquals("战局（副本）2", withCopy.suggestCopyName("战局", "（副本）"))
+    }
+
+    @Test
+    fun relationViewRecordRoundTrips() {
+        val view = RelationView(
+            id = "view-a",
+            projectId = "project-a",
+            name = "战局",
+            typeFilter = listOf("宿敌"),
+            worldId = "world-a",
+            atStamp = Stamp(eraId = "era-a", year = 618, month = 3, day = 8),
+            graphPos = mapOf("oc-a" to listOf(0.4f, 0.6f)),
+            createdAt = 100,
+            updatedAt = 200,
+        )
+
+        val restored = json.decodeFromString(
+            RelationView.serializer(),
+            json.encodeToString(RelationView.serializer(), view),
+        )
+
+        assertEquals(view, restored)
+        assertEquals(view, restored.toNamedView().toRelationView("project-a").copy(createdAt = 100, updatedAt = 200))
+    }
+
+    @Test
+    fun legacyNamedViewsExtractToRecordsAndKeepDefaultActive() {
+        val settings = Settings(
+            relationGraphViewSets = mapOf(
+                "p1" to RelationGraphViewSet(
+                    activeViewId = "named",
+                    views = listOf(
+                        RelationGraphNamedView(DEFAULT_RELATION_GRAPH_VIEW_ID, typeFilter = listOf("亲属")),
+                        RelationGraphNamedView("named", "战局", typeFilter = listOf("宿敌"), worldId = "w1"),
+                    ),
+                ),
+            ),
+        )
+
+        val (next, records) = settings.extractLegacyRelationViews(emptySet())
+
+        assertEquals(1, records.size)
+        assertEquals("named", records.single().id)
+        assertEquals("p1", records.single().projectId)
+        assertEquals(listOf("宿敌"), records.single().typeFilter)
+        assertEquals("w1", records.single().worldId)
+        val kept = next.relationGraphViewSets.getValue("p1")
+        assertEquals("named", kept.activeViewId)
+        assertEquals(listOf(DEFAULT_RELATION_GRAPH_VIEW_ID), kept.views.map { it.id })
+        assertEquals(listOf("亲属"), kept.views.single().typeFilter)
+
+        /* 再跑一遍不该再生成记录 */
+        val (again, more) = next.extractLegacyRelationViews(setOf("named"))
+        assertTrue(more.isEmpty())
+        assertEquals(next, again)
+    }
+
+    @Test
+    fun legacyViewsWithAnExistingRecordAreNotRecreated() {
+        val settings = Settings(
+            relationGraphViewSets = mapOf(
+                "p1" to RelationGraphViewSet(
+                    views = listOf(
+                        RelationGraphNamedView(DEFAULT_RELATION_GRAPH_VIEW_ID),
+                        RelationGraphNamedView("named", "战局"),
+                    ),
+                ),
+            ),
+        )
+
+        val (next, records) = settings.extractLegacyRelationViews(setOf("named"))
+
+        assertTrue(records.isEmpty())
+        assertEquals(listOf(DEFAULT_RELATION_GRAPH_VIEW_ID), next.relationGraphViewSets.getValue("p1").views.map { it.id })
+        assertEquals(DEFAULT_RELATION_GRAPH_VIEW_ID, next.relationGraphViewSets.getValue("p1").activeViewId)
+    }
+
+    @Test
+    fun activeViewFallsBackToDefaultWhenRecordIsMissing() {
+        val settings = Settings(
+            relationGraphViewSets = mapOf(
+                "p1" to RelationGraphViewSet(
+                    activeViewId = "named",
+                    views = listOf(RelationGraphNamedView(DEFAULT_RELATION_GRAPH_VIEW_ID)),
+                ),
+            ),
+        )
+
+        assertEquals("named", settings.activeRelationGraphViewId("p1", setOf("named")))
+        assertEquals(DEFAULT_RELATION_GRAPH_VIEW_ID, settings.activeRelationGraphViewId("p1", emptySet()))
+    }
+
+    @Test
+    fun defaultRelationViewFallsBackToLegacyMirror() {
+        val settings = Settings(
+            relationGraphViews = mapOf(
+                "p1" to RelationGraphView(
+                    typeFilter = listOf("宿敌"),
+                    graphPos = mapOf("oc-a" to listOf(0.2f, 0.3f)),
+                ),
+            ),
+        )
+
+        val view = settings.defaultRelationGraphView("p1")
+
+        assertEquals(DEFAULT_RELATION_GRAPH_VIEW_ID, view.id)
+        assertEquals(listOf("宿敌"), view.typeFilter)
+        assertEquals(listOf(0.2f, 0.3f), view.graphPos["oc-a"])
     }
 
     @Test

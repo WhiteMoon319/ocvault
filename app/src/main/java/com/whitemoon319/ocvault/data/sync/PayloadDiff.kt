@@ -95,6 +95,8 @@ object PayloadDiff {
         "relationGraphViews" to "关系图视图",
         "relationGraphViewSets" to "命名关系图视图",
         "typeFilter" to "类型筛选",
+        "worldId" to "世界筛选",
+        "atStamp" to "时刻筛选",
         "graphPos" to "节点位置",
         "type" to "类型",
         "fromView" to "他怎么看对方",

@@ -91,7 +91,10 @@ import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.DEFAULT_RELATION_GRAPH_VIEW_ID
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.RelationDirection
-import com.whitemoon319.ocvault.data.model.relationGraphViewSet
+import com.whitemoon319.ocvault.data.model.RelationGraphViewSet
+import com.whitemoon319.ocvault.data.model.activeRelationGraphViewId
+import com.whitemoon319.ocvault.data.model.defaultRelationGraphView
+import com.whitemoon319.ocvault.data.model.toNamedView
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.ui.timeline.StampDialog
@@ -128,9 +131,16 @@ fun RelationScreen(
     val timeline by vm.timeline.collectAsStateWithLifecycle()
     /* 节点构图存在 Settings 里（跟界面偏好一起同步），这里订阅它 */
     val settings by vm.settings.collectAsStateWithLifecycle()
+    /* 专题图是独立的 RelationView 记录；默认视图不写库，仍由 Settings 旧字段生成 */
+    val relationViews by vm.relationViews.collectAsStateWithLifecycle()
 
-    val relationViewSet = remember(settings.relationGraphViewSets, settings.relationGraphViews, projectId) {
-        settings.relationGraphViewSet(projectId)
+    val relationViewSet = remember(settings.relationGraphViewSets, settings.relationGraphViews, relationViews, projectId) {
+        val records = relationViews.filter { it.projectId == projectId }
+        val activeViewId = settings.activeRelationGraphViewId(projectId, records.mapTo(HashSet()) { it.id })
+        RelationGraphViewSet(
+            activeViewId = activeViewId,
+            views = listOf(settings.defaultRelationGraphView(projectId)) + records.map { it.toNamedView() },
+        )
     }
     val activeRelationView = relationViewSet.views.firstOrNull { it.id == relationViewSet.activeViewId }
         ?: relationViewSet.views.first()

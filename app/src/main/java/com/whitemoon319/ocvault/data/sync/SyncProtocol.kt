@@ -12,6 +12,8 @@ import kotlinx.serialization.json.jsonObject
 internal fun SyncStatResponse.canPush(kind: String) = when (kind) {
     Kind.WorldFile.wire, Kind.WorldPart.wire -> Kind.WorldFile.wire in kinds && Kind.WorldPart.wire in kinds
     Kind.Knowledge.wire, Kind.WorldNote.wire -> kind in kinds
+    /* 视图是新 kind：旧服务白名单不认识它，先留在本机不推（deferred，不报错）；WebDAV 不限 */
+    Kind.RelationView.wire -> Kind.RelationView.wire in kinds
     Kind.RoleplaySession.wire, Kind.RoleplayTurn.wire ->
         Kind.RoleplaySession.wire in kinds && Kind.RoleplayTurn.wire in kinds
     else -> true

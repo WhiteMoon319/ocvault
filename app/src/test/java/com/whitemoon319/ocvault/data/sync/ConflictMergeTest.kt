@@ -85,6 +85,11 @@ class ConflictMergeTest {
         assertTrue(ConflictMerge.allowsFieldMerge("oc"))
     }
 
+    @Test fun relationViewConflictsAreResolvedAsAWhole() {
+        assertTrue(!ConflictMerge.allowsFieldMerge("relationView"))
+        assertTrue(!ConflictMerge.allowsCopy("relationView"))
+    }
+
     @Test fun workDirectoryCanBeSelectedWithoutMixingArrayIndices() {
         val mine = """{"name":"a","works":[{"id":"w","outline":"NEW"}]}"""
         val theirs = """{"name":"b","works":[{"id":"w","outline":"OLD"}]}"""

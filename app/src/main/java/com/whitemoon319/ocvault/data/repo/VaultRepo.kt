@@ -16,6 +16,7 @@ import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Project
 import com.whitemoon319.ocvault.data.model.Question
 import com.whitemoon319.ocvault.data.model.Relation
+import com.whitemoon319.ocvault.data.model.RelationView
 import com.whitemoon319.ocvault.data.model.Settings
 import com.whitemoon319.ocvault.data.model.Timeline
 import com.whitemoon319.ocvault.data.model.TimelineEvent
@@ -156,6 +157,14 @@ class VaultRepo(
         items.observeKind(uid, Kind.Relation.wire).map { rows ->
             rows.mapNotNull { decodeRelation(it) }
                 .filter { projectId == null || it.projectId == projectId }
+        }.flowOn(Dispatchers.Default)
+
+    /** 关系图视图记录。按创建时间排序，顺序不随编辑筛选而变化。 */
+    fun observeRelationViews(projectId: String? = null): Flow<List<RelationView>> =
+        items.observeKind(uid, Kind.RelationView.wire).map { rows ->
+            rows.mapNotNull { decodeRelationView(it) }
+                .filter { projectId == null || it.projectId == projectId }
+                .sortedWith(compareBy({ it.createdAt }, { it.id }))
         }.flowOn(Dispatchers.Default)
 
     /** 自定义题目。内置题库在 QuizBank 里，不进库 —— 进库就得处理「内置题被删了要不要恢复」 */
@@ -484,6 +493,42 @@ class VaultRepo(
         val next = relation.copy(updatedAt = nowMs())
         write(next.id, Kind.Relation, json.encodeToString(Relation.serializer(), next))
     }
+
+    suspend fun getRelationView(id: String): RelationView? =
+        items.get(uid, id)
+            ?.takeIf { !it.deleted && it.kind == Kind.RelationView.wire }
+            ?.let(::decodeRelationView)
+
+    /**
+     * 保存一条关系图视图。不写版本历史 —— 视图配置不是正文，筛选每点一次
+     * 记一版只会把版本列表淹没。
+     */
+    suspend fun saveRelationView(view: RelationView) {
+        val next = view.copy(updatedAt = nowMs())
+        write(next.id, Kind.RelationView, json.encodeToString(RelationView.serializer(), next), history = false)
+    }
+
+    /**
+     * 读-改-写放在同一事务里，连续筛选操作不会互相覆盖。
+     * 视图已删除（墓碑）或不存在时返回 false。
+     */
+    internal suspend fun updateRelationView(id: String, transform: (RelationView) -> RelationView): Boolean =
+        db.withTransaction {
+            val current = getRelationView(id) ?: return@withTransaction false
+            val next = transform(current).copy(
+                id = current.id,
+                projectId = current.projectId,
+                createdAt = current.createdAt,
+            )
+            /* updatedAt 由外层时间决定；比较前抹平，避免「只有时间变了」也写库 */
+            if (next.copy(updatedAt = current.updatedAt) == current) return@withTransaction true
+            write(
+                id,
+                Kind.RelationView,
+                json.encodeToString(RelationView.serializer(), next.copy(updatedAt = nowMs())),
+                history = false,
+            )
+        }
 
     suspend fun saveQuestion(question: Question) {
         write(question.id, Kind.Question, json.encodeToString(Question.serializer(), question))
@@ -888,6 +933,7 @@ class VaultRepo(
             Kind.World.wire -> TrashItem(e.id, e.kind, str("title"), str("category"), e.updatedAt)
             Kind.Project.wire -> TrashItem(e.id, e.kind, str("name"), str("summary"), e.updatedAt)
             Kind.Relation.wire -> TrashItem(e.id, e.kind, str("type"), "", e.updatedAt)
+            Kind.RelationView.wire -> TrashItem(e.id, e.kind, str("name"), "", e.updatedAt)
             Kind.Question.wire, Kind.QuestionQueue.wire ->
                 TrashItem(e.id, e.kind, str("text"), "", e.updatedAt)
             Kind.Answer.wire -> TrashItem(e.id, e.kind, str("questionText"), str("answer"), e.updatedAt)
@@ -1255,6 +1301,9 @@ class VaultRepo(
         items.listKind(uid, Kind.Relation.wire).forEach { e ->
             if (decodeRelation(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
         }
+        items.listKind(uid, Kind.RelationView.wire).forEach { e ->
+            if (decodeRelationView(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
+        }
         /*
          * 文章和写作统计也必须一起删。
          *
@@ -1464,6 +1513,10 @@ class VaultRepo(
 
     private fun decodeRelation(e: ItemEntity): Relation? =
         runCatching { json.decodeFromString(Relation.serializer(), e.payload).copy(updatedAt = e.clientUpdatedAt) }
+            .onFailure { reportUnreadable(e) }.getOrNull()
+
+    private fun decodeRelationView(e: ItemEntity): RelationView? =
+        runCatching { json.decodeFromString(RelationView.serializer(), e.payload).copy(updatedAt = e.clientUpdatedAt) }
             .onFailure { reportUnreadable(e) }.getOrNull()
 
     private fun decodeQuestion(e: ItemEntity): Question? =

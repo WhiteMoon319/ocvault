@@ -27,11 +27,14 @@ import com.whitemoon319.ocvault.data.roleplay.SliceAnchor
 import com.whitemoon319.ocvault.data.model.Project
 import com.whitemoon319.ocvault.data.model.Question
 import com.whitemoon319.ocvault.data.model.Relation
-import com.whitemoon319.ocvault.data.model.RelationGraphView
+import com.whitemoon319.ocvault.data.model.RelationView
+import com.whitemoon319.ocvault.data.model.activeRelationGraphViewId
+import com.whitemoon319.ocvault.data.model.defaultRelationGraphView
+import com.whitemoon319.ocvault.data.model.extractLegacyRelationViews
+import com.whitemoon319.ocvault.data.model.toNamedView
 import com.whitemoon319.ocvault.data.model.RelationGraphNamedView
 import com.whitemoon319.ocvault.data.model.RelationGraphViewSet
 import com.whitemoon319.ocvault.data.model.DEFAULT_RELATION_GRAPH_VIEW_ID
-import com.whitemoon319.ocvault.data.model.relationGraphViewSet
 import com.whitemoon319.ocvault.data.model.toLegacyView
 import com.whitemoon319.ocvault.data.model.RelationDirection
 import com.whitemoon319.ocvault.data.model.Settings
@@ -267,6 +270,10 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     val allRelations: StateFlow<List<Relation>> = repo.observeRelations(null)
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** 独立关系图视图记录（全部企划）。默认视图不在这里，见 Settings 旧字段。 */
+    val relationViews: StateFlow<List<RelationView>> = repo.observeRelationViews()
+        .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     /* ---------------- 按当前企划过滤的三条主数据 ---------------- */
 
     val ocs: StateFlow<List<Oc>> =
@@ -359,7 +366,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         scope.launch {
-            _settings.value = repo.touchActiveDay()
+            _settings.value = migrateRelationGraphViews(repo.touchActiveDay())
             // 直接观察持久化列表，避免把 StateFlow 的初始空列表误当作删除。
             var migrated = false
             repo.observeProjects().collect { available ->
@@ -404,8 +411,9 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             val synced = repo.loadSettings()
             // 同步期间不切走正在编辑的企划，也不覆盖等待写入的新设置。
             if (_settings.value === before) {
-                _settings.value = if (_currentProjectId.value.isBlank()) synced
-                else synced.copy(currentProjectId = _currentProjectId.value)
+                val cleaned = migrateRelationGraphViews(synced)
+                _settings.value = if (_currentProjectId.value.isBlank()) cleaned
+                else cleaned.copy(currentProjectId = _currentProjectId.value)
             }
         }
     }
@@ -951,19 +959,51 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         commitSettings(next)
     }
 
-    /** 保存当前企划的关系图视图配置，不修改任何关系事实。 */
-    fun saveRelationGraphView(projectId: String, view: RelationGraphView) {
-        if (projectId.isBlank()) return
-        val normalized = view.copy(typeFilter = view.typeFilter.distinct().filter { it.isNotBlank() })
-        val current = _settings.value.relationGraphViews[projectId]
-        if (current == normalized) return
-        val next = _settings.value.copy(
-            relationGraphViews = _settings.value.relationGraphViews + (projectId to normalized),
-        )
-        commitSettings(next)
+    /* ═══════════ 关系图视图：默认视图在 Settings，专题图是独立记录 ═══════════ */
+
+    /** 当前企划上次使用的视图 id；视图记录被删或状态未到时回退默认。 */
+    private fun activeRelationGraphViewId(projectId: String): String {
+        val ids = relationViews.value.filter { it.projectId == projectId }.mapTo(HashSet()) { it.id }
+        return _settings.value.activeRelationGraphViewId(projectId, ids)
     }
 
-    /** 保存当前企划关系图的节点位置，筛选和位置共用同一张独立视图。 */
+    /** 写回默认视图配置（同时维护旧 relationGraphViews 镜像与 active id）。 */
+    private fun saveDefaultRelationGraphView(
+        projectId: String,
+        view: RelationGraphNamedView,
+        activeViewId: String,
+    ) {
+        if (projectId.isBlank()) return
+        val normalized = view.copy(
+            id = DEFAULT_RELATION_GRAPH_VIEW_ID,
+            typeFilter = view.typeFilter.distinct().filter { it.isNotBlank() },
+        )
+        val legacy = normalized.toLegacyView()
+        val set = RelationGraphViewSet(activeViewId = activeViewId, views = listOf(normalized))
+        val current = _settings.value
+        if (current.relationGraphViewSets[projectId] == set && current.relationGraphViews[projectId] == legacy) return
+        commitSettings(
+            current.copy(
+                relationGraphViews = current.relationGraphViews + (projectId to legacy),
+                relationGraphViewSets = current.relationGraphViewSets + (projectId to set),
+            ),
+        )
+    }
+
+    /** 只切换 active，不改视图内容。 */
+    private fun setActiveRelationGraphView(projectId: String, viewId: String) {
+        saveDefaultRelationGraphView(projectId, _settings.value.defaultRelationGraphView(projectId), viewId)
+    }
+
+    private fun relationViewNameTaken(projectId: String, name: String, excludingId: String? = null): Boolean {
+        val normalized = name.trim()
+        return normalized.isNotEmpty() && relationViews.value.any {
+            it.projectId == projectId && it.id != excludingId &&
+                it.name.trim().equals(normalized, ignoreCase = true)
+        }
+    }
+
+    /** 保存当前活动视图的节点位置。记录走事务原子更新，默认视图仍写 Settings。 */
     fun saveRelationGraphPositions(projectId: String, positions: Map<String, List<Float>>) {
         if (projectId.isBlank()) return
         val normalized = positions.mapNotNull { (id, value) ->
@@ -971,157 +1011,161 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             else id to listOf(value[0].coerceIn(0f, 1f), value[1].coerceIn(0f, 1f))
         }.toMap()
         if (normalized.isEmpty()) return
-        val named = _settings.value.relationGraphViewSets[projectId]
-        if (named != null) {
-            val current = named.normalized()
-            val active = current.views.first { it.id == current.activeViewId }
-            val merged = active.graphPos + normalized
-            if (merged == active.graphPos) return
-            saveRelationGraphViewSet(
-                projectId,
-                current.copy(views = current.views.map {
-                    if (it.id == active.id) it.copy(graphPos = merged) else it
-                }),
-            )
-        } else {
-            val current = _settings.value.relationGraphViews[projectId] ?: RelationGraphView()
+        val active = activeRelationGraphViewId(projectId)
+        if (active == DEFAULT_RELATION_GRAPH_VIEW_ID) {
+            val current = _settings.value.defaultRelationGraphView(projectId)
             val merged = current.graphPos + normalized
-            if (merged == current.graphPos) return
-            saveRelationGraphView(projectId, current.copy(graphPos = merged))
+            if (merged != current.graphPos) {
+                saveDefaultRelationGraphView(projectId, current.copy(graphPos = merged), DEFAULT_RELATION_GRAPH_VIEW_ID)
+            }
+        } else {
+            scope.launch {
+                repo.updateRelationView(active) { view ->
+                    val merged = view.graphPos + normalized
+                    if (merged == view.graphPos) view else view.copy(graphPos = merged)
+                }
+            }
         }
     }
 
-    /** 清掉当前企划关系图视图里指定节点的位置，其他企划和其他节点不受影响。 */
+    /** 清掉当前活动视图里指定节点的位置，其他视图与节点不受影响。 */
     fun clearRelationGraphPositions(projectId: String, ocIds: Set<String>) {
         if (projectId.isBlank() || ocIds.isEmpty()) return
-        val named = _settings.value.relationGraphViewSets[projectId]
-        if (named != null) {
-            val current = named.normalized()
-            val active = current.views.first { it.id == current.activeViewId }
-            val left = active.graphPos.filterKeys { it !in ocIds }
-            if (left == active.graphPos) return
-            saveRelationGraphViewSet(
-                projectId,
-                current.copy(views = current.views.map {
-                    if (it.id == active.id) it.copy(graphPos = left) else it
-                }),
-            )
-            return
+        val active = activeRelationGraphViewId(projectId)
+        if (active == DEFAULT_RELATION_GRAPH_VIEW_ID) {
+            val current = _settings.value.defaultRelationGraphView(projectId)
+            val left = current.graphPos.filterKeys { it !in ocIds }
+            if (left != current.graphPos) {
+                saveDefaultRelationGraphView(projectId, current.copy(graphPos = left), DEFAULT_RELATION_GRAPH_VIEW_ID)
+            }
+        } else {
+            scope.launch {
+                repo.updateRelationView(active) { view ->
+                    val left = view.graphPos.filterKeys { it !in ocIds }
+                    if (left == view.graphPos) view else view.copy(graphPos = left)
+                }
+            }
         }
-        val current = _settings.value.relationGraphViews[projectId] ?: return
-        val left = current.graphPos.filterKeys { it !in ocIds }
-        if (left == current.graphPos) return
-        saveRelationGraphView(projectId, current.copy(graphPos = left))
     }
 
-    /** 保存一组命名关系图视图，统一走 Settings 同步链路。 */
-    fun saveRelationGraphViewSet(projectId: String, set: RelationGraphViewSet) {
-        if (projectId.isBlank()) return
-        val normalized = set.normalized()
-        val legacyView = normalized.views.first { it.id == DEFAULT_RELATION_GRAPH_VIEW_ID }.toLegacyView()
-        val currentSettings = _settings.value
-        if (currentSettings.relationGraphViewSets[projectId]?.normalized() == normalized &&
-            currentSettings.relationGraphViews[projectId] == legacyView
-        ) return
-        commitSettings(
-            currentSettings.copy(
-                relationGraphViews = currentSettings.relationGraphViews + (projectId to legacyView),
-                relationGraphViewSets = currentSettings.relationGraphViewSets + (projectId to normalized),
-            ),
-        )
-    }
-
-    /** 基于最新设置更新当前活动关系图视图，避免连续筛选操作互相覆盖。 */
+    /** 更新当前活动视图的筛选（类型/世界/时刻）。视图记录走事务读改写，连续操作不互相覆盖。 */
     fun updateRelationGraphView(
         projectId: String,
         transform: (RelationGraphNamedView) -> RelationGraphNamedView,
     ) {
         if (projectId.isBlank()) return
-        val current = _settings.value.relationGraphViewSet(projectId)
-        saveRelationGraphViewSet(
-            projectId,
-            current.copy(
-                views = current.views.map {
-                    if (it.id == current.activeViewId) transform(it) else it
-                },
-            ),
-        )
+        val active = activeRelationGraphViewId(projectId)
+        if (active == DEFAULT_RELATION_GRAPH_VIEW_ID) {
+            val current = _settings.value.defaultRelationGraphView(projectId)
+            val raw = transform(current)
+            val next = raw.copy(
+                id = DEFAULT_RELATION_GRAPH_VIEW_ID,
+                typeFilter = raw.typeFilter.distinct().filter { it.isNotBlank() },
+            )
+            if (next == current) return
+            saveDefaultRelationGraphView(projectId, next, DEFAULT_RELATION_GRAPH_VIEW_ID)
+        } else {
+            scope.launch {
+                repo.updateRelationView(active) { view ->
+                    val next = transform(view.toNamedView())
+                    view.copy(
+                        typeFilter = next.typeFilter.distinct().filter { it.isNotBlank() },
+                        worldId = next.worldId,
+                        atStamp = next.atStamp,
+                        graphPos = next.graphPos,
+                    )
+                }
+            }
+        }
     }
 
-    /** 创建并切换到新的命名关系图视图。返回 null 表示名称无效或重复。 */
+    /** 创建并切换到新的专题图。返回 null 表示名称无效或重复。 */
     fun createRelationGraphView(projectId: String, name: String): String? {
         val trimmed = name.trim()
         if (projectId.isBlank() || trimmed.isBlank()) return null
-        val current = _settings.value.relationGraphViewSet(projectId)
-        if (current.hasName(trimmed)) return null
-        val id = newId()
-        saveRelationGraphViewSet(
-            projectId,
-            current.copy(
-                activeViewId = id,
-                views = current.views + RelationGraphNamedView(id = id, name = trimmed),
-            ),
-        )
-        return id
+        if (relationViewNameTaken(projectId, trimmed)) return null
+        val view = RelationView(projectId = projectId, name = trimmed)
+        scope.launch {
+            repo.saveRelationView(view)
+            setActiveRelationGraphView(projectId, view.id)
+        }
+        return view.id
     }
 
     /**
-     * 复制一个命名关系图视图：筛选、世界范围、时刻和节点布局全部继承，
-     * 关系数据不复制。名称必须非空且不能与同企划其他视图重名。
-     * 复制成功后自动切换到副本；返回副本 id，失败返回 null。
+     * 复制当前视图（默认视图或任一条记录）：筛选、世界范围、时刻和布局全部继承，
+     * 关系数据不复制；副本保存后自动切换过去。
      */
     fun duplicateRelationGraphView(projectId: String, viewId: String, name: String): String? {
         val trimmed = name.trim()
         if (projectId.isBlank() || trimmed.isBlank()) return null
-        val current = _settings.value.relationGraphViewSet(projectId)
-        if (current.hasName(trimmed)) return null
-        val source = current.views.firstOrNull { it.id == viewId } ?: return null
-        val id = newId()
-        saveRelationGraphViewSet(
-            projectId,
-            current.copy(
-                activeViewId = id,
-                views = current.views + source.copy(id = id, name = trimmed),
-            ),
+        if (relationViewNameTaken(projectId, trimmed)) return null
+        val source = if (viewId == DEFAULT_RELATION_GRAPH_VIEW_ID) {
+            _settings.value.defaultRelationGraphView(projectId)
+        } else {
+            relationViews.value.firstOrNull { it.projectId == projectId && it.id == viewId }?.toNamedView() ?: return null
+        }
+        val copy = RelationView(
+            projectId = projectId,
+            name = trimmed,
+            typeFilter = source.typeFilter,
+            worldId = source.worldId,
+            atStamp = source.atStamp,
+            graphPos = source.graphPos,
         )
-        return id
+        scope.launch {
+            repo.saveRelationView(copy)
+            setActiveRelationGraphView(projectId, copy.id)
+        }
+        return copy.id
     }
 
-    /** 切换当前企划的活动关系图视图。 */
+    /** 切换当前企划的活动视图；不存在的记录 id 一律忽略。 */
     fun selectRelationGraphView(projectId: String, viewId: String) {
-        val current = _settings.value.relationGraphViewSet(projectId)
-        if (current.views.none { it.id == viewId }) return
-        saveRelationGraphViewSet(projectId, current.copy(activeViewId = viewId))
+        if (projectId.isBlank()) return
+        val known = viewId == DEFAULT_RELATION_GRAPH_VIEW_ID ||
+            relationViews.value.any { it.projectId == projectId && it.id == viewId }
+        if (known) setActiveRelationGraphView(projectId, viewId)
     }
 
-    /** 重命名关系图视图，名称必须非空且不能与同企划其他视图重复。 */
+    /** 重命名专题图；名称必须非空且不与同企划其他专题图重复。 */
     fun renameRelationGraphView(projectId: String, viewId: String, name: String): Boolean {
         val trimmed = name.trim()
-        if (projectId.isBlank() || trimmed.isBlank()) return false
-        val current = _settings.value.relationGraphViewSet(projectId)
-        if (current.hasName(trimmed, excludingId = viewId)) return false
-        if (current.views.none { it.id == viewId }) return false
-        saveRelationGraphViewSet(
-            projectId,
-            current.copy(views = current.views.map { if (it.id == viewId) it.copy(name = trimmed) else it }),
-        )
+        if (projectId.isBlank() || trimmed.isBlank() || viewId == DEFAULT_RELATION_GRAPH_VIEW_ID) return false
+        val view = relationViews.value.firstOrNull { it.projectId == projectId && it.id == viewId } ?: return false
+        if (relationViewNameTaken(projectId, trimmed, excludingId = viewId)) return false
+        if (view.name == trimmed) return true
+        scope.launch { repo.updateRelationView(viewId) { it.copy(name = trimmed) } }
         return true
     }
 
-    /** 删除命名视图。默认视图保留作为旧数据兼容和最后的安全落点。 */
+    /** 删除专题图：只删视图配置（墓碑），不删任何 Relation；正在看的视图删后回默认。 */
     fun deleteRelationGraphView(projectId: String, viewId: String): Boolean {
         if (projectId.isBlank() || viewId == DEFAULT_RELATION_GRAPH_VIEW_ID) return false
-        val current = _settings.value.relationGraphViewSet(projectId)
-        if (current.views.none { it.id == viewId }) return false
-        val nextViews = current.views.filterNot { it.id == viewId }
-        saveRelationGraphViewSet(
-            projectId,
-            current.copy(
-                activeViewId = if (current.activeViewId == viewId) DEFAULT_RELATION_GRAPH_VIEW_ID else current.activeViewId,
-                views = nextViews,
-            ),
-        )
+        val exists = relationViews.value.any { it.projectId == projectId && it.id == viewId }
+        if (!exists) return false
+        if (activeRelationGraphViewId(projectId) == viewId) {
+            setActiveRelationGraphView(projectId, DEFAULT_RELATION_GRAPH_VIEW_ID)
+        }
+        scope.launch { repo.delete(viewId) }
         return true
+    }
+
+    /**
+     * 把 Settings 里遗留的命名视图迁成独立 RelationView 记录。
+     * 幂等：记录已存在（含墓碑）的 id 不再新建；没有命名视图时不动库。
+     */
+    private suspend fun migrateRelationGraphViews(settings: Settings): Settings {
+        val namedIds = settings.relationGraphViewSets.values
+            .flatMap { it.views }
+            .map { it.id }
+            .filter { it.isNotBlank() && it != DEFAULT_RELATION_GRAPH_VIEW_ID }
+        if (namedIds.isEmpty()) return settings
+        val existing = namedIds.filterTo(HashSet()) { repo.rawItem(it) != null }
+        val (next, records) = settings.extractLegacyRelationViews(existing)
+        records.forEach { repo.saveRelationView(it) }
+        if (next != settings) repo.saveSettings(next)
+        return next
     }
 
     /* ═══════════════════ 关系类型 ═══════════════════ */

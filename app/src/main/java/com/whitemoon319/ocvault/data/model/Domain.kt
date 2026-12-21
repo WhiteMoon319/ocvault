@@ -19,6 +19,13 @@ enum class Kind(val wire: String) {
     Project("project"),
     Oc("oc"),
     Relation("relation"),
+    /**
+     * 关系图视图：一张图一条记录，保存筛选、范围和布局。
+     *
+     * 关系事实（[Kind.Relation]）不复制。服务端白名单未声明该 kind 时由
+     * `SyncProtocol.canPush` 暂缓推送，记录留在本机，不丢也不报错。
+     */
+    RelationView("relationView"),
     World("world"),
     Answer("answer"),
     Question("question"),
@@ -453,6 +460,46 @@ fun RelationGraphNamedView.toLegacyView(): RelationGraphView = RelationGraphView
     graphPos = graphPos,
 )
 
+/**
+ * 独立保存的关系图视图（同步单元，kind = `relationView`）。
+ *
+ * 一张专题图一条记录；关系事实仍在 [Relation] 里，只保存一份。
+ * 默认视图（[DEFAULT_RELATION_GRAPH_VIEW_ID]）不写库，由 Settings 的
+ * 旧字段承载 —— 升级时不必为每个企划批量造一条默认记录。
+ */
+@Serializable
+data class RelationView(
+    val id: String = newId(),
+    val projectId: String = "",
+    val name: String = "",
+    val typeFilter: List<String> = emptyList(),
+    val worldId: String? = null,
+    val atStamp: Stamp? = null,
+    val graphPos: Map<String, List<Float>> = emptyMap(),
+    /** 创建顺序用来稳定列表顺序；updatedAt 会随每次筛选保存变动，不适合排序。 */
+    val createdAt: Long = nowMs(),
+    val updatedAt: Long = nowMs(),
+)
+
+fun RelationGraphNamedView.toRelationView(projectId: String) = RelationView(
+    id = id,
+    projectId = projectId,
+    name = name,
+    typeFilter = typeFilter,
+    worldId = worldId,
+    atStamp = atStamp,
+    graphPos = graphPos,
+)
+
+fun RelationView.toNamedView() = RelationGraphNamedView(
+    id = id,
+    name = name,
+    typeFilter = typeFilter,
+    worldId = worldId,
+    atStamp = atStamp,
+    graphPos = graphPos,
+)
+
 @Serializable
 data class RelationGraphViewSet(
     val activeViewId: String = DEFAULT_RELATION_GRAPH_VIEW_ID,
@@ -506,6 +553,80 @@ fun Settings.relationGraphViewSet(projectId: String): RelationGraphViewSet {
             ),
         ),
     )
+}
+
+/**
+ * 默认关系图（id = default）的配置。
+ *
+ * 迁移后 Settings 只承载默认视图；还没迁移的旧集合里本来就带 default，
+ * 所以两种状态读的是同一个入口。
+ */
+fun Settings.defaultRelationGraphView(projectId: String): RelationGraphNamedView {
+    relationGraphViewSets[projectId]?.views
+        ?.firstOrNull { it.id == DEFAULT_RELATION_GRAPH_VIEW_ID }
+        ?.let { return it }
+    val legacy = relationGraphViews[projectId]
+    return RelationGraphNamedView(
+        id = DEFAULT_RELATION_GRAPH_VIEW_ID,
+        typeFilter = legacy?.typeFilter.orEmpty(),
+        graphPos = legacy?.graphPos.orEmpty(),
+    )
+}
+
+/** 上次使用的视图 id；指向已删除或未知的记录时回退默认视图。 */
+fun Settings.activeRelationGraphViewId(projectId: String, recordIds: Set<String>): String {
+    val stored = relationGraphViewSets[projectId]?.activeViewId ?: return DEFAULT_RELATION_GRAPH_VIEW_ID
+    return if (stored == DEFAULT_RELATION_GRAPH_VIEW_ID || stored in recordIds) {
+        stored
+    } else {
+        DEFAULT_RELATION_GRAPH_VIEW_ID
+    }
+}
+
+/**
+ * 把 Settings 里的旧命名视图提取为独立的 [RelationView] 记录。
+ *
+ * 纯计算：不碰数据库；[existingIds] 是本地已有记录（含墓碑）的 id 集合 ——
+ * 已经存在的不再生成，避免「迁移—删除—又迁移回来」。
+ *
+ * 返回清理后的 Settings 与待保存的记录：
+ * - `relationGraphViewSets` 只留下默认视图与 activeViewId（active 可能是记录 id，
+ *   旧客户端的 normalized() 会把它当成无效值回退到默认，不会崩）；
+ * - 旧 `relationGraphViews` 镜像原样保留。
+ */
+fun Settings.extractLegacyRelationViews(
+    existingIds: Set<String>,
+): Pair<Settings, List<RelationView>> {
+    if (relationGraphViewSets.isEmpty()) return this to emptyList()
+    val records = mutableListOf<RelationView>()
+    val keptSets = LinkedHashMap<String, RelationGraphViewSet>()
+    var changed = false
+    val base = nowMs()
+    relationGraphViewSets.forEach { (projectId, raw) ->
+        /*
+         * 只有默认视图（没有专题图）时不碰 normalized()：
+         * activeViewId 可能指向一条独立记录，normalized() 会把它当无效值退回默认，
+         * 那样每次重跑迁移都会把上次选的视图悄悄切回默认。
+         */
+        if (raw.views.none { it.id != DEFAULT_RELATION_GRAPH_VIEW_ID }) {
+            keptSets[projectId] = raw
+            return@forEach
+        }
+        val set = raw.normalized()
+        val named = set.views.filter { it.id != DEFAULT_RELATION_GRAPH_VIEW_ID }
+        named.forEach { view ->
+            if (view.id !in existingIds) {
+                /* createdAt 依次 +1，保持旧集合里的排列顺序 */
+                records += view.toRelationView(projectId).copy(createdAt = base + records.size)
+            }
+        }
+        val defaultView = set.views.first { it.id == DEFAULT_RELATION_GRAPH_VIEW_ID }
+        val active = set.activeViewId.takeIf { it == DEFAULT_RELATION_GRAPH_VIEW_ID || named.any { n -> n.id == it } }
+            ?: DEFAULT_RELATION_GRAPH_VIEW_ID
+        keptSets[projectId] = RelationGraphViewSet(activeViewId = active, views = listOf(defaultView))
+        changed = true
+    }
+    return (if (changed) copy(relationGraphViewSets = keptSets) else this) to records
 }
 
 /** 本地设置。走 kind=setting 落库，将来跟云端同步 */

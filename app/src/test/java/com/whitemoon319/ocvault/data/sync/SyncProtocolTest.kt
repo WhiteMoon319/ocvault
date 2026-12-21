@@ -73,6 +73,14 @@ class SyncProtocolTest {
         assertNull(mergedItem(sent, sent.copy(deleted = true), reply))
     }
 
+    @Test fun relationViewWaitsUntilServerDeclaresKind() {
+        val old = Json.decodeFromString<SyncStatResponse>("""{"records":4,"serverSeq":7,"kinds":["oc","relation"]}""")
+        val newer = Json.decodeFromString<SyncStatResponse>("""{"records":4,"serverSeq":7,"kinds":["oc","relation","relationView"]}""")
+        assertFalse(old.canPush("relationView"))
+        assertTrue(newer.canPush("relationView"))
+        assertTrue(old.canPush("relation"))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun missingMergedServerCannotAcknowledge() {
         mergedItem(sent, sent, reply.copy(server = null))

@@ -201,6 +201,7 @@ private fun kindLabel(kind: String): String = when (kind) {
     "timeline" -> tr(R.string.conf_kind_timeline)
     "knowledge" -> tr(R.string.slice_knowledge)
     "roleplaySession" -> tr(R.string.rp_session)
+    "relationView" -> tr(R.string.rel_view)
     "roleplayTurn" -> tr(R.string.rp_turn)
     else -> kind
 }
