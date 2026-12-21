@@ -91,7 +91,6 @@ import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.DEFAULT_RELATION_GRAPH_VIEW_ID
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.RelationDirection
-import com.whitemoon319.ocvault.data.model.RelationGraphNamedView
 import com.whitemoon319.ocvault.data.model.relationGraphViewSet
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.TimelineMath
@@ -253,31 +252,20 @@ fun RelationScreen(
         atStamp = activeRelationView.atStamp
     }
 
-    fun updateActiveRelationView(transform: (RelationGraphNamedView) -> RelationGraphNamedView) {
-        vm.saveRelationGraphViewSet(
-            projectId,
-            relationViewSet.copy(
-                views = relationViewSet.views.map {
-                    if (it.id == relationViewSet.activeViewId) transform(it) else it
-                },
-            ),
-        )
-    }
-
     fun setTypeFilter(next: Set<String>) {
         val normalized = next.filter { it.isNotBlank() }.toSet()
         typeFilter = normalized
-        updateActiveRelationView { it.copy(typeFilter = normalized.toList()) }
+        vm.updateRelationGraphView(projectId) { it.copy(typeFilter = normalized.toList()) }
     }
 
     fun setWorldFilter(next: String?) {
         worldFilter = next
-        updateActiveRelationView { it.copy(worldId = next) }
+        vm.updateRelationGraphView(projectId) { it.copy(worldId = next) }
     }
 
     fun setAtStamp(next: Stamp?) {
         atStamp = next
-        updateActiveRelationView { it.copy(atStamp = next) }
+        vm.updateRelationGraphView(projectId) { it.copy(atStamp = next) }
     }
 
     fun selectRelationView(id: String) {

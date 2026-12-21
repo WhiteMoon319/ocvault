@@ -1025,6 +1025,23 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    /** 基于最新设置更新当前活动关系图视图，避免连续筛选操作互相覆盖。 */
+    fun updateRelationGraphView(
+        projectId: String,
+        transform: (RelationGraphNamedView) -> RelationGraphNamedView,
+    ) {
+        if (projectId.isBlank()) return
+        val current = _settings.value.relationGraphViewSet(projectId)
+        saveRelationGraphViewSet(
+            projectId,
+            current.copy(
+                views = current.views.map {
+                    if (it.id == current.activeViewId) transform(it) else it
+                },
+            ),
+        )
+    }
+
     /** 创建并切换到新的命名关系图视图。返回 null 表示名称无效或重复。 */
     fun createRelationGraphView(projectId: String, name: String): String? {
         val trimmed = name.trim()
