@@ -662,7 +662,7 @@ fun RelationScreen(
                     onResetPositions = {
                         vm.clearRelationGraphPositions(projectId, ocs.map { it.id }.toSet())
                     },
-                    sessionKey = settings.currentProjectId,
+                    sessionKey = "${settings.currentProjectId}:${relationViewSet.activeViewId}",
                     onBounds = { graphBounds = it },
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 )

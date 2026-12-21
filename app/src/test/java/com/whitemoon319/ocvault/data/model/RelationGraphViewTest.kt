@@ -58,6 +58,19 @@ class RelationGraphViewTest {
     }
 
     @Test
+    fun namedViewNamesAreComparedWithoutCaseDifferences() {
+        val set = RelationGraphViewSet(
+            views = listOf(
+                RelationGraphNamedView(DEFAULT_RELATION_GRAPH_VIEW_ID),
+                RelationGraphNamedView("named", "Battle"),
+            ),
+        )
+
+        assertEquals(true, set.hasName(" battle "))
+        assertEquals(false, set.hasName("battle", excludingId = "named"))
+    }
+
+    @Test
     fun oldProjectViewMigratesToDefaultNamedView() {
         val settings = Settings(
             relationGraphViews = mapOf(

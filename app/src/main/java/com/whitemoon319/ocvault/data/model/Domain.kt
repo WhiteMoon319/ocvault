@@ -451,6 +451,13 @@ data class RelationGraphViewSet(
     val activeViewId: String = DEFAULT_RELATION_GRAPH_VIEW_ID,
     val views: List<RelationGraphNamedView> = emptyList(),
 ) {
+    fun hasName(name: String, excludingId: String? = null): Boolean {
+        val normalized = name.trim()
+        return normalized.isNotEmpty() && views.any {
+            it.id != excludingId && it.name.trim().equals(normalized, ignoreCase = true)
+        }
+    }
+
     fun normalized(): RelationGraphViewSet {
         val unique = LinkedHashMap<String, RelationGraphNamedView>()
         views.forEach { view ->

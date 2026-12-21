@@ -1030,7 +1030,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         val trimmed = name.trim()
         if (projectId.isBlank() || trimmed.isBlank()) return null
         val current = _settings.value.relationGraphViewSet(projectId)
-        if (current.views.any { it.name.trim() == trimmed }) return null
+        if (current.hasName(trimmed)) return null
         val id = newId()
         saveRelationGraphViewSet(
             projectId,
@@ -1054,7 +1054,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         val trimmed = name.trim()
         if (projectId.isBlank() || trimmed.isBlank()) return false
         val current = _settings.value.relationGraphViewSet(projectId)
-        if (current.views.any { it.id != viewId && it.name.trim() == trimmed }) return false
+        if (current.hasName(trimmed, excludingId = viewId)) return false
         if (current.views.none { it.id == viewId }) return false
         saveRelationGraphViewSet(
             projectId,
