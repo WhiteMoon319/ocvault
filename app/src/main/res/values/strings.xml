@@ -761,6 +761,8 @@
     <string name="rel_show_graph_lit">复归图卷</string>
     <string name="rel_dense_hint">节点或连线较多，已隐藏未选中边的标签</string>
     <string name="rel_dense_hint_lit">人物或连线众多，未选之边签已隐</string>
+    <string name="rel_open_graph">看关系图</string>
+    <string name="rel_open_graph_lit">观其交谊图</string>
     <string name="red_intensity">强度  %1$s/5</string>
     <string name="red_intensity_lit">厚薄  %1$s/5</string>
     <string name="red_view_how">%1$s 怎么看 %2$s</string>

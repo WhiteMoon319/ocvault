@@ -94,6 +94,9 @@ import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.RelationDirection
 import com.whitemoon319.ocvault.data.model.RelationGraphDensity
+import com.whitemoon319.ocvault.data.model.RelationEdgeGroup
+import com.whitemoon319.ocvault.data.model.groupRelationEdges
+import com.whitemoon319.ocvault.data.model.parallelEdgeOffset
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.ui.timeline.StampDialog
@@ -193,6 +196,9 @@ internal fun GraphArea(
         }
         m
     }
+
+    /* 同一对端点的多条关系成组：绘制层做平行偏移，最多画三条、其余折叠成 +N */
+    val edgeGroups = remember(relations) { groupRelationEdges(relations) }
 
     /*
      * 「重排」按钮：清掉内存里的拖拽位置**和**存下来的构图。
@@ -313,81 +319,106 @@ internal fun GraphArea(
                 val padX = with(density) { 7.dp.toPx() }
                 val padY = with(density) { 3.dp.toPx() }
 
-                relations.forEach { rel ->
-                    val a = base[rel.fromId] ?: return@forEach
-                    val b = base[rel.toId] ?: return@forEach
-                    val pa = userPos[rel.fromId] ?: a
-                    val pb = userPos[rel.toId] ?: b
+                edgeGroups.forEach { group ->
+                    val visible = group.relations.take(RelationEdgeGroup.MAX_PARALLEL)
+                    visible.forEachIndexed { index, rel ->
+                        val a = base[rel.fromId] ?: return@forEachIndexed
+                        val b = base[rel.toId] ?: return@forEachIndexed
+                        val pa = userPos[rel.fromId] ?: a
+                        val pb = userPos[rel.toId] ?: b
 
-                    /*
-                     * 坐标全部拆成 float 局部变量。
-                     *
-                     * Offset 是 value class，正常会被内联成几条指令；但在
-                     * debug 构建下主线程大量走 ART 解释器，每次 .x / .y /
-                     * plus / minus 都是一次真实的方法调用。采样显示
-                     * Offset.getX-impl + getY-impl + OffsetKt.Offset +
-                     * constructor-impl 合计超过主线程的 3%。
-                     *
-                     * 这里每条边每帧至少做十几次 Offset 运算，关系一多就是
-                     * 每帧上千次解释调用。改成 float 之后，只有交给
-                     * drawLine/drawRoundRect 的两处才构造 Offset。
-                     */
-                    val ax = pa.x
-                    val ay = pa.y
-                    val bx = pb.x
-                    val by = pb.y
+                        /*
+                         * 平行边：整条线沿法线方向平移一个步长（2 条 ±半步，3 条 -1/0/+1）。
+                         * 端点跟着一起移，箭头仍指向原方向。没有偏移的话，同一对端点的
+                         * 多条关系会完全重叠成一条，只看得见最后画的那条。
+                         */
+                        val dx = pb.x - pa.x
+                        val dy = pb.y - pa.y
+                        val len = kotlin.math.hypot(dx, dy)
+                        val shift = if (visible.size > 1 && len > 0.01f) {
+                            parallelEdgeOffset(index, visible.size) * with(density) { 8.dp.toPx() }
+                        } else 0f
+                        val nx = if (len > 0.01f) -dy / len * shift else 0f
+                        val ny = if (len > 0.01f) dx / len * shift else 0f
 
-                    val touching = selectedId == null ||
-                        selectedId == rel.fromId || selectedId == rel.toId
-                    val alpha = if (touching) 1f else 0.16f
-                    val color = if (selectedId != null && touching) {
-                        primary
-                    } else {
-                        relationTypeColor(rel.typeList, relationColors)
-                    }
+                        /*
+                         * 坐标全部拆成 float 局部变量。
+                         *
+                         * Offset 是 value class，正常会被内联成几条指令；但在
+                         * debug 构建下主线程大量走 ART 解释器，每次 .x / .y /
+                         * plus / minus 都是一次真实的方法调用。采样显示
+                         * Offset.getX-impl + getY-impl + OffsetKt.Offset +
+                         * constructor-impl 合计超过主线程的 3%。
+                         *
+                         * 这里每条边每帧至少做十几次 Offset 运算，关系一多就是
+                         * 每帧上千次解释调用。改成 float 之后，只有交给
+                         * drawLine/drawRoundRect 的两处才构造 Offset。
+                         */
+                        val ax = pa.x + nx
+                        val ay = pa.y + ny
+                        val bx = pb.x + nx
+                        val by = pb.y + ny
 
-                    drawGraphEdge(
-                        start = Offset(ax, ay),
-                        end = Offset(bx, by),
-                        direction = when (rel.direction) {
-                            RelationDirection.Directed -> GraphEdgeDirection.Forward
-                            RelationDirection.Mutual -> GraphEdgeDirection.Mutual
-                            RelationDirection.Undirected -> GraphEdgeDirection.None
-                        },
-                        color = color.copy(alpha = alpha * 0.85f),
-                        strokeWidth = (1f + rel.intensity * 0.7f),
-                        arrowLength = with(density) { 7.dp.toPx() },
-                        arrowWidth = with(density) { 3.8.dp.toPx() },
-                    )
+                        val touching = selectedId == null ||
+                            selectedId == rel.fromId || selectedId == rel.toId
+                        val alpha = if (touching) 1f else 0.16f
+                        val color = if (selectedId != null && touching) {
+                            primary
+                        } else {
+                            relationTypeColor(rel.typeList, relationColors)
+                        }
 
-                    /*
-                     * 关系名挂在中点，垫一个胶囊底色，压在线上也读得清。
-                     * 规模降级（Compact / List）时，没选中的边不画标签 ——
-                     * 几十个胶囊叠在一起，图会变成一团字。
-                     */
-                    val showLabel = when (graphDensity) {
-                        RelationGraphDensity.Full -> true
-                        RelationGraphDensity.Compact, RelationGraphDensity.List ->
-                            selectedId != null && touching
-                    }
-                    if (showLabel && rel.type.isNotBlank()) {
-                        val midX = (ax + bx) / 2f
-                        val midY = (ay + by) / 2f
-                        // 复用外部那个 Paint，只改属性，不 new
-                        labelPaint.color = labelColor
-                        labelPaint.textSize = textPx
-                        labelPaint.alpha = (alpha * 255).toInt()
-                        val tw = labelPaint.measureText(rel.type)
-                        val bw = tw + padX * 2
-                        val bh = textPx + padY * 2
-                        drawRoundRect(
-                            color = chipBg.copy(alpha = if (touching) 0.95f else 0.5f),
-                            topLeft = Offset(midX - bw / 2, midY - bh / 2),
-                            size = Size(bw, bh),
-                            cornerRadius = CornerRadius(bh / 2),
+                        drawGraphEdge(
+                            start = Offset(ax, ay),
+                            end = Offset(bx, by),
+                            direction = when (rel.direction) {
+                                RelationDirection.Directed -> GraphEdgeDirection.Forward
+                                RelationDirection.Mutual -> GraphEdgeDirection.Mutual
+                                RelationDirection.Undirected -> GraphEdgeDirection.None
+                            },
+                            color = color.copy(alpha = alpha * 0.85f),
+                            strokeWidth = (1f + rel.intensity * 0.7f),
+                            arrowLength = with(density) { 7.dp.toPx() },
+                            arrowWidth = with(density) { 3.8.dp.toPx() },
                         )
-                        drawIntoCanvas { canvas ->
-                            canvas.nativeCanvas.drawText(rel.type, midX, midY + textPx * 0.36f, labelPaint)
+
+                        /*
+                         * 关系名挂在中点，垫一个胶囊底色，压在线上也读得清。
+                         * 规模降级（Compact / List）时，没选中的边一律不画标签 ——
+                         * 几十个胶囊叠在一起，图会变成一团字。
+                         *
+                         * 同组多条时只给第一条挂标签并把条数并进去（如「朋友 +1」）：
+                         * 平行线间距放不下两个胶囊，其余条的完整类型在底部列表里看。
+                         */
+                        val showLabel = when (graphDensity) {
+                            RelationGraphDensity.Full -> true
+                            RelationGraphDensity.Compact, RelationGraphDensity.List ->
+                                selectedId != null && touching
+                        }
+                        val label = when {
+                            index != 0 -> ""
+                            group.relations.size > 1 -> "${rel.type} +${group.relations.size - 1}"
+                            else -> rel.type
+                        }
+                        if (showLabel && label.isNotBlank()) {
+                            val midX = (ax + bx) / 2f
+                            val midY = (ay + by) / 2f
+                            // 复用外部那个 Paint，只改属性，不 new
+                            labelPaint.color = labelColor
+                            labelPaint.textSize = textPx
+                            labelPaint.alpha = (alpha * 255).toInt()
+                            val tw = labelPaint.measureText(label)
+                            val bw = tw + padX * 2
+                            val bh = textPx + padY * 2
+                            drawRoundRect(
+                                color = chipBg.copy(alpha = if (touching) 0.95f else 0.5f),
+                                topLeft = Offset(midX - bw / 2, midY - bh / 2),
+                                size = Size(bw, bh),
+                                cornerRadius = CornerRadius(bh / 2),
+                            )
+                            drawIntoCanvas { canvas ->
+                                canvas.nativeCanvas.drawText(label, midX, midY + textPx * 0.36f, labelPaint)
+                            }
                         }
                     }
                 }

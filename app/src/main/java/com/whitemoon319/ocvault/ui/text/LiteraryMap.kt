@@ -150,6 +150,7 @@ internal object LiteraryMap {
     R.string.rel_show_list to R.string.rel_show_list_lit,
     R.string.rel_show_graph to R.string.rel_show_graph_lit,
     R.string.rel_dense_hint to R.string.rel_dense_hint_lit,
+    R.string.rel_open_graph to R.string.rel_open_graph_lit,
     R.string.art_ai to R.string.art_ai_lit,
     R.string.art_ai_title to R.string.art_ai_title_lit,
     R.string.art_ai_proof to R.string.art_ai_proof_lit,

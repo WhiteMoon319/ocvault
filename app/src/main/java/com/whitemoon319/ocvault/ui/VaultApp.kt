@@ -709,6 +709,7 @@ fun VaultApp(
                         onBack = { nav.popBackStack() },
                         onOpenArticle = { nav.navigate("article/$it") },
                         onOpenRelation = { nav.navigate("relation/$it") },
+                        onOpenRelationGraph = { nav.navigate("relation-graph/$it") },
                     )
                 }
 
@@ -742,6 +743,14 @@ fun VaultApp(
                         vm = vm,
                         onOpen = { nav.navigate("relation/$it") },
                         onCreate = { a, b, created -> nav.navigate("relation/$created") },
+                    )
+                }
+                composable("relation-graph/{focus}") { back ->
+                    RelationScreen(
+                        vm = vm,
+                        onOpen = { nav.navigate("relation/$it") },
+                        onCreate = { a, b, created -> nav.navigate("relation/$created") },
+                        initialFocusId = back.arguments?.getString("focus").orEmpty().ifBlank { null },
                     )
                 }
                 composable("relation/{id}") { back ->

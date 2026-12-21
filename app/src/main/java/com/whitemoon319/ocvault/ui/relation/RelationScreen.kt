@@ -128,6 +128,8 @@ fun RelationScreen(
     vm: VaultViewModel,
     onOpen: (String) -> Unit,
     onCreate: (String, String, String) -> Unit,
+    /** 从角色页「看关系图」进来时，直接聚焦该角色（局部图） */
+    initialFocusId: String? = null,
 ) {
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val projectId by vm.currentProjectId.collectAsStateWithLifecycle()
@@ -156,7 +158,7 @@ fun RelationScreen(
     /* 列表模式：大图或窄屏下比画布好读；临时状态，不写进视图配置 */
     var listMode by rememberSaveable(projectId) { mutableStateOf(false) }
     /* 聚焦人物与层数（1/2 层邻居）：角色局部图，临时状态、不写回视图 */
-    var focusId by rememberSaveable(projectId) { mutableStateOf<String?>(null) }
+    var focusId by rememberSaveable(projectId) { mutableStateOf(initialFocusId) }
     var focusDepth by rememberSaveable(projectId) { mutableIntStateOf(1) }
     var showFocusPick by remember { mutableStateOf(false) }
     /* 「全部关系」抽屉是否打开。原来是常驻贴底的面板，现在只在点开时才有 */

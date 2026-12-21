@@ -106,6 +106,7 @@ fun OcEditScreen(
     onBack: () -> Unit,
     onOpenArticle: (String) -> Unit = {},
     onOpenRelation: (String) -> Unit = {},
+    onOpenRelationGraph: (String) -> Unit = {},
     onHub: (String) -> Unit = {},
     openStructure: Boolean = false,
     openCheck: Boolean = false,
@@ -1034,11 +1035,22 @@ fun OcEditScreen(
             if (myRelations.isNotEmpty()) {
                 item {
                     Spacer(Modifier.height(Spacing.xl))
-                    Text(
-                        tr(R.string.ed_relation_n, myRelations.size),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            tr(R.string.ed_relation_n, myRelations.size),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        /* 从角色直接看他的局部关系图：只显示一 / 两层邻居 */
+                        TextButton(
+                            tr(R.string.rel_open_graph),
+                            onClick = { onOpenRelationGraph(ocId) },
+                        )
+                    }
                 }
                 items(myRelations, key = { "rel-" + it.id }) { r ->
                     val outgoing = r.fromId == ocId

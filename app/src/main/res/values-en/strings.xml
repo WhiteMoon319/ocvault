@@ -753,6 +753,8 @@
     <string name="rel_show_graph_lit">Switch to graph</string>
     <string name="rel_dense_hint">Many nodes or relations: labels of unselected edges are hidden</string>
     <string name="rel_dense_hint_lit">Many nodes or relations: labels of unselected edges are hidden</string>
+    <string name="rel_open_graph">View graph</string>
+    <string name="rel_open_graph_lit">View graph</string>
     <string name="red_intensity">Strength  %1$s/5</string>
     <string name="red_intensity_lit">Strength  %1$s/5</string>
     <string name="red_view_how">How %1$s sees %2$s</string>
