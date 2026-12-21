@@ -91,6 +91,7 @@ import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.DEFAULT_RELATION_GRAPH_VIEW_ID
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.RelationDirection
+import com.whitemoon319.ocvault.data.model.RelationGraphNamedView
 import com.whitemoon319.ocvault.data.model.relationGraphViewSet
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.TimelineMath
@@ -128,6 +129,12 @@ fun RelationScreen(
     val timeline by vm.timeline.collectAsStateWithLifecycle()
     /* 节点构图存在 Settings 里（跟界面偏好一起同步），这里订阅它 */
     val settings by vm.settings.collectAsStateWithLifecycle()
+
+    val relationViewSet = remember(settings.relationGraphViewSets, settings.relationGraphViews, projectId) {
+        settings.relationGraphViewSet(projectId)
+    }
+    val activeRelationView = relationViewSet.views.firstOrNull { it.id == relationViewSet.activeViewId }
+        ?: relationViewSet.views.first()
 
     var selectedId by remember(projectId) { mutableStateOf<String?>(null) }
     /* 「全部关系」抽屉是否打开。原来是常驻贴底的面板，现在只在点开时才有 */
@@ -200,14 +207,14 @@ fun RelationScreen(
      * 关系有了 since/until 之后，「618 年他认识谁」才是个能回答的问题。
      * 不选时刻 = 不按时间过滤，看整张网的完整样子 —— 这是默认值。
      */
-    var atStamp by remember(projectId) { mutableStateOf<Stamp?>(null) }
+    var atStamp by remember(projectId) { mutableStateOf(activeRelationView.atStamp) }
     var showStampPicker by remember { mutableStateOf(false) }
     val shownByTime = remember(relations, atStamp, timeline) {
         val st = atStamp ?: return@remember relations
         relations.filter { TimelineMath.relationActiveAt(timeline.eras, it, st) }
     }
 
-    var worldFilter by remember(projectId) { mutableStateOf<String?>(null) }
+    var worldFilter by remember(projectId) { mutableStateOf(activeRelationView.worldId) }
     /* 三个筛选菜单的展开状态 */
     var worldMenu by remember { mutableStateOf(false) }
     var typeMenu by remember { mutableStateOf(false) }
@@ -229,11 +236,6 @@ fun RelationScreen(
      * 空集 = 全部。多选而不是单选 —— 一段关系常常不止一个类型（宿敌 + 守护），
      * 单选会逼用户在每个类型之间来回切，只是想看「对峙的那几条线」而已。
      */
-    val relationViewSet = remember(settings.relationGraphViewSets, settings.relationGraphViews, projectId) {
-        settings.relationGraphViewSet(projectId)
-    }
-    val activeRelationView = relationViewSet.views.firstOrNull { it.id == relationViewSet.activeViewId }
-        ?: relationViewSet.views.first()
     val persistedTypeFilter = activeRelationView.typeFilter.toSet()
     val savedRelationPositions = activeRelationView.graphPos.ifEmpty {
         if (activeRelationView.id == DEFAULT_RELATION_GRAPH_VIEW_ID) {
@@ -245,19 +247,37 @@ fun RelationScreen(
     var typeFilter by remember(projectId) { mutableStateOf(persistedTypeFilter) }
 
     /* 设置是异步加载的。企划切换或同步完成后，把独立视图里的筛选带回画布。 */
-    LaunchedEffect(projectId, relationViewSet.activeViewId, persistedTypeFilter) {
+    LaunchedEffect(projectId, relationViewSet.activeViewId, persistedTypeFilter, activeRelationView.worldId, activeRelationView.atStamp) {
         typeFilter = persistedTypeFilter
+        worldFilter = activeRelationView.worldId
+        atStamp = activeRelationView.atStamp
+    }
+
+    fun updateActiveRelationView(transform: (RelationGraphNamedView) -> RelationGraphNamedView) {
+        vm.saveRelationGraphViewSet(
+            projectId,
+            relationViewSet.copy(
+                views = relationViewSet.views.map {
+                    if (it.id == relationViewSet.activeViewId) transform(it) else it
+                },
+            ),
+        )
     }
 
     fun setTypeFilter(next: Set<String>) {
         val normalized = next.filter { it.isNotBlank() }.toSet()
         typeFilter = normalized
-        val nextSet = relationViewSet.copy(
-            views = relationViewSet.views.map {
-                if (it.id == relationViewSet.activeViewId) it.copy(typeFilter = normalized.toList()) else it
-            },
-        )
-        vm.saveRelationGraphViewSet(projectId, nextSet)
+        updateActiveRelationView { it.copy(typeFilter = normalized.toList()) }
+    }
+
+    fun setWorldFilter(next: String?) {
+        worldFilter = next
+        updateActiveRelationView { it.copy(worldId = next) }
+    }
+
+    fun setAtStamp(next: Stamp?) {
+        atStamp = next
+        updateActiveRelationView { it.copy(atStamp = next) }
     }
 
     fun selectRelationView(id: String) {
@@ -469,7 +489,7 @@ fun RelationScreen(
                                 OcDropdownMenuItem(
                                     text = { Text(tr(R.string.rel_world_all)) },
                                     onClick = {
-                                        worldFilter = null
+                                        setWorldFilter(null)
                                         worldMenu = false
                                     },
                                     leadingIcon = if (worldFilter == null) {
@@ -485,7 +505,7 @@ fun RelationScreen(
                                             Text(w.title.ifBlank { tr(R.string.ed_untitled) })
                                         },
                                         onClick = {
-                                            worldFilter = if (worldFilter == w.id) null else w.id
+                                            setWorldFilter(if (worldFilter == w.id) null else w.id)
                                             worldMenu = false
                                         },
                                         leadingIcon = if (worldFilter == w.id) {
@@ -579,7 +599,7 @@ fun RelationScreen(
                             OcDropdownMenuItem(
                                 text = { Text(tr(R.string.rel_at_all)) },
                                 onClick = {
-                                    atStamp = null
+                                    setAtStamp(null)
                                     stampMenu = false
                                 },
                                 leadingIcon = if (atStamp == null) {
@@ -604,9 +624,9 @@ fun RelationScreen(
                     if (anyFilter) {
                         OcAssistChip(
                             onClick = {
-                                worldFilter = null
+                                setWorldFilter(null)
                                 setTypeFilter(emptySet())
-                                atStamp = null
+                                setAtStamp(null)
                             },
                             label = { Text(tr(R.string.filter_clear), maxLines = 1) },
                         )
@@ -699,7 +719,7 @@ fun RelationScreen(
             onDismiss = { showStampPicker = false },
             onConfirm = { st ->
                 showStampPicker = false
-                atStamp = st
+                setAtStamp(st)
             },
         )
     }

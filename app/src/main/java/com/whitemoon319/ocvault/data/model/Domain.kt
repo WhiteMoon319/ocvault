@@ -443,6 +443,8 @@ data class RelationGraphNamedView(
     val id: String,
     val name: String = "",
     val typeFilter: List<String> = emptyList(),
+    val worldId: String? = null,
+    val atStamp: Stamp? = null,
     val graphPos: Map<String, List<Float>> = emptyMap(),
 )
 

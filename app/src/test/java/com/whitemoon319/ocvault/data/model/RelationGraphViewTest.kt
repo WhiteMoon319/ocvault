@@ -114,6 +114,8 @@ class RelationGraphViewTest {
                             id = "named",
                             name = "战局",
                             typeFilter = listOf("宿敌"),
+                            worldId = "world-a",
+                            atStamp = Stamp(eraId = "era-a", year = 618, month = 3, day = 8),
                             graphPos = mapOf("oc-a" to listOf(0.8f, 0.9f)),
                         ),
                     ),
