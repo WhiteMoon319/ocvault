@@ -133,6 +133,13 @@ class RelationGraphViewTest {
             listOf(0.8f, 0.9f),
             restored.relationGraphViewSet("project-a").views.first { it.id == "named" }.graphPos["oc-a"],
         )
+        assertEquals(
+            RelationGraphView(
+                typeFilter = listOf("亲属"),
+                graphPos = mapOf("oc-a" to listOf(0.1f, 0.2f)),
+            ),
+            restored.relationGraphViewSet("project-a").views.first { it.id == DEFAULT_RELATION_GRAPH_VIEW_ID }.toLegacyView(),
+        )
     }
 
     @Test

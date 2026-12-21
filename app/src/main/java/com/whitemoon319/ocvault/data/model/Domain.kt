@@ -448,6 +448,11 @@ data class RelationGraphNamedView(
     val graphPos: Map<String, List<Float>> = emptyMap(),
 )
 
+fun RelationGraphNamedView.toLegacyView(): RelationGraphView = RelationGraphView(
+    typeFilter = typeFilter,
+    graphPos = graphPos,
+)
+
 @Serializable
 data class RelationGraphViewSet(
     val activeViewId: String = DEFAULT_RELATION_GRAPH_VIEW_ID,

@@ -32,6 +32,7 @@ import com.whitemoon319.ocvault.data.model.RelationGraphNamedView
 import com.whitemoon319.ocvault.data.model.RelationGraphViewSet
 import com.whitemoon319.ocvault.data.model.DEFAULT_RELATION_GRAPH_VIEW_ID
 import com.whitemoon319.ocvault.data.model.relationGraphViewSet
+import com.whitemoon319.ocvault.data.model.toLegacyView
 import com.whitemoon319.ocvault.data.model.RelationDirection
 import com.whitemoon319.ocvault.data.model.Settings
 import com.whitemoon319.ocvault.data.model.Stamp
@@ -1017,10 +1018,15 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     fun saveRelationGraphViewSet(projectId: String, set: RelationGraphViewSet) {
         if (projectId.isBlank()) return
         val normalized = set.normalized()
-        if (_settings.value.relationGraphViewSets[projectId]?.normalized() == normalized) return
+        val legacyView = normalized.views.first { it.id == DEFAULT_RELATION_GRAPH_VIEW_ID }.toLegacyView()
+        val currentSettings = _settings.value
+        if (currentSettings.relationGraphViewSets[projectId]?.normalized() == normalized &&
+            currentSettings.relationGraphViews[projectId] == legacyView
+        ) return
         commitSettings(
-            _settings.value.copy(
-                relationGraphViewSets = _settings.value.relationGraphViewSets + (projectId to normalized),
+            currentSettings.copy(
+                relationGraphViews = currentSettings.relationGraphViews + (projectId to legacyView),
+                relationGraphViewSets = currentSettings.relationGraphViewSets + (projectId to normalized),
             ),
         )
     }
