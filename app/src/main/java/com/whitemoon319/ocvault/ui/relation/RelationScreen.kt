@@ -99,6 +99,7 @@ fun RelationScreen(
     onCreate: (String, String, String) -> Unit,
     /** 从角色页「看关系图」进来时，直接聚焦该角色（局部图） */
     initialFocusId: String? = null,
+    onGroupPlay: (String) -> Unit = {},
 ) {
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val projectId by vm.currentProjectId.collectAsStateWithLifecycle()
@@ -810,6 +811,11 @@ fun RelationScreen(
          */
         RelationSheet(
             visible = sheetOpen || group != null,
+            onGroupPlay = { pair ->
+                edgePair = null
+                sheetOpen = false
+                onGroupPlay(com.whitemoon319.ocvault.ui.roleplay.groupRoute(projectId, members = pair, date = atStamp))
+            },
             relations = group?.relations ?: shown,
             ocById = ocById,
             selectedName = group?.key?.let { (a, b) ->

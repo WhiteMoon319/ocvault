@@ -86,6 +86,9 @@ internal fun AiHub(vm: VaultViewModel, navigate: (String) -> Unit) {
                     ToolRow(Icons.Outlined.Psychology, R.string.rp_hub_play, R.string.rp_hub_play_hint) {
                         pick(AiTool.Play)
                     }
+                    ToolRow(Icons.Outlined.Person, R.string.gp_title, R.string.gp_hub_hint) {
+                        navigate(com.whitemoon319.ocvault.ui.roleplay.groupRoute(projectId))
+                    }
                     ToolRow(Icons.Outlined.AutoAwesome, R.string.rp_hub_daily, R.string.rp_hub_daily_hint) {
                         navigate("daily")
                     }

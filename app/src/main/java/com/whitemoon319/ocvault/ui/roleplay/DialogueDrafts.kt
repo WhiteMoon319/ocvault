@@ -43,14 +43,14 @@ internal class DialogueDrafts(
     }
 
     companion object {
-        fun create(app: OcApp, scope: CoroutineScope): DialogueDrafts {
+        fun create(app: OcApp, scope: CoroutineScope, group: Boolean = false): DialogueDrafts {
             val uid = app.repo.uid
-            val prefs = app.getSharedPreferences("dialogue_drafts_$uid", Context.MODE_PRIVATE)
+            val prefs = app.getSharedPreferences(if (group) "group_drafts_$uid" else "dialogue_drafts_$uid", Context.MODE_PRIVATE)
             val drafts = DialogueDrafts(scope, { prefs.getString(it, null) }) { id, value ->
                 prefs.edit().putString(id, value).apply()
             }
             scope.launch {
-                app.db.items().deletedIds(uid, Kind.RoleplaySession.wire).distinctUntilChanged().collect { ids ->
+                app.db.items().deletedIds(uid, if (group) Kind.GroupRoom.wire else Kind.RoleplaySession.wire).distinctUntilChanged().collect { ids ->
                     ids.filter { it in drafts.edits || prefs.contains(it) }.forEach { drafts.edit(it, "") }
                 }
             }

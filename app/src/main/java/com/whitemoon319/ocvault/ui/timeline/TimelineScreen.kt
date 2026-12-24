@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DateRange
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import com.whitemoon319.ocvault.ui.design.Actions
 import com.whitemoon319.ocvault.ui.design.OcDialog
 import com.whitemoon319.ocvault.ui.design.OcAssistChip
 import com.whitemoon319.ocvault.ui.design.Card
@@ -494,7 +495,12 @@ private fun EventCard(
             Column(Modifier.padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 com.whitemoon319.ocvault.ui.world.BacklinkRows(hubIndex, event.id, event.stamp,
                     event.overrides.keys.toList() + articles.flatMap { it.linkedWorldIds }, onHub)
-                TextButton(tr(R.string.chapter_write_event), onClick = { onWrite(event) })
+                Actions {
+                    TextButton(tr(R.string.chapter_write_event), onClick = { onWrite(event) })
+                    if (project != null) TextButton(tr(R.string.gp_new), {
+                        onHub(com.whitemoon319.ocvault.ui.roleplay.groupRoute(project.id, event.id))
+                    })
+                }
             }
             if (articles.isNotEmpty()) {
                 HorizontalDivider(

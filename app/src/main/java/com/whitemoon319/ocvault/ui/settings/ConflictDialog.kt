@@ -1,6 +1,7 @@
 package com.whitemoon319.ocvault.ui.settings
 
 import androidx.compose.foundation.clickable
+import com.whitemoon319.ocvault.data.repo.groupRecovery
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -166,7 +167,8 @@ private fun ConflictBlock(
         }
 
         Actions {
-            ActionButton(tr(R.string.conf_keep_local)) { onKeepLocal(c) }
+            val copy = remember(c) { c.groupRecovery() != null }
+            ActionButton(tr(if (copy) R.string.gp_keep_reply else R.string.conf_keep_local)) { onKeepLocal(c) }
             ActionButton(tr(R.string.conf_keep_server)) { onKeepServer(c) }
             if (!c.localDeleted && !c.serverDeleted && ConflictMerge.allowsCopy(c.kind))
                 ActionButton(tr(R.string.conf_keep_both)) { onKeepBoth(c) }
@@ -200,6 +202,8 @@ private fun kindLabel(kind: String): String = when (kind) {
     "setting" -> tr(R.string.conf_kind_setting)
     "timeline" -> tr(R.string.conf_kind_timeline)
     "knowledge" -> tr(R.string.slice_knowledge)
+    "groupRoom" -> tr(R.string.gp_title)
+    "groupLine" -> tr(R.string.rp_turn)
     "roleplaySession" -> tr(R.string.rp_session)
     "relationView" -> tr(R.string.rel_view)
     "countryReigns" -> tr(R.string.reign_title)

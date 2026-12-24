@@ -369,6 +369,9 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     val sync = SyncController(app as OcApp, scope, currentProjectId, _timeline, timelineEditor, ::reloadSyncedSettings)
     val ai = AiController(app as OcApp, scope, currentProjectId, timeline, ocs, answers)
     internal val archiveLint = com.whitemoon319.ocvault.ui.roleplay.ArchiveLintController(app as OcApp, scope)
+    internal val groups = repo.groups
+    internal val groupDrafts = com.whitemoon319.ocvault.ui.roleplay.DialogueDrafts.create(app as OcApp, scope, group = true)
+    internal val groupController = com.whitemoon319.ocvault.ui.roleplay.GroupController(app as OcApp, scope)
     internal val roleplay = repo.roleplay
     internal val articleExport = com.whitemoon319.ocvault.ui.article.ArticleExport(app, scope)
     internal val chatExports = com.whitemoon319.ocvault.ui.roleplay.ChatExports(app as OcApp, scope)

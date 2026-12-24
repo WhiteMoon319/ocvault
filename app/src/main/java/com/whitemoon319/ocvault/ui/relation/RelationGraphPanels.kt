@@ -56,6 +56,7 @@ import androidx.compose.material3.MaterialTheme
 import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Surface
 import com.whitemoon319.ocvault.ui.design.Text
+import com.whitemoon319.ocvault.ui.design.TextButton
 import com.whitemoon319.ocvault.ui.design.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -179,6 +180,7 @@ internal fun RelationScopeButton(
  */
 @Composable
 internal fun RelationSheet(
+    onGroupPlay: (List<String>) -> Unit,
     visible: Boolean,
     relations: List<Relation>,
     ocById: Map<String, Oc>,
@@ -260,6 +262,11 @@ internal fun RelationSheet(
                         }
                     }
 
+                    if (relations.isNotEmpty()) {
+                        val actors = relations.flatMap { listOf(it.fromId, it.toId) }.distinct()
+                        TextButton(tr(R.string.gp_new), { onGroupPlay(actors) },
+                            Modifier.padding(start = Spacing.listHorizontal, end = Spacing.listHorizontal, bottom = Spacing.sm))
+                    }
                     if (relations.isEmpty()) {
                         Box(
                             Modifier.fillMaxWidth().height(96.dp),

@@ -685,6 +685,16 @@ fun VaultApp(
                         },
                     )
                 }
+                composable("groups/{project}?event={event}&members={members}&date={date}",
+                    arguments = listOf("event", "members", "date").map { name ->
+                        navArgument(name) { type = androidx.navigation.NavType.StringType; nullable = true; defaultValue = null }
+                    }) { entry ->
+                    val args = entry.arguments
+                    com.whitemoon319.ocvault.ui.roleplay.GroupScreen(vm, args?.getString("project").orEmpty(),
+                        args?.getString("event")?.ifBlank { null }, args?.getString("members"), args?.getString("date")) {
+                        nav.popBackStack()
+                    }
+                }
                 composable("dialogues/{project}") { back ->
                     val project = requireNotNull(back.arguments?.getString("project"))
                     SessionHistoryScreen(vm, project, { nav.popBackStack() }) { id ->
@@ -743,14 +753,14 @@ fun VaultApp(
 
                 composable("relation") {
                     RelationScreen(
-                        vm = vm,
+                        vm = vm, onGroupPlay = { nav.navigate(it) },
                         onOpen = { nav.navigate("relation/$it") },
                         onCreate = { a, b, created -> nav.navigate("relation/$created") },
                     )
                 }
                 composable("relation-graph/{focus}") { back ->
                     RelationScreen(
-                        vm = vm,
+                        vm = vm, onGroupPlay = { nav.navigate(it) },
                         onOpen = { nav.navigate("relation/$it") },
                         onCreate = { a, b, created -> nav.navigate("relation/$created") },
                         initialFocusId = back.arguments?.getString("focus").orEmpty().ifBlank { null },
@@ -822,7 +832,8 @@ fun VaultApp(
              * 一帧都播不出来 —— 表现是「代码在，看着没生效」，最难查的那种。
              */
             PredictiveBackHandler(enabled = canGoBack && !selectionMode &&
-                route?.startsWith("casting/") != true && route?.startsWith("recast/") != true) { progress ->
+                route?.startsWith("casting/") != true && route?.startsWith("recast/") != true &&
+                route?.startsWith("groups/") != true) { progress ->
                 /*
                  * progress 这个 Flow **正常走完**，等于「手指抬起、手势成立」；
                  * 半路被取消，等于「手指往回拖，悔棋」。

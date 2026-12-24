@@ -96,7 +96,9 @@ fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
                         }
                         Text(row.title)
                     }
-                    if (note) {
+                    if (row.kind == Kind.GroupRoom.wire) {
+                        Text(if (failed) tr(R.string.rp_restore_failed) else tr(R.string.gp_restore, row.title, row.turnIds.size))
+                    } else if (note) {
                         Text(row.title)
                         Text(tr(if (failed) R.string.hub_note_restore_fail else R.string.hub_note_restore))
                     } else if (file) {
@@ -120,6 +122,7 @@ fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
                     scope.launch {
                         failed = !runCatching {
                             when {
+                                row.kind == Kind.GroupRoom.wire -> vm.groups.restore(row)
                                 note -> vm.restoreWorldNote(row)
                                 file -> vm.worldFiles.restore(row)
                                 world -> vm.restoreWorld(row, asRoot)
@@ -188,7 +191,7 @@ fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
             }
             items(rows, key = { it.id }) { row ->
                 TrashRow(row = row, onRestore = {
-                    if (row.kind == Kind.WorldNote.wire || row.kind == Kind.WorldFile.wire || row.kind == Kind.World.wire || row.kind == Kind.RoleplaySession.wire || row.kind == Kind.RoleplayTurn.wire)
+                    if (row.kind == Kind.GroupRoom.wire || row.kind == Kind.WorldNote.wire || row.kind == Kind.WorldFile.wire || row.kind == Kind.World.wire || row.kind == Kind.RoleplaySession.wire || row.kind == Kind.RoleplayTurn.wire)
                         restoring = row else vm.restoreFromTrash(row.id)
                 })
                 ListItemDivider()
@@ -262,6 +265,7 @@ private fun kindLabel(kind: String): Int = when (kind) {
     "timeline" -> R.string.label_timeline
     "knowledge" -> R.string.slice_knowledge
     "relationView" -> R.string.rel_view
+    "groupRoom" -> R.string.gp_title
     "roleplaySession" -> R.string.rp_session
     "roleplayTurn" -> R.string.rp_turn
     else -> R.string.trash_kind_other
