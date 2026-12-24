@@ -17,13 +17,15 @@ class CountryReignsTest {
     @Test fun treatyAndTransitionDatesDoNotChangeOriginalEvents() {
         val events = listOf(Stamp("",630,6,30), after.start, Stamp("",630,8,10), Stamp(year = 630), Stamp("",631,1,1))
             .mapIndexed { i, s -> TimelineEvent(id = "event$i", stamp = s) }
-        val original = Json.encodeToString(events)
+        // Match VaultRepo. Omitting defaults compares updatedAt with a fresh nowMs() on each pass.
+        val codec = Json { encodeDefaults = true }
+        val original = codec.encodeToString(events)
         fun read(index: ReignIndex) = events.map { e -> index.lookup(e.stamp).map { it.period.name + it.number } }
         assertEquals(listOf(listOf("景和13"), listOf("承明1"), listOf("承明1"), listOf("景和13", "承明1"), listOf("承明2")), read(south))
         assertEquals(listOf("永安6", "永安6", "永安6", "永安6", "永安7"), read(other).flatten())
         assertTrue(south.lookup(events[3].stamp).none { it.certain })
         assertTrue(other.lookup(events[3].stamp).single().certain)
-        assertEquals(original, Json.encodeToString(events))
+        assertEquals(original, codec.encodeToString(events))
     }
 
     @Test fun reverseLookupIsClippedAndDoesNotInventDates() {
