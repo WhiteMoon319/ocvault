@@ -73,6 +73,14 @@ class SyncProtocolTest {
         assertNull(mergedItem(sent, sent.copy(deleted = true), reply))
     }
 
+    @Test fun relationViewNeverSendsMergeBase() {
+        val view = sent.copy(kind = "relationView", payload = """{"id":"record_01","name":"战局","updatedAt":10}""")
+        val op = view.toSyncOp("""{"id":"record_01","name":"旧","updatedAt":10}""")
+        assertFalse(op.merge)
+        assertNull(op.basePayload)
+        assertEquals("record_01", op.id)
+    }
+
     @Test fun relationViewWaitsUntilServerDeclaresKind() {
         val old = Json.decodeFromString<SyncStatResponse>("""{"records":4,"serverSeq":7,"kinds":["oc","relation"]}""")
         val newer = Json.decodeFromString<SyncStatResponse>("""{"records":4,"serverSeq":7,"kinds":["oc","relation","relationView"]}""")

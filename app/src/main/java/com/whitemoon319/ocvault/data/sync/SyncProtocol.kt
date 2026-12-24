@@ -28,7 +28,10 @@ internal fun SyncStatResponse.pushProtocol(): Int = when {
 internal fun ItemEntity.toSyncOp(baseJson: String?): SyncOp {
     val local = Json.parseToJsonElement(payload).jsonObject
     val dialogue = kind == Kind.RoleplaySession.wire || kind == Kind.RoleplayTurn.wire
-    val base = if (kind != Kind.WorldNote.wire && kind != Kind.WorldFile.wire && kind != Kind.WorldPart.wire && !dialogue && rev > 0 && !deleted && baseJson != null) {
+    /* 关系图视图按整条冲突处理，不参与 v2 字段合并（服务端也已排除） */
+    val wholeOnly = kind == Kind.RelationView.wire
+    val base = if (kind != Kind.WorldNote.wire && kind != Kind.WorldFile.wire && kind != Kind.WorldPart.wire &&
+        !dialogue && !wholeOnly && rev > 0 && !deleted && baseJson != null) {
         runCatching { Json.parseToJsonElement(baseJson).jsonObject }.getOrNull()
     } else null
     // 两端都会自动刷新 updatedAt。让这个派生字段保持基准值，修改时间由外层传递。
