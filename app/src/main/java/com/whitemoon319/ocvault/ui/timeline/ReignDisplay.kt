@@ -7,6 +7,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.core.content.edit
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import androidx.compose.ui.unit.dp
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.*
@@ -18,7 +21,7 @@ import com.whitemoon319.ocvault.ui.VaultViewModel
 
 @Composable
 internal fun ReignLink(label: String, click: () -> Unit) {
-    Text(label, Modifier.fillMaxWidth().clickable(onClick = click).padding(vertical = 9.dp),
+    Text(label, Modifier.fillMaxWidth().clickable(onClick = click).padding(vertical = Spacing.snug),
         color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
 }
 
@@ -32,7 +35,7 @@ internal fun ReignHint(message: String, error: Boolean = false) {
 internal fun ReignDialog(title: String, dismiss: () -> Unit, body: @Composable ColumnScope.() -> Unit) {
     OcDialog(onDismissRequest = dismiss, title = { Text(title) },
         text = { Column(Modifier.fillMaxWidth().heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(6.dp), content = body) },
+            verticalArrangement = Arrangement.spacedBy(Spacing.tight), content = body) },
         confirmButton = { TextButton(tr(R.string.reign_close), dismiss) })
 }
 
@@ -55,7 +58,7 @@ internal fun rememberReignDisplay(vm: VaultViewModel, axis: Timeline, worlds: Li
     var selected by remember(key) { mutableStateOf(prefs.getStringSet(key, null).orEmpty().toSet()) }
     fun set(ids: Set<String>) {
         selected = ids
-        prefs.edit().putStringSet(key, ids).apply()
+        prefs.edit { putStringSet(key, ids) }
     }
     val candidates = remember(worlds, tables, axis.projectId) {
         val existing = tables.map { it.countryId }.toSet()
@@ -67,7 +70,7 @@ internal fun rememberReignDisplay(vm: VaultViewModel, axis: Timeline, worlds: Li
             available[world.id]?.let { world to ReignIndex(it, axis.eras) }
         }
     }
-    var country by remember(key) { mutableStateOf<String?>(null) }
+    var country by rememberSaveable(key) { mutableStateOf<String?>(null) }
     var browse by remember(key) { mutableStateOf(false) }
     val current = candidates.firstOrNull { it.id == country }
     when {

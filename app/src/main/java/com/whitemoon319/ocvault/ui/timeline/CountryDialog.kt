@@ -7,6 +7,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.whitemoon319.ocvault.ui.roleplay.formValue
+import com.whitemoon319.ocvault.ui.roleplay.formDigest
+import com.whitemoon319.ocvault.ui.roleplay.guardedExit
+import com.whitemoon319.ocvault.ui.theme.Spacing
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.encodeToString
 import androidx.compose.ui.unit.dp
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.*
@@ -16,12 +24,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import kotlinx.coroutines.launch
 
-private data class PeriodEdit(val base: CountryReigns?, val axis: Timeline, val row: ReignPeriod,
+@Serializable
+private data class PeriodEdit(val revision: String, val row: ReignPeriod,
     val predecessor: ReignPeriod? = null)
 
 @Composable
 internal fun CountryButton(vm: VaultViewModel, country: WorldEntry, person: ((String, Stamp) -> Unit)? = null) {
-    var show by remember(country.id) { mutableStateOf(false) }
+    var show by rememberSaveable(country.id) { mutableStateOf(false) }
     TextButton(tr(R.string.reign_title), { show = true })
     if (show) CountryDialog(vm, country, { show = false }, person = person)
 }
@@ -51,7 +60,10 @@ internal fun CountryDialog(vm: VaultViewModel, country: WorldEntry, dismiss: () 
             table.periods.filterNot { it.draft }.mapNotNullTo(this) { it.sourceId }
         }
     }
-    var edit by remember { mutableStateOf<PeriodEdit?>(null) }
+    val revision = remember(saved, axis.eras, country.id) {
+        formDigest(country.id + Json.encodeToString(saved) + Json.encodeToString(axis.eras))
+    }
+    var edit by formValue<PeriodEdit?> { null }
     var selected by remember { mutableStateOf<String?>(null) }
     var chronicle by remember { mutableStateOf(false) }
     var event by remember { mutableStateOf<TimelineEvent?>(null) }
@@ -60,7 +72,7 @@ internal fun CountryDialog(vm: VaultViewModel, country: WorldEntry, dismiss: () 
     val target = event
     val row = table.periods.find { it.id == selected }
     if (current != null) {
-        PeriodEditor(vm, country, current, cast) { edit = null }
+        PeriodEditor(vm, country, current, cast, axis, saved, revision == current.revision) { edit = null }
     } else if (target != null) {
         var saving by remember { mutableStateOf(false) }
         val failed = com.whitemoon319.ocvault.ui.article.saveFailure()
@@ -109,7 +121,7 @@ internal fun CountryDialog(vm: VaultViewModel, country: WorldEntry, dismiss: () 
                 HorizontalDivider()
                 Text(tr(if (office) R.string.reign_terms else R.string.reign_name), style = MaterialTheme.typography.titleMedium)
                 ReignLink("+ " + tr(if (office) R.string.reign_term else R.string.reign_add)) {
-                    edit = PeriodEdit(saved, axis, ReignPeriod("", Stamp(), office = office))
+                    edit = PeriodEdit(revision, ReignPeriod("", Stamp(), office = office))
                 }
                 for (p in sorted.filter { it.office == office }) {
                     val label = p.name + " · " + periodLabel(axis.eras, p)
@@ -127,10 +139,10 @@ internal fun CountryDialog(vm: VaultViewModel, country: WorldEntry, dismiss: () 
                     events[p.sourceId]?.let { ev ->
                         ReignLink(ev.title.ifBlank { stampText(axis.eras, ev.stamp) }) { open(ev) }
                     }
-                    Row {
-                        TextButton(tr(R.string.reign_edit), { edit = PeriodEdit(saved, axis, p) })
+                    Actions {
+                        TextButton(tr(R.string.reign_edit), { edit = PeriodEdit(revision, p) })
                         if (!office && index.range(p) != null) TextButton(tr(R.string.reign_replace), {
-                            edit = PeriodEdit(saved, axis, ReignPeriod("", Stamp(), until = p.until, rulerId = p.rulerId), p)
+                            edit = PeriodEdit(revision, ReignPeriod("", Stamp(), until = p.until, rulerId = p.rulerId), p)
                         })
                     }
                 }
@@ -198,20 +210,20 @@ internal fun RangeBrowser(
 }
 
 @Composable
-private fun PeriodEditor(vm: VaultViewModel, country: WorldEntry, edit: PeriodEdit, cast: Map<String, Oc>, close: () -> Unit) {
-    val axis = edit.axis
+private fun PeriodEditor(vm: VaultViewModel, country: WorldEntry, edit: PeriodEdit, cast: Map<String, Oc>,
+    axis: Timeline, saved: CountryReigns?, current: Boolean, close: () -> Unit) {
     val eras = axis.eras
-    val base = remember(edit) { edit.base ?: CountryReigns(axis.projectId, country.id) }
+    val base = saved ?: CountryReigns(axis.projectId, country.id)
     val prior = edit.predecessor
     val existing = base.periods.any { it.id == edit.row.id }
-    var name by remember { mutableStateOf(edit.row.name) }
-    var start by remember { mutableStateOf(edit.row.start.takeUnless { it.year == 0L }) }
-    var until by remember { mutableStateOf(edit.row.until) }
-    var ruler by remember { mutableStateOf(edit.row.rulerId) }
-    var source by remember { mutableStateOf(edit.row.sourceId) }
-    var note by remember { mutableStateOf(edit.row.note) }
-    var draft by remember { mutableStateOf(edit.row.draft) }
-    var boundary by remember(start, until) { mutableStateOf(existing && !edit.row.draft &&
+    var name by rememberSaveable { mutableStateOf(edit.row.name) }
+    var start by formValue { edit.row.start.takeUnless { it.year == 0L } }
+    var until by formValue { edit.row.until }
+    var ruler by rememberSaveable { mutableStateOf(edit.row.rulerId) }
+    var source by rememberSaveable { mutableStateOf(edit.row.sourceId) }
+    var note by rememberSaveable { mutableStateOf(edit.row.note) }
+    var draft by rememberSaveable { mutableStateOf(edit.row.draft) }
+    var boundary by rememberSaveable(start, until) { mutableStateOf(existing && !edit.row.draft &&
         start == edit.row.start && until == edit.row.until) }
     var deleting by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -225,24 +237,30 @@ private fun PeriodEditor(vm: VaultViewModel, country: WorldEntry, edit: PeriodEd
         else base.replace(row, prior?.id)
     val index = remember(next, eras) { ReignIndex(next, eras) }
     val invalid = index.invalid.any { it.id == row.id || it.id == prior?.id }
-    val valid = index.canSaveOver(edit.base) && (deleting || row.name.isNotBlank() && start != null &&
+    val dirty = row != edit.row || name != edit.row.name
+    val dismiss = guardedExit(dirty, saving, close = close)
+    val previousEnd = prior?.until?.reignRange(eras)?.from
+    val newStart = start?.reignRange(eras)?.from
+    val extendsGap = previousEnd != null && newStart != null && previousEnd < newStart
+    var extend by rememberSaveable(start) { mutableStateOf(false) }
+    val valid = current && index.canSaveOver(saved) && (deleting || (!extendsGap || extend) && row.name.isNotBlank() && start != null &&
         start?.reignRange(eras) != null && (until == null || until?.reignRange(eras) != null) &&
         (draft || !invalid && (!partial || boundary)))
     fun save() {
         if (saving || !valid) return
         saving = true
         scope.launch {
-            val ok = runCatching { vm.saveReigns(edit.base, next, axis) }.getOrDefault(false)
+            val ok = runCatching { vm.saveReigns(saved, next, axis) }.getOrDefault(false)
             saving = false
             if (ok) close() else failed = true
         }
     }
-    OcDialog(onDismissRequest = { if (!saving) close() },
+    OcDialog(onDismissRequest = { if (deleting) deleting = false else dismiss() },
         title = { Text(tr(when { deleting -> R.string.tl_delete; prior != null -> R.string.reign_replace
             row.office -> R.string.reign_office; else -> R.string.reign_name })) },
         text = {
             Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 if (deleting) {
                     Text(edit.row.name + " · " + periodLabel(eras, edit.row))
                     Text(tr(R.string.reign_remove))
@@ -260,6 +278,10 @@ private fun PeriodEditor(vm: VaultViewModel, country: WorldEntry, edit: PeriodEd
                         }) { id -> source = id; if (id != null) start = events[id]?.stamp?.pinEra(eras) }
                     }
                     if (row.sourceChanged(events, eras)) ReignHint(tr(R.string.reign_changed), true)
+                    if (extendsGap) {
+                        ReignHint(tr(R.string.reign_gap), true)
+                        OcFilterChip(extend, { extend = !extend }, { Text(tr(R.string.reign_gap_confirm)) })
+                    }
                     StampField(tr(R.string.reign_end), until, eras) { until = it }
                     ReignHint(tr(R.string.reign_until))
                     if (partial && !draft) {
@@ -278,12 +300,12 @@ private fun PeriodEditor(vm: VaultViewModel, country: WorldEntry, edit: PeriodEd
                 }
                 if (invalid && start != null) ReignHint(tr(R.string.reign_invalid), true)
                 if (index.overlap) ReignHint(tr(R.string.reign_overlap), true)
-                if (failed) ReignHint(tr(R.string.reign_failed), true)
+                if (!current || failed) ReignHint(tr(R.string.reign_failed), true)
             }
         },
         confirmButton = { TextButton(tr(if (deleting) R.string.tl_delete else R.string.tl_save), ::save,
             enabled = !saving && valid) },
-        dismissButton = { TextButton(tr(R.string.tl_cancel), { if (deleting) deleting = false else close() }, enabled = !saving) })
+        dismissButton = { TextButton(tr(R.string.tl_cancel), { if (deleting) deleting = false else dismiss() }, enabled = !saving) })
 }
 
 @Composable

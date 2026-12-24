@@ -2464,7 +2464,7 @@
     <string name="set_logout_unconfirmed">Signed out locally. Server revocation was not confirmed. Check your signed-in devices.</string>
 
     <!-- 2.4 · 国家纪年 -->
-    <string name="reign_more_results">Show more (%1$d remaining)</string>
+    <string name="reign_more_results">Show more · Remaining %1$d</string>
     <string name="reign_precise">Only part of the selected period falls in this era. Enter a month or day.</string>
     <string name="reign_draft_label">Draft · Excluded from conversion</string>
     <string name="reign_title">National eras</string>
@@ -2490,11 +2490,11 @@
     <string name="reign_first">%1$s · Year 1</string>
     <string name="reign_year">%1$s · Year %2$d</string>
     <string name="reign_or">or</string>
-    <string name="reign_more">%1$d more</string>
+    <string name="reign_more">More countries (+%1$d)</string>
     <string name="reign_clear">Original dates only</string>
     <string name="reign_remove">Remove this period? Events and dates will be preserved.</string>
     <string name="reign_preview">End %1$s and start the new era together</string>
-    <string name="reign_review">Review the dates of %1$d affected periods after this change.</string>
+    <string name="reign_review">Review the affected dates after this change. Periods to check · %1$d</string>
     <string name="reign_chronicle">National chronicle</string>
     <string name="reign_founded">Founded</string>
     <string name="reign_ended">Dissolved</string>
@@ -2530,4 +2530,7 @@
     <string name="reign_chronicle_lit">National chronicle</string>
     <string name="reign_source_lit">Use an event date</string>
     <string name="reign_range_lit">Browse by date range</string>
+    <string name="reign_era_loss">The entries below will be kept. Conversion will pause until you choose a new era and date for each entry.</string>
+    <string name="reign_gap">The new era starts after the previous end date. Continuing extends the previous era across the gap.</string>
+    <string name="reign_gap_confirm">Extend the previous era</string>
 </resources>

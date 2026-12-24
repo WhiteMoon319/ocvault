@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +57,7 @@ import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.ui.text.tr
+import com.whitemoon319.ocvault.ui.timeline.CountryDialog
 import com.whitemoon319.ocvault.ui.timeline.StampField
 import com.whitemoon319.ocvault.ui.timeline.StampDialog
 import com.whitemoon319.ocvault.ui.timeline.stampText
@@ -73,6 +75,21 @@ import kotlinx.coroutines.launch
 import com.whitemoon319.ocvault.ui.profile.VersionHistoryDialog
 
 private val worldHistoryJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+
+@Composable
+internal fun WorldEntryActions(
+    isRoot: Boolean,
+    hubEnabled: Boolean,
+    onReigns: (() -> Unit)?,
+    onHub: () -> Unit,
+) {
+    Actions {
+        if (onReigns != null) TextButton(tr(R.string.reign_title), onReigns)
+        val hub = tr(R.string.hub_open)
+        val label = if (isRoot) hub else "$hub · ${tr(R.string.hub_links)}"
+        TextButton(label, onHub, enabled = hubEnabled)
+    }
+}
 
 @Composable
 fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenArticle: (String) -> Unit = {}, onHub: (String, String) -> Unit = { _, _ -> }) {
@@ -94,6 +111,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
     var base by remember(id) { mutableStateOf<WorldEntry?>(null) }
     var atStamp by remember(id) { mutableStateOf<Stamp?>(null) }
     var showMomentPicker by remember { mutableStateOf(false) }
+    var showReigns by rememberSaveable(id) { mutableStateOf(false) }
     /* 删掉当前这个时刻（只摘掉这个条目那一份覆盖）要确认一次 */
     var confirmClearMoment by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -265,7 +283,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
         LazyColumn(
             modifier = Modifier.padding(pad).fillMaxSize(),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 16.dp, end = 16.dp, bottom = 40.dp,
+                start = Spacing.listHorizontal, end = Spacing.listHorizontal, bottom = 40.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
@@ -353,12 +371,13 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
             }
 
             if (root != null) item {
-                if (atStamp == null) com.whitemoon319.ocvault.ui.timeline.CountryButton(vm, entry)
-                val label = if (id == root) tr(R.string.hub_open)
-                    else tr(R.string.hub_open) + " · " + tr(R.string.hub_links)
-                // Wait for moves to reach the tree before routing to the owning world.
-                TextButton(label, { persistDraft(entry); onHub(root, id) },
-                    enabled = worlds.firstOrNull { it.id == id }?.parentId == entry.parentId)
+                WorldEntryActions(
+                    isRoot = id == root,
+                    // Wait for moves to reach the tree before routing to the owning world.
+                    hubEnabled = worlds.firstOrNull { it.id == id }?.parentId == entry.parentId,
+                    onReigns = if (atStamp == null) ({ showReigns = true }) else null,
+                    onHub = { persistDraft(entry); onHub(root, id) },
+                )
             }
             item {
                 TextField(
@@ -586,6 +605,9 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
         }
     }
 
+    if (showReigns && atStamp == null && root != null) {
+        CountryDialog(vm, entry, dismiss = { showReigns = false })
+    }
     if (showMomentPicker) {
         StampDialog(
             initial = null,

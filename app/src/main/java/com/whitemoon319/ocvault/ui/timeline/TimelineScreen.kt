@@ -263,6 +263,7 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
     writing?.let { NewChapterDialog(vm, it, { writing = null }, onOpenArticle) }
     if (showEras) {
         EraDialog(
+            worlds = worlds,
             tables = tables,
             eras = timeline.eras,
             onDismiss = { showEras = false },
@@ -529,6 +530,7 @@ private fun EventCard(
 
 @Composable
 private fun EraDialog(
+    worlds: List<WorldEntry>,
     tables: List<CountryReigns>,
     eras: List<Era>,
     onDismiss: () -> Unit,
@@ -538,8 +540,18 @@ private fun EraDialog(
     var deleting by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<Era?>(null) }
-    fun affected(era: Era) = tables.flatMap { it.periods }.filter { row ->
-        listOfNotNull(row.start, row.until).any { TimelineMath.eraOf(eras, it.eraId)?.id == era.id }
+    fun affected(era: Era) = tables.flatMap { table ->
+        val country = worlds.find { it.id == table.countryId && it.projectId == table.projectId }
+        table.periods.filter { row ->
+            listOfNotNull(row.start, row.until).any { TimelineMath.eraOf(eras, it.eraId)?.id == era.id }
+        }.map { country?.title.orEmpty() to it }
+    }
+    @Composable fun affectedRows(rows: List<Pair<String, com.whitemoon319.ocvault.data.model.ReignPeriod>>) {
+        for ((country, row) in rows) {
+            val kind = tr(if (row.office) R.string.reign_office else R.string.reign_name)
+            Text(listOf(country.ifBlank { tr(R.string.ed_untitled) }, kind, row.name,
+                periodLabel(eras, row)).joinToString(" · "))
+        }
     }
     pending?.let { era ->
         val rows = affected(era)
@@ -547,7 +559,8 @@ private fun EraDialog(
             text = { Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(tr(R.string.tl_era_move))
                 if (rows.isNotEmpty()) Text(tr(R.string.reign_review, rows.size))
-                rows.forEach { Text(it.name + " · " + periodLabel(eras, it)) }
+                if (rows.isNotEmpty()) ReignHint(tr(R.string.reign_era_loss), true)
+                affectedRows(rows)
             } },
             confirmButton = { TextButton(tr(R.string.tl_delete), {
                 pending = null
@@ -623,7 +636,7 @@ private fun EraDialog(
                         val impacted = affected(draft)
                         if (impacted.isNotEmpty() && draft.startAbsolute.toString() != start) {
                             ReignHint(tr(R.string.reign_review, impacted.size), true)
-                            impacted.forEach { Text(it.name + " · " + periodLabel(eras, it)) }
+                            affectedRows(impacted)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             TextButton(tr(R.string.tl_cancel), onClick = { editing = null })

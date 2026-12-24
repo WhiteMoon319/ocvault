@@ -2549,4 +2549,7 @@
     <string name="reign_chronicle_lit">国事编年</string>
     <string name="reign_source_lit">取事中之日</string>
     <string name="reign_range_lit">按时段查阅</string>
+    <string name="reign_era_loss">下列记录仍会保留，但删除纪元后会暂停换算。请逐条重新选择纪元和日期。</string>
+    <string name="reign_gap">新年号晚于原止日。继续会将旧年号延长到新起日，填补原有空档。</string>
+    <string name="reign_gap_confirm">确认延长旧年号</string>
 </resources>

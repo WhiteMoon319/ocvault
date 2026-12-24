@@ -100,15 +100,26 @@ internal class ReignIndex(val table: CountryReigns, val eras: List<Era>) {
     private val names = ranges.filterNot { it.first.office }
     private val byId = ranges.associate { it.first.id to it.second }
     val invalid = table.periods.filterNot { it.draft || it.id in byId }
-    private val conflicts = names.zipWithNext().filter { (a, b) -> a.second.overlaps(b.second) }
-        .map { (a, b) -> a.first.id to b.first.id }.toSet()
-    val overlap get() = conflicts.isNotEmpty()
+    val overlap = names.zipWithNext().any { (a, b) -> a.second.overlaps(b.second) }
 
-    // Moving an era offset can introduce several collisions. Allow incremental repairs.
+    // A long reign can contain several shorter ones. Compare every intersecting pair,
+    // not just neighbours, and never trade an old conflict for a new one.
+    private fun conflictPairs() = buildSet {
+        for (i in names.indices) {
+            val (period, span) = names[i]
+            for (j in i + 1 until names.size) {
+                val (other, next) = names[j]
+                if (next.from >= span.until) break
+                add(minOf(period.id, other.id) to maxOf(period.id, other.id))
+            }
+        }
+    }
+
     fun canSaveOver(previous: CountryReigns?): Boolean {
         if (!overlap) return true
-        val old = previous?.let { ReignIndex(it, eras) } ?: return false
-        return conflicts.size < old.conflicts.size
+        val old = previous?.let { ReignIndex(it, eras).conflictPairs() } ?: return false
+        val next = conflictPairs()
+        return next.size < old.size && old.containsAll(next)
     }
     fun range(row: ReignPeriod) = byId[row.id]
 

@@ -103,4 +103,15 @@ class CountryReignsTest {
         assertEquals(630L, index.reverse(repeated, 1)!!.from.year)
         assertEquals(618L, index.reverse(before, 1)!!.from.year)
     }
+
+    @Test fun nestedOverlapsCanBeRepairedWithoutIntroducingNewPairs() {
+        fun row(name: String, start: Long, end: Long) = ReignPeriod(name, Stamp(year = start),
+            id = name, until = Stamp(year = end))
+        val nested = table.copy(periods = listOf(row("A",600,700), row("B",610,620), row("C",630,640)))
+        val fewer = nested.replace(row("C",710,720))
+        assertTrue(ReignIndex(fewer, eras).canSaveOver(nested))
+        assertTrue(ReignIndex(nested.copy(periods = nested.periods.take(2)), eras).canSaveOver(nested))
+        val different = nested.copy(periods = listOf(row("B",610,650), row("C",630,640)))
+        assertFalse(ReignIndex(different, eras).canSaveOver(nested))
+    }
 }
