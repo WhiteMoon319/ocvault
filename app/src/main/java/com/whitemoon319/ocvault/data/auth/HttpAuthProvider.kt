@@ -3,104 +3,131 @@ package com.whitemoon319.ocvault.data.auth
 import com.whitemoon319.ocvault.data.net.ApiException
 import com.whitemoon319.ocvault.data.net.MeResponse
 import com.whitemoon319.ocvault.data.net.OcApi
+import com.whitemoon319.ocvault.data.net.Renewal
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
-/**
- * 真登录。
- *
- * ── 几条守则 ──────────────────────────────────────────────────
- *
- * 1. **服务不可达 ≠ 未登录**。网络抖动时把本地 session 清掉，用户会被莫名
- *    踢回登录页。只有后端明确回 401 才清。
- * 2. **登出先请求后端再清本地**，但后端失败也照样清 —— 退不出去比
- *    「服务端还留着一个已作废的 token」更难受，而那个 token 14 天后自己过期。
- * 3. **expiresAt 单位不保证**。后端从 ds-account 原样透传，可能是秒也可能是
- *    毫秒，差三个数量级。混了的话 `isAlive()` 会把刚登录的会话判成已过期。
- */
-class HttpAuthProvider(private val store: TokenStore) : AuthProvider {
+// Keep refresh credentials out of the observable UI session. Persist a nonce before
+// sending it so a process restart after a lost reply repeats the exact exchange.
+internal class StoredLogin(
+    val session: Session,
+    val refresh: String = "",
+    val nonce: String = "",
+) {
+    val credential get() = refresh.ifEmpty { session.token }
+}
 
-    private val _session = MutableStateFlow(store.load())
+internal interface LoginStore {
+    fun load(): StoredLogin?
+    fun save(login: StoredLogin)
+    fun clear()
+}
 
-    override val session: StateFlow<Session?> = _session.asStateFlow()
+class HttpAuthProvider internal constructor(
+    private val store: LoginStore,
+    private val exchange: suspend (String, String) -> Renewal = OcApi::refresh,
+    private val revoke: suspend (String, String) -> Unit = OcApi::logout,
+) : AuthProvider {
+    private val lock = Mutex()
+    private var saved = store.load()
+    private val state = MutableStateFlow(saved?.session)
+    private var retryAfterNanos = 0L
+    private val previous = mutableSetOf<String>()
+    override val session: StateFlow<Session?> = state.asStateFlow()
+    override fun current() = state.value
 
-    override suspend fun login(username: String, password: String): Result<Session> {
-        if (username.isBlank() || password.isBlank()) {
-            return Result.failure(IllegalArgumentException("用户名和密码不能为空"))
-        }
-        return runCatching {
-            val r = OcApi.login(username, password)
-            if (r.token.isBlank()) error("服务端没有返回 token")
-
-            val s = Session(
-                token = r.token,
-                userId = r.user.id,
-                username = r.user.username.ifBlank { username.trim() },
-                displayName = r.user.displayName.ifBlank {
-                    r.user.username.ifBlank { username.trim() }
-                },
-                expiresAt = normalizeExpiry(r.expiresAt),
-                mock = false,
-            )
-            store.save(s)
-            _session.value = s
-            s
-        }
+    private fun publish(login: StoredLogin?) {
+        if (login == null) store.clear() else store.save(login)
+        saved = login
+        state.value = login?.session
     }
 
-    override suspend fun logout() {
-        val token = _session.value?.takeIf { !it.mock }?.token
-        if (token != null) OcApi.logout(token)   // 内部已经 runCatching，失败不抛
-        forget()
-    }
-
-    override fun current(): Session? {
-        val s = _session.value ?: return null
-        if (!s.isAlive()) {
-            // 本地过期：不用问服务端，清掉即可
-            forget()
-            return null
-        }
-        return s
-    }
-
-    /**
-     * 拉用户信息 + 余额 + AI 用量。
-     *
-     * 顺带当「token 是否还有效」的探针：如果服务端已经把会话吊销了，
-     * 这里会拿到 401，然后把本地清掉，UI 自动退回未登录。
-     * 这就是 M2 验收里「吊销后能回登录页」那条的实现。
-     */
-    suspend fun me(): Result<MeResponse> {
-        val s = current() ?: return Result.failure(
-            ApiException(401, "no_session", "还没登录")
-        )
-        return runCatching { OcApi.me(s.token) }
-            .onFailure { e ->
-                if (e is ApiException && e.isUnauthorized) forget()
+    override suspend fun login(username: String, password: String): Result<Session> = runCatching {
+        require(username.isNotBlank() && password.isNotBlank()) { "用户名和密码不能为空" }
+        val r = OcApi.login(username, password)
+        check(r.token.isNotBlank() && r.user.id.isNotBlank() && r.expiresAt > 0)
+        val name = r.user.username.ifBlank { username.trim() }
+        val s = Session(r.token, r.user.id, name, r.user.displayName.ifBlank { name }, millis(r.expiresAt))
+        withContext(Dispatchers.IO) {
+            lock.withLock {
+                publish(StoredLogin(s))
+                previous.clear()
+                retryAfterNanos = 0L
             }
+        }
+        access(s.token)
     }
 
-    /** 清掉本地会话。被踢下线、过期、用户主动登出都走这里。 */
-    fun forget() {
-        store.clear()
-        _session.value = null
+    /** Only resolve tokens belonging to this login. Never send an old task under a new account. */
+    internal suspend fun access(token: String, rejected: Boolean = false): Session = withContext(Dispatchers.IO) {
+        lock.withLock {
+            var login = saved ?: changed()
+            val s = login.session
+            if (token != s.token && token !in previous) changed()
+            val forced = rejected && token == s.token
+            if (!forced && login.refresh.isNotBlank() && login.nonce.isEmpty() &&
+                s.expiresAt - System.currentTimeMillis() > 3L * 86400000) return@withLock s
+            if (!forced && s.isAlive() && retryAfterNanos != 0L && System.nanoTime() - retryAfterNanos < 0) {
+                return@withLock s
+            }
+            if (login.nonce.isEmpty()) {
+                val nonce = (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", "")
+                login = StoredLogin(s, login.refresh, nonce)
+                publish(login)
+            }
+            try {
+                val r = exchange(login.credential, login.nonce)
+                check(r.userId == s.userId && r.token.isNotBlank() && r.refreshToken.startsWith("ocr_") &&
+                    r.expiresAt > 0 && r.refreshExpiresAt >= r.expiresAt) { "账号续期响应异常" }
+                val next = s.copy(token = r.token, expiresAt = millis(r.expiresAt))
+                publish(StoredLogin(next, r.refreshToken))
+                retryAfterNanos = 0L
+                previous.add(s.token)
+                next
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                if (e is ApiException && e.status == 401 && e.code == "invalid_session") {
+                    publish(null)
+                    previous.clear()
+                    throw e
+                }
+                // A transient failure must not erase the login or send an expired credential.
+                if (forced || !s.isAlive()) throw e
+                retryAfterNanos = System.nanoTime() + 30_000_000_000L
+                s
+            }
+        }
     }
 
-    /**
-     * 把 expiresAt 归一到毫秒。
-     *
-     * 判据：1e11。秒级时间戳现在约 1.7e9，毫秒级约 1.7e12，
-     * 中间空出一大段，用 1e11 当分界不会误判。
-     */
-    private fun normalizeExpiry(raw: Long): Long {
-        if (raw <= 0L) return System.currentTimeMillis() + DEFAULT_TTL_MS
-        return if (raw < 100_000_000_000L) raw * 1000L else raw
+    internal suspend fun renewIfNeeded() { current()?.let { access(it.token) } }
+
+    internal suspend fun logoutConfirmed(): Boolean = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val login = saved ?: return@withLock true
+            publish(null)
+            previous.clear()
+            try {
+                revoke(login.credential, login.nonce)
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) { false }
+        }
+    }
+    override suspend fun logout() { logoutConfirmed() }
+
+    suspend fun me(): Result<MeResponse> = runCatching {
+        val s = current() ?: throw ApiException(401, "no_session", "还没登录")
+        OcApi.me(s.token).also { if (current()?.userId != s.userId) changed() }
     }
 
-    private companion object {
-        /** 后端不下发 expiresAt 时的兜底：14 天，和账号服务一致 */
-        const val DEFAULT_TTL_MS = 14L * 24 * 3600 * 1000
-    }
+    private fun changed(): Nothing = throw ApiException(409, "session_changed", "登录账号已切换")
+    private fun millis(raw: Long) = if (raw < 100_000_000_000L) raw * 1000L else raw
 }

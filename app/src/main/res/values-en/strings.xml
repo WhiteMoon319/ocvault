@@ -385,8 +385,8 @@
     <string name="set_sync_dirty_lit">Local changes awaiting upload · %1$d</string>
     <string name="set_conflicts_desc">Open to resolve pending conflicts · %1$d</string>
     <string name="set_conflicts_desc_lit">Open to resolve pending conflicts · %1$d</string>
-    <string name="set_expiry_desc">Days until expiry · %1$d</string>
-    <string name="set_expiry_desc_lit">Days until expiry · %1$d</string>
+    <string name="set_expiry_desc">Access token valid for %1$d more days · Renews online</string>
+    <string name="set_expiry_desc_lit">Access token valid for %1$d more days · Renews online</string>
     <string name="conf_title">Conflicts · %1$d</string>
     <string name="conf_title_lit">Conflicts · %1$d</string>
     <string name="ver_anchor">Anchor · Items · %1$d</string>
@@ -2461,4 +2461,5 @@
     <string name="hub_detached_lit">Material with missing owners · %1$d</string>
     <string name="hub_detached_help">Finish syncing or restore original entries from trash. Copy text or save complete files here. Nothing is reassigned to another world.</string>
     <string name="hub_detached_help_lit">Finish syncing or restore original entries from trash. Copy text or save complete files here. Nothing is reassigned to another world.</string>
+    <string name="set_logout_unconfirmed">Signed out locally. Server revocation was not confirmed. Check your signed-in devices.</string>
 </resources>

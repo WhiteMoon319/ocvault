@@ -77,11 +77,13 @@ object ConflictMerge {
         path.split('/').any { it.toIntOrNull() != null }
 
     // Treat related fields as a unit, including absent fields on pre-bookshelf clients.
-    private val writingGroups = listOf(
+    internal val relationGroups = listOf(
+        listOf("since", "startEventId"), listOf("until", "endEventId"), listOf("type", "types"),
+    )
+    internal val chapterGroups = listOf(listOf("workId", "book", "order"), listOf("eventId", "stamp"))
+    private val writingGroups = relationGroups + chapterGroups + listOf(
         listOf("works"),
         listOf("volumes"),
-        listOf("workId", "book", "order"),
-        listOf("eventId", "stamp"),
         listOf("linkedOcIds"),
         listOf("sections"),
     )

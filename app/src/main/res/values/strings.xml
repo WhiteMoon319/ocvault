@@ -393,8 +393,8 @@
     <string name="set_sync_dirty_lit">%1$d 处改动尚未送出</string>
     <string name="set_conflicts_desc">%1$d 条待处理 · 点开逐条选</string>
     <string name="set_conflicts_desc_lit">%1$d 处待理 · 点开逐条择之</string>
-    <string name="set_expiry_desc">%1$d 天后到期</string>
-    <string name="set_expiry_desc_lit">%1$d 日后期满</string>
+    <string name="set_expiry_desc">访问令牌剩余 %1$d 天，联网自动续期</string>
+    <string name="set_expiry_desc_lit">访问令牌剩余 %1$d 天，联网自动续期</string>
     <string name="conf_title">冲突 %1$d 条</string>
     <string name="conf_title_lit">抵牾 %1$d 处</string>
     <string name="ver_anchor">锚点 · %1$d 项</string>
@@ -2480,4 +2480,5 @@
     <string name="hub_detached_lit">归属待恢复的资料 · %1$d</string>
     <string name="hub_detached_help">先完成同步，或从回收站恢复原条目。下方可复制文字或另存完整附件，资料不会自动转入其他世界。</string>
     <string name="hub_detached_help_lit">先完成同步，或从回收站恢复原条目。下方可复制文字或另存完整附件，资料不会自动转入其他世界。</string>
+    <string name="set_logout_unconfirmed">已退出本机，服务器尚未确认撤销。请在账号管理中检查登录设备。</string>
 </resources>

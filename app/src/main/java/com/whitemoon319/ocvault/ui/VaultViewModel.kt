@@ -127,9 +127,9 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     fun logout() {
         scope.launch {
-            auth.logout()
+            val confirmed = auth.logoutConfirmed()
             _me.value = null
-            _authError.value = null
+            _authError.value = if (confirmed) null else getApplication<Application>().getString(com.whitemoon319.ocvault.R.string.set_logout_unconfirmed)
         }
     }
 

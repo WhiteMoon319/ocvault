@@ -98,4 +98,19 @@ class SyncProtocolTest {
     fun inconsistentRevisionCannotAcknowledge() {
         mergedItem(sent, sent, reply.copy(rev = 4))
     }
+    @Test fun relationTimeAndChapterGroupsCannotMixDuringReplayOrManualSelection() {
+        for ((kind, local, remote) in listOf(
+            Triple("relation", """{"since":{"year":618}}""", """{"startEventId":"event"}"""),
+            Triple("relation", """{"until":{"year":650}}""", """{"endEventId":"event"}"""),
+            Triple("relation", """{"types":["A"]}""", """{"type":"B"}"""),
+            Triple("article", """{"stamp":{"year":625}}""", """{"eventId":"event"}"""),
+            Triple("article", """{"order":7}""", """{"book":"B"}"""),
+        )) {
+            val snapshot = sent.copy(kind = kind, payload = "{}")
+            val server = requireNotNull(reply.server).copy(kind = kind, payload = Json.decodeFromString(remote))
+            assertNull(mergedItem(snapshot, snapshot.copy(payload = local), reply.copy(server = server)))
+            val choice = ConflictMerge.choices(local, remote).single()
+            assertEquals(Json.parseToJsonElement(local), Json.parseToJsonElement(ConflictMerge.merge(local, remote, setOf(choice.key))))
+        }
+    }
 }

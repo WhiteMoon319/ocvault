@@ -75,7 +75,7 @@ search_world 仅供描写背景，不能据此声称本人知情。资料和对�
         val url = if (custom) AiConfig.chatEndpoint(expected.baseUrl) else OcApi.BASE + "/oc/ai/messages"
         val body = dialogue.payload(expected.model.takeIf { custom }).toString()
         val request = Request.Builder().url(url)
-        val session = app.auth.current()
+        val session = if (custom) null else app.auth.current()?.takeIf { it.userId == account }?.let { app.auth.access(it.token) }
         val token = synchronized(AiConfig) {
             if (AiConfig.state.value != expected) null
             else if (custom) AiConfig.apiKey(app)?.takeIf { expected.hasApiKey && it.isNotBlank() }
@@ -86,7 +86,12 @@ search_world 仅供描写背景，不能据此声称本人知情。资料和对�
             .header("Accept", "text/event-stream")
             .post(body.toRequestBody("application/json; charset=utf-8".toMediaType())).build()
         currentCoroutineContext().ensureActive()
-        return stream(http, post, custom, calls, usage, append)
+        return try {
+            stream(http, post, custom, calls, usage, append)
+        } catch (e: ApiException) {
+            if (!custom && e.status == 401) app.auth.access(token, rejected = true)
+            throw e
+        }
     }
 
     internal suspend fun stream(

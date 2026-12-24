@@ -29,7 +29,7 @@ internal fun ItemEntity.toSyncOp(baseJson: String?): SyncOp {
     val local = Json.parseToJsonElement(payload).jsonObject
     val dialogue = kind == Kind.RoleplaySession.wire || kind == Kind.RoleplayTurn.wire
     /* 关系图视图按整条冲突处理，不参与 v2 字段合并（服务端也已排除） */
-    val wholeOnly = kind == Kind.RelationView.wire
+    val wholeOnly = kind == Kind.RelationView.wire || kind == Kind.Knowledge.wire
     val base = if (kind != Kind.WorldNote.wire && kind != Kind.WorldFile.wire && kind != Kind.WorldPart.wire &&
         !dialogue && !wholeOnly && rev > 0 && !deleted && baseJson != null) {
         runCatching { Json.parseToJsonElement(baseJson).jsonObject }.getOrNull()
@@ -60,6 +60,15 @@ internal fun mergedItem(sent: ItemEntity, current: ItemEntity, result: SyncOpRes
     if (current.deleted || current.kind != sent.kind) return null
     val before = Json.parseToJsonElement(sent.payload).jsonObject
     val after = Json.parseToJsonElement(current.payload).jsonObject
+    val groups = when (sent.kind) {
+        Kind.Relation.wire -> ConflictMerge.relationGroups
+        Kind.Article.wire -> ConflictMerge.chapterGroups
+        else -> emptyList()
+    }
+    for (group in groups) {
+        fun differs(a: JsonObject, b: JsonObject) = group.any { a[it] != b[it] }
+        if (differs(before, after) && differs(before, server.payload) && differs(after, server.payload)) return null
+    }
     val next = server.payload.toMutableMap()
     for (key in before.keys + after.keys) {
         if (before[key] == after[key]) continue

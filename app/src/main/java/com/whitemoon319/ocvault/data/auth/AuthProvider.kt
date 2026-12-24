@@ -4,12 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/**
- * 登录态。
- *
- * 刻意不带 refresh()：后端 token 14 天有效、不发 refresh_token，
- * 过期就是重新登一次。留一个假接口只会让人误以为能自动续期。
- */
+/** 当前访问令牌的有效期。可续期凭据由 HttpAuthProvider 单独保管。 */
 data class Session(
     val token: String,
     val userId: String,

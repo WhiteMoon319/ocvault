@@ -31,12 +31,20 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
         Json.parseToJsonElement(a) == Json.parseToJsonElement(b)
     }.getOrDefault(false)
 
+    private fun sameInitialView(local: ItemEntity, server: SyncRecord): Boolean {
+        if (local.kind != "relationView" || local.rev != 0 || server.rev != 1 || local.deleted) return false
+        val original = Json.parseToJsonElement(local.payload) as? kotlinx.serialization.json.JsonObject ?: return false
+        val clocks = setOf("createdAt", "updatedAt")
+        return original - clocks == server.payload - clocks
+    }
+
     suspend fun adoptIfSameContent(local: ItemEntity, server: SyncRecord): Boolean = db.withTransaction {
         if (items.get(uid, local.id) != local || local.deleted != server.deleted ||
-            local.kind != server.kind || !identical(local.payload, server.payload.toString())
+            local.kind != server.kind || (!identical(local.payload, server.payload.toString()) && !sameInitialView(local, server))
         ) return@withTransaction false
         items.clearBase(uid, local.id)
-        items.upsert(local.copy(rev = server.rev, serverSeq = server.serverSeq, dirty = false))
+        items.upsert(local.copy(rev = server.rev, serverSeq = server.serverSeq, dirty = false,
+            payload = server.payload.toString(), clientUpdatedAt = server.clientUpdatedAt, updatedAt = server.updatedAt))
         true
     }
 

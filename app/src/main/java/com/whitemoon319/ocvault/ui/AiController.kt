@@ -233,7 +233,6 @@ class AiController internal constructor(
         return runCatching { AiGateway.structure(app, s?.token, text).fields }
             .onFailure { e ->
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                if (e is ApiException && e.isUnauthorized) forgetSession()
             }
     }
 
@@ -331,14 +330,8 @@ class AiController internal constructor(
             if (truncatedByClient) resp.copy(truncated = true) else resp
         }.onFailure { e ->
             if (e is kotlinx.coroutines.CancellationException) throw e
-            if (e is ApiException && e.isUnauthorized) forgetSession()
         }
     }
-    /** 401 时清本地会话（和 me() 里的处理保持一致） */
-    private fun forgetSession() {
-        auth.forget()
-    }
-
     /* ═══════════════ 后台 AI 任务：拆字段 / 挑刺 ═══════════════ */
 
     /**
@@ -510,7 +503,6 @@ class AiController internal constructor(
                 )
             }.onFailure { e ->
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                if (e is ApiException && e.isUnauthorized) forgetSession()
             }
 
             // 同一条目关闭后可立即重试，旧结果只能写回原请求。

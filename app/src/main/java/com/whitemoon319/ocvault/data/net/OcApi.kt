@@ -301,7 +301,15 @@ class ApiException(
     val isUnauthorized: Boolean get() = status == 401 && code !in setOf("invalid_api_key", "no_key")
 }
 
+@Serializable
+internal class Renewal(
+    val token: String, val userId: String, val expiresAt: Long,
+    val refreshToken: String, val refreshExpiresAt: Long,
+)
+
 object OcApi {
+    internal var auth: com.whitemoon319.ocvault.data.auth.HttpAuthProvider? = null
+
 
     /** 换域名只改这一行 */
     const val BASE = "https://creat.whitemoon319.top"
@@ -339,7 +347,27 @@ object OcApi {
      * 状态码，只用接异常 —— 少一次 forgot-to-check。
      */
     private suspend fun exec(req: Request): String = withContext(Dispatchers.IO) {
-        http.newCall(req).execute().use(::readResponse)
+        val provider = auth
+        val original = req.header("Authorization")?.removePrefix("Bearer ")
+        fun send(request: Request): String {
+            val call = http.newCall(request)
+            if (request.url.encodedPath.startsWith("/oc/auth/")) call.timeout().timeout(12, TimeUnit.SECONDS)
+            return call.execute().use(::readResponse)
+        }
+        if (provider == null || original == null || req.url.encodedPath.startsWith("/oc/auth/")) {
+            return@withContext send(req)
+        }
+        fun authorized(token: String) = req.newBuilder().header("Authorization", "Bearer $token").build()
+        val actual = provider.access(original).token
+        try {
+            send(authorized(actual))
+        } catch (e: ApiException) {
+            if (e.status != 401 || e.code != "unauthorized") throw e
+            val fresh = provider.access(actual, rejected = true).token
+            // Never replay a write or paid generation automatically.
+            if (req.method != "GET") throw e
+            send(authorized(fresh))
+        }
     }
 
     private fun readResponse(resp: okhttp3.Response): String {
@@ -380,17 +408,18 @@ object OcApi {
         return json.decodeFromString(LoginResponse.serializer(), text)
     }
 
-    /**
-     * 登出。失败不抛 —— 本地该清的还是要清，不能因为网络差就退不出去。
-     */
-    suspend fun logout(token: String) {
-        runCatching {
-            exec(
-                authBuilder("/oc/auth/logout", token)
-                    .post("{}".toRequestBody(JSON_MEDIA))
-                    .build()
-            )
-        }
+    internal suspend fun refresh(credential: String, nonce: String): Renewal {
+        val body = JsonObject(mapOf("nonce" to JsonPrimitive(nonce))).toString()
+        val text = exec(authBuilder("/oc/auth/refresh", credential)
+            .post(body.toRequestBody(JSON_MEDIA)).build())
+        return json.decodeFromString(Renewal.serializer(), text)
+    }
+
+    internal suspend fun logout(credential: String, nonce: String) {
+        val text = exec(authBuilder("/oc/auth/logout", credential)
+            .apply { if (nonce.isNotBlank()) header("X-OC-Nonce", nonce) }
+            .post("{}".toRequestBody(JSON_MEDIA)).build())
+        check((json.parseToJsonElement(text) as? JsonObject)?.get("ok") == JsonPrimitive(true))
     }
 
     /* ───────────────────────── 我 ───────────────────────── */

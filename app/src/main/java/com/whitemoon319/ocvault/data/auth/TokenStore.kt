@@ -1,6 +1,5 @@
 package com.whitemoon319.ocvault.data.auth
 
-import androidx.core.content.edit
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
@@ -17,7 +16,7 @@ import androidx.security.crypto.MasterKey
  * 存的是整份会话而不只是 token —— 冷启动时要立刻知道「上次是谁」，
  * 不能先渲染成「未登录」再闪一下变成已登录。
  */
-class TokenStore(context: Context) {
+internal class TokenStore(context: Context) : LoginStore {
 
     private val sp: SharedPreferences by lazy {
         val key = MasterKey.Builder(context)
@@ -32,14 +31,17 @@ class TokenStore(context: Context) {
         )
     }
 
-    fun save(session: Session) {
-        sp.edit {
+    override fun save(login: StoredLogin) {
+        val session = login.session
+        check(sp.edit().apply {
+            putString("refresh", login.refresh)
+            putString("nonce", login.nonce)
             putString(K_TOKEN, session.token)
             putString(K_UID, session.userId)
             putString(K_NAME, session.username)
             putString(K_DISPLAY, session.displayName)
             putLong(K_EXP, session.expiresAt)
-        }
+        }.commit())
     }
 
     /**
@@ -48,21 +50,21 @@ class TokenStore(context: Context) {
      * 任何一步不对劲（字段缺失、解密失败、Keystore 被清）都当没有会话 ——
      * 这里抛异常没有任何好处，只会让 App 启动就崩。
      */
-    fun load(): Session? = runCatching {
+    override fun load(): StoredLogin? = runCatching {
         val token = sp.getString(K_TOKEN, null) ?: return null
         if (token.isBlank()) return null
-        Session(
+        StoredLogin(Session(
             token = token,
             userId = sp.getString(K_UID, "").orEmpty(),
             username = sp.getString(K_NAME, "").orEmpty(),
             displayName = sp.getString(K_DISPLAY, "").orEmpty(),
             expiresAt = sp.getLong(K_EXP, 0L),
             mock = false,
-        )
+        ), sp.getString("refresh", "").orEmpty(), sp.getString("nonce", "").orEmpty())
     }.getOrNull()
 
-    fun clear() {
-        runCatching { sp.edit { clear() } }
+    override fun clear() {
+        check(sp.edit().clear().commit())
     }
 
     private companion object {

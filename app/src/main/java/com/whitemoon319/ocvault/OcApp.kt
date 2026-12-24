@@ -33,7 +33,7 @@ class OcApp : Application() {
 
     /**
      * 声明成具体类型 [HttpAuthProvider] 而不是接口 [com.whitemoon319.ocvault.data.auth.AuthProvider]：
-     * 设置页要用 `me()`（拉余额与用量）和 `forget()`（本地清会话），
+     * 设置页要用 `me()`（拉余额与用量）和 `logoutConfirmed()`（确认云端撤销），
      * 这两个不该塞进通用接口 —— 本地模拟身份没有「云端余额」可言。
      */
     lateinit var auth: HttpAuthProvider
@@ -54,6 +54,7 @@ class OcApp : Application() {
         repo = VaultRepo(db)
         // TokenStore 构造时会解密一次本地会话，几毫秒，放 onCreate 可以接受
         auth = HttpAuthProvider(TokenStore(this))
+        com.whitemoon319.ocvault.data.net.OcApi.auth = auth
         sync = SyncEngine(this, repo, auth)
 
         /*
@@ -79,6 +80,7 @@ class OcApp : Application() {
          */
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                runCatching { auth.renewIfNeeded() }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                 CrashReporter.flush(this@OcApp, auth)
             } catch (cancel: kotlinx.coroutines.CancellationException) {
                 throw cancel

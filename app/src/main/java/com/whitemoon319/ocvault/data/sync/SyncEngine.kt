@@ -5,7 +5,6 @@ import android.content.Context
 import com.whitemoon319.ocvault.data.auth.HttpAuthProvider
 import com.whitemoon319.ocvault.data.db.ItemEntity
 import com.whitemoon319.ocvault.data.model.nowMs
-import com.whitemoon319.ocvault.data.net.ApiException
 import com.whitemoon319.ocvault.data.net.SyncOp
 import com.whitemoon319.ocvault.data.net.friendlyMessage
 import com.whitemoon319.ocvault.data.repo.VaultRepo
@@ -137,11 +136,6 @@ class SyncEngine(
             /* 存人话，不存 e.message —— 这一列会被设置页原样显示 */
             val msg = if (e is SyncProgressException) e.reason else friendlyMessage(e)
             repo.syncStore.saveSyncError(msg)
-            /*
-             * 401 才清会话。服务不可达不是未登录 —— 把它当 401 会把用户
-             * 在飞行模式下踢下线，然后他回来看不到自己的档案。
-             */
-            if (e is ApiException && e.isUnauthorized) auth.forget()
             return SyncReport(
                 pushed = pushed, pulled = pulled, conflicts = conflicts, error = msg,
             )
