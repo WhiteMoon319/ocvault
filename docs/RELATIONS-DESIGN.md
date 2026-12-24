@@ -89,7 +89,7 @@ P0 先解决方向、类型视觉、长文本和图例。P1 引入可保存的�
 - `forceLayout` 使用确定性随机种子的力导向和碰撞分离。按节点数降低迭代次数，布局在 `Dispatchers.Default` 中计算。用户拖动后在松手时写入位置。
 - `Settings.graphPos` 保存以角色 ID 为键的 0 到 1 归一化坐标。写入按角色 ID 合并，因此不会因为在另一个企划或筛选子集拖动而抹掉其他坐标，但所有关系图共享同一组坐标。
 - 页面支持企划内的世界筛选、关系类型多选和时刻筛选。三者同时生效。筛选后只保留可见关系的两个端点。筛选条件不会保存为视图。
-- 当前图导出是把屏幕图区域截成 PNG。导出的内容等于当前缩放、平移和选中状态，不是独立排版的图表。
+- 自 v2.3.1 起，PNG 按当前筛选范围独立排版，忽略缩放、平移、临时选中和悬浮控件。
 
 性能方面，算法已经避免了拖动过程的持续写库，也把邻接判断从每帧全扫改成邻接表。力导向仍然是 O(n² · 迭代次数)，全局关系页没有像世界工作台那样明确的节点和边上限。关系数量变大后，主要风险是边标签重叠、触控目标拥挤和布局计算时间，而不只是 Canvas 绘制速度。
 
@@ -466,7 +466,7 @@ P1 视图独立后，布局键改为 `RelationView.id + ocId`。新视图先继�
 
 ### 6.5 导出
 
-P0 保留当前 PNG 导出，补充图例和当前视图名。P1 改为独立排版导出，避免截取悬浮控件和选中态。P2 再考虑 SVG 或 JSON 导出。
+PNG 默认使用浅色纸面。画布提供人物坐标，导出按头像、姓名、身份和关系标签计算边界，必要时等比拉开间距。页眉使用当前视图名及完整筛选结果的统计，图例按宽度换行。图片最长边限制为 3072 像素。SVG 和 JSON 导出留待后续评估。
 
 ## 7. 技术实现方案
 
@@ -668,7 +668,7 @@ P0 验收场景包括恋人双向、暗恋单向、亲属无向、双方视角�
 | 关系编辑和历史 | [`ui/relation/RelationEditScreen.kt`](../app/src/main/java/com/whitemoon319/ocvault/ui/relation/RelationEditScreen.kt)，入口约 57 行，文本字段约 245 至 305 行 |
 | 图形绘制和交互 | [`ui/relation/RelationGraphCanvas.kt`](../app/src/main/java/com/whitemoon319/ocvault/ui/relation/RelationGraphCanvas.kt)，`GraphArea` 约 177 行；[`ui/graph/GraphDrawing.kt`](../app/src/main/java/com/whitemoon319/ocvault/ui/graph/GraphDrawing.kt) 负责共享线和箭头 |
 | 关系节点和面板 | [`ui/relation/RelationGraphNodes.kt`](../app/src/main/java/com/whitemoon319/ocvault/ui/relation/RelationGraphNodes.kt)、[`ui/relation/RelationGraphPanels.kt`](../app/src/main/java/com/whitemoon319/ocvault/ui/relation/RelationGraphPanels.kt) |
-| 力导向和 PNG 导出 | [`ui/relation/RelationLayout.kt`](../app/src/main/java/com/whitemoon319/ocvault/ui/relation/RelationLayout.kt) 负责布局；[`ui/relation/RelationExport.kt`](../app/src/main/java/com/whitemoon319/ocvault/ui/relation/RelationExport.kt) 负责导出 |
+| 力导向和 PNG 导出 | [`ui/relation/RelationLayout.kt`](../app/src/main/java/com/whitemoon319/ocvault/ui/relation/RelationLayout.kt) 负责布局，`RelationGraphGeometry.kt` 计算连线，`RelationExportLayout.kt` 计算页面尺寸，[`RelationPngRenderer.kt`](../app/src/main/java/com/whitemoon319/ocvault/ui/relation/RelationPngRenderer.kt) 绘图，`RelationExport.kt` 写入相册 |
 | 关系读写和解码 | [`data/repo/VaultRepo.kt`](../app/src/main/java/com/whitemoon319/ocvault/data/repo/VaultRepo.kt)，观察约 155 行，保存约 483 行，解码约 1465 行 |
 | 关系流和 ViewModel 操作 | [`ui/VaultViewModel.kt`](../app/src/main/java/com/whitemoon319/ocvault/ui/VaultViewModel.kt)，关系流约 260 至 286 行，写操作约 762 至 779 行，布局约 902 至 934 行 |
 | 时间有效性 | [`data/model/TimelineMath.kt`](../app/src/main/java/com/whitemoon319/ocvault/data/model/TimelineMath.kt)，`relationActiveAt` 约 617 行 |
@@ -735,7 +735,7 @@ P0 验收场景包括恋人双向、暗恋单向、亲属无向、双方视角�
 3. **复杂关系图交互剩余**
    一 / 两层邻居、搜人聚焦、列表切换、大图降级、重叠边分组与平行绘制、角色页与搜索直达局部图、导出图例均已实现；重叠边超过三条时点击 `+N` 直接打开对应关系列表的交互尚未做（目前经「尽数交谊」抽屉查看全部）。
 4. **导出与分享**
-   已加页眉（视图名 / 人数线数 / 筛选摘要）；独立排版导出、SVG / JSON 与分享链接尚未完成。
+   PNG 独立排版、页眉和图例已完成。SVG / JSON 与分享链接尚未完成。
 5. **同步冲突细化**
    视图已是独立记录、冲突按整条处理；但旧客户端仍可能在 Settings 里覆盖 active 视图与默认视图配置，OCService 未声明 `relationView` kind 时专题图只在本机（需服务端白名单配合），旧客户端保存设置时也可能重写未知字段。
 6. **真机验收**
@@ -746,4 +746,4 @@ P0 验收场景包括恋人双向、暗恋单向、亲属无向、双方视角�
 1. 补充视图选择器、视图复制、独立视图记录（迁移与冲突）、局部图与降级的真机验收。
 2. 完成复杂关系图交互剩余：重叠边聚合、角色页入口、搜索定位。
 3. 在实际使用量稳定后，再实现关系类型定义、颜色编辑和剧情事件联动。
-4. 最后扩展带图例的独立排版导出、SVG、JSON 和分享能力。
+4. 最后扩展 SVG、JSON 和分享能力。
