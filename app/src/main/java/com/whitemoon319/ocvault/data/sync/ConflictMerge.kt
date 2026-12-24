@@ -36,7 +36,7 @@ object ConflictMerge {
         kind != Kind.WorldFile.wire && kind != Kind.WorldPart.wire &&
             kind != Kind.WorldNote.wire && kind != Kind.Knowledge.wire && kind != Kind.RoleplaySession.wire && kind != Kind.RoleplayTurn.wire &&
             /* 关系图视图是同一张图的布局/筛选偏好：整条取一边，不逐字段拼 */
-            kind != Kind.RelationView.wire
+            kind != Kind.RelationView.wire && kind != Kind.CountryReigns.wire
 
     // 单例与按企划、日期寻址的记录不能通过随机 ID 读取。
     fun allowsCopy(kind: String): Boolean = kind in setOf(

@@ -14,6 +14,7 @@ import com.whitemoon319.ocvault.data.net.friendlyMessage
 import com.whitemoon319.ocvault.data.db.ConflictEntity
 import com.whitemoon319.ocvault.data.repo.VaultRepo
 import com.whitemoon319.ocvault.data.model.Kind
+import com.whitemoon319.ocvault.data.model.CountryReigns
 import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.applyDraft
 import com.whitemoon319.ocvault.data.model.AnswerLog
@@ -281,6 +282,15 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         combine(allOcs, currentProjectId) { all, pid ->
             if (pid.isBlank()) emptyList() else all.filter { it.projectId == pid }
         }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    internal val countryReigns = combine(repo.observeReigns(), currentProjectId) { tables, pid ->
+        tables.filter { it.projectId == pid && pid.isNotBlank() }
+    }.stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    internal val reignDisplayOwner get() = repo.uid
+
+    internal suspend fun saveReigns(expected: CountryReigns?, next: CountryReigns, axis: Timeline) =
+        next.projectId == currentProjectId.value && repo.saveReigns(expected, next, axis)
 
     internal val worldNotes = combine(repo.observeWorldNotes(), currentProjectId) { all, pid ->
         all.filter { it.projectId == pid && pid.isNotBlank() }

@@ -13,7 +13,7 @@ internal fun SyncStatResponse.canPush(kind: String) = when (kind) {
     Kind.WorldFile.wire, Kind.WorldPart.wire -> Kind.WorldFile.wire in kinds && Kind.WorldPart.wire in kinds
     Kind.Knowledge.wire, Kind.WorldNote.wire -> kind in kinds
     /* 视图是新 kind：旧服务白名单不认识它，先留在本机不推（deferred，不报错）；WebDAV 不限 */
-    Kind.RelationView.wire -> Kind.RelationView.wire in kinds
+    Kind.RelationView.wire, Kind.CountryReigns.wire -> kind in kinds
     Kind.RoleplaySession.wire, Kind.RoleplayTurn.wire ->
         Kind.RoleplaySession.wire in kinds && Kind.RoleplayTurn.wire in kinds
     else -> true
@@ -29,7 +29,7 @@ internal fun ItemEntity.toSyncOp(baseJson: String?): SyncOp {
     val local = Json.parseToJsonElement(payload).jsonObject
     val dialogue = kind == Kind.RoleplaySession.wire || kind == Kind.RoleplayTurn.wire
     /* 关系图视图按整条冲突处理，不参与 v2 字段合并（服务端也已排除） */
-    val wholeOnly = kind == Kind.RelationView.wire || kind == Kind.Knowledge.wire
+    val wholeOnly = kind == Kind.CountryReigns.wire || kind == Kind.RelationView.wire || kind == Kind.Knowledge.wire
     val base = if (kind != Kind.WorldNote.wire && kind != Kind.WorldFile.wire && kind != Kind.WorldPart.wire &&
         !dialogue && !wholeOnly && rev > 0 && !deleted && baseJson != null) {
         runCatching { Json.parseToJsonElement(baseJson).jsonObject }.getOrNull()

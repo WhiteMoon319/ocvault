@@ -26,6 +26,7 @@ enum class Kind(val wire: String) {
      * `SyncProtocol.canPush` 暂缓推送，记录留在本机，不丢也不报错。
      */
     RelationView("relationView"),
+    CountryReigns("countryReigns"),
     World("world"),
     Answer("answer"),
     Question("question"),

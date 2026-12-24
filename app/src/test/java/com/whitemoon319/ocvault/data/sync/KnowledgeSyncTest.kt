@@ -57,24 +57,7 @@ class KnowledgeSyncTest {
 
     @Test fun webDavRoundTripConflictAndDeletion() = runBlocking {
         val files = mutableMapOf<String, Pair<ByteArray, String>>()
-        val client = object : DavFiles {
-            override suspend fun list(path: String) = files.filterKeys { it.startsWith("$path/") }
-                .map { (name, file) -> DavEntry(name, file.second, 1L, file.first.size.toLong(), false) }
-            override suspend fun get(path: String) = files[path]?.first
-            override suspend fun getVersioned(path: String) = files[path]
-            override suspend fun put(path: String, bytes: ByteArray, ifMatch: String?, createOnly: Boolean): String {
-                assertEquals(createOnly, path !in files)
-                assertEquals(files[path]?.second, ifMatch)
-                // Every successful PUT creates a new version, including delete and restore.
-                val tag = ((files[path]?.second?.toInt() ?: 0) + 1).toString()
-                files[path] = bytes to tag
-                return tag
-            }
-        }
-        fun device(): WebDavTransport {
-            val tags = mutableMapOf<String, String>()
-            return WebDavTransport(client, { tags[it].orEmpty() }, { k, v -> tags[k] = v })
-        }
+        fun device() = memoryDav(files)
         val pager = device()
         val binary = listOf("worldFile", "worldPart")
         for (kind in binary) {

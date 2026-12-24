@@ -17,6 +17,9 @@ import com.whitemoon319.ocvault.data.model.Project
 import com.whitemoon319.ocvault.data.model.Question
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.RelationView
+import com.whitemoon319.ocvault.data.model.CountryReigns
+import com.whitemoon319.ocvault.data.model.ReignIndex
+import com.whitemoon319.ocvault.data.model.reignsId
 import com.whitemoon319.ocvault.data.model.Settings
 import com.whitemoon319.ocvault.data.model.Timeline
 import com.whitemoon319.ocvault.data.model.TimelineEvent
@@ -480,6 +483,47 @@ class VaultRepo(
         return true
     }
 
+    private fun reigns(row: ItemEntity): CountryReigns? = runCatching {
+        json.decodeFromString(CountryReigns.serializer(), row.payload)
+    }.getOrNull()?.takeIf { row.kind == Kind.CountryReigns.wire && it.id == row.id && it.validIdentity() }
+
+    internal fun observeReigns() = items.observeKind(uid, Kind.CountryReigns.wire).map { rows ->
+        rows.mapNotNull(::reigns)
+    }.flowOn(Dispatchers.Default)
+
+    /** Reject stale editors, including an offline first creation overtaken by another device. */
+    internal suspend fun saveReigns(expected: CountryReigns?, next: CountryReigns, axis: Timeline): Boolean =
+        db.withTransaction {
+            val pid = next.projectId
+            if (!next.validIdentity() || pid != axis.projectId || !liveProject(pid) ||
+                getWorld(next.countryId)?.projectId != pid || conflicts.hasOpen(next.countryId) ||
+                conflicts.hasOpen(next.id)) return@withTransaction false
+            val row = items.get(uid, next.id)
+            if (row != null && (row.deleted || expected == null || reigns(row) != expected) ||
+                row == null && expected != null) return@withTransaction false
+            val live = editableTimeline(pid) ?: return@withTransaction false
+            if (live.eras != axis.eras) return@withTransaction false
+            val index = ReignIndex(next, live.eras)
+            if (!index.canSaveOver(expected)) return@withTransaction false
+            val previous = expected?.periods.orEmpty().associateBy { it.id }
+            val events = live.events.associateBy { it.id }
+            for (period in next.periods) {
+                val old = previous[period.id]
+                if (period == old) continue
+                if (period in index.invalid) return@withTransaction false
+                if ((period.sourceId != old?.sourceId || period.start != old?.start) &&
+                    period.sourceChanged(events, live.eras)) return@withTransaction false
+                val ruler = period.rulerId
+                if (ruler != null && ruler != old?.rulerId) {
+                    val person = items.get(uid, ruler) ?: return@withTransaction false
+                    if (person.deleted || person.kind != Kind.Oc.wire || conflicts.hasOpen(ruler) ||
+                        decodeOc(person)?.projectId != pid) return@withTransaction false
+                }
+            }
+            write(next.id, Kind.CountryReigns,
+                json.encodeToString(CountryReigns.serializer(), next.copy(updatedAt = nowMs())), history = false)
+        }
+
     private suspend fun editableTimeline(pid: String): Timeline? {
         val tid = timelineId(pid)
         if (conflicts.hasOpen(tid)) return null
@@ -858,7 +902,7 @@ class VaultRepo(
             .map { rows ->
                 val groups = deletedChats(rows)
                 val grouped = groups.values.flatten().mapTo(hashSetOf()) { it.id }
-                rows.filterNot { it.payload == "{}" || it.id in grouped }.map { row ->
+                rows.filterNot { it.payload == "{}" || it.id in grouped || it.kind == Kind.CountryReigns.wire }.map { row ->
                     val item = trashOf(row)
                     groups[row.id]?.let { turns ->
                         item.copy(turnIds = turns.mapTo(mutableSetOf()) { it.id })
@@ -971,7 +1015,7 @@ class VaultRepo(
      */
     suspend fun restoreItem(id: String, expectedAt: Long? = null): Boolean = db.withTransaction {
         val cur = items.get(uid, id) ?: return@withTransaction false
-        if (cur.kind in setOf(Kind.RoleplaySession.wire, Kind.RoleplayTurn.wire, Kind.World.wire, Kind.WorldFile.wire, Kind.WorldPart.wire)) return@withTransaction false
+        if (cur.kind in setOf(Kind.CountryReigns.wire, Kind.RoleplaySession.wire, Kind.RoleplayTurn.wire, Kind.World.wire, Kind.WorldFile.wire, Kind.WorldPart.wire)) return@withTransaction false
         if (expectedAt != null && (cur.updatedAt != expectedAt || !cur.deleted)) return@withTransaction false
         if (cur.kind == Kind.WorldNote.wire) {
             val n = worldNote(cur) ?: return@withTransaction false
@@ -1015,6 +1059,11 @@ class VaultRepo(
         // Old tombstones can refer to an era deleted meanwhile. Restore the author's text,
         // then let diagnostics flag its dates. Invalid intervals never enter a dated snapshot.
         val ts = nowMs()
+        // A reign table has no independent trash action. Restore only with its own entry.
+        val pid = project
+        val tables = rows.mapNotNull { items.get(uid, reignsId(pid, it.id)) }.filter { it.deleted }
+        if (tables.any { conflicts.hasOpen(it.id) || reigns(it) == null }) return@withTransaction null
+        rows.addAll(tables)
         rows.asReversed().forEach { items.upsert(it.copy(deleted = false, dirty = true, clientUpdatedAt = ts, updatedAt = ts)) }
         rows.mapTo(mutableSetOf()) { it.id }
     }
@@ -1285,6 +1334,9 @@ class VaultRepo(
         val ids = tree.descendants(listOf(id))
         if (ids != expected || ids.any { conflicts.hasOpen(it) }) return@withTransaction emptySet()
         val now = nowMs()
+        val tables = ids.mapNotNull { items.get(uid, reignsId(root.projectId, it)) }.filterNot { it.deleted }
+        if (tables.any { conflicts.hasOpen(it.id) || reigns(it) == null }) return@withTransaction emptySet()
+        tables.forEach { items.tombstone(uid, it.id, now) }
         ids.forEach { items.tombstone(uid, it, now) }
         ids
     }
@@ -1300,6 +1352,9 @@ class VaultRepo(
         }
         items.listKind(uid, Kind.Relation.wire).forEach { e ->
             if (decodeRelation(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
+        }
+        items.listKind(uid, Kind.CountryReigns.wire).forEach { e ->
+            if (reigns(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
         }
         items.listKind(uid, Kind.RelationView.wire).forEach { e ->
             if (decodeRelationView(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
