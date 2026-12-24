@@ -1,6 +1,12 @@
 package com.whitemoon319.ocvault.ui.relation
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,8 +44,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
+import com.whitemoon319.ocvault.data.model.RELATION_COLOR_TOKENS
+import com.whitemoon319.ocvault.data.model.RELATION_LINE_STYLES
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.RelationDirection
+import com.whitemoon319.ocvault.data.model.relationTypeStyle
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.ui.timeline.StampField
 import com.whitemoon319.ocvault.ui.VaultViewModel
@@ -73,6 +82,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
         mutableStateOf(emptyList<com.whitemoon319.ocvault.data.repo.VersionHistory.VersionInfo>())
     }
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val projectId by vm.currentProjectId.collectAsStateWithLifecycle()
     /* 生效区间要用当前企划的纪元表换算 */
     val timeline by vm.timeline.collectAsStateWithLifecycle()
     val ocs by vm.ocs.collectAsStateWithLifecycle()
@@ -214,6 +224,79 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                     }
                     /* 自己起的类型。放在网格内部，视觉上属于「类型」这一块 */
                     OcTextButtonEx(tr(R.string.rel_type_add), onClick = { showAddType = true })
+                }
+                /*
+                 * 类型样式：给选中的第一个类型调颜色令牌与线型。
+                 * 颜色按主题令牌存，深浅与纯黑主题都跟着走；线型是颜色之外的第二通道。
+                 */
+                val styleTarget = pickedTypes.firstOrNull()
+                if (styleTarget != null) {
+                    val currentStyle = settings.relationTypeStyle(projectId, styleTarget)
+                    Column(
+                        modifier = Modifier.padding(top = Spacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.tight),
+                    ) {
+                        Text(
+                            tr(R.string.rel_style_for, styleTarget),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RELATION_COLOR_TOKENS.forEach { token ->
+                                val selected = currentStyle.colorToken == token
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(relationTokenColor(token, MaterialTheme.colorScheme))
+                                        .border(
+                                            width = if (selected) 3.dp else 1.dp,
+                                            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant,
+                                            shape = CircleShape,
+                                        )
+                                        .clickable {
+                                            vm.setRelationTypeStyle(
+                                                projectId,
+                                                styleTarget,
+                                                currentStyle.copy(
+                                                    colorToken = if (selected) "" else token,
+                                                ),
+                                            )
+                                        },
+                                )
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            RELATION_LINE_STYLES.forEach { style ->
+                                OcFilterChip(
+                                    selected = currentStyle.lineStyle == style,
+                                    onClick = {
+                                        vm.setRelationTypeStyle(
+                                            projectId,
+                                            styleTarget,
+                                            currentStyle.copy(
+                                                lineStyle = if (currentStyle.lineStyle == style) "" else style,
+                                            ),
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            tr(
+                                                when (style) {
+                                                    "dashed" -> R.string.rel_line_dashed
+                                                    "dotted" -> R.string.rel_line_dotted
+                                                    else -> R.string.rel_line_solid
+                                                },
+                                            ),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
                 if (pickedTypes.isEmpty()) {
                     Spacer(Modifier.height(Spacing.xs))

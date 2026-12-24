@@ -98,6 +98,11 @@ import com.whitemoon319.ocvault.data.model.RelationDirection
 import com.whitemoon319.ocvault.data.model.RelationGraphDensity
 import com.whitemoon319.ocvault.data.model.relationGraphDensity
 import com.whitemoon319.ocvault.data.model.relationNeighborhood
+import com.whitemoon319.ocvault.data.model.RelationTypeStyle
+import com.whitemoon319.ocvault.data.model.defaultRelationColorToken
+import com.whitemoon319.ocvault.data.model.defaultRelationLineStyle
+import com.whitemoon319.ocvault.data.model.relationTypeStyle
+import com.whitemoon319.ocvault.data.model.relationTypeStyleMap
 import com.whitemoon319.ocvault.data.model.RelationGraphViewSet
 import com.whitemoon319.ocvault.data.model.activeRelationGraphViewId
 import com.whitemoon319.ocvault.data.model.defaultRelationGraphView
@@ -384,6 +389,10 @@ fun RelationScreen(
     /* 规模降级档位：边标签、提示语和列表切换都看它 */
     val density = remember(graphOcs.size, scopedRelations.size) {
         relationGraphDensity(graphOcs.size, scopedRelations.size)
+    }
+    /* 类型 → 样式（按企划覆盖 + 内置默认），画布与图例共用 */
+    val typeStyles = remember(settings.relationTypeStyles, projectId, relations) {
+        settings.relationTypeStyleMap(projectId, relations.flatMap { it.typeList })
     }
 
     /* 用变换后的：关系列表里的名字、定位也该是那一刻的 */
@@ -763,6 +772,7 @@ fun RelationScreen(
                     onToggleType = { type ->
                         setTypeFilter(toggleRelationTypeFilter(typeFilter, type))
                     },
+                    typeStyles = typeStyles,
                     modifier = Modifier.padding(horizontal = Spacing.lg),
                 )
                 Spacer(Modifier.height(Spacing.tight))
@@ -855,6 +865,7 @@ fun RelationScreen(
                     },
                     sessionKey = "${settings.currentProjectId}:${relationViewSet.activeViewId}",
                     graphDensity = density,
+                    typeStyles = typeStyles,
                     onBounds = { graphBounds = it },
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 )

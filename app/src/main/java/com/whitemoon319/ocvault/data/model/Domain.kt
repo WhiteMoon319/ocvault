@@ -444,6 +444,61 @@ data class RelationGraphView(
 
 const val DEFAULT_RELATION_GRAPH_VIEW_ID = "default"
 
+/**
+ * 关系类型的视觉样式（按企划保存的覆盖项，空串 = 用内置默认）。
+ *
+ * - [colorToken]：主题令牌名（pink / amber / red / violet / teal / blue / gray），
+ *   不存 ARGB —— 深色模式与无障碍要跟着主题走；
+ * - [lineStyle]：线型（solid / dashed / dotted），与颜色、箭头一起构成
+ *   多通道编码，色觉差异下仍能分辨。
+ */
+@Serializable
+data class RelationTypeStyle(
+    val colorToken: String = "",
+    val lineStyle: String = "",
+)
+
+/** 全部可选的类型颜色令牌（与文档 §4.3 的分类表对应）。 */
+val RELATION_COLOR_TOKENS = listOf("pink", "amber", "red", "violet", "teal", "blue", "gray")
+
+/** 全部可选的线型。 */
+val RELATION_LINE_STYLES = listOf("solid", "dashed", "dotted")
+
+/** 内置分类默认色令牌：按类型名归类，未命中的给 gray。 */
+fun defaultRelationColorToken(type: String): String = when {
+    type.containsAnyOf("恋人", "暗恋", "挚友") -> "pink"
+    type.containsAnyOf("亲属", "师徒") -> "amber"
+    type.containsAnyOf("宿敌", "仇人", "对手", "敌对") -> "red"
+    type.containsAnyOf("利用", "服从", "统治") -> "violet"
+    type.containsAnyOf("守护", "同伴", "朋友") -> "teal"
+    type.containsAnyOf("同组织", "同阵营", "阵营") -> "blue"
+    else -> "gray"
+}
+
+/** 内置分类默认线型：权力与控制用长划线，结构性归属用点线，其余实线。 */
+fun defaultRelationLineStyle(type: String): String = when {
+    type.containsAnyOf("利用", "服从", "统治") -> "dashed"
+    type.containsAnyOf("同组织", "同阵营", "阵营") -> "dotted"
+    else -> "solid"
+}
+
+private fun String.containsAnyOf(vararg values: String): Boolean = values.any { contains(it) }
+
+/** 取一个类型在当前企划的最终样式：用户覆盖优先，否则内置默认。 */
+fun Settings.relationTypeStyle(projectId: String, type: String): RelationTypeStyle {
+    val override = relationTypeStyles[projectId]?.get(type)
+    return RelationTypeStyle(
+        colorToken = override?.colorToken?.takeIf { it in RELATION_COLOR_TOKENS }
+            ?: defaultRelationColorToken(type),
+        lineStyle = override?.lineStyle?.takeIf { it in RELATION_LINE_STYLES }
+            ?: defaultRelationLineStyle(type),
+    )
+}
+
+/** 为当前企划算一张「类型名 → 样式」的表，绘制层直接用。 */
+fun Settings.relationTypeStyleMap(projectId: String, types: Collection<String>): Map<String, RelationTypeStyle> =
+    types.filter { it.isNotBlank() }.associateWith { relationTypeStyle(projectId, it) }
+
 /** 可由作者命名的关系图视图。关系事实仍然只存在 Relation。 */
 @Serializable
 data class RelationGraphNamedView(
@@ -664,6 +719,13 @@ data class Settings(
     val relationGraphViews: Map<String, RelationGraphView> = emptyMap(),
     /** 企划 id → 命名关系图视图集合。缺失时从 relationGraphViews 兼容迁移。 */
     val relationGraphViewSets: Map<String, RelationGraphViewSet> = emptyMap(),
+    /**
+     * 企划 id → 关系类型名 → 视觉样式覆盖。
+     *
+     * 只存用户改过的项；没改的类型由内置分类默认（[defaultRelationColorToken]
+     * / [defaultRelationLineStyle]）补齐。存令牌不存 ARGB，主题切换仍然有效。
+     */
+    val relationTypeStyles: Map<String, Map<String, RelationTypeStyle>> = emptyMap(),
     /**
      * 用户自己起的关系类型（「共生」「契约」「被诅咒者」……）。
      *

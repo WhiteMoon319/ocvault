@@ -1011,6 +1011,14 @@
     <string name="rel_type_custom_lit">所增者</string>
     <string name="rel_type_in_use">还有 %1$d 段关系在用，先改掉它们</string>
     <string name="rel_type_in_use_lit">尚有 %1$d 段用之，先易之</string>
+    <string name="rel_style_for">「%1$s」的样式</string>
+    <string name="rel_style_for_lit">「%1$s」之式</string>
+    <string name="rel_line_solid">实线</string>
+    <string name="rel_line_solid_lit">实线</string>
+    <string name="rel_line_dashed">虚线</string>
+    <string name="rel_line_dashed_lit">虚线</string>
+    <string name="rel_line_dotted">点线</string>
+    <string name="rel_line_dotted_lit">点线</string>
     <string name="label_history_lit">旧稿</string>
     <!-- 关系图：按世界筛 -->
     <string name="rel_world_all">全部世界</string>

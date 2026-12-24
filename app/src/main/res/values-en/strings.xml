@@ -1002,6 +1002,14 @@
     <string name="rel_type_custom_lit">Added</string>
     <string name="rel_type_in_use">Relationships using this type · %1$d. Change them first.</string>
     <string name="rel_type_in_use_lit">Relationships using this type · %1$d. Change them first.</string>
+    <string name="rel_style_for">Style for “%1$s”</string>
+    <string name="rel_style_for_lit">Style for “%1$s”</string>
+    <string name="rel_line_solid">Solid</string>
+    <string name="rel_line_solid_lit">Solid</string>
+    <string name="rel_line_dashed">Dashed</string>
+    <string name="rel_line_dashed_lit">Dashed</string>
+    <string name="rel_line_dotted">Dotted</string>
+    <string name="rel_line_dotted_lit">Dotted</string>
     <string name="label_history_lit">History</string>
     <!-- Relations: filter by world -->
     <string name="rel_world_all">All worlds</string>

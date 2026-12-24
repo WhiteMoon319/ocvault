@@ -37,6 +37,7 @@ import com.whitemoon319.ocvault.data.model.RelationGraphViewSet
 import com.whitemoon319.ocvault.data.model.DEFAULT_RELATION_GRAPH_VIEW_ID
 import com.whitemoon319.ocvault.data.model.toLegacyView
 import com.whitemoon319.ocvault.data.model.RelationDirection
+import com.whitemoon319.ocvault.data.model.RelationTypeStyle
 import com.whitemoon319.ocvault.data.model.Settings
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.Timeline
@@ -1220,6 +1221,24 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     fun relTypeUsage(name: String): Int {
         val n = name.trim()
         return if (n.isBlank()) 0 else allRelations.value.count { it.typeList.contains(n) }
+    }
+
+    /**
+     * 设置某关系类型的视觉样式（颜色令牌 / 线型），按企划保存。
+     * 传空的 [RelationTypeStyle] 等于清除覆盖，回到内置默认。
+     */
+    fun setRelationTypeStyle(projectId: String, type: String, style: RelationTypeStyle) {
+        val t = type.trim()
+        if (projectId.isBlank() || t.isBlank()) return
+        val current = _settings.value.relationTypeStyles[projectId].orEmpty()
+        val next = if (style.colorToken.isBlank() && style.lineStyle.isBlank()) {
+            current - t
+        } else {
+            current + (t to style)
+        }
+        if (next == current) return
+        val byProject = _settings.value.relationTypeStyles + (projectId to next)
+        commitSettings(_settings.value.copy(relationTypeStyles = byProject))
     }
 
     /* -------------------------- 冲突 -------------------------- */

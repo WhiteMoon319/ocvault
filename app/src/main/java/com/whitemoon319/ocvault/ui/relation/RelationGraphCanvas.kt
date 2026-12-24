@@ -95,6 +95,7 @@ import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.RelationDirection
 import com.whitemoon319.ocvault.data.model.RelationGraphDensity
 import com.whitemoon319.ocvault.data.model.RelationEdgeGroup
+import com.whitemoon319.ocvault.data.model.RelationTypeStyle
 import com.whitemoon319.ocvault.data.model.groupRelationEdges
 import com.whitemoon319.ocvault.data.model.parallelEdgeOffset
 import com.whitemoon319.ocvault.data.model.Stamp
@@ -142,6 +143,8 @@ internal fun GraphArea(
     sessionKey: String,
     /** 规模降级：Compact/List 时只给选中节点的边显示标签（见 relationGraphDensity） */
     graphDensity: RelationGraphDensity = RelationGraphDensity.Full,
+    /** 关系类型 → 视觉样式（颜色令牌 / 线型）。缺省时退回内置默认。 */
+    typeStyles: Map<String, RelationTypeStyle> = emptyMap(),
     onBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -365,8 +368,13 @@ internal fun GraphArea(
                         val color = if (selectedId != null && touching) {
                             primary
                         } else {
-                            relationTypeColor(rel.typeList, relationColors)
+                            relationTypeColor(rel.typeList, relationColors, typeStyles)
                         }
+                        val lineEffect = relationLineEffect(
+                            rel.typeList.firstOrNull { it.isNotBlank() }
+                                ?.let { relationLineStyleOf(it, typeStyles) }
+                                ?: "solid",
+                        )
 
                         drawGraphEdge(
                             start = Offset(ax, ay),
@@ -380,6 +388,7 @@ internal fun GraphArea(
                             strokeWidth = (1f + rel.intensity * 0.7f),
                             arrowLength = with(density) { 7.dp.toPx() },
                             arrowWidth = with(density) { 3.8.dp.toPx() },
+                            pathEffect = lineEffect,
                         )
 
                         /*

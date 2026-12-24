@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.RelationDirection
+import com.whitemoon319.ocvault.data.model.RelationTypeStyle
 import com.whitemoon319.ocvault.ui.design.Card
 import com.whitemoon319.ocvault.ui.design.Icon
 import com.whitemoon319.ocvault.ui.design.Text
@@ -53,6 +54,8 @@ internal fun RelationLegend(
     relations: List<Relation>,
     selectedTypes: Set<String> = emptySet(),
     onToggleType: (String) -> Unit = {},
+    /** 类型 → 样式（颜色令牌 / 线型），缺省用内置默认 */
+    typeStyles: Map<String, RelationTypeStyle> = emptyMap(),
     modifier: Modifier = Modifier,
 ) {
     val typeDirections = remember(relations) {
@@ -106,6 +109,11 @@ internal fun RelationLegend(
                             type = type,
                             direction = direction,
                             selected = type in selectedTypes,
+                            color = relationTokenColor(
+                                typeStyles[type]?.colorToken ?: com.whitemoon319.ocvault.data.model.defaultRelationColorToken(type),
+                                MaterialTheme.colorScheme,
+                            ),
+                            lineStyle = relationLineStyleOf(type, typeStyles),
                             onClick = { onToggleType(type) },
                         )
                     }
@@ -134,6 +142,8 @@ private fun LegendTypeRow(
     type: String,
     direction: RelationDirection,
     selected: Boolean,
+    color: Color,
+    lineStyle: String,
     onClick: () -> Unit,
 ) {
     Row(
@@ -145,7 +155,8 @@ private fun LegendTypeRow(
     ) {
         LegendLine(
             direction = direction.toGraphDirection(),
-            color = relationTypeColor(listOf(type), MaterialTheme.colorScheme),
+            color = color,
+            pathEffect = relationLineEffect(lineStyle),
         )
         Spacer(Modifier.width(Spacing.sm))
         Text(
@@ -178,7 +189,11 @@ private fun LegendDirection(direction: GraphEdgeDirection, label: String) {
 }
 
 @Composable
-private fun LegendLine(direction: GraphEdgeDirection, color: Color) {
+private fun LegendLine(
+    direction: GraphEdgeDirection,
+    color: Color,
+    pathEffect: androidx.compose.ui.graphics.PathEffect? = null,
+) {
     Canvas(Modifier.width(42.dp).height(18.dp)) {
         drawGraphEdge(
             start = Offset(3f, size.height / 2f),
@@ -188,6 +203,7 @@ private fun LegendLine(direction: GraphEdgeDirection, color: Color) {
             strokeWidth = 2f,
             arrowLength = 6f,
             arrowWidth = 3f,
+            pathEffect = pathEffect,
         )
     }
 }
