@@ -101,6 +101,8 @@ import com.whitemoon319.ocvault.data.model.relationNeighborhood
 import com.whitemoon319.ocvault.data.model.RelationTypeStyle
 import com.whitemoon319.ocvault.data.model.defaultRelationColorToken
 import com.whitemoon319.ocvault.data.model.defaultRelationLineStyle
+import com.whitemoon319.ocvault.data.model.defaultRelationColorToken
+import com.whitemoon319.ocvault.data.model.defaultRelationLineStyle
 import com.whitemoon319.ocvault.data.model.relationTypeStyle
 import com.whitemoon319.ocvault.data.model.relationTypeStyleMap
 import com.whitemoon319.ocvault.data.model.RelationGraphViewSet
@@ -197,10 +199,10 @@ fun RelationScreen(
     val exportSub = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
 
     /**
-     * 导出 PNG：把视图名与当前筛选摘要画在图上方再保存。
-     * 只有一块截图的导出没有上下文 —— 过一周自己都认不出这是哪张图、筛了什么。
+     * 导出 PNG：把视图名与当前筛选摘要画在图上方，并在图下方附一份类型图例
+     * （颜色 + 线型 + 类型名），避免导出后忘了哪个颜色代表什么。
      */
-    fun exportGraph(title: String, meta: String) {
+    fun exportGraph(title: String, meta: String, legend: List<Triple<String, Int, String>>) {
         val b = graphBounds
         if (b.width <= 0f || b.height <= 0f) return
         val ok = runCatching {
@@ -208,7 +210,9 @@ fun RelationScreen(
             val h = b.height.toInt().coerceAtLeast(1)
             val dm = ctx.resources.displayMetrics.density
             val headerH = (54f * dm).toInt().coerceAtLeast(1)
-            val bmp = createBitmap(w, h + headerH)
+            val legendRowH = (22f * dm).toInt()
+            val legendH = if (legend.isEmpty()) 0 else (legend.size * legendRowH + (12f * dm).toInt())
+            val bmp = createBitmap(w, h + headerH + legendH)
             val canvas = android.graphics.Canvas(bmp)
             canvas.drawColor(exportBg)
             val titlePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
@@ -232,6 +236,26 @@ fun RelationScreen(
             canvas.translate(-b.left, -b.top + headerH)
             hostView.draw(canvas)
             canvas.restore()
+            /* 图例：每行「短线段（含线型）+ 类型名」 */
+            if (legend.isNotEmpty()) {
+                var y = (headerH + h + 6f * dm)
+                legend.forEach { (name, argb, style) ->
+                    val linePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                        color = argb
+                        strokeWidth = 3f * dm
+                        strokeCap = android.graphics.Paint.Cap.ROUND
+                    }
+                    val pathEffect = when (style) {
+                        "dashed" -> android.graphics.DashPathEffect(floatArrayOf(14f, 9f), 0f)
+                        "dotted" -> android.graphics.DashPathEffect(floatArrayOf(2.5f, 7f), 0f)
+                        else -> null
+                    }
+                    if (pathEffect != null) linePaint.pathEffect = pathEffect
+                    canvas.drawLine(pad, y, pad + 28f * dm, y, linePaint)
+                    canvas.drawText(fit(name, metaPaint), pad + 36f * dm, y + 4f * dm, metaPaint)
+                    y += legendRowH
+                }
+            }
             val wrote = savePng(ctx, bmp)
             bmp.recycle()
             /*
@@ -413,7 +437,18 @@ fun RelationScreen(
     }
     val ocById = remember(posedOcs) { posedOcs.associateBy { it.id } }
 
-    /* 导出 PNG 的页眉：视图名 + 人数 / 线条数，第二行是当前筛选与聚焦摘要 */
+    /* 导出图例：当前筛选结果里出现过的类型 → 颜色与线型（主题色在 composable 作用域先取好） */
+    val exportScheme = MaterialTheme.colorScheme
+    val exportLegend = remember(typeStyles, scopedRelations, exportScheme) {
+        scopedRelations.flatMap { it.typeList }.filter { it.isNotBlank() }.distinct().map { type ->
+            val style = typeStyles[type]
+            val token = style?.colorToken?.takeIf { it.isNotBlank() }
+                ?: com.whitemoon319.ocvault.data.model.defaultRelationColorToken(type)
+            val line = style?.lineStyle?.takeIf { it.isNotBlank() }
+                ?: com.whitemoon319.ocvault.data.model.defaultRelationLineStyle(type)
+            Triple(type, relationTokenColor(token, exportScheme).toArgb(), line)
+        }
+    }
     val exportTitle = activeRelationView.name.ifBlank { tr(R.string.rel_view_default) } +
         " · " + tr(R.string.rel_export_counts, graphOcs.size, shown.size)
     val exportMeta = run {
@@ -475,7 +510,7 @@ fun RelationScreen(
                             contentDescription = tr(if (listMode) R.string.rel_show_graph else R.string.rel_show_list),
                         )
                     }
-                    IconButton(onClick = { exportGraph(exportTitle, exportMeta) }) {
+                    IconButton(onClick = { exportGraph(exportTitle, exportMeta, exportLegend) }) {
                         Icon(Icons.Outlined.Save, contentDescription = tr(R.string.rel_export))
                     }
                     IconButton(onClick = { resetTick++ }) {
