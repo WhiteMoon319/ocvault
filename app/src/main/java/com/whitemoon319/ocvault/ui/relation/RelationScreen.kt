@@ -306,6 +306,12 @@ fun RelationScreen(
     LaunchedEffect(focusId, ocs) {
         if (focusId != null && ocs.none { it.id == focusId }) focusId = null
     }
+    var edgePair by remember(projectId, activeRelationView.id, scopedRelations) {
+        mutableStateOf<Pair<String, String>?>(null)
+    }
+    val group = edgePair?.let { key ->
+        com.whitemoon319.ocvault.data.model.groupRelationEdges(scopedRelations).find { it.key == key }
+    }
     val ocById = remember(posedOcs) { posedOcs.associateBy { it.id } }
 
     val exportTitle = activeRelationView.name.ifBlank { tr(R.string.rel_view_default) }
@@ -775,6 +781,7 @@ fun RelationScreen(
                     relations = scopedRelations,
                     selectedId = selectedId,
                     onSelect = { selectedId = if (selectedId == it) null else it },
+                    onGroup = { edgePair = it },
                     resetTick = resetTick,
                     savedPositions = savedRelationPositions,
                     onPositions = { vm.saveRelationGraphPositions(projectId, it) },
@@ -802,12 +809,14 @@ fun RelationScreen(
          * 这里只剩抽屉本身。
          */
         RelationSheet(
-            visible = sheetOpen,
-            relations = shown,
+            visible = sheetOpen || group != null,
+            relations = group?.relations ?: shown,
             ocById = ocById,
-            selectedName = selectedOc?.name,
+            selectedName = group?.key?.let { (a, b) ->
+                listOfNotNull(ocById[a]?.name, ocById[b]?.name).joinToString(" · ")
+            } ?: selectedOc?.name,
             barInset = barInset,
-            onDismiss = { sheetOpen = false },
+            onDismiss = { sheetOpen = false; edgePair = null },
             onOpen = onOpen,
         )
     }

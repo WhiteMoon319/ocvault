@@ -23,6 +23,7 @@ internal data class RelationStroke(
     val direction: GraphEdgeDirection,
     val shift: Float,
     val label: String,
+    val groupKey: Pair<String, String>? = null,
 )
 
 /** 反向边的法线也反向，需抵消一次，否则两条相反的关系会叠在同一侧。 */
@@ -43,6 +44,7 @@ internal fun relationStrokes(relations: List<Relation>): List<RelationStroke> =
                     group.relations.size > 1 -> "${rel.type} +${group.relations.size - 1}"
                     else -> rel.type
                 },
+                group.key.takeIf { i == 0 && group.relations.size > 1 },
             )
         }
     }

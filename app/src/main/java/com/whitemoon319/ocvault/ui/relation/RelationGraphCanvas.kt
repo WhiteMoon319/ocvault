@@ -3,6 +3,8 @@ package com.whitemoon319.ocvault.ui.relation
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
@@ -69,6 +71,7 @@ internal fun GraphArea(
     relations: List<Relation>,
     selectedId: String?,
     onSelect: (String) -> Unit,
+    onGroup: (Pair<String, String>) -> Unit,
     resetTick: Int,
     /** 已保存的构图（归一化 0..1），key = 角色 id */
     savedPositions: Map<String, List<Float>>,
@@ -277,7 +280,14 @@ internal fun GraphArea(
                 )
         ) {
             /* ---------------- 连线 ---------------- */
-            Canvas(Modifier.fillMaxSize()) {
+            // Hit regions are in the same transformed coordinate space as the drawn captions.
+            val captions = remember(strokes) { mutableListOf<Pair<Rect, Pair<String, String>>>() }
+            Canvas(Modifier.fillMaxSize().pointerInput(strokes, onGroup) {
+                detectTapGestures { point ->
+                    captions.lastOrNull { (bounds, _) -> bounds.contains(point) }?.let { onGroup(it.second) }
+                }
+            }) {
+                captions.clear()
                 val textPx = with(density) { 10.sp.toPx() }
                 val padX = with(density) { 7.dp.toPx() }
                 val padY = with(density) { 3.dp.toPx() }
@@ -346,6 +356,11 @@ internal fun GraphArea(
                         val bh = textPx + padY * 2
                         val (midX, midY) = if (edge.labelFits(bw, bh, unit)) edge.middle
                         else edge.middle + edge.labelSide(bw, bh, unit)
+                        stroke.groupKey?.let { key ->
+                            val center = Offset(midX, midY)
+                            val hit = Size(maxOf(bw, 40.dp.toPx()), maxOf(bh, 36.dp.toPx()))
+                            captions += Rect(center - Offset(hit.width / 2, hit.height / 2), hit) to key
+                        }
                         drawRoundRect(
                             color = chipBg.copy(alpha = if (touching) 0.95f else 0.5f),
                             topLeft = Offset(midX - bw / 2, midY - bh / 2),

@@ -11,6 +11,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RelationExportTest {
+    @Test fun oneCaptionOpensAllEdgesBetweenBothEndpoints() {
+        val ab = Relation(id = "1", fromId = "b", toId = "a", type = "友")
+        assertNull(relationStrokes(listOf(ab)).single().groupKey)
+        val rows = listOf(ab, ab.copy(id = "2", fromId = "a", toId = "b"), ab.copy(id = "3"), ab.copy(id = "4"))
+        val strokes = relationStrokes(rows)
+        assertEquals(3, strokes.size)
+        assertEquals("友 +3", strokes.first().label)
+        assertEquals(listOf("a" to "b"), strokes.mapNotNull { it.groupKey })
+    }
+
     @Test fun screenAndExportShareTheAvatarCenter() {
         val a = avatarCenter(Offset(150f, 648f), 288f, 3f)
         val b = avatarCenter(Offset(1050f, 648f), 288f, 3f)
