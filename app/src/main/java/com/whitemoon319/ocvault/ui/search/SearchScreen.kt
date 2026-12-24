@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Search
 import com.whitemoon319.ocvault.ui.design.CircularProgressIndicator
 import com.whitemoon319.ocvault.ui.design.Icon
@@ -66,6 +67,8 @@ fun SearchScreen(
     vm: VaultViewModel,
     onBack: () -> Unit,
     onOpen: (kind: String, id: String, projectId: String) -> Unit,
+    /** 角色结果的快捷入口：直接打开聚焦该角色的关系图 */
+    onOpenGraph: (id: String, projectId: String) -> Unit = { _, _ -> },
 ) {
     val hits by vm.searchHits.collectAsStateWithLifecycle()
     val searching by vm.searching.collectAsStateWithLifecycle()
@@ -120,7 +123,13 @@ fun SearchScreen(
                 hits.isEmpty() -> Hint(tr(R.string.search_empty_hint))
                 else -> LazyColumn(contentPadding = PaddingValues(bottom = 32.dp)) {
                     items(hits, key = { it.kind + it.id }) { hit ->
-                        SearchRow(hit = hit, onClick = { onOpen(hit.kind, hit.id, hit.projectId) })
+                        SearchRow(
+                            hit = hit,
+                            onClick = { onOpen(hit.kind, hit.id, hit.projectId) },
+                            onOpenGraph = if (hit.kind == "oc") {
+                                { onOpenGraph(hit.id, hit.projectId) }
+                            } else null,
+                        )
                         ListItemDivider(startInset = 16.dp)
                     }
                 }
@@ -143,7 +152,7 @@ private fun Hint(text: String) {
 }
 
 @Composable
-private fun SearchRow(hit: SearchHit, onClick: () -> Unit) {
+private fun SearchRow(hit: SearchHit, onClick: () -> Unit, onOpenGraph: (() -> Unit)? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -186,6 +195,11 @@ private fun SearchRow(hit: SearchHit, onClick: () -> Unit) {
             }
         }
         Spacer(Modifier.width(Spacing.sm))
+        if (onOpenGraph != null) {
+            IconButton(onClick = onOpenGraph) {
+                Icon(Icons.Outlined.AccountTree, contentDescription = tr(R.string.rel_open_graph))
+            }
+        }
     }
 }
 

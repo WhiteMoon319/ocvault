@@ -187,17 +187,46 @@ fun RelationScreen(
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val exportDone = tr(R.string.rel_export_done)
     val exportFail = tr(R.string.rel_export_failed)
+    val exportBg = MaterialTheme.colorScheme.background.toArgb()
+    val exportFg = MaterialTheme.colorScheme.onSurface.toArgb()
+    val exportSub = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
 
-    fun exportGraph() {
+    /**
+     * 导出 PNG：把视图名与当前筛选摘要画在图上方再保存。
+     * 只有一块截图的导出没有上下文 —— 过一周自己都认不出这是哪张图、筛了什么。
+     */
+    fun exportGraph(title: String, meta: String) {
         val b = graphBounds
         if (b.width <= 0f || b.height <= 0f) return
         val ok = runCatching {
             val w = b.width.toInt().coerceAtLeast(1)
             val h = b.height.toInt().coerceAtLeast(1)
-            val bmp = createBitmap(w, h)
+            val dm = ctx.resources.displayMetrics.density
+            val headerH = (54f * dm).toInt().coerceAtLeast(1)
+            val bmp = createBitmap(w, h + headerH)
             val canvas = android.graphics.Canvas(bmp)
-            canvas.translate(-b.left, -b.top)
+            canvas.drawColor(exportBg)
+            val titlePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = exportFg
+                textSize = 15f * dm
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            }
+            val metaPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = exportSub
+                textSize = 12f * dm
+            }
+            val pad = 14f * dm
+            val maxW = (w - pad * 2).coerceAtLeast(1f)
+            fun fit(text: String, paint: android.graphics.Paint): String =
+                android.text.TextUtils.ellipsize(
+                    text, android.text.TextPaint(paint), maxW, android.text.TextUtils.TruncateAt.END,
+                ).toString()
+            canvas.drawText(fit(title, titlePaint), pad, 22f * dm, titlePaint)
+            canvas.drawText(fit(meta, metaPaint), pad, 42f * dm, metaPaint)
+            canvas.save()
+            canvas.translate(-b.left, -b.top + headerH)
             hostView.draw(canvas)
+            canvas.restore()
             val wrote = savePng(ctx, bmp)
             bmp.recycle()
             /*
@@ -375,6 +404,24 @@ fun RelationScreen(
     }
     val ocById = remember(posedOcs) { posedOcs.associateBy { it.id } }
 
+    /* 导出 PNG 的页眉：视图名 + 人数 / 线条数，第二行是当前筛选与聚焦摘要 */
+    val exportTitle = activeRelationView.name.ifBlank { tr(R.string.rel_view_default) } +
+        " · " + tr(R.string.rel_export_counts, graphOcs.size, shown.size)
+    val exportMeta = run {
+        val parts = ArrayList<String>()
+        if (typeFilter.isNotEmpty()) parts += typeFilter.joinToString("、")
+        worldFilter?.let { id ->
+            worldOptions.firstOrNull { it.id == id }?.title?.takeIf { it.isNotBlank() }?.let { parts += it }
+        }
+        atStamp?.let { st -> parts += stampText(timeline.eras, st) }
+        focusId?.let { id ->
+            val name = ocById[id]?.name?.ifBlank { tr(R.string.ed_untitled) } ?: id
+            parts += tr(R.string.rel_focus_on, name) + " · " +
+                tr(if (focusDepth == 1) R.string.rel_focus_depth_1 else R.string.rel_focus_depth_2)
+        }
+        if (parts.isEmpty()) tr(R.string.rel_export_no_filter) else parts.joinToString("  ·  ")
+    }
+
     /* 悬浮底栏压在内容上的高度；触发胶囊和抽屉都要让开它 */
     val barInset = com.whitemoon319.ocvault.ui.components.LocalFloatingBarInset.current
 
@@ -419,7 +466,7 @@ fun RelationScreen(
                             contentDescription = tr(if (listMode) R.string.rel_show_graph else R.string.rel_show_list),
                         )
                     }
-                    IconButton(onClick = { exportGraph() }) {
+                    IconButton(onClick = { exportGraph(exportTitle, exportMeta) }) {
                         Icon(Icons.Outlined.Save, contentDescription = tr(R.string.rel_export))
                     }
                     IconButton(onClick = { resetTick++ }) {

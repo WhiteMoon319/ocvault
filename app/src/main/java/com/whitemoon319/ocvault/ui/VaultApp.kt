@@ -647,6 +647,9 @@ fun VaultApp(
                             }
                             if (route != null) vm.openInProject(projectId) { nav.navigate(route) }
                         },
+                        onOpenGraph = { id, projectId ->
+                            vm.openInProject(projectId) { nav.navigate("relation-graph/$id") }
+                        },
                     )
                 }
                 composable("slice/{project}/{id}/{anchor}?tool={tool}", arguments = toolArgument) { back ->
