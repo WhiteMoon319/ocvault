@@ -234,7 +234,9 @@ internal fun WorkConnections(
     eventDraft?.let { (initial, creating) ->
         val failed = saveFailure()
         val worlds by vm.worlds.collectAsStateWithLifecycle()
+        val tables by vm.countryReigns.collectAsStateWithLifecycle()
         TimelineEditDialog(initial, timeline.eras, people, timeline.events, worlds.filter { it.projectId == timeline.projectId },
+            tables = tables,
             onDismiss = { if (!dialogs.saving.value) eventDraft = null }, onSave = { event ->
                 if (!dialogs.saving.value) {
                     dialogs.saving.value = true

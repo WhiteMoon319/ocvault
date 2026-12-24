@@ -202,6 +202,7 @@ private fun kindLabel(kind: String): String = when (kind) {
     "knowledge" -> tr(R.string.slice_knowledge)
     "roleplaySession" -> tr(R.string.rp_session)
     "relationView" -> tr(R.string.rel_view)
+    "countryReigns" -> tr(R.string.reign_title)
     "roleplayTurn" -> tr(R.string.rp_turn)
     else -> kind
 }

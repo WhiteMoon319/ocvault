@@ -201,6 +201,12 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
                         TextButton(tr(R.string.hub_resume), { date = "base"; before = false })
                     }
                     if (pane == Pane.Overview) Hint(tr(R.string.hub_scope))
+                    if (at == null && (pane == Pane.Overview || pane == Pane.Links)) {
+                        val country = if (focus == null) root else s.entries[focus]
+                        if (country != null) com.whitemoon319.ocvault.ui.timeline.CountryButton(vm, country) { id, stamp ->
+                            open(sliceRoute(index.project, id, stamp))
+                        }
+                    }
                     if (pane !in listOf(Pane.Check, Pane.AI))
                         TextField(query, { query = it.take(160) }, Modifier.fillMaxWidth(),
                             label = tr(if (pane == Pane.Overview) R.string.hub_global else R.string.hub_search), singleLine = true)

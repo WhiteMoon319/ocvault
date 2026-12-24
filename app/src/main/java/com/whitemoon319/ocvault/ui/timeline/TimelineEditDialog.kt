@@ -44,6 +44,7 @@ import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.data.model.Era
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Stamp
+import com.whitemoon319.ocvault.data.model.CountryReigns
 import com.whitemoon319.ocvault.data.model.TimelineEvent
 import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.data.model.WorldEntry
@@ -77,6 +78,7 @@ internal fun TimelineEditDialog(
     onSave: (TimelineEvent) -> Unit,
     onDelete: (() -> Unit)?,
     saving: Boolean = false,
+    tables: List<CountryReigns> = emptyList(),
 ) {
     var eraId by rememberSaveable(initial.id) {
         mutableStateOf(initial.stamp.eraId.ifBlank { eras.firstOrNull()?.id.orEmpty() })
@@ -134,6 +136,12 @@ internal fun TimelineEditDialog(
                     color = MaterialTheme.colorScheme.primary,
                 )
 
+                ReignLookup(eras, tables, worlds, ocs) { date ->
+                    eraId = date.eraId
+                    year = date.year.toString()
+                    month = date.month.toString()
+                    day = date.day.toString()
+                }
                 /* ── 时间：纪元 + 年月日 ── */
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     var expanded by remember { mutableStateOf(false) }

@@ -68,6 +68,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.data.model.Article
+import com.whitemoon319.ocvault.data.model.CountryReigns
 import com.whitemoon319.ocvault.data.model.ChapterTimeline
 import com.whitemoon319.ocvault.data.model.atEvent
 import com.whitemoon319.ocvault.data.model.pathIn
@@ -111,6 +112,11 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
     var editing by dialogs.event
     val failed = com.whitemoon319.ocvault.ui.article.saveFailure()
     var showEras by remember { mutableStateOf(false) }
+    var chooseCountries by remember(timeline.projectId) { mutableStateOf(false) }
+    val tables by vm.countryReigns.collectAsStateWithLifecycle()
+    val display = rememberReignDisplay(vm, timeline, worlds, chooseCountries, { chooseCountries = false }) {
+        editing = it to false
+    }
     /*
      * 双指缩放。
      *
@@ -140,6 +146,7 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
             OcTopAppBar(
                 title = tr(R.string.tab_timeline),
                 actions = {
+                    TextButton(tr(R.string.reign_display), { chooseCountries = true })
                     IconButton(onClick = { showEras = true }) {
                         Icon(Icons.Outlined.DateRange, contentDescription = tr(R.string.tl_eras))
                     }
@@ -203,7 +210,7 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
                 items(blocks, key = { it.key }) { block ->
                     when (block) {
                         is Block.Single -> EventCard(
-                            event = block.event,
+                            event = block.event, display = display,
                             prev = block.prev,
                             events = events,
                             eras = timeline.eras,
@@ -232,7 +239,7 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
                             if (open) {
                                 block.items.forEachIndexed { j, ev ->
                                     EventCard(
-                                        event = ev,
+                                        event = ev, display = display,
                                         prev = if (j == 0) block.prev else block.items[j - 1],
                                         events = events,
                                         eras = timeline.eras,
@@ -256,6 +263,7 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
     writing?.let { NewChapterDialog(vm, it, { writing = null }, onOpenArticle) }
     if (showEras) {
         EraDialog(
+            tables = tables,
             eras = timeline.eras,
             onDismiss = { showEras = false },
             onUpsert = vm.timelineEditor::upsertTimelineEra,
@@ -273,6 +281,7 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
             }
         }
         TimelineEditDialog(
+            tables = tables,
             initial = ev,
             eras = timeline.eras,
             ocs = ocs,
@@ -297,6 +306,7 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
  */
 @Composable
 private fun EventCard(
+    display: ReignDisplay,
     event: TimelineEvent,
     prev: TimelineEvent?,
     events: List<TimelineEvent>,
@@ -369,6 +379,7 @@ private fun EventCard(
                 style = MaterialTheme.typography.labelMedium,
                 color = ink,
             )
+            EventReigns(display, event.stamp)
             if (event.title.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
                 Text(
@@ -518,6 +529,7 @@ private fun EventCard(
 
 @Composable
 private fun EraDialog(
+    tables: List<CountryReigns>,
     eras: List<Era>,
     onDismiss: () -> Unit,
     onUpsert: (Era) -> Unit,
@@ -525,6 +537,25 @@ private fun EraDialog(
 ) {
     var deleting by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<Era?>(null) }
+    fun affected(era: Era) = tables.flatMap { it.periods }.filter { row ->
+        listOfNotNull(row.start, row.until).any { TimelineMath.eraOf(eras, it.eraId)?.id == era.id }
+    }
+    pending?.let { era ->
+        val rows = affected(era)
+        OcDialog(onDismissRequest = { pending = null }, title = { Text(era.name) },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(tr(R.string.tl_era_move))
+                if (rows.isNotEmpty()) Text(tr(R.string.reign_review, rows.size))
+                rows.forEach { Text(it.name + " · " + periodLabel(eras, it)) }
+            } },
+            confirmButton = { TextButton(tr(R.string.tl_delete), {
+                pending = null
+                deleting = true
+                onDelete(era.id) { ok -> deleting = false; failed = !ok }
+            }) }, dismissButton = { TextButton(tr(R.string.tl_cancel), { pending = null }) })
+        return
+    }
     var editing by remember { mutableStateOf<Era?>(null) }
 
     OcDialog(
@@ -552,8 +583,7 @@ private fun EraDialog(
                         }
                         IconButton(
                             onClick = {
-                                deleting = true
-                                onDelete(era.id) { ok -> deleting = false; failed = !ok }
+                                pending = era
                             },
                             /* 只剩一个时按钮不出现 —— 而不是点了弹个「不能删」。能点却没用最烦人 */
                             enabled = eras.size > 1 && !deleting && editing == null,
@@ -590,6 +620,11 @@ private fun EraDialog(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        val impacted = affected(draft)
+                        if (impacted.isNotEmpty() && draft.startAbsolute.toString() != start) {
+                            ReignHint(tr(R.string.reign_review, impacted.size), true)
+                            impacted.forEach { Text(it.name + " · " + periodLabel(eras, it)) }
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             TextButton(tr(R.string.tl_cancel), onClick = { editing = null })
                             val startYear = start.toLongOrNull()

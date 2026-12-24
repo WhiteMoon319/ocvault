@@ -353,6 +353,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
             }
 
             if (root != null) item {
+                if (atStamp == null) com.whitemoon319.ocvault.ui.timeline.CountryButton(vm, entry)
                 val label = if (id == root) tr(R.string.hub_open)
                     else tr(R.string.hub_open) + " · " + tr(R.string.hub_links)
                 // Wait for moves to reach the tree before routing to the owning world.
