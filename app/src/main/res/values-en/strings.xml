@@ -755,8 +755,8 @@
     <string name="rel_dense_hint_lit">Many nodes or relations: labels of unselected edges are hidden</string>
     <string name="rel_open_graph">View graph</string>
     <string name="rel_open_graph_lit">View graph</string>
-    <string name="rel_export_counts">%1$s people · %2$s lines</string>
-    <string name="rel_export_counts_lit">%1$s people · %2$s lines</string>
+    <string name="rel_export_counts">%1$s people · %2$s relationships</string>
+    <string name="rel_export_counts_lit">%1$s people · %2$s relationships</string>
     <string name="rel_export_no_filter">No filter</string>
     <string name="rel_export_no_filter_lit">No filter</string>
     <string name="red_intensity">Strength  %1$s/5</string>

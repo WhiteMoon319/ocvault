@@ -1,63 +1,22 @@
 package com.whitemoon319.ocvault.ui.relation
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ArrowForward
-import androidx.compose.material.icons.outlined.CenterFocusStrong
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material.icons.outlined.Save
-import com.whitemoon319.ocvault.ui.design.OcDialog
-import com.whitemoon319.ocvault.ui.design.Card
-import androidx.compose.material3.CardDefaults
-import com.whitemoon319.ocvault.ui.design.OcAssistChip
-import com.whitemoon319.ocvault.ui.design.OcFilterChip
-import com.whitemoon319.ocvault.ui.design.OcExtendedFab
-import com.whitemoon319.ocvault.ui.design.Icon
-import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import com.whitemoon319.ocvault.ui.design.Scaffold
-import com.whitemoon319.ocvault.ui.design.Surface
-import com.whitemoon319.ocvault.ui.design.Text
-import com.whitemoon319.ocvault.ui.design.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -67,15 +26,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
@@ -88,33 +41,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
+import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Relation
-import com.whitemoon319.ocvault.data.model.RelationDirection
 import com.whitemoon319.ocvault.data.model.RelationGraphDensity
-import com.whitemoon319.ocvault.data.model.RelationEdgeGroup
 import com.whitemoon319.ocvault.data.model.RelationTypeStyle
-import com.whitemoon319.ocvault.data.model.groupRelationEdges
-import com.whitemoon319.ocvault.data.model.parallelEdgeOffset
-import com.whitemoon319.ocvault.data.model.Stamp
-import com.whitemoon319.ocvault.data.model.TimelineMath
-import com.whitemoon319.ocvault.ui.timeline.StampDialog
-import com.whitemoon319.ocvault.ui.timeline.stampText
-import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.OcAvatar
-import kotlin.math.cos
-import kotlin.math.roundToInt
-import kotlin.math.sin
-import kotlin.math.sqrt
-import kotlin.random.Random
-import com.whitemoon319.ocvault.R
-import com.whitemoon319.ocvault.ui.theme.Radius
-import com.whitemoon319.ocvault.ui.theme.Spacing
-import com.whitemoon319.ocvault.ui.text.tr
-import com.whitemoon319.ocvault.ui.graph.GraphEdgeDirection
+import com.whitemoon319.ocvault.ui.design.Text
 import com.whitemoon319.ocvault.ui.graph.drawGraphEdge
+import com.whitemoon319.ocvault.ui.text.tr
+import com.whitemoon319.ocvault.ui.theme.Spacing
+import kotlin.math.roundToInt
 
 /*
  * 关系图这块「画布」：节点框（SlotBox）、可拖动缩放的手绘图区（GraphArea）、
@@ -145,7 +82,7 @@ internal fun GraphArea(
     graphDensity: RelationGraphDensity = RelationGraphDensity.Full,
     /** 关系类型 → 视觉样式（颜色令牌 / 线型）。缺省时退回内置默认。 */
     typeStyles: Map<String, RelationTypeStyle> = emptyMap(),
-    onBounds: (androidx.compose.ui.geometry.Rect) -> Unit,
+    exportState: RelationExportState,
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -201,7 +138,7 @@ internal fun GraphArea(
     }
 
     /* 同一对端点的多条关系成组：绘制层做平行偏移，最多画三条、其余折叠成 +N */
-    val edgeGroups = remember(relations) { groupRelationEdges(relations) }
+    val strokes = remember(relations) { relationStrokes(relations) }
 
     /*
      * 「重排」按钮：清掉内存里的拖拽位置**和**存下来的构图。
@@ -218,9 +155,7 @@ internal fun GraphArea(
         }
     }
 
-    BoxWithConstraints(
-        modifier.onGloballyPositioned { onBounds(it.boundsInWindow()) },
-    ) {
+    BoxWithConstraints(modifier) {
         val w = with(density) { maxWidth.toPx() }
         val h = with(density) { maxHeight.toPx() }
 
@@ -300,6 +235,31 @@ internal fun GraphArea(
             onPositions(enc)
         }
 
+        // 点击导出时才复制当前坐标，不让拖动的每一帧都触发顶栏重组。
+        val unit = density.density
+        DisposableEffect(exportState, base, unit, nodeH, idKey) {
+            exportState.snapshot = {
+                ocs.associate { oc ->
+                    val node = userPos[oc.id] ?: base.getValue(oc.id)
+                    oc.id to avatarCenter(node, nodeH, unit) / unit
+                }
+            }
+            onDispose { exportState.snapshot = null }
+        }
+        val unnamed = tr(R.string.ed_untitled)
+        val captionStyle = MaterialTheme.typography.labelSmall
+        val captionBottom = with(density) {
+            (SELECTED_RADIUS + 2f) * unit + Spacing.xs.toPx() + 2f * captionStyle.lineHeight.toPx()
+        }
+        val captionWidths = remember(ocs, unnamed, captionStyle, density) {
+            val paint = android.graphics.Paint().apply {
+                textSize = with(density) { captionStyle.fontSize.toPx() }
+            }
+            ocs.associate { oc ->
+                val width = maxOf(paint.measureText(oc.name.ifBlank { unnamed }), paint.measureText(oc.role))
+                oc.id to (width.coerceAtMost(nodeW) / 2f + 3f * unit)
+            }
+        }
         val transformState = rememberTransformableState { _, zoom, panChange, _ ->
             scale = (scale * zoom).coerceIn(0.55f, 2.4f)
             pan += panChange
@@ -322,112 +282,78 @@ internal fun GraphArea(
                 val padX = with(density) { 7.dp.toPx() }
                 val padY = with(density) { 3.dp.toPx() }
 
-                edgeGroups.forEach { group ->
-                    val visible = group.relations.take(RelationEdgeGroup.MAX_PARALLEL)
-                    visible.forEachIndexed { index, rel ->
-                        val a = base[rel.fromId] ?: return@forEachIndexed
-                        val b = base[rel.toId] ?: return@forEachIndexed
-                        val pa = userPos[rel.fromId] ?: a
-                        val pb = userPos[rel.toId] ?: b
+                strokes.forEach { stroke ->
+                    val rel = stroke.relation
+                    val pa = userPos[rel.fromId] ?: base[rel.fromId] ?: return@forEach
+                    val pb = userPos[rel.toId] ?: base[rel.toId] ?: return@forEach
+                    val edge = relationSegment(
+                        avatarCenter(pa, nodeH, unit), avatarCenter(pb, nodeH, unit), stroke.shift * unit,
+                        (if (selectedId == rel.fromId) SELECTED_RADIUS else AVATAR_RADIUS) * unit,
+                        (if (selectedId == rel.toId) SELECTED_RADIUS else AVATAR_RADIUS) * unit,
+                        4f * unit,
+                        captionWidths[rel.fromId] ?: return@forEach,
+                        captionWidths[rel.toId] ?: return@forEach,
+                        captionBottom,
+                    ) ?: return@forEach
+                    val touching = selectedId == null ||
+                        selectedId == rel.fromId || selectedId == rel.toId
+                    val alpha = if (touching) 1f else 0.16f
+                    val color = if (selectedId != null && touching) {
+                        primary
+                    } else {
+                        relationTypeColor(rel.typeList, isDark, typeStyles)
+                    }
+                    val lineEffect = relationLineEffect(
+                        rel.typeList.firstOrNull { it.isNotBlank() }
+                            ?.let { relationLineStyleOf(it, typeStyles) }
+                            ?: "solid",
+                    )
 
-                        /*
-                         * 平行边：整条线沿法线方向平移一个步长（2 条 ±半步，3 条 -1/0/+1）。
-                         * 端点跟着一起移，箭头仍指向原方向。没有偏移的话，同一对端点的
-                         * 多条关系会完全重叠成一条，只看得见最后画的那条。
-                         */
-                        val dx = pb.x - pa.x
-                        val dy = pb.y - pa.y
-                        val len = kotlin.math.hypot(dx, dy)
-                        val shift = if (visible.size > 1 && len > 0.01f) {
-                            parallelEdgeOffset(index, visible.size) * with(density) { 8.dp.toPx() }
-                        } else 0f
-                        val nx = if (len > 0.01f) -dy / len * shift else 0f
-                        val ny = if (len > 0.01f) dx / len * shift else 0f
+                    val arrowSize = minOf(7f * unit, (edge.end - edge.start).getDistance() * 0.3f)
+                    drawGraphEdge(
+                        start = edge.start,
+                        end = edge.end,
+                        direction = stroke.direction,
+                        arrowPosition = 1f,
+                        color = color.copy(alpha = alpha * 0.85f),
+                        strokeWidth = (1f + rel.intensity * 0.7f),
+                        arrowLength = arrowSize,
+                        arrowWidth = arrowSize * 0.54f,
+                        pathEffect = lineEffect,
+                    )
 
-                        /*
-                         * 坐标全部拆成 float 局部变量。
-                         *
-                         * Offset 是 value class，正常会被内联成几条指令；但在
-                         * debug 构建下主线程大量走 ART 解释器，每次 .x / .y /
-                         * plus / minus 都是一次真实的方法调用。采样显示
-                         * Offset.getX-impl + getY-impl + OffsetKt.Offset +
-                         * constructor-impl 合计超过主线程的 3%。
-                         *
-                         * 这里每条边每帧至少做十几次 Offset 运算，关系一多就是
-                         * 每帧上千次解释调用。改成 float 之后，只有交给
-                         * drawLine/drawRoundRect 的两处才构造 Offset。
-                         */
-                        val ax = pa.x + nx
-                        val ay = pa.y + ny
-                        val bx = pb.x + nx
-                        val by = pb.y + ny
-
-                        val touching = selectedId == null ||
-                            selectedId == rel.fromId || selectedId == rel.toId
-                        val alpha = if (touching) 1f else 0.16f
-                        val color = if (selectedId != null && touching) {
-                            primary
-                        } else {
-                            relationTypeColor(rel.typeList, isDark, typeStyles)
-                        }
-                        val lineEffect = relationLineEffect(
-                            rel.typeList.firstOrNull { it.isNotBlank() }
-                                ?.let { relationLineStyleOf(it, typeStyles) }
-                                ?: "solid",
+                    /*
+                     * 关系名挂在中点，垫一个胶囊底色，压在线上也读得清。
+                     * 规模降级（Compact / List）时，没选中的边一律不画标签 ——
+                     * 几十个胶囊叠在一起，图会变成一团字。
+                     *
+                     * 同组多条时只给第一条挂标签并把条数并进去（如「朋友 +1」）：
+                     * 平行线间距放不下两个胶囊，其余条的完整类型在底部列表里看。
+                     */
+                    val showLabel = when (graphDensity) {
+                        RelationGraphDensity.Full -> true
+                        RelationGraphDensity.Compact, RelationGraphDensity.List ->
+                            selectedId != null && touching
+                    }
+                    val label = stroke.label
+                    if (showLabel && label.isNotBlank()) {
+                        // 复用外部那个 Paint，只改属性，不 new
+                        labelPaint.color = labelColor
+                        labelPaint.textSize = textPx
+                        labelPaint.alpha = (alpha * 255).toInt()
+                        val tw = labelPaint.measureText(label)
+                        val bw = tw + padX * 2
+                        val bh = textPx + padY * 2
+                        val (midX, midY) = if (edge.labelFits(bw, bh, unit)) edge.middle
+                        else edge.middle + edge.labelSide(bw, bh, unit)
+                        drawRoundRect(
+                            color = chipBg.copy(alpha = if (touching) 0.95f else 0.5f),
+                            topLeft = Offset(midX - bw / 2, midY - bh / 2),
+                            size = Size(bw, bh),
+                            cornerRadius = CornerRadius(bh / 2),
                         )
-
-                        drawGraphEdge(
-                            start = Offset(ax, ay),
-                            end = Offset(bx, by),
-                            direction = when (rel.direction) {
-                                RelationDirection.Directed -> GraphEdgeDirection.Forward
-                                RelationDirection.Mutual -> GraphEdgeDirection.Mutual
-                                RelationDirection.Undirected -> GraphEdgeDirection.None
-                            },
-                            color = color.copy(alpha = alpha * 0.85f),
-                            strokeWidth = (1f + rel.intensity * 0.7f),
-                            arrowLength = with(density) { 7.dp.toPx() },
-                            arrowWidth = with(density) { 3.8.dp.toPx() },
-                            pathEffect = lineEffect,
-                        )
-
-                        /*
-                         * 关系名挂在中点，垫一个胶囊底色，压在线上也读得清。
-                         * 规模降级（Compact / List）时，没选中的边一律不画标签 ——
-                         * 几十个胶囊叠在一起，图会变成一团字。
-                         *
-                         * 同组多条时只给第一条挂标签并把条数并进去（如「朋友 +1」）：
-                         * 平行线间距放不下两个胶囊，其余条的完整类型在底部列表里看。
-                         */
-                        val showLabel = when (graphDensity) {
-                            RelationGraphDensity.Full -> true
-                            RelationGraphDensity.Compact, RelationGraphDensity.List ->
-                                selectedId != null && touching
-                        }
-                        val label = when {
-                            index != 0 -> ""
-                            group.relations.size > 1 -> "${rel.type} +${group.relations.size - 1}"
-                            else -> rel.type
-                        }
-                        if (showLabel && label.isNotBlank()) {
-                            val midX = (ax + bx) / 2f
-                            val midY = (ay + by) / 2f
-                            // 复用外部那个 Paint，只改属性，不 new
-                            labelPaint.color = labelColor
-                            labelPaint.textSize = textPx
-                            labelPaint.alpha = (alpha * 255).toInt()
-                            val tw = labelPaint.measureText(label)
-                            val bw = tw + padX * 2
-                            val bh = textPx + padY * 2
-                            drawRoundRect(
-                                color = chipBg.copy(alpha = if (touching) 0.95f else 0.5f),
-                                topLeft = Offset(midX - bw / 2, midY - bh / 2),
-                                size = Size(bw, bh),
-                                cornerRadius = CornerRadius(bh / 2),
-                            )
-                            drawIntoCanvas { canvas ->
-                                canvas.nativeCanvas.drawText(label, midX, midY + textPx * 0.36f, labelPaint)
-                            }
+                        drawIntoCanvas { canvas ->
+                            canvas.nativeCanvas.drawText(label, midX, midY + textPx * 0.36f, labelPaint)
                         }
                     }
                 }
@@ -443,12 +369,13 @@ internal fun GraphArea(
                 val dim = selectedId != null && !isSel && !related
                 val alpha by animateFloatAsState(if (dim) 0.3f else 1f, label = "nodeAlpha")
 
+                val radius = if (isSel) SELECTED_RADIUS else AVATAR_RADIUS
                 Column(
                     modifier = Modifier
                         .offset {
                             IntOffset(
                                 (p.x - nodeW / 2f).roundToInt(),
-                                (p.y - nodeH / 2f).roundToInt(),
+                                (avatarCenter(p, nodeH, unit).y - radius * unit).roundToInt(),
                             )
                         }
                         .width(NODE_W)
@@ -482,12 +409,12 @@ internal fun GraphArea(
                 ) {
                     OcAvatar(
                         oc = oc,
-                        size = if (isSel) 56.dp else 48.dp,
+                        size = (radius * 2).dp,
                         ring = true,
                     )
                     Spacer(Modifier.height(Spacing.xs))
                     Text(
-                        text = oc.name.ifBlank { tr(R.string.ed_untitled) },
+                        text = oc.name.ifBlank { unnamed },
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (isSel) primary else MaterialTheme.colorScheme.onBackground,

@@ -1,131 +1,91 @@
 package com.whitemoon319.ocvault.ui.relation
 
-import androidx.core.graphics.createBitmap
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
+import android.widget.Toast
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Save
-import androidx.compose.material.icons.outlined.ViewList
-import androidx.compose.material.icons.outlined.AccountTree
-import com.whitemoon319.ocvault.ui.design.OcDialog
-import com.whitemoon319.ocvault.ui.design.OcDropdownMenu
-import com.whitemoon319.ocvault.ui.design.OcDropdownMenuItem
-import com.whitemoon319.ocvault.ui.design.Card
-import com.whitemoon319.ocvault.ui.design.OcAssistChip
-import com.whitemoon319.ocvault.ui.design.OcFilterChip
-import com.whitemoon319.ocvault.ui.design.OcExtendedFab
-import com.whitemoon319.ocvault.ui.design.Icon
-import com.whitemoon319.ocvault.ui.design.IconButton
 import androidx.compose.material3.MaterialTheme
-import com.whitemoon319.ocvault.ui.design.TextField
-import com.whitemoon319.ocvault.ui.design.Scaffold
-import com.whitemoon319.ocvault.ui.design.Surface
-import com.whitemoon319.ocvault.ui.design.Text
-import com.whitemoon319.ocvault.ui.design.TextButton
-import com.whitemoon319.ocvault.ui.design.OcTopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
-import com.whitemoon319.ocvault.data.model.Oc
+import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.DEFAULT_RELATION_GRAPH_VIEW_ID
-import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.RelationDirection
 import com.whitemoon319.ocvault.data.model.RelationGraphDensity
-import com.whitemoon319.ocvault.data.model.relationGraphDensity
-import com.whitemoon319.ocvault.data.model.relationNeighborhood
-import com.whitemoon319.ocvault.data.model.RelationTypeStyle
-import com.whitemoon319.ocvault.data.model.defaultRelationColorToken
-import com.whitemoon319.ocvault.data.model.defaultRelationLineStyle
-import com.whitemoon319.ocvault.data.model.defaultRelationColorToken
-import com.whitemoon319.ocvault.data.model.defaultRelationLineStyle
-import com.whitemoon319.ocvault.data.model.relationTypeStyle
-import com.whitemoon319.ocvault.data.model.relationTypeStyleMap
 import com.whitemoon319.ocvault.data.model.RelationGraphViewSet
-import com.whitemoon319.ocvault.data.model.activeRelationGraphViewId
-import com.whitemoon319.ocvault.data.model.defaultRelationGraphView
-import com.whitemoon319.ocvault.data.model.toNamedView
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.TimelineMath
-import com.whitemoon319.ocvault.ui.timeline.StampDialog
-import com.whitemoon319.ocvault.ui.timeline.stampText
+import com.whitemoon319.ocvault.data.model.activeRelationGraphViewId
+import com.whitemoon319.ocvault.data.model.defaultRelationGraphView
+import com.whitemoon319.ocvault.data.model.relationGraphDensity
+import com.whitemoon319.ocvault.data.model.relationNeighborhood
+import com.whitemoon319.ocvault.data.model.relationTypeStyleMap
+import com.whitemoon319.ocvault.data.model.toNamedView
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.OcAvatar
-import kotlin.math.cos
-import kotlin.math.roundToInt
-import kotlin.math.sin
-import kotlin.math.sqrt
-import kotlin.random.Random
-import com.whitemoon319.ocvault.R
-import com.whitemoon319.ocvault.ui.theme.Spacing
+import com.whitemoon319.ocvault.ui.design.Icon
+import com.whitemoon319.ocvault.ui.design.IconButton
+import com.whitemoon319.ocvault.ui.design.OcAssistChip
+import com.whitemoon319.ocvault.ui.design.OcDialog
+import com.whitemoon319.ocvault.ui.design.OcDropdownMenu
+import com.whitemoon319.ocvault.ui.design.OcDropdownMenuItem
+import com.whitemoon319.ocvault.ui.design.OcExtendedFab
+import com.whitemoon319.ocvault.ui.design.OcFilterChip
+import com.whitemoon319.ocvault.ui.design.OcTopAppBar
+import com.whitemoon319.ocvault.ui.design.Scaffold
+import com.whitemoon319.ocvault.ui.design.Text
+import com.whitemoon319.ocvault.ui.design.TextButton
+import com.whitemoon319.ocvault.ui.design.TextField
 import com.whitemoon319.ocvault.ui.text.tr
-import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.calculateEndPadding
+import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
+import com.whitemoon319.ocvault.ui.theme.Spacing
+import com.whitemoon319.ocvault.ui.timeline.StampDialog
+import com.whitemoon319.ocvault.ui.timeline.stampText
+import kotlinx.coroutines.launch
 
 /** 节点占位尺寸。布局按它算最小间距，必须和实际渲染一致 */
 internal val NODE_W = 88.dp
@@ -178,103 +138,12 @@ fun RelationScreen(
     var newDirection by remember(projectId) { mutableStateOf(RelationDirection.Directed) }
     var resetTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
 
-    /*
-     * ── 导出 PNG ──────────────────────────────────────────────────
-     *
-     * 做法是「把图区域那块屏幕截下来」，不是重新用 Canvas 画一遍离屏图：
-     *
-     *   · 重画一遍等于把连线、箭头、标签、节点卡片、头像全部再实现一次 ——
-     *     只要有一处和屏幕上的不一致，导出的图就是另一个样子。
-     *   · 截图拿到的是**用户此刻看到的**（缩放、平移、拖过的位置、选中高亮），
-     *     这恰好是他按下「导出」时想留下的东西。
-     *
-     * `hostView.draw(canvas)` 画的是整棵 View 树，所以用 translate 把图区域
-     * 的窗口坐标抵消掉，得到的就是那一块。
-     */
-    var graphBounds by remember { mutableStateOf(androidx.compose.ui.geometry.Rect.Zero) }
-    val hostView = androidx.compose.ui.platform.LocalView.current
-    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val exportState = remember(projectId, activeRelationView.id) { RelationExportState() }
+    val exportScope = rememberCoroutineScope()
+    var exporting by remember { mutableStateOf(false) }
+    val ctx = LocalContext.current
     val exportDone = tr(R.string.rel_export_done)
     val exportFail = tr(R.string.rel_export_failed)
-    val exportBg = MaterialTheme.colorScheme.background.toArgb()
-    val exportFg = MaterialTheme.colorScheme.onSurface.toArgb()
-    val exportSub = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
-
-    /**
-     * 导出 PNG：把视图名与当前筛选摘要画在图上方，并在图下方附一份类型图例
-     * （颜色 + 线型 + 类型名），避免导出后忘了哪个颜色代表什么。
-     */
-    fun exportGraph(title: String, meta: String, legend: List<Triple<String, Int, String>>) {
-        val b = graphBounds
-        if (b.width <= 0f || b.height <= 0f) return
-        val ok = runCatching {
-            val w = b.width.toInt().coerceAtLeast(1)
-            val h = b.height.toInt().coerceAtLeast(1)
-            val dm = ctx.resources.displayMetrics.density
-            val headerH = (54f * dm).toInt().coerceAtLeast(1)
-            val legendRowH = (22f * dm).toInt()
-            val legendH = if (legend.isEmpty()) 0 else (legend.size * legendRowH + (12f * dm).toInt())
-            val bmp = createBitmap(w, h + headerH + legendH)
-            val canvas = android.graphics.Canvas(bmp)
-            canvas.drawColor(exportBg)
-            val titlePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                color = exportFg
-                textSize = 15f * dm
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-            }
-            val metaPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                color = exportSub
-                textSize = 12f * dm
-            }
-            val pad = 14f * dm
-            val maxW = (w - pad * 2).coerceAtLeast(1f)
-            fun fit(text: String, paint: android.graphics.Paint): String =
-                android.text.TextUtils.ellipsize(
-                    text, android.text.TextPaint(paint), maxW, android.text.TextUtils.TruncateAt.END,
-                ).toString()
-            canvas.drawText(fit(title, titlePaint), pad, 22f * dm, titlePaint)
-            canvas.drawText(fit(meta, metaPaint), pad, 42f * dm, metaPaint)
-            canvas.save()
-            canvas.translate(-b.left, -b.top + headerH)
-            hostView.draw(canvas)
-            canvas.restore()
-            /* 图例：每行「短线段（含线型）+ 类型名」 */
-            if (legend.isNotEmpty()) {
-                var y = (headerH + h + 6f * dm)
-                legend.forEach { (name, argb, style) ->
-                    val linePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                        color = argb
-                        strokeWidth = 3f * dm
-                        strokeCap = android.graphics.Paint.Cap.ROUND
-                    }
-                    val pathEffect = when (style) {
-                        "dashed" -> android.graphics.DashPathEffect(floatArrayOf(14f, 9f), 0f)
-                        "dotted" -> android.graphics.DashPathEffect(floatArrayOf(2.5f, 7f), 0f)
-                        else -> null
-                    }
-                    if (pathEffect != null) linePaint.pathEffect = pathEffect
-                    canvas.drawLine(pad, y, pad + 28f * dm, y, linePaint)
-                    canvas.drawText(fit(name, metaPaint), pad + 36f * dm, y + 4f * dm, metaPaint)
-                    y += legendRowH
-                }
-            }
-            val wrote = savePng(ctx, bmp)
-            bmp.recycle()
-            /*
-             * 块的最后一句必须有值：`runCatching { }` 的类型取自最后一句表达式。
-             * 原来最后一句是 bmp.recycle()（Unit），于是 getOrDefault(false) 拿到
-             * RunCatching<Unit>，推断成 Any 并报 "Condition type mismatch"。
-             */
-            wrote
-        }.getOrDefault(false)
-        android.widget.Toast.makeText(
-            ctx,
-            if (ok) exportDone else exportFail,
-            android.widget.Toast.LENGTH_SHORT,
-        ).show()
-    }
-
-
 
     /*
      * 按世界筛。
@@ -439,20 +308,9 @@ fun RelationScreen(
     }
     val ocById = remember(posedOcs) { posedOcs.associateBy { it.id } }
 
-    /* 导出图例：当前筛选结果里出现过的类型 → 颜色与线型（深浅由主题决定） */
-    val isDarkTheme = com.whitemoon319.ocvault.ui.theme.LocalDarkTheme.current
-    val exportLegend = remember(typeStyles, scopedRelations, isDarkTheme) {
-        scopedRelations.flatMap { it.typeList }.filter { it.isNotBlank() }.distinct().map { type ->
-            val style = typeStyles[type]
-            val token = style?.colorToken?.takeIf { it.isNotBlank() }
-                ?: com.whitemoon319.ocvault.data.model.defaultRelationColorToken(type)
-            val line = style?.lineStyle?.takeIf { it.isNotBlank() }
-                ?: com.whitemoon319.ocvault.data.model.defaultRelationLineStyle(type)
-            Triple(type, relationTokenColor(token, isDarkTheme).toArgb(), line)
-        }
-    }
-    val exportTitle = activeRelationView.name.ifBlank { tr(R.string.rel_view_default) } +
-        " · " + tr(R.string.rel_export_counts, graphOcs.size, shown.size)
+    val exportTitle = activeRelationView.name.ifBlank { tr(R.string.rel_view_default) }
+    val exportCounts = tr(R.string.rel_export_counts, graphOcs.size, scopedRelations.size)
+    val exportUnnamed = tr(R.string.ed_untitled)
     val exportMeta = run {
         val parts = ArrayList<String>()
         if (typeFilter.isNotEmpty()) parts += typeFilter.joinToString("、")
@@ -465,7 +323,25 @@ fun RelationScreen(
             parts += tr(R.string.rel_focus_on, name) + " · " +
                 tr(if (focusDepth == 1) R.string.rel_focus_depth_1 else R.string.rel_focus_depth_2)
         }
-        if (parts.isEmpty()) tr(R.string.rel_export_no_filter) else parts.joinToString("  ·  ")
+        parts.joinToString("  ·  ")
+    }
+
+    fun exportGraph() {
+        if (exporting) return
+        val centers = exportState.snapshot?.invoke() ?: return
+        val graph = RelationExport(
+            exportTitle, exportCounts, exportMeta, exportUnnamed,
+            graphOcs, scopedRelations, typeStyles, centers,
+        )
+        exporting = true
+        exportScope.launch {
+            try {
+                val ok = exportRelationPng(ctx.applicationContext, graph)
+                Toast.makeText(ctx, if (ok) exportDone else exportFail, Toast.LENGTH_SHORT).show()
+            } finally {
+                exporting = false
+            }
+        }
     }
 
     /* 悬浮底栏压在内容上的高度；触发胶囊和抽屉都要让开它 */
@@ -490,7 +366,7 @@ fun RelationScreen(
      * 玻璃才有东西可透。
      */
     val barInset = com.whitemoon319.ocvault.ui.components.LocalFloatingBarInset.current
-    val barInsetPx = with(androidx.compose.ui.platform.LocalDensity.current) {
+    val barInsetPx = with(LocalDensity.current) {
         barInset.roundToPx()
     }
 
@@ -508,11 +384,14 @@ fun RelationScreen(
                 actions = {
                     IconButton(onClick = { listMode = !listMode }) {
                         Icon(
-                            if (listMode) Icons.Outlined.AccountTree else Icons.Outlined.ViewList,
+                            if (listMode) Icons.Outlined.AccountTree else Icons.AutoMirrored.Outlined.ViewList,
                             contentDescription = tr(if (listMode) R.string.rel_show_graph else R.string.rel_show_list),
                         )
                     }
-                    IconButton(onClick = { exportGraph(exportTitle, exportMeta, exportLegend) }) {
+                    IconButton(
+                        onClick = { exportGraph() },
+                        enabled = !exporting && !listMode && graphOcs.isNotEmpty() && exportState.snapshot != null,
+                    ) {
                         Icon(Icons.Outlined.Save, contentDescription = tr(R.string.rel_export))
                     }
                     IconButton(onClick = { resetTick++ }) {
@@ -905,7 +784,7 @@ fun RelationScreen(
                     sessionKey = "${settings.currentProjectId}:${relationViewSet.activeViewId}",
                     graphDensity = density,
                     typeStyles = typeStyles,
-                    onBounds = { graphBounds = it },
+                    exportState = exportState,
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 )
                 }
