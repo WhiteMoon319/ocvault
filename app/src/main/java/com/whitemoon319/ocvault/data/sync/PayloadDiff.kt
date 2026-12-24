@@ -90,6 +90,8 @@ object PayloadDiff {
         "answerText" to "回答",
         "date" to "日期",
         "fromId" to "起点",
+        "startEventId" to "起于事件",
+        "endEventId" to "终于事件",
         "toId" to "终点",
         "direction" to "方向",
         "relationGraphViews" to "关系图视图",

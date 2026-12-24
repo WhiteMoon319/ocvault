@@ -98,7 +98,13 @@ internal fun CharacterArchive.lintPlan(): ArchiveLintPlan {
         })
     }
     relations.forEachIndexed { i, r ->
-        record("关系 ${i + 1} · ${period(r.since, r.until)}", """
+        val span = TimelineMath.relationSpan(timeline.eras, timeline.events, r)
+        val spanNote = listOfNotNull(
+            span.startEventTitle?.let { "起于事件 $it" },
+            span.endEventTitle?.let { "终于事件 $it" },
+            if (span.staleStart || span.staleEnd) "所绑事件已删或无效（待确认）" else null,
+        ).joinToString("，")
+        record("关系 ${i + 1} · ${period(span.since, span.until)}" + if (spanNote.isNotBlank()) " · $spanNote" else "", """
             ${labels[r.fromId]} → ${labels[r.toId]}，${r.typeList.joinToString()}，强度 ${r.intensity}
             起点评价 ${r.fromView}
             终点评价 ${r.toView}

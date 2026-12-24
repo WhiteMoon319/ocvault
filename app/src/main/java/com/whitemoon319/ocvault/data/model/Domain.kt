@@ -314,6 +314,14 @@ data class Relation(
     val since: Stamp? = null,
     /** 到什么时候为止。`null` = 还在。**不含**这一刻本身（630 年 6 月结束时，那天起就没了） */
     val until: Stamp? = null,
+    /**
+     * 起于哪个事件（时间轴事件 id）。与 [since] 二选一 —— 选了事件就不填时刻。
+     * 事件改期时关系自动跟着走；事件被删时由 [TimelineMath.relationSpan] 标 stale，
+     * 提示作者确认，不静默当成「一直有效」。
+     */
+    val startEventId: String? = null,
+    /** 终于哪个事件（时间轴事件 id）。与 [until] 二选一 */
+    val endEventId: String? = null,
     val updatedAt: Long = nowMs(),
 ) {
     /**

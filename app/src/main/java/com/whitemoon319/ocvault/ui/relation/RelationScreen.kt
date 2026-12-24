@@ -269,7 +269,7 @@ fun RelationScreen(
     var showStampPicker by remember { mutableStateOf(false) }
     val shownByTime = remember(relations, atStamp, timeline) {
         val st = atStamp ?: return@remember relations
-        relations.filter { TimelineMath.relationActiveAt(timeline.eras, it, st) }
+        relations.filter { TimelineMath.relationActiveAt(timeline.eras, timeline.events, it, st) }
     }
 
     var worldFilter by remember(projectId) { mutableStateOf(activeRelationView.worldId) }

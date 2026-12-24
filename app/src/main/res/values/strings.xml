@@ -1046,6 +1046,20 @@
     <string name="red_until_lit">终于此</string>
     <string name="red_span_hint">两端都可以留空 = 一直存在。有了它，「618 年他认识谁」才答得出来。</string>
     <string name="red_span_hint_lit">两端皆可空，谓其常在。有此，方答「六一八岁相识者谁」。</string>
+    <string name="red_since_event">绑到事件…</string>
+    <string name="red_since_event_lit">系于事件…</string>
+    <string name="red_until_event">绑到事件…</string>
+    <string name="red_until_event_lit">系于事件…</string>
+    <string name="red_span_event_bound">绑于：%1$s</string>
+    <string name="red_span_event_bound_lit">系于：%1$s</string>
+    <string name="red_span_event_pick">绑定事件</string>
+    <string name="red_span_event_pick_lit">择事而系</string>
+    <string name="red_span_event_none">不绑事件</string>
+    <string name="red_span_event_none_lit">不系于事</string>
+    <string name="red_span_stale">待确认</string>
+    <string name="red_span_stale_lit">待核</string>
+    <string name="red_span_stale_hint">所绑事件已删或时刻无效，请重新选择。</string>
+    <string name="red_span_stale_hint_lit">所系之事已删或时不可算，请再择。</string>
     <string name="rel_at_all">全部时刻</string>
     <string name="rel_at_all_lit">总时</string>
     <string name="rel_at_pick">选时刻</string>

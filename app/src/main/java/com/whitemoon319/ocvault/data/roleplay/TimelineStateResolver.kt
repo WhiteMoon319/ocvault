@@ -87,7 +87,12 @@ internal fun CharacterArchive.resolve(anchor: SliceAnchor?, scopedCast: Map<Stri
     val projected = scopedCast ?: TimelineMath.castAt(cast.values.toList(), timeline.copy(events = events), anchor?.stamp)
         .associateBy { it.id }
     val oc = projected.getValue(subject.id)
-    val links = relations.filter { active(it.since, it.until) }.mapNotNull { rel ->
+    fun activeRelation(rel: com.whitemoon319.ocvault.data.model.Relation): Boolean {
+        val span = TimelineMath.relationSpan(eras, timeline.events, rel)
+        if (span.staleStart || span.staleEnd) missing = true
+        return active(span.since, span.until)
+    }
+    val links = relations.filter(::activeRelation).mapNotNull { rel ->
         val outgoing = rel.fromId == oc.id
         val other = projected[if (outgoing) rel.toId else rel.fromId] ?: return@mapNotNull null
         if (clock != null && other.birth?.let { !clock.includes(it) } == true) {

@@ -606,6 +606,40 @@ object TimelineMath {
     }
 
     /**
+     * 解析关系实际的生效区间。
+     *
+     * 事件关联优先：起 / 止若绑定了事件，就以事件的 stamp 为准 —— 事件改期时关系
+     * 自动跟随，不需要作者回头改每一条关系。事件被删或时刻不可算时，对应端标记
+     * stale，界面必须提示作者确认，不静默把「起于某事件」当成「一开始就存在」。
+     */
+    data class RelationSpan(
+        val since: Stamp?,
+        val until: Stamp?,
+        val startEventTitle: String? = null,
+        val endEventTitle: String? = null,
+        val staleStart: Boolean = false,
+        val staleEnd: Boolean = false,
+    )
+
+    fun relationSpan(eras: List<Era>, events: List<TimelineEvent>, rel: Relation): RelationSpan {
+        val byId = events.associateBy { it.id }
+        val startEvent = rel.startEventId?.let { byId[it] }
+        val endEvent = rel.endEventId?.let { byId[it] }
+        val staleStart = rel.startEventId != null &&
+            (startEvent == null || orderKey(eras, startEvent.stamp) == null)
+        val staleEnd = rel.endEventId != null &&
+            (endEvent == null || orderKey(eras, endEvent.stamp) == null)
+        return RelationSpan(
+            since = if (rel.startEventId == null) rel.since else startEvent?.stamp,
+            until = if (rel.endEventId == null) rel.until else endEvent?.stamp,
+            startEventTitle = startEvent?.title?.takeIf { it.isNotBlank() },
+            endEventTitle = endEvent?.title?.takeIf { it.isNotBlank() },
+            staleStart = staleStart,
+            staleEnd = staleEnd,
+        )
+    }
+
+    /**
      * 这段关系在某一时刻存在吗。
      *
      * 两端都可以不填（= 不限）。判断用半开区间 `[since, until)`：
@@ -614,10 +648,16 @@ object TimelineMath {
      * 时间点算不出来（纪元被删）时返回 `true` —— 宁可多画一条线，
      * 也不要在用户眼里把关系凭空弄丢。
      */
-    fun relationActiveAt(eras: List<Era>, rel: Relation, at: Stamp): Boolean {
+    fun relationActiveAt(
+        eras: List<Era>,
+        events: List<TimelineEvent>,
+        rel: Relation,
+        at: Stamp,
+    ): Boolean {
         val k = orderKey(eras, at) ?: return true
-        rel.since?.let { s -> orderKey(eras, s)?.let { if (k < it) return false } }
-        rel.until?.let { u -> orderKey(eras, u)?.let { if (k >= it) return false } }
+        val span = relationSpan(eras, events, rel)
+        span.since?.let { s -> orderKey(eras, s)?.let { if (k < it) return false } }
+        span.until?.let { u -> orderKey(eras, u)?.let { if (k >= it) return false } }
         return true
     }
 

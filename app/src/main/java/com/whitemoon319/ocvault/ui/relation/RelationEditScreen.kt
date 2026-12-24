@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.Icons
@@ -50,6 +52,9 @@ import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.RelationDirection
 import com.whitemoon319.ocvault.data.model.relationTypeStyle
 import com.whitemoon319.ocvault.data.model.Stamp
+import com.whitemoon319.ocvault.data.model.Era
+import com.whitemoon319.ocvault.data.model.TimelineEvent
+import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.ui.timeline.StampField
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import kotlinx.coroutines.delay
@@ -132,6 +137,9 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
         }
         return
     }
+
+    val span = TimelineMath.relationSpan(timeline.eras, timeline.events, rel)
+    var spanMenu by remember { mutableStateOf<String?>(null) }
 
     val fromName = ocs.firstOrNull { it.id == rel.fromId }?.name ?: "？"
     val toName = ocs.firstOrNull { it.id == rel.toId }?.name ?: "？"
@@ -380,22 +388,45 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
              *
              * 这是「朋友会变」的实现方式：不是删掉旧关系，而是它在那之前还不存在。
              * 两端都可空 —— 大多数关系确实从头到尾都在，逼用户填只会让他们瞎填。
+             *
+             * 每一端可以填时刻，也可以绑一个时间轴事件（二选一）：绑事件后事件改期，
+             * 关系自动跟着走；事件被删则标为「待确认」，不静默当成一直有效。
              */
             item {
-                StampField(
-                    label = tr(R.string.red_since),
-                    stamp = rel.since,
-                    eras = timeline.eras,
-                    onPick = { draft = rel.copy(since = it) },
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    StampField(
+                        label = tr(R.string.red_since),
+                        stamp = if (rel.startEventId == null) rel.since else span.since,
+                        eras = timeline.eras,
+                        onPick = { draft = rel.copy(since = it, startEventId = null) },
+                    )
+                    SpanEventRow(
+                        eventId = rel.startEventId,
+                        title = span.startEventTitle,
+                        stale = span.staleStart,
+                        label = tr(R.string.red_since_event),
+                        onClick = { spanMenu = "start" },
+                    )
+                    if (span.staleStart) SpanStaleHint()
+                }
             }
             item {
-                StampField(
-                    label = tr(R.string.red_until),
-                    stamp = rel.until,
-                    eras = timeline.eras,
-                    onPick = { draft = rel.copy(until = it) },
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    StampField(
+                        label = tr(R.string.red_until),
+                        stamp = if (rel.endEventId == null) rel.until else span.until,
+                        eras = timeline.eras,
+                        onPick = { draft = rel.copy(until = it, endEventId = null) },
+                    )
+                    SpanEventRow(
+                        eventId = rel.endEventId,
+                        title = span.endEventTitle,
+                        stale = span.staleEnd,
+                        label = tr(R.string.red_until_event),
+                        onClick = { spanMenu = "end" },
+                    )
+                    if (span.staleEnd) SpanStaleHint()
+                }
             }
             item {
                 Text(
@@ -536,4 +567,80 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             )
         }
     }
+
+    spanMenu?.let { which ->
+        SpanEventPicker(
+            events = timeline.events,
+            eras = timeline.eras,
+            onDismiss = { spanMenu = null },
+            onPick = { id ->
+                draft = if (which == "start") rel.copy(startEventId = id, since = null)
+                else rel.copy(endEventId = id, until = null)
+                spanMenu = null
+            },
+        )
+    }
+}
+
+/** 绑定事件的入口行：未绑定时显示「绑到事件…」，绑定后显示事件名，可点开重选或解绑。 */
+@Composable
+private fun SpanEventRow(
+    eventId: String?,
+    title: String?,
+    stale: Boolean,
+    label: String,
+    onClick: () -> Unit,
+) {
+    val text = when {
+        eventId == null -> label
+        stale -> tr(R.string.red_span_stale) + " · " + label
+        else -> tr(R.string.red_span_event_bound, title ?: tr(R.string.ed_untitled))
+    }
+    OcTextButtonEx(
+        text = text,
+        onClick = onClick,
+        contentColor = if (stale) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+    )
+}
+
+@Composable
+private fun SpanStaleHint() {
+    Text(
+        tr(R.string.red_span_stale_hint),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.error,
+    )
+}
+
+/** 选一个时间轴事件绑定到关系区间的一端；也可以选「不绑事件」。 */
+@Composable
+private fun SpanEventPicker(
+    events: List<TimelineEvent>,
+    eras: List<Era>,
+    onDismiss: () -> Unit,
+    onPick: (String?) -> Unit,
+) {
+    val sorted = remember(events, eras) { TimelineMath.sorted(eras, events) }
+    OcDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(tr(R.string.red_span_event_pick)) },
+        text = {
+            androidx.compose.foundation.lazy.LazyColumn(
+                modifier = Modifier.heightIn(max = 360.dp),
+            ) {
+                item {
+                    OcTextButtonEx(tr(R.string.red_span_event_none), onClick = { onPick(null) })
+                }
+                items(sorted, key = { it.id }) { event ->
+                    val title = event.title.ifBlank { tr(R.string.art_moment_untitled) }
+                    OcTextButtonEx(
+                        text = TimelineMath.timelineStampLabel(eras, event.stamp) + " · " + title,
+                        onClick = { onPick(event.id) },
+                    )
+                }
+            }
+        },
+        confirmButton = { TextButton(tr(R.string.label_close), onClick = onDismiss) },
+    )
+
 }
