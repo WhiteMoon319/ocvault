@@ -13,7 +13,7 @@
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3F6B58?style=flat-square" alt="MIT 许可证"></a>
 </p>
 
-<p><a href="https://github.com/WhiteMoon319/ocvault/releases/tag/v2.3.1"><strong>下载 v2.3.1</strong></a> · <a href="#安装与升级">安装与升级</a> · <a href="#数据与备份">数据与备份</a> · <a href="docs/DEVELOPING.md">参与开发</a></p>
+<p><a href="https://github.com/WhiteMoon319/ocvault/releases/tag/v2.4.0"><strong>下载 v2.4.0</strong></a> · <a href="#安装与升级">安装与升级</a> · <a href="#数据与备份">数据与备份</a> · <a href="docs/DEVELOPING.md">参与开发</a></p>
 
 <p><sub>函绵邈于尺素，吐滂沛乎寸心。—— 陆机《文赋》</sub></p>
 
@@ -21,7 +21,7 @@
 
 ## 当前版本
 
-**尺素寸心 2.3.1** 修复了关系图导出失败、头像裁切和连线错位。现在即使开启深色模式，也能将当前筛选范围内的整张关系图保存为白底 PNG。本次还修复了专题图同步时的冲突处理。详见[更新日志](CHANGELOG.md)。
+**尺素寸心 2.4.0 · 列国纪年** 可以在同一张事件卡上对照多个国家的年号。打开「世界」中的国家条目录入年号和任期，再到时间轴选择「纪年显示」。还可以按年号反查日期、浏览国家大事记，或点关系图上的 `+N` 查看两人之间的全部关系。详见[使用说明](docs/WORLD.md)和[更新日志](CHANGELOG.md)。
 
 ## 从一封信开始
 
@@ -151,7 +151,7 @@
 
 ## 安装与升级
 
-- **正式版**适用于 Android 8.0（API 26）及以上。在 [v2.3.1 发布页](https://github.com/WhiteMoon319/ocvault/releases/tag/v2.3.1) 的 Assets 中下载 `chisu-2.3.1.apk`，按系统提示安装。
+- **正式版**适用于 Android 8.0（API 26）及以上。在 [v2.4.0 发布页](https://github.com/WhiteMoon319/ocvault/releases/tag/v2.4.0) 的 Assets 中下载 `chisu-2.4.0.apk`，按系统提示安装。
 - **开发版**供尝鲜与测试。在 [dev 构建记录](https://github.com/WhiteMoon319/ocvault/actions/workflows/build-dev.yml) 中选择成功的构建，下载 `dev-apk-构建号` 并解压。它与正式版使用相同包名，可能覆盖现有安装或因签名不同无法安装。
 - **本地调试版**使用独立的 `.dbg` 包名和数据目录，适合与正式版并存。构建步骤见[开发指南](docs/DEVELOPING.md)。
 
