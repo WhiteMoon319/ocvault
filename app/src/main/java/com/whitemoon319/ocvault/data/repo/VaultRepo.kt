@@ -85,6 +85,9 @@ class VaultRepo(
     private val conflicts = db.conflicts()
     private val syncState = db.syncState()
     internal val syncStore = SyncStore(db, uid)
+    internal val groups = GroupStore(db, uid, ::appendChapter) { id, kind, payload ->
+        write(id, kind, payload, history = false)
+    }
     internal val roleplay = RoleplayStore(db, uid) { id, kind, payload ->
         write(id, kind, payload, history = false)
     }
@@ -900,9 +903,9 @@ class VaultRepo(
     fun observeTrash(): Flow<List<TrashItem>> =
         items.observeDeleted(uid)
             .map { rows ->
-                val groups = deletedChats(rows)
+                val groups = deletedChats(rows) + deletedGroupChats(rows)
                 val grouped = groups.values.flatten().mapTo(hashSetOf()) { it.id }
-                rows.filterNot { it.payload == "{}" || it.id in grouped || it.kind == Kind.CountryReigns.wire }.map { row ->
+                rows.filterNot { it.payload == "{}" || it.id in grouped || it.kind == Kind.GroupLine.wire || it.kind == Kind.CountryReigns.wire }.map { row ->
                     val item = trashOf(row)
                     groups[row.id]?.let { turns ->
                         item.copy(turnIds = turns.mapTo(mutableSetOf()) { it.id })
@@ -985,6 +988,7 @@ class VaultRepo(
             Kind.WorldFile.wire -> TrashItem(e.id, e.kind, str("name"), "", e.updatedAt)
             Kind.WorldNote.wire -> TrashItem(e.id, e.kind, str("label"), str("text").take(80), e.updatedAt)
             Kind.Knowledge.wire -> TrashItem(e.id, e.kind, decodeNote(e)?.fact?.text.orEmpty(), "", e.updatedAt)
+            Kind.GroupRoom.wire -> TrashItem(e.id, e.kind, str("title"), "", e.updatedAt)
             Kind.RoleplaySession.wire -> {
                 val name = ((root?.get("persona") as? JsonObject)?.get("name") as? JsonPrimitive)?.content.orEmpty()
                 val title = str("title")
@@ -1015,7 +1019,7 @@ class VaultRepo(
      */
     suspend fun restoreItem(id: String, expectedAt: Long? = null): Boolean = db.withTransaction {
         val cur = items.get(uid, id) ?: return@withTransaction false
-        if (cur.kind in setOf(Kind.CountryReigns.wire, Kind.RoleplaySession.wire, Kind.RoleplayTurn.wire, Kind.World.wire, Kind.WorldFile.wire, Kind.WorldPart.wire)) return@withTransaction false
+        if (cur.kind in setOf(Kind.GroupRoom.wire, Kind.GroupLine.wire, Kind.CountryReigns.wire, Kind.RoleplaySession.wire, Kind.RoleplayTurn.wire, Kind.World.wire, Kind.WorldFile.wire, Kind.WorldPart.wire)) return@withTransaction false
         if (expectedAt != null && (cur.updatedAt != expectedAt || !cur.deleted)) return@withTransaction false
         if (cur.kind == Kind.WorldNote.wire) {
             val n = worldNote(cur) ?: return@withTransaction false
@@ -1083,7 +1087,9 @@ class VaultRepo(
     /** 冲突处置：留本地版本（覆盖服务端）或留服务端版本（丢弃本地改动） */
     suspend fun resolveConflict(conflict: ConflictEntity, keepLocal: Boolean) = db.withTransaction {
         if (conflicts.openFor(conflict.itemId) != conflict) return@withTransaction
-        if (keepLocal) {
+        val recovered = if (keepLocal) conflict.groupRecovery() else null
+        if (recovered != null && !groups.preserve(recovered)) return@withTransaction
+        if (keepLocal && recovered == null) {
             // 保留本地 payload，但把 rev 抬到服务端之上，下次推送才不会又被判冲突
             val prev = items.get(uid, conflict.itemId)
             if (prev != null) {
@@ -1343,6 +1349,7 @@ class VaultRepo(
 
     suspend fun deleteProject(projectId: String) = db.withTransaction {
         worldFiles.deleteProject(projectId)
+        groups.deleteProject(projectId)
         roleplay.deleteProject(projectId)
         items.listKind(uid, Kind.Oc.wire).forEach { e ->
             if (decodeOc(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())

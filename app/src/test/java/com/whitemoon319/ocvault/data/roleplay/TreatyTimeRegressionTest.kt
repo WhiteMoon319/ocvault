@@ -69,4 +69,19 @@ class TreatyTimeRegressionTest {
         }
         assertTrue(secret.validFor(axis))
     }
+
+    @Test fun groupOpeningUsesTheWholeDateButNeverAnotherPersonsLetter() {
+        fun member(person: Oc, before: Boolean): GroupMember {
+            val cast = requireNotNull(archive.copy(subject = person).casting(SliceAnchor(day, before)))
+            return cast.groupMember(cast.options.indices.toList())
+        }
+        fun open(before: Boolean) = GroupThread(GroupRoom("meeting_1", "p", "会盟", SliceAnchor(day, before),
+            axis.eras.first(), listOf(member(a, before), member(b, before)), setOf("a", "b"), "旁白", 1,
+            eventId = meeting.id), emptyList())
+        val prior = open(true).request("a").system
+        val after = open(false)
+        assertTrue("书记" in prior && "盟使" !in prior && secret.text !in prior)
+        assertTrue("盟使" in after.request("a").system && secret.text in after.request("a").system)
+        assertFalse(secret.text in after.request("b").system)
+    }
 }

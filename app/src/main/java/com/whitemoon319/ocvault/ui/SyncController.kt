@@ -54,7 +54,7 @@ class SyncController internal constructor(
     init {
         scope.launch {
             // Wait for the final local write even when leaving the page synced a pending turn.
-            repo.roleplay.localChanges.collectLatest {
+            kotlinx.coroutines.flow.merge(repo.roleplay.localChanges, repo.groups.localChanges).collectLatest {
                 delay(750)
                 awaitSyncSlot(syncBusy, ::remainingDelay)
                 autoSync()

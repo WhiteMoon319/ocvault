@@ -35,6 +35,7 @@ object ConflictMerge {
     fun allowsFieldMerge(kind: String): Boolean =
         kind != Kind.WorldFile.wire && kind != Kind.WorldPart.wire &&
             kind != Kind.WorldNote.wire && kind != Kind.Knowledge.wire && kind != Kind.RoleplaySession.wire && kind != Kind.RoleplayTurn.wire &&
+            kind != Kind.GroupRoom.wire && kind != Kind.GroupLine.wire &&
             /* 关系图视图是同一张图的布局/筛选偏好：整条取一边，不逐字段拼 */
             kind != Kind.RelationView.wire && kind != Kind.CountryReigns.wire
 

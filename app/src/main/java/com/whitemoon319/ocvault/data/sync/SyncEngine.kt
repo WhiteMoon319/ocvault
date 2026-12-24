@@ -211,6 +211,7 @@ class SyncEngine(
             var bytes = 0L
             // Keep file chunks out of the initial in-memory dirty snapshot.
             for (page in dirty.chunked(12)) for (row in repo.dirtyPage(page)) {
+                if (row.isGroupCheckpoint()) continue
                 if (!stat.canPush(row.kind)) { deferred++; continue }
                 val base = if (v2) repo.syncStore.baseFor(row) else null
                 val op = row.toSyncOp(base)

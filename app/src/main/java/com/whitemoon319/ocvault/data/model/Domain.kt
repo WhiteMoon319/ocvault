@@ -65,6 +65,8 @@ enum class Kind(val wire: String) {
     WorldFile("worldFile"),
     RoleplaySession("roleplaySession"),
     RoleplayTurn("roleplayTurn"),
+    GroupRoom("groupRoom"),
+    GroupLine("groupLine"),
 }
 
 /**

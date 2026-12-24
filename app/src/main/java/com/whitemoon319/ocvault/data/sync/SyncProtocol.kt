@@ -14,6 +14,7 @@ internal fun SyncStatResponse.canPush(kind: String) = when (kind) {
     Kind.Knowledge.wire, Kind.WorldNote.wire -> kind in kinds
     /* 视图是新 kind：旧服务白名单不认识它，先留在本机不推（deferred，不报错）；WebDAV 不限 */
     Kind.RelationView.wire, Kind.CountryReigns.wire -> kind in kinds
+    Kind.GroupRoom.wire, Kind.GroupLine.wire -> Kind.GroupRoom.wire in kinds && Kind.GroupLine.wire in kinds
     Kind.RoleplaySession.wire, Kind.RoleplayTurn.wire ->
         Kind.RoleplaySession.wire in kinds && Kind.RoleplayTurn.wire in kinds
     else -> true
@@ -27,7 +28,8 @@ internal fun SyncStatResponse.pushProtocol(): Int = when {
 
 internal fun ItemEntity.toSyncOp(baseJson: String?): SyncOp {
     val local = Json.parseToJsonElement(payload).jsonObject
-    val dialogue = kind == Kind.RoleplaySession.wire || kind == Kind.RoleplayTurn.wire
+    val dialogue = kind == Kind.GroupRoom.wire || kind == Kind.GroupLine.wire ||
+        kind == Kind.RoleplaySession.wire || kind == Kind.RoleplayTurn.wire
     /* 关系图视图按整条冲突处理，不参与 v2 字段合并（服务端也已排除） */
     val wholeOnly = kind == Kind.CountryReigns.wire || kind == Kind.RelationView.wire || kind == Kind.Knowledge.wire
     val base = if (kind != Kind.WorldNote.wire && kind != Kind.WorldFile.wire && kind != Kind.WorldPart.wire &&
@@ -82,3 +84,7 @@ internal fun mergedItem(sent: ItemEntity, current: ItemEntity, result: SyncOpRes
 
 internal fun SyncOp.encodedBytes(): Int =
     Json.encodeToString(SyncOp.serializer(), this).toByteArray(Charsets.UTF_8).size
+
+// Pending is a local generation checkpoint. Neither sync backend should publish it.
+internal fun ItemEntity.isGroupCheckpoint() = kind == Kind.GroupLine.wire && !deleted &&
+    (Json.parseToJsonElement(payload).jsonObject["state"] as? kotlinx.serialization.json.JsonPrimitive)?.content == "Pending"
