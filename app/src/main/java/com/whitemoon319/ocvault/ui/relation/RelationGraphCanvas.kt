@@ -164,7 +164,7 @@ internal fun GraphArea(
 
     // Canvas 的 draw lambda 不是 @Composable，主题色必须在这里先取出来
     val primary = MaterialTheme.colorScheme.primary
-    val relationColors = MaterialTheme.colorScheme
+    val isDark = com.whitemoon319.ocvault.ui.theme.LocalDarkTheme.current
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
     val chipBg = MaterialTheme.colorScheme.surfaceContainerLow
 
@@ -368,7 +368,7 @@ internal fun GraphArea(
                         val color = if (selectedId != null && touching) {
                             primary
                         } else {
-                            relationTypeColor(rel.typeList, relationColors, typeStyles)
+                            relationTypeColor(rel.typeList, isDark, typeStyles)
                         }
                         val lineEffect = relationLineEffect(
                             rel.typeList.firstOrNull { it.isNotBlank() }

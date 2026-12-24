@@ -1,40 +1,55 @@
 package com.whitemoon319.ocvault.ui.relation
 
-import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
 import com.whitemoon319.ocvault.data.model.RelationTypeStyle
 import com.whitemoon319.ocvault.data.model.defaultRelationColorToken
 import com.whitemoon319.ocvault.data.model.defaultRelationLineStyle
 
 /**
- * 关系类型样式 → 主题色。
+ * 关系类型样式 → 颜色。
  *
- * 颜色用主题角色而不是写死 ARGB：浅色 / 深色 / 纯黑三套主题下都能读。
- * 令牌名见 `RELATION_COLOR_TOKENS`（pink / amber / red / violet / teal / blue / gray）。
+ * 这里不用 MaterialTheme 的 primary/secondary/tertiary —— 本项目的主题色只有
+ * 苔绿、赭石、红三个色相，secondary / secondaryContainer 在浅色主题下是近中性灰
+ * （`LightOnSurfaceVariant` / `LightSurfaceVariant`），拿来当分类色会「琥珀 = 灰」、
+ * 「青 = 灰」、线几乎看不见。分类色必须是可分辨的色相，所以给每个令牌一对固定的
+ * 浅 / 深取值（和角色主色 PRESET_COLORS 同一套做法），用 LocalDarkTheme 切换。
  */
-internal fun relationTokenColor(token: String, scheme: ColorScheme): Color = when (token) {
-    "pink" -> scheme.tertiary
-    "amber" -> scheme.secondary
-    "red" -> scheme.error
-    "violet" -> scheme.primary
-    "teal" -> scheme.secondaryContainer
-    "blue" -> scheme.primaryContainer
-    else -> scheme.outline
-}
+private val LightTokens = mapOf(
+    "pink" to Color(0xFFC2607F),
+    "amber" to Color(0xFFB7791F),
+    "red" to Color(0xFFCC3B33),
+    "violet" to Color(0xFF7C5BB0),
+    "teal" to Color(0xFF2E8B84),
+    "blue" to Color(0xFF4A7FB5),
+    "gray" to Color(0xFF8A857E),
+)
 
-/** 旧接口：按类型名套内置默认令牌（兼容未改样式的调用方）。 */
-internal fun relationTypeColor(types: List<String>, scheme: ColorScheme): Color {
-    val first = types.firstOrNull { it.isNotBlank() } ?: return scheme.outline
-    return relationTokenColor(defaultRelationColorToken(first), scheme)
+private val DarkTokens = mapOf(
+    "pink" to Color(0xFFE79AB1),
+    "amber" to Color(0xFFE0B25C),
+    "red" to Color(0xFFFF6B60),
+    "violet" to Color(0xFFB79CEA),
+    "teal" to Color(0xFF5FC7BC),
+    "blue" to Color(0xFF7FB2E5),
+    "gray" to Color(0xFFA19B95),
+)
+
+/** 令牌 → 颜色。未知令牌回退中性灰（不崩、不误配）。 */
+internal fun relationTokenColor(token: String, isDark: Boolean): Color {
+    val table = if (isDark) DarkTokens else LightTokens
+    return table[token] ?: table.getValue("gray")
 }
 
 /** 按样式表取颜色：有首选类型就取其样式，没有就回退中性灰。 */
-internal fun relationTypeColor(types: List<String>, scheme: ColorScheme, styles: Map<String, RelationTypeStyle>): Color {
-    val first = types.firstOrNull { it.isNotBlank() } ?: return scheme.outline
+internal fun relationTypeColor(
+    types: List<String>,
+    isDark: Boolean,
+    styles: Map<String, RelationTypeStyle> = emptyMap(),
+): Color {
+    val first = types.firstOrNull { it.isNotBlank() } ?: return relationTokenColor("gray", isDark)
     val token = styles[first]?.colorToken?.takeIf { it.isNotBlank() } ?: defaultRelationColorToken(first)
-    return relationTokenColor(token, scheme)
+    return relationTokenColor(token, isDark)
 }
 
 /** 线型 → PathEffect（实线返回 null）。 */
@@ -47,6 +62,3 @@ internal fun relationLineEffect(lineStyle: String): PathEffect? = when (lineStyl
 /** 图例 / 画布共用：取某个类型的最终线型。 */
 internal fun relationLineStyleOf(type: String, styles: Map<String, RelationTypeStyle>): String =
     styles[type]?.lineStyle?.takeIf { it.isNotBlank() } ?: defaultRelationLineStyle(type)
-
-/** 线型的中文/英文资源名留给 UI；这里只给一个稳定的标识。 */
-internal val StrokeCapForRelations: StrokeCap = StrokeCap.Round

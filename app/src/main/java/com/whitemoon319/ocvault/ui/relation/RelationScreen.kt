@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -130,6 +131,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
 internal val NODE_W = 88.dp
 internal val NODE_H = 96.dp
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RelationScreen(
     vm: VaultViewModel,
@@ -437,16 +439,16 @@ fun RelationScreen(
     }
     val ocById = remember(posedOcs) { posedOcs.associateBy { it.id } }
 
-    /* 导出图例：当前筛选结果里出现过的类型 → 颜色与线型（主题色在 composable 作用域先取好） */
-    val exportScheme = MaterialTheme.colorScheme
-    val exportLegend = remember(typeStyles, scopedRelations, exportScheme) {
+    /* 导出图例：当前筛选结果里出现过的类型 → 颜色与线型（深浅由主题决定） */
+    val isDarkTheme = com.whitemoon319.ocvault.ui.theme.LocalDarkTheme.current
+    val exportLegend = remember(typeStyles, scopedRelations, isDarkTheme) {
         scopedRelations.flatMap { it.typeList }.filter { it.isNotBlank() }.distinct().map { type ->
             val style = typeStyles[type]
             val token = style?.colorToken?.takeIf { it.isNotBlank() }
                 ?: com.whitemoon319.ocvault.data.model.defaultRelationColorToken(type)
             val line = style?.lineStyle?.takeIf { it.isNotBlank() }
                 ?: com.whitemoon319.ocvault.data.model.defaultRelationLineStyle(type)
-            Triple(type, relationTokenColor(token, exportScheme).toArgb(), line)
+            Triple(type, relationTokenColor(token, isDarkTheme).toArgb(), line)
         }
     }
     val exportTitle = activeRelationView.name.ifBlank { tr(R.string.rel_view_default) } +
@@ -589,14 +591,16 @@ fun RelationScreen(
                  *
                  * 世界和类型是**与**关系（「唐这个国家里的人」∩「宿敌」），
                  * 所以必须是两个独立按钮，不能合成一个多选菜单。
+                 *
+                 * 加了「聚焦」和「清除」两颗后，窄屏一行放不下 —— 按 UI.md 的规矩
+                 * 用 FlowRow 自动换行（硬塞还是会被右缘裁掉）。
                  */
-                Row(
+                androidx.compose.foundation.layout.FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = Spacing.lg),
                     horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(Spacing.xs),
                 ) {
                     /* ── 世界（单选） ── */
                     if (worldOptions.isNotEmpty()) {

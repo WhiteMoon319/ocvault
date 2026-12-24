@@ -69,6 +69,7 @@ internal fun RelationLegend(
     }
     if (typeDirections.isEmpty()) return
 
+    val isDark = com.whitemoon319.ocvault.ui.theme.LocalDarkTheme.current
     var expanded by remember { mutableStateOf(false) }
     Card(modifier = modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.tight)) {
@@ -111,7 +112,7 @@ internal fun RelationLegend(
                             selected = type in selectedTypes,
                             color = relationTokenColor(
                                 typeStyles[type]?.colorToken ?: com.whitemoon319.ocvault.data.model.defaultRelationColorToken(type),
-                                MaterialTheme.colorScheme,
+                                isDark,
                             ),
                             lineStyle = relationLineStyleOf(type, typeStyles),
                             onClick = { onToggleType(type) },

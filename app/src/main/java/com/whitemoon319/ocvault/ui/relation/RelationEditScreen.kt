@@ -88,6 +88,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     }
     val settings by vm.settings.collectAsStateWithLifecycle()
     val projectId by vm.currentProjectId.collectAsStateWithLifecycle()
+    val isDarkTheme = com.whitemoon319.ocvault.ui.theme.LocalDarkTheme.current
     /* 生效区间要用当前企划的纪元表换算 */
     val timeline by vm.timeline.collectAsStateWithLifecycle()
     val ocs by vm.ocs.collectAsStateWithLifecycle()
@@ -259,7 +260,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                                     modifier = Modifier
                                         .size(26.dp)
                                         .clip(CircleShape)
-                                        .background(relationTokenColor(token, MaterialTheme.colorScheme))
+                                        .background(relationTokenColor(token, isDarkTheme))
                                         .border(
                                             width = if (selected) 3.dp else 1.dp,
                                             color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant,
