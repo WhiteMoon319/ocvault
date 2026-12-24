@@ -13,7 +13,7 @@
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3F6B58?style=flat-square" alt="MIT 许可证"></a>
 </p>
 
-<p><a href="https://github.com/WhiteMoon319/ocvault/releases/tag/v2.2.1"><strong>下载 v2.2.1</strong></a> · <a href="#安装与升级">安装与升级</a> · <a href="#数据与备份">数据与备份</a> · <a href="docs/DEVELOPING.md">参与开发</a></p>
+<p><a href="https://github.com/WhiteMoon319/ocvault/releases/tag/v2.3.0"><strong>下载 v2.3.0</strong></a> · <a href="#安装与升级">安装与升级</a> · <a href="#数据与备份">数据与备份</a> · <a href="docs/DEVELOPING.md">参与开发</a></p>
 
 <p><sub>函绵邈于尺素，吐滂沛乎寸心。—— 陆机《文赋》</sub></p>
 
@@ -21,7 +21,7 @@
 
 ## 当前版本
 
-**尺素寸心 2.2.1** 支持从子条目直接进入[世界工作台](docs/WORLD.md)管理关系。切换标签后仍保留所选条目。本版还修复了章节排序、分卷管理和旧稿同步问题，调整了按钮间距与窄屏布局。详见[更新日志](CHANGELOG.md)。
+**尺素寸心 2.3.0** 的关系图现在有方向、可点的图例、可保存的多张视图，以及只看某个人的局部图。关系类型可以换颜色和线型，起止时间可以绑到时间轴事件上。详见[更新日志](CHANGELOG.md)。
 
 ## 从一封信开始
 
@@ -151,7 +151,7 @@
 
 ## 安装与升级
 
-- **正式版**适用于 Android 8.0（API 26）及以上。在 [v2.2.1 发布页](https://github.com/WhiteMoon319/ocvault/releases/tag/v2.2.1) 的 Assets 中下载 `chisu-2.2.1.apk`，按系统提示安装。
+- **正式版**适用于 Android 8.0（API 26）及以上。在 [v2.3.0 发布页](https://github.com/WhiteMoon319/ocvault/releases/tag/v2.3.0) 的 Assets 中下载 `chisu-2.3.0.apk`，按系统提示安装。
 - **开发版**供尝鲜与测试。在 [dev 构建记录](https://github.com/WhiteMoon319/ocvault/actions/workflows/build-dev.yml) 中选择成功的构建，下载 `dev-apk-构建号` 并解压。它与正式版使用相同包名，可能覆盖现有安装或因签名不同无法安装。
 - **本地调试版**使用独立的 `.dbg` 包名和数据目录，适合与正式版并存。构建步骤见[开发指南](docs/DEVELOPING.md)。
 
