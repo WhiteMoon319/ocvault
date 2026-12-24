@@ -29,14 +29,14 @@ object Prompts {
     private const val OUT_PER_QUESTION = 400
 
     /**
-     * 读整段、写一批字段的任务（拆字段 / 校对）用这个。
+     * 拆字段和挑刺使用这个输出预算。
      *
      * 这类任务的思考量随输入长度增长，3000 只够一千字以内的原文。
      * maxTokens 只是中止线，模型写得短照样按实际用量计费，给宽不额外花钱。
      */
     const val OUT_TEXT = 8000
 
-    /** 润色一次最多处理的字数：输入输出 1:1，再长就顶到 OUT_TEXT 了 */
+    /** 校对和润色的原文长度限制。输出上限由服务商决定。 */
     const val MAX_POLISH_CHARS = 4000
 
     fun budgetForQuestions(count: Int): Int = OUT_BASE + OUT_PER_QUESTION * count

@@ -65,12 +65,33 @@ object OpenAiClient {
 
     /* ─────────────────────── HTTP ─────────────────────── */
 
+    internal fun chatPayload(
+        model: String,
+        system: String,
+        user: String,
+        maxTokens: Int?,
+    ): JsonObject = buildJsonObject {
+        put("model", model)
+        if (maxTokens != null) put("max_tokens", maxTokens)
+        put("stream", JsonPrimitive(false))
+        putJsonArray("messages") {
+            addJsonObject {
+                put("role", "system")
+                put("content", system)
+            }
+            addJsonObject {
+                put("role", "user")
+                put("content", user)
+            }
+        }
+    }
+
     /** @return (content, truncated) */
     private suspend fun chat(
         ctx: Context,
         system: String,
         user: String,
-        maxTokens: Int,
+        maxTokens: Int?,
         expected: AiConfig.State? = null,
     ): Pair<String, Boolean> = withContext(Dispatchers.IO) {
         val (st, key) = synchronized(AiConfig) {
@@ -80,21 +101,7 @@ object OpenAiClient {
             current to (AiConfig.apiKey(ctx) ?: throw ApiException(401, "no_key", "还没有填 API Key"))
         }
 
-        val payload = buildJsonObject {
-            put("model", st.model)
-            put("max_tokens", JsonPrimitive(maxTokens))
-            put("stream", JsonPrimitive(false))
-            putJsonArray("messages") {
-                addJsonObject {
-                    put("role", "system")
-                    put("content", system)
-                }
-                addJsonObject {
-                    put("role", "user")
-                    put("content", user)
-                }
-            }
-        }
+        val payload = chatPayload(st.model, system, user, maxTokens)
 
         val req = Request.Builder()
             .url(AiConfig.chatEndpoint(st.baseUrl))
@@ -188,24 +195,18 @@ object OpenAiClient {
         return null
     }
 
-    /**
-     * 截断必须变成看得见的错误。
-     *
-     * 否则链路是：思考吃满预算 → 正文半截 → 解析不出 JSON → 调用方拿到
-     * 「成功 + 空数组」。用户点一次出题、等二十秒、得到「没有新题目」，
-     * 完全无从判断是档案太薄、模型偷懒还是被截断。
-     */
     private fun objects(parsed: JsonObject?, key: String): List<JsonObject> =
         runCatching { requireNotNull(parsed?.get(key)).jsonArray.map { it.jsonObject } }
             .getOrElse { throw ApiException(502, "ai_format", "AI 返回格式错误，无法读取 $key") }
 
-    private fun requireParsed(content: String, truncated: Boolean, maxTokens: Int): JsonObject? {
+    // 列表可以带截断提示展示。可用于替换原稿的全文必须完整。
+    internal fun requireParsed(content: String, truncated: Boolean, requireComplete: Boolean = false): JsonObject? {
         val parsed = extractJson(content)
-        if (truncated && parsed == null) {
+        if (truncated && (requireComplete || parsed == null)) {
             throw ApiException(
                 502,
                 "ai_truncated",
-                "AI 输出被截断（思考占满了 $maxTokens token 预算），请缩短内容或换一个模型",
+                "AI 输出被截断，请缩短内容或换一个模型。",
             )
         }
         return parsed
@@ -261,7 +262,7 @@ object OpenAiClient {
         )
         val budget = Prompts.budgetForQuestions(count)
         val (content, truncated) = chat(ctx, Prompts.QUIZ_SYSTEM, user, budget)
-        val parsed = requireParsed(content, truncated, budget)
+        val parsed = requireParsed(content, truncated)
 
         val list = objects(parsed, "questions")
 
@@ -300,7 +301,7 @@ object OpenAiClient {
 
         val (content, truncated) =
             chat(ctx, Prompts.STRUCTURE_SYSTEM, Prompts.structureUser(raw), Prompts.OUT_TEXT)
-        val parsed = requireParsed(content, truncated, Prompts.OUT_TEXT)
+        val parsed = requireParsed(content, truncated)
 
         val fields = objects(parsed, "fields")
             .map {
@@ -338,7 +339,7 @@ object OpenAiClient {
             else -> Prompts.LINT_SYSTEM
         }
         val (content, truncated) = chat(ctx, system, user, Prompts.OUT_TEXT, expected)
-        val parsed = requireParsed(content, truncated, Prompts.OUT_TEXT)
+        val parsed = requireParsed(content, truncated)
 
         if (req.mode == "archive") validateArchiveResponse(parsed)
         val issues = objects(parsed, "issues")
@@ -375,10 +376,11 @@ object OpenAiClient {
         }
 
         val system = if (mode == "polish") Prompts.POLISH_SYSTEM else Prompts.PROOF_SYSTEM
-        val (content, truncated) = chat(ctx, system, Prompts.polishUser(raw), Prompts.OUT_TEXT)
-        val parsed = requireParsed(content, truncated, Prompts.OUT_TEXT)
+        // 由用户选择的兼容服务决定输出上限，不发送 max_tokens 或 null 占位。
+        val (content, truncated) = chat(ctx, system, Prompts.polishUser(raw), maxTokens = null)
+        val parsed = requireParsed(content, truncated, requireComplete = true)
 
-        val out = com.whitemoon319.ocvault.data.net.requirePolishText(parsed).trim()
+        val out = com.whitemoon319.ocvault.data.net.requirePolishText(parsed)
         return PolishResponse(
             text = out,
             mode = mode,
