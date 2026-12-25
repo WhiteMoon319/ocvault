@@ -33,7 +33,7 @@ private fun ItemEntity.session() = takeIf { !deleted && kind == Kind.RoleplaySes
         ?.takeIf { it.id == id && it.supported() }
 }
 
-private fun ItemEntity.turn() = takeIf { !deleted && kind == Kind.RoleplayTurn.wire }?.let {
+internal fun ItemEntity.turn() = takeIf { !deleted && kind == Kind.RoleplayTurn.wire }?.let {
     runCatching { codec.decodeFromString<RoleplayTurn>(payload) }.getOrNull()
         ?.takeIf { it.id == id && it.sequence > 0 }
 }
@@ -146,7 +146,7 @@ internal class RoleplayStore(
         return oc?.id == session.ocId && oc.projectId == session.projectId
     }
 
-    private suspend fun read(id: String): Transcript? {
+    internal suspend fun read(id: String): Transcript? {
         val session = items.get(uid, id)?.session() ?: return null
         if (!validProject(session)) return null
         val rows = items.archiveCandidates(uid, session.id, listOf(Kind.RoleplayTurn.wire))
@@ -228,6 +228,12 @@ internal class RoleplayStore(
         chat.turns.forEach { items.tombstone(uid, it.id, now) }
         items.tombstone(uid, session.id, now)
         true
+    }.also(::notifyCommit)
+
+    suspend fun favorite(expected: Transcript, turn: RoleplayTurn): Boolean = db.withTransaction {
+        if (expected.readOnly || turn !in expected.turns || !turn.usableBy(expected.session) ||
+            read(expected.session.id) != expected) return@withTransaction false
+        save(turn.id, Kind.RoleplayTurn, codec.encodeToString(turn.copy(favorite = !turn.favorite)))
     }.also(::notifyCommit)
 
     suspend fun removeTurn(expected: Transcript, turn: RoleplayTurn): Boolean = db.withTransaction {

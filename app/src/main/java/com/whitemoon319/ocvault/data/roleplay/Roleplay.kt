@@ -87,7 +87,11 @@ internal data class RoleplayTurn(
     val input: String,
     val reply: String = "",
     val state: TurnState = TurnState.Pending,
+    val favorite: Boolean = false,
 )
+
+// Author metadata must not affect the history window, lookup, or pending memory suggestions.
+internal fun RoleplayTurn.asDialogue() = if (favorite) copy(favorite = false) else this
 
 internal val turnOrder = compareBy<RoleplayTurn>({ it.sequence }, { it.createdAt }, { it.id })
 
@@ -150,7 +154,8 @@ internal fun CharacterSlice.casting(projectId: String, ocId: String, at: SliceAn
         if (subtitle.isNotBlank()) add(Detail(TraitKind.Subtitle, subtitle))
         fields.filter { it.value.isNotBlank() }.forEach { add(Detail(TraitKind.Field, it.name, it.value, it.id)) }
         relations.forEach { add(Detail(TraitKind.Relation, it.name,
-            (it.types + it.view).filter(String::isNotBlank).joinToString(" · "), it.id, it.peerId, it.intensity)) }
+            (it.types + it.address.takeIf(String::isNotBlank)?.let { name -> "称呼对方：$name" }.orEmpty() + it.view)
+                .filter(String::isNotBlank).joinToString(" · "), it.id, it.peerId, it.intensity)) }
         known.forEach {
             val mode = it.mode
             add(Detail(
@@ -234,7 +239,7 @@ ${if (session.template == 1) Json.encodeToString(session.persona) else session.p
                 val request = turn.input.fitHistory(budget / 2)
                 turn.copy(input = request, reply = turn.reply.fitHistory(budget - request.length))
             }
-            recent += next
+            recent += next.asDialogue()
             remaining -= next.input.length + next.reply.length
         }
         return HistoryWindow(recent.asReversed(), eligible.size, shortened)

@@ -41,7 +41,7 @@ internal class DialogueTools(
 
     private fun omitted(history: List<RoleplayTurn>): Sequence<RoleplayTurn> {
         val included = history.associateBy { it.id }
-        return turns.asSequence().filter { it.usableBy(session) && included[it.id] != it }
+        return turns.asSequence().filter { it.usableBy(session) && included[it.id]?.asDialogue() != it.asDialogue() }
     }
 
     fun canSearch(history: List<RoleplayTurn>) = memory && omitted(history).any()

@@ -16,7 +16,7 @@ private val groupCodec = Json { encodeDefaults = true; ignoreUnknownKeys = true 
 private fun ItemEntity.room() = takeIf { kind == Kind.GroupRoom.wire }?.let {
     runCatching { groupCodec.decodeFromString<GroupRoom>(payload) }.getOrNull()?.takeIf { r -> r.id == id && r.valid() }
 }
-private fun ItemEntity.line() = takeIf { kind == Kind.GroupLine.wire }?.let {
+internal fun ItemEntity.line() = takeIf { kind == Kind.GroupLine.wire }?.let {
     runCatching { groupCodec.decodeFromString<GroupLine>(payload) }.getOrNull()?.takeIf { l -> l.id == id }
 }
 
@@ -68,7 +68,7 @@ internal class GroupStore(
             .sortedWith(compareByDescending<GroupRoom> { it.pinned }.thenByDescending { it.createdAt })
     }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
-    private suspend fun read(pid: String, id: String): GroupThread? {
+    internal suspend fun read(pid: String, id: String): GroupThread? {
         val room = items.get(uid, id)?.takeUnless { it.deleted }?.room() ?: return null
         if (room.projectId != pid) return null
         val conflicts = db.conflicts().openIds().toSet()
