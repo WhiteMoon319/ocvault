@@ -34,6 +34,10 @@ import com.whitemoon319.ocvault.ui.design.Slider
 import com.whitemoon319.ocvault.ui.design.Text
 import com.whitemoon319.ocvault.ui.design.TextButton
 import com.whitemoon319.ocvault.ui.design.TopAppBar
+import androidx.compose.ui.platform.LocalContext
+import com.whitemoon319.ocvault.data.model.BondIndex
+import com.whitemoon319.ocvault.ui.design.Actions
+import com.whitemoon319.ocvault.ui.timeline.ReignHint
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,6 +55,7 @@ import com.whitemoon319.ocvault.data.model.RELATION_LINE_STYLES
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.RelationDirection
 import com.whitemoon319.ocvault.data.model.relationTypeStyle
+import com.whitemoon319.ocvault.data.model.TypeCatalog
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.Era
 import com.whitemoon319.ocvault.data.model.TimelineEvent
@@ -60,6 +65,9 @@ import com.whitemoon319.ocvault.ui.VaultViewModel
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import com.whitemoon319.ocvault.R
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.ui.text.tr
@@ -70,6 +78,11 @@ import com.whitemoon319.ocvault.ui.profile.VersionHistoryDialog
 
 @Composable
 fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
+    val writer = remember(id) { vm.RelationWriter() }
+    var stale by remember(id) { mutableStateOf(false) }
+    var reload by remember(id) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val rejected = tr(R.string.bond_save_rejected)
     var submitted by remember(id) { mutableStateOf<Relation?>(null) }
     var draft by remember(id) { mutableStateOf<Relation?>(null) }
     var loaded by remember(id) { mutableStateOf(false) }
@@ -78,10 +91,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     var showHistory by remember { mutableStateOf(false) }
     var currentPayload by remember(id) { mutableStateOf("") }
     /* 「自定义类型」的输入 */
-    var showAddType by remember { mutableStateOf(false) }
-    /* 想删的类型还有几段关系在用 —— 非 null 时在对话框里显示这行 */
-    var typeBlockedBy by remember { mutableStateOf<Int?>(null) }
-    var newTypeName by remember { mutableStateOf("") }
+    var showAddType by rememberSaveable(id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var versionList by remember(id) {
         mutableStateOf(emptyList<com.whitemoon319.ocvault.data.repo.VersionHistory.VersionInfo>())
@@ -93,29 +103,41 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
     val timeline by vm.timeline.collectAsStateWithLifecycle()
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val relations by vm.relations.collectAsStateWithLifecycle()
-    /*
-     * 类型候选 = 内置 + 自定义收藏 + 数据里用过的（见 relationTypeOptions）。
-     *
-     * 编辑页也要看 relations：某个类型可能已经被别的关系用过，但还没进自定义
-     * 收藏 —— 不列出来的话，用户取消勾选就再也选不回来。
-     */
-    val typeOptions = remember(settings.relTypes, relations) {
-        relationTypeOptions(settings.relTypes, relations.flatMap { it.typeList })
-    }
+    val views by vm.relationViews.collectAsStateWithLifecycle()
+    val catalog = remember(projectId, settings, relations, views) { TypeCatalog(projectId, settings, relations, views) }
 
     LaunchedEffect(id) {
-        draft = vm.loadRelation(id)
-        submitted = draft
+        val latest = writer.load(id)
+        val pending = vm.pendingRelation(id)?.takeIf { latest != null && it.projectId == latest.projectId }
+        draft = pending ?: latest
+        submitted = latest
+        stale = pending != null
         loaded = true
     }
 
+    val deletedNow = remember(id) { mutableStateOf(false) }
+    fun submit(d: Relation) {
+        if (deletedNow.value) return
+        if (stale) {
+            vm.retainRelation(d)
+            return
+        }
+        if (d == submitted) return
+        submitted = d
+        writer.save(d, timeline) { ok ->
+            if (!ok && !stale) {
+                stale = true
+                draft?.let(vm::retainRelation)
+                android.widget.Toast.makeText(context, rejected, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     LaunchedEffect(draft) {
         val d = draft
         if (!loaded || d == null || d == submitted) return@LaunchedEffect
         delay(500)
         if (draft != d || submitted == d) return@LaunchedEffect
-        submitted = d
-        vm.saveRelation(d)
+        submit(d)
     }
 
     /*
@@ -123,10 +145,9 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
      * 会把已打墓碑的记录再写一次 —— 写回 deleted=false 就复活了。
      * Repo 层已经拦了（write 拒绝写墓碑），这里是第二道，让它压根不发。
      */
-    val deletedNow = remember { mutableStateOf(false) }
 
     com.whitemoon319.ocvault.ui.SaveOnExit(id) {
-        if (!deletedNow.value) draft?.takeIf { it != submitted }?.let { submitted = it; vm.saveRelation(it) }
+        if (!deletedNow.value) draft?.let(::submit)
     }
 
     val rel = draft
@@ -139,7 +160,23 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
         return
     }
 
-    val span = TimelineMath.relationSpan(timeline.eras, timeline.events, rel)
+    val index = remember(timeline) { BondIndex(timeline) }
+    val history = remember(index, rel) { index.history(rel) }
+    val span = history.span
+    val boundaryError = tr(R.string.bond_reverse)
+    val phaseError = tr(R.string.bond_outside)
+    fun boundary(next: Relation) {
+        val check = index.history(next)
+        val from = index.key(check.span.since)
+        val until = index.key(check.span.until)
+        when {
+            from != null && until != null && until <= from ->
+                android.widget.Toast.makeText(context, boundaryError, android.widget.Toast.LENGTH_LONG).show()
+            check.issue != null && history.issue == null ->
+                android.widget.Toast.makeText(context, phaseError, android.widget.Toast.LENGTH_LONG).show()
+            else -> draft = next
+        }
+    }
     var spanMenu by remember { mutableStateOf<String?>(null) }
 
     val fromName = ocs.firstOrNull { it.id == rel.fromId }?.name ?: "？"
@@ -174,7 +211,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                             contentDescription = tr(R.string.label_history),
                         )
                     }
-                    IconButton(onClick = { confirmDelete = true }) {
+                    IconButton(enabled = !stale && !deletedNow.value, onClick = { confirmDelete = true }) {
                         Icon(Icons.Outlined.DeleteOutline, contentDescription = tr(R.string.ed_delete),
                             tint = MaterialTheme.colorScheme.error)
                     }
@@ -190,6 +227,10 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            if (stale) item(key = "stale") {
+                ReignHint(rejected, true)
+                TextButton(tr(R.string.world_reload), { reload = true })
+            }
             item {
                 Text(tr(R.string.red_kinds), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -208,27 +249,25 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                  */
                 val pickedTypes = rel.typeList
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.tight)) {
-                    typeOptions.chunked(4).forEach { rowTypes ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                            rowTypes.forEach { type ->
-                                OcFilterChip(
-                                    selected = type in pickedTypes,
-                                    onClick = {
-                                        /*
-                                         * 切换而不只是「设为」。取消掉最后一个也算
-                                         * 合法状态（type 变空串），关系图上就不画
-                                         * 标签 —— 比逼用户至少选一个要诚实。
-                                         */
-                                        val next = if (type in pickedTypes) {
-                                            pickedTypes - type
-                                        } else {
-                                            pickedTypes + type
-                                        }
-                                        draft = rel.withTypes(next)
-                                    },
-                                    label = { Text(type) },
-                                )
-                            }
+                    Actions {
+                        catalog.options(pickedTypes).forEach { type ->
+                            OcFilterChip(
+                                selected = type in pickedTypes,
+                                onClick = {
+                                    /*
+                                     * 切换而不只是「设为」。取消掉最后一个也算
+                                     * 合法状态（type 变空串），关系图上就不画
+                                     * 标签 —— 比逼用户至少选一个要诚实。
+                                     */
+                                    val next = if (type in pickedTypes) {
+                                        pickedTypes - type
+                                    } else {
+                                        pickedTypes + type
+                                    }
+                                    draft = rel.withTypes(next)
+                                },
+                                label = { Text(if (type in catalog.archived) tr(R.string.rt_archived, type) else type) },
+                            )
                         }
                     }
                     /* 自己起的类型。放在网格内部，视觉上属于「类型」这一块 */
@@ -278,7 +317,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                                 )
                             }
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        Actions {
                             RELATION_LINE_STYLES.forEach { style ->
                                 OcFilterChip(
                                     selected = currentStyle.lineStyle == style,
@@ -323,21 +362,17 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.tight)) {
+                Actions {
                     listOf(
                         RelationDirection.Directed to R.string.rel_direction_directed,
                         RelationDirection.Mutual to R.string.rel_direction_mutual,
                         RelationDirection.Undirected to R.string.rel_direction_undirected,
-                    ).chunked(3).forEach { rowDirections ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                            rowDirections.forEach { (direction, label) ->
-                                OcFilterChip(
-                                    selected = rel.direction == direction,
-                                    onClick = { draft = rel.copy(direction = direction) },
-                                    label = { Text(tr(label)) },
-                                )
-                            }
-                        }
+                    ).forEach { (direction, label) ->
+                        OcFilterChip(
+                            selected = rel.direction == direction,
+                            onClick = { draft = rel.copy(direction = direction) },
+                            label = { Text(tr(label)) },
+                        )
                     }
                 }
                 Spacer(Modifier.height(Spacing.sm))
@@ -361,6 +396,12 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             }
 
             item {
+                Text(tr(R.string.bond_baseline), style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(Spacing.sm))
+                TextField(rel.fromAddress, { draft = rel.copy(fromAddress = it) }, Modifier.fillMaxWidth(),
+                    tr(R.string.bond_address, fromName, toName), singleLine = true)
+            }
+            item {
                 TextField(
                     value = rel.fromView,
                     onValueChange = { draft = rel.copy(fromView = it) },
@@ -372,6 +413,10 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                 )
             }
 
+            item {
+                TextField(rel.toAddress, { draft = rel.copy(toAddress = it) }, Modifier.fillMaxWidth(),
+                    tr(R.string.bond_address, toName, fromName), singleLine = true)
+            }
             item {
                 TextField(
                     value = rel.toView,
@@ -399,7 +444,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                         label = tr(R.string.red_since),
                         stamp = if (rel.startEventId == null) rel.since else span.since,
                         eras = timeline.eras,
-                        onPick = { draft = rel.copy(since = it, startEventId = null) },
+                        onPick = { boundary(rel.copy(since = it, startEventId = null)) },
                     )
                     SpanEventRow(
                         eventId = rel.startEventId,
@@ -417,7 +462,7 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                         label = tr(R.string.red_until),
                         stamp = if (rel.endEventId == null) rel.until else span.until,
                         eras = timeline.eras,
-                        onPick = { draft = rel.copy(until = it, endEventId = null) },
+                        onPick = { boundary(rel.copy(until = it, endEventId = null)) },
                     )
                     SpanEventRow(
                         eventId = rel.endEventId,
@@ -435,6 +480,9 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            item(key = "phases") {
+                PhaseList(rel, timeline, fromName, toName, catalog) { draft = it }
             }
             item {
                 TextField(
@@ -459,87 +507,32 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
         }
     }
 
-    /* 自定义类型输入 */
-    if (showAddType) {
-        OcDialog(
-            onDismissRequest = { showAddType = false },
-            title = { Text(tr(R.string.rel_type_add)) },
-            text = {
-                Column {
-                    TextField(
-                        value = newTypeName,
-                        onValueChange = { newTypeName = it.take(12) },
-                        label = tr(R.string.rel_type_name),
-                        singleLine = true,
-                    )
-                    /*
-                     * 已添加的自定义类型，每行右边一个删除。
-                     *
-                     * 删除放在这里而不是候选 chip 上：chip 是「点一下选中」的地方，
-                     * 旁边挂个 × 必然误触，而误触的后果是删掉一个类型。
-                     *
-                     * 还有关系在用时**不让删**，改为在原地说明还剩几段 ——
-                     * 删了会变成「孤儿类型」：显示得出来、候选里却没有，
-                     * 用户再也选不到它，也改不回去。
-                     */
-                    if (settings.relTypes.isNotEmpty()) {
-                        Spacer(Modifier.height(Spacing.md))
-                        Text(
-                            tr(R.string.rel_type_custom),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        settings.relTypes.forEach { t ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(
-                                    t,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                OcTextButtonEx(tr(R.string.ed_delete), onClick = {
-                                    val used = vm.relTypeUsage(t)
-                                    typeBlockedBy = if (used > 0) used else null
-                                    if (used == 0) vm.removeRelType(t)
-                                }, contentColor = MaterialTheme.colorScheme.error)
-                            }
-                        }
-                    }
-                    typeBlockedBy?.let { n ->
-                        Text(
-                            tr(R.string.rel_type_in_use, n),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(tr(R.string.tl_save), onClick = {
-                    val n = newTypeName.trim()
-                    if (n.isNotBlank()) {
-                        vm.addRelType(n)
-                        /* 起完立刻勾上：用户起这个名字就是为了用 */
-                        draft = rel.withTypes(rel.typeList + n)
-                    }
-                    newTypeName = ""
-                    showAddType = false
-                })
-            },
-            dismissButton = {
-                TextButton(tr(R.string.tl_cancel), onClick = { newTypeName = ""; showAddType = false })
-            },
-        )
+    if (showAddType && rel.projectId == projectId) androidx.compose.runtime.key(projectId, id) {
+        AddRelationType(vm, catalog, { showAddType = false }) { name ->
+            draft = rel.withTypes((rel.typeList + name).distinct())
+        }
     }
+
+    if (reload) OcDialog(onDismissRequest = { reload = false },
+        title = { Text(tr(R.string.slice_discard_question)) },
+        confirmButton = { TextButton(tr(R.string.world_reload), {
+            reload = false
+            scope.launch {
+                val latest = writer.load(id)
+                vm.forgetRelation(id)
+                submitted = latest; draft = latest; stale = false
+            }
+        }) }, dismissButton = { TextButton(tr(R.string.tl_cancel), { reload = false }) })
 
     if (showHistory) {
         VersionHistoryDialog(
             versions = versionList,
             currentPayload = currentPayload,
             loadPayload = { seq -> vm.payloadAt(id, seq) },
+            previewNotice = { Text(tr(R.string.dq_version)) },
             onRestore = restore@{ seq ->
-                if (draft != submitted) return@restore false
-                if (!vm.restoreVersion(id, seq, currentPayload)) return@restore false
-                val restored = vm.reloadRelation(id) ?: return@restore false
+                if (stale || draft != submitted) return@restore false
+                val restored = writer.restore(seq, currentPayload, timeline) ?: return@restore false
                 submitted = restored; draft = restored
                 versionList = vm.loadVersions(id)
                 currentPayload = vm.currentPayload(id).orEmpty()
@@ -554,12 +547,24 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             OcDialog(
                 onDismissRequest = { confirmDelete = false },
                 title = { Text(tr(R.string.red_delete_title)) },
-                text = { Text(tr(R.string.red_delete_body)) },
+                text = {
+                    val title = rel.type.ifBlank { tr(R.string.ed_untitled) }
+                    val pair = tr(R.string.bond_pair, fromName.ifBlank { rel.fromId }, toName.ifBlank { rel.toId })
+                    Text(tr(R.string.red_delete_body, "$pair · $title · #${rel.id.take(8)}",
+                        rel.phases.size, rel.dialogueLinks.size), Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()))
+                },
                 confirmButton = {
                     OcTextButtonEx(tr(R.string.ed_delete), onClick = {
                         confirmDelete = false
                         deletedNow.value = true
-                        vm.deleteRelation(rel.id) { onBack() }
+                        writer.delete { ok ->
+                            if (ok) onBack() else {
+                                deletedNow.value = false
+                                stale = true
+                                draft?.let(vm::retainRelation)
+                                android.widget.Toast.makeText(context, rejected, android.widget.Toast.LENGTH_LONG).show()
+                            }
+                        }
                     }, contentColor = MaterialTheme.colorScheme.error)
                 },
                 dismissButton = {
@@ -575,8 +580,8 @@ fun RelationEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit) {
             eras = timeline.eras,
             onDismiss = { spanMenu = null },
             onPick = { id ->
-                draft = if (which == "start") rel.copy(startEventId = id, since = null)
-                else rel.copy(endEventId = id, until = null)
+                if (which == "start" && rel.startEventId != id) boundary(rel.copy(startEventId = id, since = null))
+                if (which == "end" && rel.endEventId != id) boundary(rel.copy(endEventId = id, until = null))
                 spanMenu = null
             },
         )
@@ -615,7 +620,7 @@ private fun SpanStaleHint() {
 
 /** 选一个时间轴事件绑定到关系区间的一端；也可以选「不绑事件」。 */
 @Composable
-private fun SpanEventPicker(
+internal fun SpanEventPicker(
     events: List<TimelineEvent>,
     eras: List<Era>,
     onDismiss: () -> Unit,
@@ -635,7 +640,7 @@ private fun SpanEventPicker(
                 items(sorted, key = { it.id }) { event ->
                     val title = event.title.ifBlank { tr(R.string.art_moment_untitled) }
                     OcTextButtonEx(
-                        text = TimelineMath.timelineStampLabel(eras, event.stamp) + " · " + title,
+                        text = com.whitemoon319.ocvault.ui.timeline.stampText(eras, event.stamp) + " · " + title,
                         onClick = { onPick(event.id) },
                     )
                 }
