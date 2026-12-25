@@ -326,6 +326,10 @@ data class Relation(
     /** 终于哪个事件（时间轴事件 id）。与 [until] 二选一 */
     val endEventId: String? = null,
     val updatedAt: Long = nowMs(),
+    val fromAddress: String = "",
+    val toAddress: String = "",
+    val phases: List<RelationPhase> = emptyList(),
+    val dialogueLinks: List<DialogueLink> = emptyList(),
 ) {
     /**
      * 当前生效的类型列表。
@@ -776,6 +780,8 @@ data class Settings(
      * 老数据不用迁。
      */
     val articleFontScale: Int = 1,
+    /** 企划内的有序类型目录。旧 relTypes 只读回退，不改写别的企划。 */
+    val relationTypeBooks: Map<String, List<RelationTypeEntry>> = emptyMap(),
 )
 
 /* ═══════════════════════════ 时间轴 ═══════════════════════════ */
@@ -885,6 +891,8 @@ data class TimelineEvent(
     /** 目标 id（oc / world）→ 字段名 → 值 */
     val overrides: Map<String, Map<String, String>> = emptyMap(),
     val updatedAt: Long = nowMs(),
+    /** null = point event. The original event and its stamp remain the only start. */
+    val duration: EventDuration? = null,
 )
 
 /**
