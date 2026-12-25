@@ -1,6 +1,12 @@
 package com.whitemoon319.ocvault.ui.timeline
 
 import androidx.compose.foundation.background
+import com.whitemoon319.ocvault.data.model.Relation
+import com.whitemoon319.ocvault.data.repo.EraChange
+import com.whitemoon319.ocvault.data.model.DurationIndex
+import com.whitemoon319.ocvault.data.model.EventPeriod
+import com.whitemoon319.ocvault.data.model.Progress
+import com.whitemoon319.ocvault.ui.roleplay.formValue
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -112,7 +118,7 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
     val dialogs = com.whitemoon319.ocvault.ui.article.writingDialogs(timeline.projectId)
     var editing by dialogs.event
     val failed = com.whitemoon319.ocvault.ui.article.saveFailure()
-    var showEras by remember { mutableStateOf(false) }
+    var showEras by remember(timeline.projectId) { mutableStateOf(false) }
     var chooseCountries by remember(timeline.projectId) { mutableStateOf(false) }
     val tables by vm.countryReigns.collectAsStateWithLifecycle()
     val display = rememberReignDisplay(vm, timeline, worlds, chooseCountries, { chooseCountries = false }) {
@@ -139,7 +145,20 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
      * 只折叠**相邻**的：跨事件重组会让时间顺序看不出来，而时间轴的全部价值
      * 就是那个顺序。
      */
-    val blocks = remember(events) { buildBlocks(events) }
+    var onDate by androidx.compose.runtime.key(timeline.projectId) { formValue<Stamp?> { null } }
+    val periods = remember(timeline) {
+        val index = DurationIndex(timeline)
+        events.mapNotNull { event -> index.period(event)?.let { event.id to it } }.toMap()
+    }
+    val matches = remember(onDate, periods) {
+        onDate?.let { day -> periods.mapValues { it.value.progress(day) } }
+    }
+    val blocks = remember(events, matches) {
+        if (matches == null) buildBlocks(events) else events.mapNotNull { event ->
+            val match = matches[event.id]
+            if (match == null || match == Progress.Outside) null else Block.Single(event, null)
+        }.sortedBy { matches[it.event.id]?.ordinal }
+    }
     var expandedGroups by remember { mutableStateOf(emptySet<String>()) }
 
     Scaffold(
@@ -208,10 +227,17 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
                 ),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
+                if (periods.isNotEmpty() || onDate != null) item {
+                    Column {
+                        StampField(tr(R.string.period_filter), onDate, timeline.eras) { onDate = it }
+                        if (matches != null && Progress.Active !in matches.values) ReignHint(tr(R.string.period_none))
+                    }
+                }
                 items(blocks, key = { it.key }) { block ->
                     when (block) {
                         is Block.Single -> EventCard(
-                            event = block.event, display = display,
+                            event = block.event, display = display, period = periods[block.event.id],
+                            progress = matches?.get(block.event.id),
                             prev = block.prev,
                             events = events,
                             eras = timeline.eras,
@@ -240,7 +266,7 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
                             if (open) {
                                 block.items.forEachIndexed { j, ev ->
                                     EventCard(
-                                        event = ev, display = display,
+                                        event = ev, display = display, period = periods[ev.id],
                                         prev = if (j == 0) block.prev else block.items[j - 1],
                                         events = events,
                                         eras = timeline.eras,
@@ -263,27 +289,25 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
 
     writing?.let { NewChapterDialog(vm, it, { writing = null }, onOpenArticle) }
     if (showEras) {
+        val relations by vm.relations.collectAsStateWithLifecycle()
         EraDialog(
-            worlds = worlds,
-            tables = tables,
-            eras = timeline.eras,
-            onDismiss = { showEras = false },
-            onUpsert = vm.timelineEditor::upsertTimelineEra,
-            onDelete = vm.timelineEditor::deleteTimelineEra,
+            worlds = worlds, tables = tables, timeline = timeline, relations = relations, people = ocs,
+            onDismiss = { showEras = false }, onSave = vm.timelineEditor::saveEra,
         )
     }
 
     editing?.let { (ev, creating) ->
+        val relations by vm.relations.collectAsStateWithLifecycle()
         fun persist(next: TimelineEvent?) {
             if (dialogs.saving.value) return
             dialogs.saving.value = true
-            vm.timelineEditor.saveWorkEvent(timeline.projectId, ev.takeUnless { creating }, next, null) { ok ->
+            vm.timelineEditor.saveWorkEvent(timeline, ev.takeUnless { creating }, next, null, relations, tables) { ok ->
                 dialogs.saving.value = false
                 if (ok) editing = null else failed()
             }
         }
         TimelineEditDialog(
-            tables = tables,
+            tables = tables, relations = relations.filter { it.projectId == timeline.projectId },
             initial = ev,
             eras = timeline.eras,
             ocs = ocs,
@@ -309,6 +333,8 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
 @Composable
 private fun EventCard(
     display: ReignDisplay,
+    period: EventPeriod?,
+    progress: Progress? = null,
     event: TimelineEvent,
     prev: TimelineEvent?,
     events: List<TimelineEvent>,
@@ -382,6 +408,12 @@ private fun EventCard(
                 color = ink,
             )
             EventReigns(display, event.stamp)
+            if (progress != null) Text(tr(when (progress) {
+                Progress.Active -> R.string.period_match
+                Progress.Uncertain -> R.string.period_uncertain
+                else -> R.string.period_review
+            }), style = MaterialTheme.typography.titleSmall)
+            if (period != null) PeriodSummary(eras, period)
             if (event.title.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
                 Text(
@@ -497,6 +529,10 @@ private fun EventCard(
                     event.overrides.keys.toList() + articles.flatMap { it.linkedWorldIds }, onHub)
                 Actions {
                     TextButton(tr(R.string.chapter_write_event), onClick = { onWrite(event) })
+                    val pair = event.actorIds.distinct().filter { it in ocById }
+                    if (project != null && pair.size == 2) TextButton(tr(R.string.bond_log), {
+                        onHub(com.whitemoon319.ocvault.ui.relation.pairRoute(project.id, pair[0], pair[1], event.stamp))
+                    })
                     if (project != null) TextButton(tr(R.string.gp_new), {
                         onHub(com.whitemoon319.ocvault.ui.roleplay.groupRoute(project.id, event.id))
                     })
@@ -538,14 +574,38 @@ private fun EventCard(
 private fun EraDialog(
     worlds: List<WorldEntry>,
     tables: List<CountryReigns>,
-    eras: List<Era>,
+    timeline: Timeline,
+    relations: List<Relation>,
+    people: List<Oc>,
     onDismiss: () -> Unit,
-    onUpsert: (Era) -> Unit,
-    onDelete: (String, (Boolean) -> Unit) -> Unit,
+    onSave: (EraChange, (Boolean) -> Unit) -> Unit,
 ) {
-    var deleting by remember { mutableStateOf(false) }
+    val eras = timeline.eras
+    var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var pending by remember { mutableStateOf<Era?>(null) }
+    var editing by remember { mutableStateOf<Era?>(null) }
+    // A stale editor must never recreate a deleted era or overwrite a concurrent edit.
+    val base = remember(editing, pending) { timeline }
+    val stale = (editing != null || pending != null) && base != timeline
+    fun save(change: EraChange) {
+        if (saving || stale) return
+        saving = true
+        onSave(change) { ok ->
+            saving = false
+            failed = !ok
+            if (ok) { pending = null; editing = null }
+        }
+    }
+    @Composable fun showProblems(problems: EraChange.Problems?) {
+        if (problems == null || problems.empty) return
+        ReignHint(tr(R.string.period_era_blocked), true)
+        for (event in problems.events) Text(event.title.ifBlank { stampText(eras, event.stamp) })
+        val names = remember(people) { people.associate { it.id to it.name } }
+        for (r in problems.relations) {
+            Text(tr(R.string.bond_pair, names[r.fromId].orEmpty(), names[r.toId].orEmpty()) + " · " + r.type)
+        }
+    }
     fun affected(era: Era) = tables.flatMap { table ->
         val country = worlds.find { it.id == table.countryId && it.projectId == table.projectId }
         table.periods.filter { row ->
@@ -561,29 +621,30 @@ private fun EraDialog(
     }
     pending?.let { era ->
         val rows = affected(era)
-        OcDialog(onDismissRequest = { pending = null }, title = { Text(era.name) },
+        val change = remember(base, era) { EraChange.remove(base, era.id) }
+        val problems = remember(change, relations) { change?.problems(relations) }
+        OcDialog(onDismissRequest = { if (!saving) pending = null }, title = { Text(era.name) },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(tr(R.string.tl_era_move))
                 if (rows.isNotEmpty()) Text(tr(R.string.reign_review, rows.size))
                 if (rows.isNotEmpty()) ReignHint(tr(R.string.reign_era_loss), true)
                 affectedRows(rows)
+                if (failed || stale) ReignHint(tr(R.string.tl_era_failed), true)
+                showProblems(problems)
             } },
-            confirmButton = { TextButton(tr(R.string.tl_delete), {
-                pending = null
-                deleting = true
-                onDelete(era.id) { ok -> deleting = false; failed = !ok }
-            }) }, dismissButton = { TextButton(tr(R.string.tl_cancel), { pending = null }) })
+            confirmButton = { TextButton(tr(R.string.tl_delete), { save(requireNotNull(change)) },
+                enabled = !saving && !stale && problems?.empty == true) },
+            dismissButton = { TextButton(tr(R.string.tl_cancel), { pending = null }, enabled = !saving) })
         return
     }
-    var editing by remember { mutableStateOf<Era?>(null) }
 
     OcDialog(
-        onDismissRequest = { if (!deleting) onDismiss() },
+        onDismissRequest = { if (!saving) onDismiss() },
         title = { Text(tr(R.string.tl_eras)) },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 if (eras.size > 1) Text(tr(R.string.tl_era_move))
-                if (failed) Text(tr(R.string.tl_era_failed), color = MaterialTheme.colorScheme.error)
+                if (failed || stale) Text(tr(R.string.tl_era_failed), color = MaterialTheme.colorScheme.error)
                 eras.forEach { era ->
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = Spacing.tight),
@@ -597,30 +658,29 @@ private fun EraDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        IconButton(enabled = !deleting, onClick = { editing = era }) {
+                        IconButton(enabled = !saving && editing == null, onClick = { failed = false; editing = era }) {
                             Icon(Icons.Outlined.Edit, contentDescription = null)
                         }
                         IconButton(
                             onClick = {
-                                pending = era
+                                failed = false; pending = era
                             },
                             /* 只剩一个时按钮不出现 —— 而不是点了弹个「不能删」。能点却没用最烦人 */
-                            enabled = eras.size > 1 && !deleting && editing == null,
+                            enabled = eras.size > 1 && !saving && editing == null,
                         ) {
                             Icon(Icons.Outlined.Delete, contentDescription = tr(R.string.tl_delete))
                         }
                     }
                 }
-                if (deleting) return@Column
                 if (editing == null) {
-                    TextButton("+ " + tr(R.string.tl_eras), onClick = { editing = Era(id = newId()) })
+                    TextButton("+ " + tr(R.string.tl_eras), onClick = { failed = false; editing = Era(id = newId()) })
                 } else {
                     val draft = editing!!
                     var name by remember(draft.id) { mutableStateOf(draft.name) }
                     var start by remember(draft.id) { mutableStateOf(draft.startAbsolute.toString()) }
                     Column(Modifier.fillMaxWidth()) {
                         TextField(
-                            value = name,
+                            value = name, enabled = !saving,
                             onValueChange = { name = it },
                             label = tr(R.string.tl_era_name),
                             singleLine = true,
@@ -628,7 +688,7 @@ private fun EraDialog(
                         )
                         Spacer(Modifier.height(Spacing.sm))
                         TextField(
-                            value = start,
+                            value = start, enabled = !saving,
                             onValueChange = { start = it.filter { c -> c.isDigit() || c == '-' } },
                             label = tr(R.string.tl_era_start),
                             singleLine = true,
@@ -644,27 +704,23 @@ private fun EraDialog(
                             ReignHint(tr(R.string.reign_review, impacted.size), true)
                             affectedRows(impacted)
                         }
+                        val change = remember(base, draft, name, start) {
+                            start.toLongOrNull()?.let { year ->
+                                EraChange.edit(base, draft.copy(name = name.trim().ifBlank { "…" }, startAbsolute = year))
+                            }
+                        }
+                        val problems = remember(change, relations) { change?.problems(relations) }
+                        showProblems(problems)
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                            TextButton(tr(R.string.tl_cancel), onClick = { editing = null })
-                            val startYear = start.toLongOrNull()
-                            val valid = startYear != null && validMoment(
-                                listOf(draft.copy(startAbsolute = startYear)), Stamp(year = 1, month = 12, day = 31))
-                            TextButton(tr(R.string.tl_save), enabled = valid, onClick = {
-                                val year = requireNotNull(startYear)
-                                onUpsert(
-                                    draft.copy(
-                                        name = name.trim().ifBlank { "…" },
-                                        startAbsolute = year,
-                                    )
-                                )
-                                editing = null
-                            })
+                            TextButton(tr(R.string.tl_cancel), { editing = null }, enabled = !saving)
+                            TextButton(tr(R.string.tl_save), { save(requireNotNull(change)) },
+                                enabled = !saving && !stale && problems?.empty == true)
                         }
                     }
                 }
             }
         },
-        confirmButton = { TextButton(tr(R.string.tl_save), enabled = !deleting, onClick = onDismiss) },
+        confirmButton = { TextButton(tr(R.string.label_close), enabled = !saving, onClick = onDismiss) },
     )
 }
 

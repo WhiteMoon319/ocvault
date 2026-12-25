@@ -1,6 +1,9 @@
 package com.whitemoon319.ocvault.ui
 import com.whitemoon319.ocvault.data.repo.VaultRepo
-import com.whitemoon319.ocvault.data.model.Era
+import com.whitemoon319.ocvault.data.repo.EraChange
+import com.whitemoon319.ocvault.data.model.EventLinks
+import com.whitemoon319.ocvault.data.model.CountryReigns
+import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.Timeline
 import com.whitemoon319.ocvault.data.model.TimelineEvent
 import com.whitemoon319.ocvault.data.model.TimelineMath
@@ -116,22 +119,13 @@ class TimelineEditor internal constructor(
      * 删整条事件会把别人的那一刻一起抹掉，而且他们的数据不会出现在这个页面上，
      * 用户没有机会发现自己误伤。
      *
-     * 所以只摘掉 `targetId` 那一份。摘完如果这条事件什么都不剩（没有覆盖、
-     * 没有标题、没有备注），再整条去掉 —— 留一个空事件在时间轴上，除了多一格
-     * 没有任何意义。
+     * 只摘掉 `targetId` 的覆盖。即使事件看起来已空，也可能被其他资料引用；
+     * 要移除事件本身需回时间轴检查关联后确认。
      */
     fun clearMoment(targetId: String, stamp: Stamp) {
         val cur = _timeline.value
         val next = TimelineMath.replaceMoment(cur, targetId, stamp, emptyMap(), clear = true)
         if (next != cur) commitTimeline(next)
-    }
-
-    fun upsertTimelineEra(era: Era) {
-        val cur = _timeline.value
-        val list = cur.eras.toMutableList()
-        val i = list.indexOfFirst { it.id == era.id }
-        if (i >= 0) list[i] = era else list.add(era)
-        commitTimeline(cur.copy(eras = list))
     }
 
     internal suspend fun approveWorld(batch: com.whitemoon319.ocvault.data.roleplay.WorldApproval): Boolean =
@@ -146,22 +140,26 @@ class TimelineEditor internal constructor(
         }
 
     internal fun saveWorkEvent(
-        pid: String, original: TimelineEvent?, event: TimelineEvent?, pinTo: String?, result: (Boolean) -> Unit,
+        shown: Timeline, original: TimelineEvent?, event: TimelineEvent?, pinTo: String?,
+        relations: List<Relation>, tables: List<CountryReigns>, result: (Boolean) -> Unit,
     ) = scope.launch {
         timelineWrites.withLock {
             val current = _timeline.value
-            if (current.projectId != pid) return@withLock result(false)
-            val saved = repo.saveWorkEvent(pid, original, event, pinTo)
+            // Never substitute a new preview when a sync or another editor won the lock.
+            if (current != shown) return@withLock result(false)
+            val links = EventLinks.forEvent(shown.projectId, original?.id.orEmpty(), relations, tables)
+            val saved = repo.saveWorkEvent(shown, original, event, pinTo, links)
             if (saved != null && _timeline.value === current) _timeline.value = saved
             result(saved != null)
         }
     }
 
-    fun deleteTimelineEra(id: String, onResult: (Boolean) -> Unit) {
-        val current = _timeline.value
+    internal fun saveEra(change: EraChange, onResult: (Boolean) -> Unit) {
         scope.launch {
             timelineWrites.withLock {
-                val next = repo.deleteEra(current, id)
+                val current = _timeline.value
+                if (current != change.shown) return@withLock onResult(false)
+                val next = repo.saveEra(change)
                 if (next != null && _timeline.value === current) _timeline.value = next
                 onResult(next != null)
             }

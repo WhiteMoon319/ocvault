@@ -33,12 +33,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.whitemoon319.ocvault.ui.roleplay.guardedExit
+import com.whitemoon319.ocvault.ui.roleplay.formValue
+import com.whitemoon319.ocvault.data.model.DurationIndex
+import com.whitemoon319.ocvault.data.model.invalidatedBonds
+import com.whitemoon319.ocvault.data.model.Relation
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.data.model.Era
@@ -79,7 +84,8 @@ internal fun TimelineEditDialog(
     onDelete: (() -> Unit)?,
     saving: Boolean = false,
     tables: List<CountryReigns> = emptyList(),
-) {
+    relations: List<Relation> = emptyList(),
+) = OpaqueTheme {
     var eraId by rememberSaveable(initial.id) {
         mutableStateOf(initial.stamp.eraId.ifBlank { eras.firstOrNull()?.id.orEmpty() })
     }
@@ -114,11 +120,24 @@ internal fun TimelineEditDialog(
         day = day.toIntOrNull()?.coerceIn(0, 31) ?: 0,
     )
 
-    val dirty = title != initial.title || note != initial.note || action != initial.action ||
+    var duration by androidx.compose.runtime.key(initial.id) { formValue { initial.duration } }
+    val durations = remember(eras, events) { DurationIndex(eras, events) }
+    val period = durations.period(initial.copy(stamp = stamp, duration = duration))
+    val invalidated = remember(initial.id, stamp, durations) {
+        val proposed = DurationIndex(eras, events.map { if (it.id == initial.id) it.copy(stamp = stamp) else it })
+        events.firstOrNull { it.duration?.endEventId == initial.id && durations.period(it)?.issue == null &&
+            proposed.period(it)?.issue != null }
+    }
+    val bondIssues = remember(initial.id, stamp, durations, relations) {
+        invalidatedBonds(eras, events, initial.id, stamp, relations)
+    }
+    var confirmDelete by rememberSaveable(initial.id) { mutableStateOf(false) }
+    val dirty = duration != initial.duration || title != initial.title || note != initial.note || action != initial.action ||
         actorIds != initial.actorIds || causeIds != initial.causeIds || group != initial.group ||
         overrides != initial.overrides || freeRows != initial.overrides["_free"].orEmpty().toList() ||
         eraId != initial.stamp.eraId.ifBlank { eras.firstOrNull()?.id.orEmpty() } ||
         year != initial.stamp.year.toString() || month != initial.stamp.month.toString() || day != initial.stamp.day.toString()
+    val refs = remember(initial.id, events, tables, relations) { eventReferences(initial.id, events, tables, relations) }
     val close = guardedExit(dirty, saving, close = onDismiss)
     OcDialog(
         onDismissRequest = close,
@@ -182,6 +201,9 @@ internal fun TimelineEditDialog(
                     )
                 }
 
+                DurationControls(initial, eras, events, duration, period) { duration = it }
+                EventDependents(initial.id, refs, ocs, bondIssues)
+                if (invalidated != null) ReignHint(invalidated.title + " · " + tr(R.string.bond_reverse), true)
                 TextField(
                     value = title,
                     onValueChange = { title = it },
@@ -288,7 +310,8 @@ TextField(
             }
         },
         confirmButton = {
-            TextButton(tr(R.string.tl_save), enabled = !saving && validStampInput(year, month, day, eras, eraId), onClick = {
+            TextButton(tr(R.string.tl_save), enabled = !saving && invalidated == null && bondIssues.isEmpty() &&
+                period?.issue == null && validStampInput(year, month, day, eras, eraId), onClick = {
                 /* 自由行落到 `_free` 这个保留 key 下，和真实条目 id 不会撞（id 是 uuid） */
                 val merged = overrides
                     .filterValues { it.isNotEmpty() }
@@ -300,6 +323,7 @@ TextField(
                 onSave(
                     initial.copy(
                         stamp = stamp,
+                        duration = duration,
                         title = title.trim(),
                         actorIds = actorIds,
                         action = action.trim(),
@@ -314,12 +338,25 @@ TextField(
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 if (onDelete != null) {
-                    TextButton(tr(R.string.tl_delete), enabled = !saving, onClick = onDelete)
+                    TextButton(tr(R.string.tl_delete), enabled = !saving, onClick = { confirmDelete = true })
                 }
                 TextButton(tr(R.string.tl_cancel), enabled = !saving, onClick = close)
             }
         },
     )
+
+    if (confirmDelete && onDelete != null) {
+        OcDialog(
+            onDismissRequest = { confirmDelete = false }, title = { Text(tr(R.string.tl_delete)) },
+            text = {
+                val label = initial.title.ifBlank { tr(R.string.ed_untitled) } +
+                    " · " + stampText(eras, initial.stamp) + " · #" + initial.id.take(8)
+                Text(tr(R.string.period_delete, label, refs.total, refs.endings.size, refs.reigns.size, refs.bonds.size),
+                    Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()))
+            },
+            confirmButton = { TextButton(tr(R.string.tl_delete), { confirmDelete = false; onDelete() }, enabled = !saving) },
+            dismissButton = { TextButton(tr(R.string.tl_cancel), { confirmDelete = false }) })
+    }
 
     /* 字段值输入。独立一个 dialog，避免在列表里塞一堆输入框把高度撑爆 */
     editingField?.let { field ->
@@ -339,14 +376,14 @@ TextField(
             }
         }.orEmpty()
 
-        var value by remember(field, targetId) {
-            mutableStateOf(overrides[targetId]?.get(field) ?: baseline)
-        }
+        val original = overrides[targetId]?.get(field) ?: baseline
+        var value by rememberSaveable(field, targetId) { mutableStateOf(original) }
+        val cancelField = guardedExit(value != original, saving) { editingField = null }
         OcDialog(
-            onDismissRequest = { editingField = null },
+            onDismissRequest = cancelField,
             title = { Text(field) },
             text = {
-                Column {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                     TextField(
                         value = value,
                         onValueChange = { value = it },
@@ -369,7 +406,7 @@ TextField(
                 })
             },
             dismissButton = {
-                TextButton(tr(R.string.tl_cancel), onClick = { editingField = null })
+                TextButton(tr(R.string.tl_cancel), onClick = cancelField)
             },
         )
     }
