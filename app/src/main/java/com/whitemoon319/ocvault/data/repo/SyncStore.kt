@@ -3,6 +3,7 @@ import com.whitemoon319.ocvault.data.db.AppDb
 import com.whitemoon319.ocvault.data.db.ConflictEntity
 import com.whitemoon319.ocvault.data.db.ItemEntity
 import com.whitemoon319.ocvault.data.db.SyncStateEntity
+import com.whitemoon319.ocvault.data.model.Kind
 import com.whitemoon319.ocvault.data.model.nowMs
 import com.whitemoon319.ocvault.data.net.SyncRecord
 import com.whitemoon319.ocvault.data.sync.MergeDecision
@@ -10,6 +11,8 @@ import com.whitemoon319.ocvault.data.sync.MergePolicy
 import com.whitemoon319.ocvault.data.db.SyncBaseEntity
 import com.whitemoon319.ocvault.data.net.SyncOpResult
 import com.whitemoon319.ocvault.data.sync.mergedItem
+import com.whitemoon319.ocvault.data.sync.sameInitialView
+import com.whitemoon319.ocvault.data.sync.toSyncOp
 import kotlinx.serialization.json.Json
 import androidx.room.withTransaction
 
@@ -31,17 +34,13 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
         Json.parseToJsonElement(a) == Json.parseToJsonElement(b)
     }.getOrDefault(false)
 
-    private fun sameInitialView(local: ItemEntity, server: SyncRecord): Boolean {
-        if (local.kind != "relationView" || local.rev != 0 || server.rev != 1 || local.deleted) return false
-        val original = Json.parseToJsonElement(local.payload) as? kotlinx.serialization.json.JsonObject ?: return false
-        val clocks = setOf("createdAt", "updatedAt")
-        return original - clocks == server.payload - clocks
-    }
-
     suspend fun adoptIfSameContent(local: ItemEntity, server: SyncRecord): Boolean = db.withTransaction {
-        if (items.get(uid, local.id) != local || local.deleted != server.deleted ||
-            local.kind != server.kind || (!identical(local.payload, server.payload.toString()) && !sameInitialView(local, server))
-        ) return@withTransaction false
+        if (items.get(uid, local.id) != local || local.id != server.id || local.deleted != server.deleted ||
+            local.kind != server.kind) return@withTransaction false
+        if (!identical(local.payload, server.payload.toString())) {
+            if (local.kind != Kind.RelationView.wire || local.rev != 0 || !local.toSyncOp(null).sameInitialView(server))
+                return@withTransaction false
+        }
         items.clearBase(uid, local.id)
         items.upsert(local.copy(rev = server.rev, serverSeq = server.serverSeq, dirty = false,
             payload = server.payload.toString(), clientUpdatedAt = server.clientUpdatedAt, updatedAt = server.updatedAt))
@@ -55,6 +54,9 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
                 db.withTransaction {
                     if (conflicts.openFor(c.itemId) != c) return@withTransaction
                     val row = items.get(uid, c.itemId) ?: return@withTransaction
+                    // The two old snapshots can be identical even after another local edit.
+                    if (row.kind != c.kind || row.deleted != c.localDeleted || row.payload != c.localPayload)
+                        return@withTransaction
                     items.upsert(row.copy(rev = c.serverRev, serverSeq = c.serverSeq))
                     conflicts.markResolved(c.id)
                     n++

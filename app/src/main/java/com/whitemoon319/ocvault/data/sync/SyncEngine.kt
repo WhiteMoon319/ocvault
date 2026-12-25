@@ -180,7 +180,9 @@ class SyncEngine(
                 val index = batch.indexOfFirst { it.id == r.id }
                 when (r.status) {
                     "ok" -> {
-                        require(!r.merged || ops[index].merge) { "服务端返回了未请求的合并" }
+                        require(!r.merged || ops[index].merge || (v2 && ops[index].isInitialViewAck(r))) {
+                            "服务端返回了未请求的合并"
+                        }
                         if (repo.syncStore.markPushed(batch[index], r, ops[index].payload.toString())) {
                             pushed++
                         } else conflicts++
