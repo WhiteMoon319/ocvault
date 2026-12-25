@@ -103,6 +103,12 @@ class SyncProtocolTest {
             Triple("relation", """{"since":{"year":618}}""", """{"startEventId":"event"}"""),
             Triple("relation", """{"until":{"year":650}}""", """{"endEventId":"event"}"""),
             Triple("relation", """{"types":["A"]}""", """{"type":"B"}"""),
+            Triple("relation", """{"dialogueLinks":[{"sideId":"a"}]}""", """{"phases":[{"id":"break"}]}"""),
+            Triple("relation", """{"dialogueLinks":[]}""", """{"toId":"other"}"""),
+            Triple("relation", """{"types":["A"]}""", """{"phases":[{"name":"B"}]}"""),
+            Triple("setting", """{"relationTypeBooks":{"x":[{"name":"A"}]}}""", """{"relationGraphViews":{"x":{"typeFilter":["B"]}}}"""),
+            Triple("timeline", """{"eras":[{"id":"base"}]}""", """{"events":[{"id":"meet"}]}"""),
+            Triple("relation", """{"phases":[{"id":"break"}]}""", """{"until":{"year":630}}"""),
             Triple("article", """{"stamp":{"year":625}}""", """{"eventId":"event"}"""),
             Triple("article", """{"order":7}""", """{"book":"B"}"""),
         )) {
