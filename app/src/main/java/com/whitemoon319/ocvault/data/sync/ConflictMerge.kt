@@ -79,10 +79,14 @@ object ConflictMerge {
 
     // Treat related fields as a unit, including absent fields on pre-bookshelf clients.
     internal val relationGroups = listOf(
-        listOf("since", "startEventId"), listOf("until", "endEventId"), listOf("type", "types"),
+        listOf("phases", "since", "startEventId", "until", "endEventId", "type", "types", "dialogueLinks", "fromId", "toId"),
     )
+    internal val typeSettingsGroups = listOf(listOf(
+        "relationTypeBooks", "relTypes", "relationTypeStyles", "relationGraphViews", "relationGraphViewSets",
+    ))
+    internal val timelineGroups = listOf(listOf("eras", "events"))
     internal val chapterGroups = listOf(listOf("workId", "book", "order"), listOf("eventId", "stamp"))
-    private val writingGroups = relationGroups + chapterGroups + listOf(
+    private val writingGroups = relationGroups + typeSettingsGroups + timelineGroups + chapterGroups + listOf(
         listOf("works"),
         listOf("volumes"),
         listOf("linkedOcIds"),

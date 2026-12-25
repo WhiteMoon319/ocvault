@@ -118,11 +118,25 @@ object PayloadDelta {
             ?: JsonObject(emptyMap())
 
         /* 先把数组索引对齐 —— 见 normalizeArrays 的说明 */
-        // Older world anchors predate sections. Without the array shape, /sections/0
-        // is rebuilt as an object with a numeric key and the restored entry is unreadable.
-        val shaped = if (root is JsonObject && "sections" !in root &&
-            map.keys.any { it.startsWith("/sections/") }) {
-            JsonObject(root + ("sections" to JsonArray(emptyList())))
+        // A historical anchor may predate an entire list. Numeric keys in ordinary
+        // maps are valid, so infer array shape only for known collection fields.
+        val shaped = if (root is JsonObject) {
+            val missing = listOf("sections", "phases", "types", "dialogueLinks").filter { field ->
+                field !in root && map.keys.any { it.startsWith("/$field/") }
+            }
+            val fields = root.toMutableMap()
+            for (key in missing) fields[key] = JsonArray(emptyList())
+            // Project ids are map keys (even when numeric); only the value is a list.
+            val books = (root["relationTypeBooks"] as? JsonObject).orEmpty().toMutableMap()
+            for (path in map.keys) {
+                if (!path.startsWith("/relationTypeBooks/")) continue
+                val parts = splitPath(path)
+                if (parts.size >= 4 && parts[2].toIntOrNull() != null) {
+                    books.putIfAbsent(parts[1], JsonArray(emptyList()))
+                }
+            }
+            if (books.isNotEmpty()) fields["relationTypeBooks"] = JsonObject(books)
+            JsonObject(fields)
         } else root
         val aligned = normalizeArrays(shaped, map)
 
@@ -157,7 +171,9 @@ object PayloadDelta {
          *
          * 判据很窄：**模板里非空、还原后为空**才删。本来就空的对象不动。
          */
-        return collapse(root, cur).toString()
+        // An explicit {} is a value, not a leftover path (duration: {} means ongoing).
+        val explicitEmpty = aligned.map.filterValues { it == "{}" }.keys
+        return collapse(root, cur, "", explicitEmpty).toString()
     }
 
     /*
@@ -177,20 +193,21 @@ object PayloadDelta {
     private fun isNonEmptyObject(el: JsonElement): Boolean = el is JsonObject && el.isNotEmpty()
 
     /** 模板里非空、还原后变空的容器节点，从结果里去掉（见 rebuild 末尾的说明） */
-    private fun collapse(tpl: JsonElement, cur: JsonElement): JsonElement {
+    private fun collapse(tpl: JsonElement, cur: JsonElement, path: String, explicitEmpty: Set<String>): JsonElement {
         if (tpl is JsonObject && cur is JsonObject) {
             val out = LinkedHashMap<String, JsonElement>(cur.size)
             cur.forEach { (k, v) ->
                 val t = tpl[k]
-                val next = if (t != null) collapse(t, v) else v
-                if (t != null && isNonEmptyObject(t) && isEmptyObject(next)) return@forEach
+                val child = "$path/$k"
+                val next = if (t != null) collapse(t, v, child, explicitEmpty) else v
+                if (t != null && isNonEmptyObject(t) && isEmptyObject(next) && child !in explicitEmpty) return@forEach
                 out[k] = next
             }
             return JsonObject(out)
         }
         if (tpl is JsonArray && cur is JsonArray) {
             return JsonArray(
-                cur.mapIndexed { i, v -> tpl.getOrNull(i)?.let { collapse(it, v) } ?: v }
+                cur.mapIndexed { i, v -> tpl.getOrNull(i)?.let { collapse(it, v, "$path/$i", explicitEmpty) } ?: v }
             )
         }
         return cur
