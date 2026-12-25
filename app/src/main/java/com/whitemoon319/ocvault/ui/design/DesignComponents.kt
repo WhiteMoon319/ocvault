@@ -242,7 +242,7 @@ fun Checkbox(
         top.yukonga.miuix.kmp.basic.Checkbox(
             state = if (checked) androidx.compose.ui.state.ToggleableState.On
             else androidx.compose.ui.state.ToggleableState.Off,
-            onClick = { onCheckedChange?.invoke(!checked) },
+            onClick = onCheckedChange?.let { change -> { change(!checked) } },
             modifier = modifier,
             enabled = enabled,
         )

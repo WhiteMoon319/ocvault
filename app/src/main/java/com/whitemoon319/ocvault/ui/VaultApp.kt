@@ -685,13 +685,14 @@ fun VaultApp(
                         },
                     )
                 }
-                composable("groups/{project}?event={event}&members={members}&date={date}",
-                    arguments = listOf("event", "members", "date").map { name ->
+                composable("groups/{project}?event={event}&members={members}&date={date}&before={before}",
+                    arguments = listOf("event", "members", "date", "before").map { name ->
                         navArgument(name) { type = androidx.navigation.NavType.StringType; nullable = true; defaultValue = null }
                     }) { entry ->
                     val args = entry.arguments
                     com.whitemoon319.ocvault.ui.roleplay.GroupScreen(vm, args?.getString("project").orEmpty(),
-                        args?.getString("event")?.ifBlank { null }, args?.getString("members"), args?.getString("date")) {
+                        args?.getString("event")?.ifBlank { null }, args?.getString("members"), args?.getString("date"),
+                        args?.getString("before").toBoolean()) {
                         nav.popBackStack()
                     }
                 }
@@ -751,16 +752,24 @@ fun VaultApp(
                     )
                 }
 
+                composable("pair/{project}/{a}/{b}/{anchor}") { entry ->
+                    val args = entry.arguments
+                    com.whitemoon319.ocvault.ui.relation.PairChronicleScreen(vm,
+                        args?.getString("project").orEmpty(), args?.getString("a").orEmpty(),
+                        args?.getString("b").orEmpty(), args?.getString("anchor").orEmpty(),
+                        open = { if (nav.currentBackStackEntry == entry) nav.navigate(it) },
+                        back = { nav.popBackStack() })
+                }
                 composable("relation") {
                     RelationScreen(
-                        vm = vm, onGroupPlay = { nav.navigate(it) },
+                        vm = vm, onNavigate = { nav.navigate(it) },
                         onOpen = { nav.navigate("relation/$it") },
                         onCreate = { a, b, created -> nav.navigate("relation/$created") },
                     )
                 }
                 composable("relation-graph/{focus}") { back ->
                     RelationScreen(
-                        vm = vm, onGroupPlay = { nav.navigate(it) },
+                        vm = vm, onNavigate = { nav.navigate(it) },
                         onOpen = { nav.navigate("relation/$it") },
                         onCreate = { a, b, created -> nav.navigate("relation/$created") },
                         initialFocusId = back.arguments?.getString("focus").orEmpty().ifBlank { null },
@@ -833,7 +842,8 @@ fun VaultApp(
              */
             PredictiveBackHandler(enabled = canGoBack && !selectionMode &&
                 route?.startsWith("casting/") != true && route?.startsWith("recast/") != true &&
-                route?.startsWith("groups/") != true) { progress ->
+                route?.startsWith("groups/") != true && route != "relation" &&
+                route?.startsWith("relation-graph/") != true) { progress ->
                 /*
                  * progress 这个 Flow **正常走完**，等于「手指抬起、手势成立」；
                  * 半路被取消，等于「手指往回拖，悔棋」。

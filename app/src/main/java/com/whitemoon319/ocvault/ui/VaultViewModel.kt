@@ -11,7 +11,7 @@ import com.whitemoon319.ocvault.data.repo.TrashItem
 import com.whitemoon319.ocvault.data.net.ApiException
 import com.whitemoon319.ocvault.data.net.MeResponse
 import com.whitemoon319.ocvault.data.net.friendlyMessage
-import com.whitemoon319.ocvault.data.db.ConflictEntity
+import com.whitemoon319.ocvault.data.db.ConflictPreview
 import com.whitemoon319.ocvault.data.repo.VaultRepo
 import com.whitemoon319.ocvault.data.model.Kind
 import com.whitemoon319.ocvault.data.model.CountryReigns
@@ -28,15 +28,18 @@ import com.whitemoon319.ocvault.data.roleplay.SliceAnchor
 import com.whitemoon319.ocvault.data.model.Project
 import com.whitemoon319.ocvault.data.model.Question
 import com.whitemoon319.ocvault.data.model.Relation
+import com.whitemoon319.ocvault.data.model.DialogueLink
+import com.whitemoon319.ocvault.data.repo.QuoteRequest
+import com.whitemoon319.ocvault.data.repo.FavoriteQuote
+import com.whitemoon319.ocvault.data.model.TypePlan
+import com.whitemoon319.ocvault.data.model.initialRelationType
 import com.whitemoon319.ocvault.data.model.RelationView
 import com.whitemoon319.ocvault.data.model.activeRelationGraphViewId
 import com.whitemoon319.ocvault.data.model.defaultRelationGraphView
 import com.whitemoon319.ocvault.data.model.extractLegacyRelationViews
 import com.whitemoon319.ocvault.data.model.toNamedView
 import com.whitemoon319.ocvault.data.model.RelationGraphNamedView
-import com.whitemoon319.ocvault.data.model.RelationGraphViewSet
 import com.whitemoon319.ocvault.data.model.DEFAULT_RELATION_GRAPH_VIEW_ID
-import com.whitemoon319.ocvault.data.model.toLegacyView
 import com.whitemoon319.ocvault.data.model.RelationDirection
 import com.whitemoon319.ocvault.data.model.RelationTypeStyle
 import com.whitemoon319.ocvault.data.model.Settings
@@ -330,7 +333,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     val dirtyCount: StateFlow<Int> = repo.observeDirtyCount()
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    val openConflicts: StateFlow<List<ConflictEntity>> = repo.observeOpenConflicts()
+    val openConflicts: StateFlow<List<ConflictPreview>> = repo.observeOpenConflicts()
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /**
@@ -418,6 +421,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     /* --------------------------- 企划 --------------------------- */
 
     private val settingsWrites = kotlinx.coroutines.sync.Mutex()
+    private var applyingTypes = false
 
     private suspend fun reloadSyncedSettings() {
         val before = _settings.value
@@ -435,7 +439,9 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     // All callers run on Main. Publish each edit before the next UI event reads it.
     private fun commitSettings(next: Settings) {
         _settings.value = next
-        scope.launch { settingsWrites.withLock { repo.saveSettings(next) } }
+        // Don't enqueue an old full-settings snapshot behind a pending type migration.
+        // Its changes are folded into the post-transaction snapshot below.
+        if (!applyingTypes) scope.launch { settingsWrites.withLock { repo.saveSettings(next) } }
     }
 
     private var projectRequest = 0L
@@ -694,6 +700,12 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun restoreFromTrash(id: String) = scope.launch { if (repo.restoreItem(id)) deletedIds.remove(id) }
 
+    internal suspend fun restoreTrashedRelation(row: TrashItem): Boolean {
+        if (row.kind != Kind.Relation.wire || !repo.restoreItem(row.id, row.at)) return false
+        deletedIds.remove(row.id)
+        return true
+    }
+
     /**
      * 整档导出成 JSON。写文件由调用方做（UI 走 SAF，不申请存储权限）。
      *
@@ -788,15 +800,60 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     /* -------------------------- 关系 -------------------------- */
 
-    fun saveRelation(r: Relation) = saveGuarded(r.id) { repo.saveRelation(r) }
+    private val relationWrites = kotlinx.coroutines.sync.Mutex()
+    // A null initial UI value means loading. A real empty Room result means missing.
+    internal fun observePairData(pid: String) = combine(repo.observeOcs(pid), repo.observeRelations(pid)) { cast, bonds ->
+        cast to bonds
+    }
 
-    suspend fun loadRelation(id: String): Relation? = repo.getRelation(id)
+    internal fun observeQuotes(request: QuoteRequest) = repo.observeQuotes(request)
+    internal suspend fun linkQuote(request: QuoteRequest, quote: FavoriteQuote, side: String) = relationWrites.withLock {
+        currentProjectId.value == request.relation.projectId && repo.linkQuote(request, quote, side)
+    }
+    internal suspend fun unlinkQuote(r: Relation, link: DialogueLink) = relationWrites.withLock {
+        currentProjectId.value == r.projectId && repo.unlinkQuote(r, link)
+    }
 
-    fun deleteRelation(id: String, onDone: () -> Unit = {}) {
-        deletedIds += id
-        scope.launch {
-            repo.delete(id)
-            onDone()
+    private val pendingRelations = mutableMapOf<String, Relation>()
+    internal fun pendingRelation(id: String) = pendingRelations[id]
+    internal fun retainRelation(draft: Relation) {
+        if (draft.id !in deletedIds) pendingRelations[draft.id] = draft
+    }
+    internal fun forgetRelation(id: String) { pendingRelations.remove(id) }
+
+    /** Each page owns its expected revision. Queue rapid edits, also across navigation. */
+    inner class RelationWriter {
+        private var expected: Relation? = null
+        suspend fun load(id: String) = relationWrites.withLock { repo.getRelation(id).also { expected = it } }
+        fun save(draft: Relation, axis: Timeline, done: (Boolean) -> Unit) = scope.launch {
+            relationWrites.withLock {
+                val base = expected ?: return@withLock done(false)
+                if (draft.id in deletedIds) return@withLock done(false)
+                val result = repo.updateRelation(base, draft, axis)
+                if (result == null) retainRelation(draft) else {
+                    expected = result
+                    pendingRelations.remove(draft.id)
+                }
+                done(result != null)
+            }
+        }
+
+        suspend fun restore(seq: Int, preview: String, shown: Timeline): Relation? = relationWrites.withLock {
+            val base = expected ?: return@withLock null
+            val result = repo.restoreRelationVersion(base, seq, preview, shown) ?: return@withLock null
+            expected = result
+            result
+        }
+
+        fun delete(done: (Boolean) -> Unit) = scope.launch {
+            relationWrites.withLock {
+                val base = expected ?: return@withLock done(false)
+                if (!repo.deleteRelation(base)) return@withLock done(false)
+                expected = null
+                forgetRelation(base.id)
+                deletedIds += base.id
+                done(true)
+            }
         }
     }
 
@@ -804,20 +861,28 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         fromId: String,
         toId: String,
         direction: RelationDirection = RelationDirection.Directed,
-        onCreated: (String) -> Unit,
+        firstForPair: Boolean = false,
+        onCreated: (String?) -> Unit,
     ) {
         val pid = _currentProjectId.value
-        if (pid.isBlank()) return
+        if (pid.isBlank()) return onCreated(null)
         val blank = Relation(
             id = newId(),
             projectId = pid,
             fromId = fromId,
             toId = toId,
+            type = _settings.value.initialRelationType(pid),
             direction = direction,
         )
         scope.launch {
-            repo.saveRelation(blank)
-            onCreated(blank.id)
+            val created = try {
+                repo.createRelation(blank, firstForPair)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                false
+            }
+            onCreated(blank.id.takeIf { created && _currentProjectId.value == pid })
         }
     }
 
@@ -987,21 +1052,9 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         view: RelationGraphNamedView,
         activeViewId: String,
     ) {
-        if (projectId.isBlank()) return
-        val normalized = view.copy(
-            id = DEFAULT_RELATION_GRAPH_VIEW_ID,
-            typeFilter = view.typeFilter.distinct().filter { it.isNotBlank() },
-        )
-        val legacy = normalized.toLegacyView()
-        val set = RelationGraphViewSet(activeViewId = activeViewId, views = listOf(normalized))
         val current = _settings.value
-        if (current.relationGraphViewSets[projectId] == set && current.relationGraphViews[projectId] == legacy) return
-        commitSettings(
-            current.copy(
-                relationGraphViews = current.relationGraphViews + (projectId to legacy),
-                relationGraphViewSets = current.relationGraphViewSets + (projectId to set),
-            ),
-        )
+        val next = current.withDefaultGraphView(projectId, view, activeViewId)
+        if (next !== current) commitSettings(next)
     }
 
     /** 只切换 active，不改视图内容。 */
@@ -1018,46 +1071,39 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 保存当前活动视图的节点位置。记录走事务原子更新，默认视图仍写 Settings。 */
-    fun saveRelationGraphPositions(projectId: String, positions: Map<String, List<Float>>) {
+    fun saveRelationGraphPositions(projectId: String, viewId: String, positions: Map<String, List<Float>>) {
         if (projectId.isBlank()) return
+        if (currentProjectId.value != projectId || activeRelationGraphViewId(projectId) != viewId) return
+        val members = ocs.value.filter { it.projectId == projectId }.mapTo(hashSetOf()) { it.id }
         val normalized = positions.mapNotNull { (id, value) ->
-            if (id.isBlank() || value.size < 2) null
+            if (id.isBlank() || id !in members || value.size < 2 || !value[0].isFinite() || !value[1].isFinite()) null
             else id to listOf(value[0].coerceIn(0f, 1f), value[1].coerceIn(0f, 1f))
         }.toMap()
         if (normalized.isEmpty()) return
-        val active = activeRelationGraphViewId(projectId)
-        if (active == DEFAULT_RELATION_GRAPH_VIEW_ID) {
-            val current = _settings.value.defaultRelationGraphView(projectId)
-            val merged = current.graphPos + normalized
-            if (merged != current.graphPos) {
-                saveDefaultRelationGraphView(projectId, current.copy(graphPos = merged), DEFAULT_RELATION_GRAPH_VIEW_ID)
-            }
+        if (viewId == DEFAULT_RELATION_GRAPH_VIEW_ID) {
+            val current = _settings.value
+            val next = current.saveDefaultPositions(projectId, members, normalized)
+            if (next !== current) commitSettings(next)
         } else {
             scope.launch {
-                repo.updateRelationView(active) { view ->
-                    val merged = view.graphPos + normalized
-                    if (merged == view.graphPos) view else view.copy(graphPos = merged)
-                }
+                repo.updateRelationView(viewId) { view -> view.editPositions(projectId, viewId) { it + normalized } }
             }
         }
     }
 
     /** 清掉当前活动视图里指定节点的位置，其他视图与节点不受影响。 */
-    fun clearRelationGraphPositions(projectId: String, ocIds: Set<String>) {
+    fun clearRelationGraphPositions(projectId: String, viewId: String, ocIds: Set<String>) {
         if (projectId.isBlank() || ocIds.isEmpty()) return
-        val active = activeRelationGraphViewId(projectId)
-        if (active == DEFAULT_RELATION_GRAPH_VIEW_ID) {
-            val current = _settings.value.defaultRelationGraphView(projectId)
-            val left = current.graphPos.filterKeys { it !in ocIds }
-            if (left != current.graphPos) {
-                saveDefaultRelationGraphView(projectId, current.copy(graphPos = left), DEFAULT_RELATION_GRAPH_VIEW_ID)
-            }
+        if (currentProjectId.value != projectId || activeRelationGraphViewId(projectId) != viewId) return
+        val ids = ocs.value.filter { it.projectId == projectId && it.id in ocIds }.mapTo(hashSetOf()) { it.id }
+        if (ids.isEmpty()) return
+        if (viewId == DEFAULT_RELATION_GRAPH_VIEW_ID) {
+            val current = _settings.value
+            val next = current.clearDefaultPositions(projectId, ids)
+            if (next !== current) commitSettings(next)
         } else {
             scope.launch {
-                repo.updateRelationView(active) { view ->
-                    val left = view.graphPos.filterKeys { it !in ocIds }
-                    if (left == view.graphPos) view else view.copy(graphPos = left)
-                }
+                repo.updateRelationView(viewId) { view -> view.editPositions(projectId, viewId) { it - ids } }
             }
         }
     }
@@ -1184,56 +1230,28 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     /* ═══════════════════ 关系类型 ═══════════════════ */
 
-    /**
-     * 记一个用户自己起的关系类型。
-     *
-     * 只加不删，这是有意的：删掉一个类型之后，已经用了它的关系怎么办？
-     * 要么变成「孤儿类型」（显示正常、但不在候选里，用户再也选不到），
-     * 要么被强行改写成别的值（等于悄悄改用户的数据）。两条都不好，
-     * 所以这一版只给「加」。真要删，得先有一个「把这个类型改成什么」的迁移界面。
-     *
-     * 与内置类型重名、或已经加过 → 直接忽略，不报错。用户不该因为
-     * 「这个名字已经有了」而看到一个失败提示。
-     */
-    fun addRelType(name: String) {
-        val n = name.trim().take(12)
-        if (n.isBlank()) return
-        val cur = _settings.value
-        if (Relation.TYPES.contains(n) || cur.relTypes.contains(n)) return
-        val next = cur.copy(relTypes = cur.relTypes + n)
-        commitSettings(next)
-    }
-
-    /**
-     * 删一个自定义关系类型。
-     *
-     * ── 为什么不是无条件删 ──────────────────────────────────────
-     *
-     * 上面的注释说过：删掉类型之后，已经用了它的关系会变成「孤儿」——
-     * 显示得出来、候选里却没有，用户再也选不到它，也改不掉（改的时候
-     * 得先把那个词删掉）。那不是删除，是把数据弄脏。
-     *
-     * 所以先数一遍还有多少段关系在用：
-     *   · 没有 → 直接删；
-     *   · 有 → 不删，返回 false，让界面告诉用户「还有 N 段在用」。
-     *
-     * 返回 true 表示「现在这个类型不在自定义列表里了」（删成功，或本来就没有）。
-     */
-    fun removeRelType(name: String): Boolean {
-        val n = name.trim()
-        if (n.isBlank()) return true
-        val cur = _settings.value
-        if (!cur.relTypes.contains(n)) return true
-        if (allRelations.value.any { r -> r.typeList.contains(n) }) return false
-        val next = cur.copy(relTypes = cur.relTypes - n)
-        commitSettings(next)
-        return true
-    }
-
-    /** 还有几段关系在用这个类型 —— 给提示文案用 */
-    fun relTypeUsage(name: String): Int {
-        val n = name.trim()
-        return if (n.isBlank()) 0 else allRelations.value.count { it.typeList.contains(n) }
+    internal fun applyTypes(plan: TypePlan, done: (Boolean) -> Unit) {
+        scope.launch {
+            val saved = settingsWrites.withLock {
+                val before = _settings.value
+                if (before != plan.before || currentProjectId.value != plan.projectId) return@withLock false
+                applyingTypes = true
+                val ok = try {
+                    repo.saveTypePlan(plan)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    false
+                } finally {
+                    applyingTypes = false
+                }
+                val pending = _settings.value
+                val next = if (ok) plan.applyTo(pending) else pending
+                if (pending != before) commitSettings(next) else _settings.value = next
+                ok
+            }
+            done(saved)
+        }
     }
 
     /**
@@ -1241,7 +1259,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      * 传空的 [RelationTypeStyle] 等于清除覆盖，回到内置默认。
      */
     fun setRelationTypeStyle(projectId: String, type: String, style: RelationTypeStyle) {
-        val t = type.trim()
+        val t = type
         if (projectId.isBlank() || t.isBlank()) return
         val current = _settings.value.relationTypeStyles[projectId].orEmpty()
         val next = if (style.colorToken.isBlank() && style.lineStyle.isBlank()) {
@@ -1256,27 +1274,27 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     /* -------------------------- 冲突 -------------------------- */
 
-    private fun resolveAndRefresh(conflict: ConflictEntity, resolve: suspend () -> Unit) = scope.launch {
+    private fun resolveAndRefresh(
+        conflict: ConflictPreview, onRejected: () -> Unit, resolve: suspend () -> Boolean,
+    ) = scope.launch {
         val before = _timeline.value
         val project = _currentProjectId.value
-        resolve()
-        when (conflict.kind) {
+        if (!resolve()) return@launch onRejected()
+        when (conflict.snapshot.kind) {
             Kind.Setting.wire -> reloadSyncedSettings()
-            Kind.Timeline.wire -> if (conflict.itemId == "timeline-$project") {
+            Kind.Timeline.wire -> if (conflict.snapshot.itemId == "timeline-$project") {
                 val latest = timelineEditor.load(project)
                 if (project == _currentProjectId.value && before === _timeline.value) _timeline.value = latest
             }
         }
     }
 
-    fun resolveConflict(conflict: ConflictEntity, keepLocal: Boolean) = resolveAndRefresh(conflict) {
-        repo.resolveConflict(conflict, keepLocal)
-    }
+    fun resolveConflict(conflict: ConflictPreview, keepLocal: Boolean, onRejected: () -> Unit) =
+        resolveAndRefresh(conflict, onRejected) { repo.resolveConflict(conflict.snapshot, keepLocal, conflict.localRev) }
 
     /** 「都留」：本地版本另存为副本，原条目采用服务端版本 */
-    fun keepBoth(conflict: ConflictEntity) = resolveAndRefresh(conflict) {
-        repo.keepBothConflicts(conflict)
-    }
+    fun keepBoth(conflict: ConflictPreview, onRejected: () -> Unit) =
+        resolveAndRefresh(conflict, onRejected) { repo.keepBothConflicts(conflict.snapshot, conflict.localRev) }
 
     /**
      * 生成一篇文章：这个角色在时间轴上的一生。
@@ -1307,9 +1325,8 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 「按选择合并」：作者逐字段挑过，结果两边都不等于 */
-    fun resolveConflictWith(conflict: ConflictEntity, payload: String) = resolveAndRefresh(conflict) {
-        repo.resolveConflictWith(conflict, payload)
-    }
+    fun resolveConflictWith(conflict: ConflictPreview, payload: String, onRejected: () -> Unit) =
+        resolveAndRefresh(conflict, onRejected) { repo.resolveConflictWith(conflict.snapshot, payload, conflict.localRev) }
 
     /* ═══════════════════ M3：版本历史 ═══════════════════ */
 
