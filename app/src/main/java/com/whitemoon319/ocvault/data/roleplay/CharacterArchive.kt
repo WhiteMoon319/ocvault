@@ -104,7 +104,8 @@ internal fun readArchive(
                 it.events.distinctBy(TimelineEvent::id).size == it.events.size }
             ?: return ArchiveRead.TimelineError
     }
-    val relations = decode(Kind.Relation, { archiveJson.decodeFromString<Relation>(it) }, Relation::id, Relation::projectId)
+    val relations = decode(Kind.Relation, { archiveJson.decodeFromString<Relation>(it)
+            .copy(dialogueLinks = emptyList()) }, Relation::id, Relation::projectId)
         .filter { it.fromId == ocId || it.toId == ocId }
         .filter { (it.fromId in cast && it.toId in cast).also { ok -> if (!ok) incomplete = true } }
     val allWorlds = decode(Kind.World, { archiveJson.decodeFromString<WorldEntry>(it) }, WorldEntry::id, WorldEntry::projectId)

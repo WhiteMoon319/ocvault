@@ -8,7 +8,7 @@ internal data class SliceAnchor(val stamp: Stamp, val before: Boolean = false)
 
 internal data class Connection(
     val id: String, val name: String, val types: List<String>, val view: String,
-    val peerId: String, val intensity: Int,
+    val peerId: String, val intensity: Int, val address: String = "",
 )
 @kotlinx.serialization.Serializable
 internal data class Contact(val id: String, val name: String, val age: Int?)
@@ -87,12 +87,17 @@ internal fun CharacterArchive.resolve(anchor: SliceAnchor?, scopedCast: Map<Stri
     val projected = scopedCast ?: TimelineMath.castAt(cast.values.toList(), timeline.copy(events = events), anchor?.stamp)
         .associateBy { it.id }
     val oc = projected.getValue(subject.id)
-    fun activeRelation(rel: com.whitemoon319.ocvault.data.model.Relation): Boolean {
-        val span = TimelineMath.relationSpan(eras, timeline.events, rel)
-        if (span.staleStart || span.staleEnd) missing = true
-        return active(span.since, span.until)
-    }
-    val links = relations.filter(::activeRelation).mapNotNull { rel ->
+    val bonds = BondIndex(timeline)
+    val links = relations.mapNotNull { raw ->
+        val history = bonds.history(raw)
+        if (history.issue != null) {
+            missing = true
+            return@mapNotNull null
+        }
+        val rel = if (anchor == null) {
+            raw.takeIf { history.span.since == null && history.span.until == null }
+        } else history.at(clock?.cutoff ?: return@mapNotNull null, anchor.before)
+        if (rel == null) return@mapNotNull null
         val outgoing = rel.fromId == oc.id
         val other = projected[if (outgoing) rel.toId else rel.fromId] ?: return@mapNotNull null
         if (clock != null && other.birth?.let { !clock.includes(it) } == true) {
@@ -100,7 +105,7 @@ internal fun CharacterArchive.resolve(anchor: SliceAnchor?, scopedCast: Map<Stri
             return@mapNotNull null
         }
         Connection(rel.id, other.name, rel.typeList, if (outgoing) rel.fromView else rel.toView,
-            other.id, rel.intensity.coerceIn(1, 5))
+            other.id, rel.intensity.coerceIn(1, 5), if (outgoing) rel.fromAddress else rel.toAddress)
     }
     val places = projectWorlds(worlds.filter { active(it.founded, it.ended) }, events).map { w ->
         SettingAt(w.id, w.title, w.category, w.content, w.sections.filter { it.body.isNotBlank() })
