@@ -93,6 +93,15 @@ interface ItemDao {
     """)
     suspend fun turnRevisions(uid: String, projectId: String, kind: String): List<TurnRevision>
 
+    // A coarse prefilter only. The parsed favorite flag, parent and audience are authoritative.
+    @Query("""
+        SELECT id FROM oc_item
+        WHERE ownerUid = :uid AND deleted = 0 AND kind IN ('groupLine', 'roleplayTurn')
+          AND ((instr(payload, :pid) > 0 AND instr(payload, '"favorite"') > 0 AND instr(payload, 'true') > 0)
+               OR instr(payload, char(92) || 'u') > 0)
+    """)
+    suspend fun favoriteCandidates(uid: String, pid: String): List<String>
+
     /**
      * 整档导出用：所有未删的记录。
      *
@@ -196,6 +205,9 @@ interface ItemDao {
     suspend fun countOf(uid: String, kind: String): Int
 }
 
+/** Live comparison state only, never persisted or sent over the wire. */
+data class ConflictPreview(@androidx.room.Embedded val snapshot: ConflictEntity, val localRev: Int)
+
 @Dao
 interface ConflictDao {
     @Query("SELECT EXISTS(SELECT 1 FROM oc_conflict WHERE itemId = :id AND resolved = 0)")
@@ -205,9 +217,18 @@ interface ConflictDao {
     suspend fun openFor(id: String): ConflictEntity?
 
 
-    /** 未处理的冲突。UI 上给一个角标，点进去逐条选 */
-    @Query("SELECT * FROM oc_conflict WHERE resolved = 0 ORDER BY createdAt DESC")
-    fun observeOpen(): Flow<List<ConflictEntity>>
+    // Keep the original snapshot for sync, but show the author the live local side.
+    // Observing both tables also invalidates pending field selections after an edit.
+    @Query("""
+        SELECT c.id, c.itemId, c.kind, COALESCE(i.payload, c.localPayload) AS localPayload,
+               COALESCE(i.deleted, c.localDeleted) AS localDeleted, c.serverPayload,
+               c.serverDeleted, c.serverRev, c.serverSeq, c.createdAt, c.resolved,
+               COALESCE(i.rev, -1) AS localRev
+        FROM oc_conflict c LEFT JOIN oc_item i
+          ON i.ownerUid = :uid AND i.id = c.itemId AND i.kind = c.kind
+        WHERE c.resolved = 0 ORDER BY c.createdAt DESC
+    """)
+    fun observeOpen(uid: String): Flow<List<ConflictPreview>>
 
     @Query("SELECT COUNT(*) FROM oc_conflict WHERE resolved = 0")
     fun observeOpenCount(): Flow<Int>

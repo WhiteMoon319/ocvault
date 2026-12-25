@@ -2,6 +2,7 @@ package com.whitemoon319.ocvault.data.repo
 
 import com.whitemoon319.ocvault.data.db.AppDb
 import com.whitemoon319.ocvault.data.db.ConflictEntity
+import com.whitemoon319.ocvault.data.db.ConflictPreview
 import com.whitemoon319.ocvault.data.db.ItemEntity
 import com.whitemoon319.ocvault.data.db.SyncStateEntity
 import com.whitemoon319.ocvault.data.model.AnswerLog
@@ -16,6 +17,18 @@ import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Project
 import com.whitemoon319.ocvault.data.model.Question
 import com.whitemoon319.ocvault.data.model.Relation
+import com.whitemoon319.ocvault.data.model.connects
+import com.whitemoon319.ocvault.data.model.TypeCatalog
+import com.whitemoon319.ocvault.data.model.TypePlan
+import com.whitemoon319.ocvault.data.model.BondIndex
+import com.whitemoon319.ocvault.data.model.DialogueLink
+import com.whitemoon319.ocvault.data.model.addLink
+import com.whitemoon319.ocvault.data.model.withoutLink
+import kotlinx.coroutines.flow.distinctUntilChanged
+import com.whitemoon319.ocvault.data.model.EventLinks
+import com.whitemoon319.ocvault.data.model.invalidatedBonds
+import com.whitemoon319.ocvault.data.model.matchedDetail
+import com.whitemoon319.ocvault.data.model.sourcesUnchanged
 import com.whitemoon319.ocvault.data.model.RelationView
 import com.whitemoon319.ocvault.data.model.CountryReigns
 import com.whitemoon319.ocvault.data.model.ReignIndex
@@ -187,8 +200,8 @@ class VaultRepo(
     fun observeDirtyCount(): Flow<Int> =
         items.observeDirtyCount(uid).flowOn(Dispatchers.Default)
 
-    fun observeOpenConflicts(): Flow<List<ConflictEntity>> =
-        conflicts.observeOpen().flowOn(Dispatchers.Default)
+    fun observeOpenConflicts(): Flow<List<ConflictPreview>> =
+        conflicts.observeOpen(uid).distinctUntilChanged().flowOn(Dispatchers.Default)
 
     fun observeOpenConflictCount(): Flow<Int> =
         conflicts.observeOpenCount().flowOn(Dispatchers.Default)
@@ -308,7 +321,8 @@ class VaultRepo(
 
     suspend fun getOc(id: String): Oc? = items.get(uid, id)?.let { decodeOc(it) }
 
-    suspend fun getRelation(id: String): Relation? = items.get(uid, id)?.let { decodeRelation(it) }
+    suspend fun getRelation(id: String): Relation? = items.get(uid, id)
+        ?.takeIf { !it.deleted && it.kind == Kind.Relation.wire }?.let(::decodeRelation)?.takeIf { it.id == id }
 
     suspend fun getWorld(id: String): WorldEntry? = items.get(uid, id)
         ?.takeIf { !it.deleted && it.kind == Kind.World.wire }?.let(::decodeWorld)?.takeIf { it.id == id }
@@ -536,6 +550,108 @@ class VaultRepo(
             ?.takeIf { it.projectId == pid && it.eras.isNotEmpty() }
     }
 
+    private suspend fun livePair(r: Relation): Boolean {
+        if (r.fromId == r.toId || !liveProject(r.projectId)) return false
+        for (id in listOf(r.fromId, r.toId)) {
+            val row = items.get(uid, id) ?: return false
+            if (row.deleted || row.kind != Kind.Oc.wire || conflicts.hasOpen(id)) return false
+            val person = decodeOc(row) ?: return false
+            if (person.id != id || person.projectId != r.projectId) return false
+        }
+        return true
+    }
+
+    internal suspend fun createRelation(r: Relation, firstForPair: Boolean = false): Boolean = db.withTransaction {
+        // The empty-state shortcut must not race a retry, rotation or a sync. The graph still allows parallel edges.
+        if (firstForPair && items.listKind(uid, Kind.Relation.wire).any { row ->
+                val other = decodeRelation(row)
+                other?.projectId == r.projectId && other.connects(r.fromId, r.toId)
+            }) return@withTransaction false
+        if (r.dialogueLinks.isNotEmpty() || r.id.isBlank() || items.get(uid, r.id) != null || conflicts.hasOpen(r.id) || !livePair(r))
+            return@withTransaction false
+        val axis = editableTimeline(r.projectId) ?: return@withTransaction false
+        if (BondIndex(axis).history(r).issue != null) return@withTransaction false
+        saveRelation(r)
+        true
+    }
+
+    // A missing person must not prevent deliberately removing a dangling link.
+    internal suspend fun deleteRelation(expected: Relation): Boolean = db.withTransaction {
+        if (conflicts.hasOpen(expected.id) || !liveProject(expected.projectId) || getRelation(expected.id) != expected)
+            return@withTransaction false
+        delete(expected.id)
+        true
+    }
+
+    internal suspend fun updateRelation(expected: Relation, draft: Relation, shown: Timeline): Relation? =
+        db.withTransaction {
+            val pid = draft.projectId
+            if (draft.dialogueLinks != expected.dialogueLinks || draft.id != expected.id ||
+                pid != expected.projectId || draft.fromId != expected.fromId ||
+                draft.toId != expected.toId || !livePair(draft) || conflicts.hasOpen(draft.id) ||
+                getRelation(draft.id) != expected) return@withTransaction null
+            val live = editableTimeline(pid) ?: return@withTransaction null
+            if (!expected.sourcesUnchanged(shown, live) || !draft.sourcesUnchanged(shown, live))
+                return@withTransaction null
+            val index = BondIndex(live)
+            // Old invalid links remain repairable; a valid record must never become invalid by editing.
+            if (index.history(draft).issue != null && index.history(expected).issue == null) return@withTransaction null
+            saveRelation(draft)
+            getRelation(draft.id)
+        }
+
+    /** Version previews are untrusted: recheck endpoints, the relation revision and source dates. */
+    internal suspend fun restoreRelationVersion(
+        expected: Relation, seq: Int, preview: String, shown: Timeline,
+    ): Relation? = db.withTransaction {
+        val id = expected.id
+        if (getRelation(id) != expected || conflicts.hasOpen(id) || !livePair(expected)) return@withTransaction null
+        val raw = versionStore.payloadAt(id, seq) ?: return@withTransaction null
+        val target = runCatching { json.decodeFromString(Relation.serializer(), raw) }.getOrNull()
+            ?: return@withTransaction null
+        val axis = editableTimeline(expected.projectId) ?: return@withTransaction null
+        if (target.id != id || target.projectId != expected.projectId || target.fromId != expected.fromId ||
+            target.toId != expected.toId || !target.sourcesUnchanged(shown, axis) ||
+            BondIndex(axis).history(target).issue != null) return@withTransaction null
+        // Restoring a past phase must neither undo a withdrawal nor drop newer author links.
+        if (target.dialogueLinks != expected.dialogueLinks) {
+            if (items.get(uid, id)?.canRestoreFromPreview(preview) != true) return@withTransaction null
+            saveRelation(target.copy(dialogueLinks = expected.dialogueLinks))
+        } else if (!versionStore.restoreVersion(id, seq, preview)) return@withTransaction null
+        getRelation(id)
+    }
+
+    private suspend fun liveQuoteTarget(r: Relation) = !conflicts.hasOpen(r.id) && livePair(r) && getRelation(r.id) == r
+
+    internal fun observeQuotes(request: QuoteRequest) = db.invalidationTracker.createFlow("oc_item", "oc_conflict").map {
+        db.withTransaction {
+            val r = request.relation
+            if (!liveQuoteTarget(r)) return@withTransaction QuoteShelf(false)
+            val live = editableTimeline(r.projectId)
+            if (live == null || !request.accepts(live)) return@withTransaction QuoteShelf(true)
+            QuoteShelf(true, favorites(items, r))
+        }
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
+
+    internal suspend fun linkQuote(request: QuoteRequest, quote: FavoriteQuote, side: String): Boolean = db.withTransaction {
+        val r = request.relation
+        val target = request.target ?: return@withTransaction false
+        if (!liveQuoteTarget(r)) return@withTransaction false
+        val live = editableTimeline(r.projectId) ?: return@withTransaction false
+        if (!request.accepts(live) || quote !in favorites(items, r, quote.source)) return@withTransaction false
+        val next = r.addLink(target, side, quote.source) ?: return@withTransaction false
+        saveRelation(next)
+        true
+    }
+
+    /** Missing source, phase or date must never trap a reference. No chat is read or changed. */
+    internal suspend fun unlinkQuote(r: Relation, link: DialogueLink): Boolean = db.withTransaction {
+        if (!liveQuoteTarget(r)) return@withTransaction false
+        val next = r.withoutLink(link) ?: return@withTransaction false
+        saveRelation(next)
+        true
+    }
+
     suspend fun saveRelation(relation: Relation) {
         val next = relation.copy(updatedAt = nowMs())
         write(next.id, Kind.Relation, json.encodeToString(Relation.serializer(), next))
@@ -599,6 +715,44 @@ class VaultRepo(
 
     suspend fun saveAnswer(answer: AnswerLog) {
         write(answer.id, Kind.Answer, json.encodeToString(AnswerLog.serializer(), answer))
+    }
+
+    /** Validate all inputs before the first write. Never let a stale preview select new rows. */
+    internal suspend fun saveTypePlan(shown: TypePlan): Boolean = db.withTransaction {
+        val pid = shown.projectId
+        if (pid.isBlank() || !liveProject(pid) || conflicts.hasOpen(SETTINGS_ID)) return@withTransaction false
+        val row = items.get(uid, SETTINGS_ID)
+        val stored = if (row == null) Settings(ownerUid = uid) else {
+            if (row.deleted || row.kind != Kind.Setting.wire) return@withTransaction false
+            runCatching { json.decodeFromString(Settings.serializer(), row.payload) }.getOrNull()
+                ?: return@withTransaction false
+        }
+        // Sync reload keeps the project open on this device, not the remote device's current id.
+        val current = stored.copy(currentProjectId = shown.before.currentProjectId)
+        if (current != shown.before) return@withTransaction false
+        val relations = mutableListOf<Relation>()
+        val views = mutableListOf<RelationView>()
+        for (item in items.archiveCandidates(uid, pid, listOf(Kind.Relation.wire, Kind.RelationView.wire))) {
+            if (item.kind == Kind.Relation.wire) {
+                val r = decodeRelation(item) ?: return@withTransaction false
+                if (r.projectId != pid) continue
+                if (r.id != item.id) return@withTransaction false
+                relations.add(r)
+            } else {
+                val v = decodeRelationView(item) ?: return@withTransaction false
+                if (v.projectId != pid) continue
+                if (v.id != item.id) return@withTransaction false
+                views.add(v)
+            }
+        }
+        val plan = TypeCatalog(pid, current, relations, views).plan(shown.edit)
+        if (plan == null || plan != shown) return@withTransaction false
+        if (plan.relations.any { conflicts.hasOpen(it.id) || !livePair(it) } ||
+            plan.views.any { conflicts.hasOpen(it.id) }) return@withTransaction false
+        for (r in plan.relations) saveRelation(plan.change(r))
+        for (v in plan.views) saveRelationView(plan.change(v))
+        saveSettings(plan.applyTo(stored))
+        true
     }
 
     suspend fun saveSettings(settings: Settings) {
@@ -794,17 +948,24 @@ class VaultRepo(
         return if (base.eras.isEmpty()) base.copy(eras = listOf(Timeline.DEFAULT_ERA)) else base
     }
 
-    internal suspend fun deleteEra(expected: Timeline, id: String): Timeline? = db.withTransaction {
+    internal suspend fun saveEra(change: EraChange): Timeline? = db.withTransaction {
+        val expected = change.shown
         val pid = expected.projectId
-        val tid = timelineId(pid)
-        val current = loadTimeline(pid)
-        if (pid.isBlank() || current.copy(updatedAt = expected.updatedAt) != expected ||
-            conflicts.hasOpen(tid) || current.eras.size <= 1 || current.eras.count { it.id == id } != 1)
-            return@withTransaction null
-        val migration = EraMigration(current, id)
-        val writes = mutableListOf<suspend () -> Unit>()
-        val kinds = listOf(Kind.Oc, Kind.Relation, Kind.World, Kind.Article, Kind.Knowledge, Kind.WorldNote)
+        if (pid.isBlank() || !liveProject(pid)) return@withTransaction null
+        val current = editableTimeline(pid) ?: return@withTransaction null
+        if (current.copy(updatedAt = expected.updatedAt) != expected) return@withTransaction null
+        val migration = change.migration
+        val kinds = if (migration == null) listOf(Kind.Relation) else
+            listOf(Kind.Oc, Kind.Relation, Kind.World, Kind.Article, Kind.Knowledge, Kind.WorldNote)
         val rows = items.archiveCandidates(uid, pid, kinds.map { it.wire })
+        val relations = rows.filter { it.kind == Kind.Relation.wire }.mapNotNull(::decodeRelation)
+        if (!change.problems(relations).empty) return@withTransaction null
+        val nextAxis = change.next.copy(updatedAt = nowMs())
+        if (migration == null) {
+            saveTimeline(nextAxis)
+            return@withTransaction nextAxis
+        }
+        val writes = mutableListOf<suspend () -> Unit>()
         for (row in rows) {
             val count = writes.size
             when (row.kind) {
@@ -840,18 +1001,28 @@ class VaultRepo(
             if (writes.size != count && conflicts.hasOpen(row.id)) return@withTransaction null
         }
         writes.forEach { it() }
-        val next = migration.timeline().copy(updatedAt = nowMs())
-        saveTimeline(next)
-        next
+        saveTimeline(nextAxis)
+        nextAxis
     }
 
     /** Saving a new plot event and pinning it to a book must succeed together. */
     internal suspend fun saveWorkEvent(
-        pid: String, original: TimelineEvent?, event: TimelineEvent?, pinTo: String?,
+        shown: Timeline, original: TimelineEvent?, event: TimelineEvent?, pinTo: String?, links: EventLinks,
     ): Timeline? = db.withTransaction {
-        val tid = timelineId(pid)
-        if (conflicts.hasOpen(tid) || items.get(uid, tid)?.deleted == true) return@withTransaction null
-        val timeline = loadTimeline(pid)
+        val pid = shown.projectId
+        if (!liveProject(pid)) return@withTransaction null
+        val timeline = editableTimeline(pid) ?: return@withTransaction null
+        if (timeline.copy(updatedAt = shown.updatedAt) != shown) return@withTransaction null
+        if (original != null && original.stamp != event?.stamp) {
+            val rows = items.archiveCandidates(uid, pid, listOf(Kind.Relation.wire, Kind.CountryReigns.wire))
+            val live = EventLinks.forEvent(pid, original.id,
+                rows.filter { it.kind == Kind.Relation.wire }.mapNotNull(::decodeRelation),
+                rows.filter { it.kind == Kind.CountryReigns.wire }.mapNotNull(::reigns))
+            if (live != links || (live.relations.keys + live.reigns.keys).any { conflicts.hasOpen(it) })
+                return@withTransaction null
+            if (event != null && invalidatedBonds(timeline.eras, timeline.events, event.id, event.stamp,
+                    live.relations.values).isNotEmpty()) return@withTransaction null
+        }
         val next = timeline.replaceWorkEvent(original, event) ?: return@withTransaction null
         val project = items.get(uid, pid)?.takeIf { !it.deleted && it.kind == Kind.Project.wire }
             ?.let(::decodeProject) ?: return@withTransaction null
@@ -905,8 +1076,16 @@ class VaultRepo(
             .map { rows ->
                 val groups = deletedChats(rows) + deletedGroupChats(rows)
                 val grouped = groups.values.flatten().mapTo(hashSetOf()) { it.id }
+                // Resolve only referenced people, including names still present in local tombstones.
+                val bonds = rows.filter { it.kind == Kind.Relation.wire && it.payload != "{}" }
+                    .mapNotNull(::decodeRelation).associateBy { it.id }
+                val people = bonds.values.flatMap { listOf(it.fromId, it.toId) }.distinct().chunked(48)
+                    .flatMap { items.getByIds(uid, it) }.filter { it.kind == Kind.Oc.wire && it.payload != "{}" }
+                    .mapNotNull(::decodeOc).associateBy { it.id }
                 rows.filterNot { it.payload == "{}" || it.id in grouped || it.kind == Kind.GroupLine.wire || it.kind == Kind.CountryReigns.wire }.map { row ->
-                    val item = trashOf(row)
+                    val bond = bonds[row.id]
+                    val item = if (bond == null) trashOf(row) else TrashItem(row.id, row.kind, bond.type,
+                        relationTrashLabel(bond, people), row.updatedAt)
                     groups[row.id]?.let { turns ->
                         item.copy(turnIds = turns.mapTo(mutableSetOf()) { it.id })
                     } ?: item
@@ -1029,6 +1208,12 @@ class VaultRepo(
         }
         if (!cur.deleted) return@withTransaction true
         if (cur.payload == "{}") return@withTransaction false
+        if (cur.kind == Kind.Relation.wire) {
+            val r = decodeRelation(cur) ?: return@withTransaction false
+            if (r.id != id || conflicts.hasOpen(id) || !livePair(r)) return@withTransaction false
+            val axis = editableTimeline(r.projectId) ?: return@withTransaction false
+            if (BondIndex(axis).history(r).issue != null) return@withTransaction false
+        }
         val ts = nowMs()
         items.upsert(cur.copy(deleted = false, dirty = true, clientUpdatedAt = ts, updatedAt = ts))
         true
@@ -1084,40 +1269,32 @@ class VaultRepo(
     /** 删一条回答。和题库一样走墓碑，否则下次同步会把它从服务端又拉回来 */
     suspend fun deleteAnswer(id: String) = items.tombstone(uid, id, nowMs())
 
+    /** Compare BOTH sides of the displayed decision inside the same transaction as the write. */
+    private suspend fun currentConflictRow(shown: ConflictEntity, localRev: Int?): ItemEntity? {
+        val open = conflicts.openFor(shown.itemId) ?: return null
+        val row = items.get(uid, shown.itemId) ?: return null
+        if (localRev != null && row.rev != localRev) return null
+        if (row.kind != open.kind || open.copy(localPayload = row.payload, localDeleted = row.deleted) != shown)
+            return null
+        return row
+    }
+
+    private fun ItemEntity.acceptServer(conflict: ConflictEntity) = copy(
+        rev = conflict.serverRev, serverSeq = conflict.serverSeq, payload = conflict.serverPayload,
+        deleted = conflict.serverDeleted, dirty = false, updatedAt = nowMs(),
+    )
+
     /** 冲突处置：留本地版本（覆盖服务端）或留服务端版本（丢弃本地改动） */
-    suspend fun resolveConflict(conflict: ConflictEntity, keepLocal: Boolean) = db.withTransaction {
-        if (conflicts.openFor(conflict.itemId) != conflict) return@withTransaction
+    suspend fun resolveConflict(conflict: ConflictEntity, keepLocal: Boolean, localRev: Int? = null): Boolean = db.withTransaction {
+        val prev = currentConflictRow(conflict, localRev) ?: return@withTransaction false
         val recovered = if (keepLocal) conflict.groupRecovery() else null
-        if (recovered != null && !groups.preserve(recovered)) return@withTransaction
-        if (keepLocal && recovered == null) {
-            // 保留本地 payload，但把 rev 抬到服务端之上，下次推送才不会又被判冲突
-            val prev = items.get(uid, conflict.itemId)
-            if (prev != null) {
-                items.upsert(
-                    prev.copy(
-                        rev = conflict.serverRev,
-                        serverSeq = conflict.serverSeq,
-                        dirty = true,
-                        updatedAt = nowMs(),
-                    )
-                )
-            }
-        } else {
-            val prev = items.get(uid, conflict.itemId)
-            if (prev != null) {
-                items.upsert(
-                    prev.copy(
-                        rev = conflict.serverRev,
-                        serverSeq = conflict.serverSeq,
-                        payload = conflict.serverPayload,
-                        deleted = conflict.serverDeleted,
-                        dirty = false,
-                        updatedAt = nowMs(),
-                    )
-                )
-            }
-        }
+        if (recovered != null && !groups.preserve(recovered)) return@withTransaction false
+        val next = if (keepLocal && recovered == null) {
+            prev.copy(rev = conflict.serverRev, serverSeq = conflict.serverSeq, dirty = true, updatedAt = nowMs())
+        } else prev.acceptServer(conflict)
+        items.upsert(next)
         conflicts.markResolved(conflict.id)
+        true
     }
 
     /**
@@ -1131,14 +1308,10 @@ class VaultRepo(
      *   否则一推又被判冲突。
      * - `dirty = true`：合并结果是**没推过**的新内容，必须让同步送上去。
      */
-    suspend fun resolveConflictWith(conflict: ConflictEntity, payload: String) = db.withTransaction {
-        if (conflicts.openFor(conflict.itemId) != conflict) return@withTransaction
-        if (!ConflictMerge.allowsFieldMerge(conflict.kind)) return@withTransaction
-        val prev = items.get(uid, conflict.itemId) ?: run {
-            conflicts.markResolved(conflict.id)
-            return@withTransaction
-        }
-        if (prev.kind != conflict.kind) return@withTransaction
+    suspend fun resolveConflictWith(conflict: ConflictEntity, payload: String, localRev: Int? = null): Boolean = db.withTransaction {
+        val prev = currentConflictRow(conflict, localRev) ?: return@withTransaction false
+        if (!ConflictMerge.allowsFieldMerge(conflict.kind) || conflict.localDeleted || conflict.serverDeleted)
+            return@withTransaction false
         items.upsert(
             prev.copy(
                 rev = conflict.serverRev,
@@ -1149,6 +1322,7 @@ class VaultRepo(
             )
         )
         conflicts.markResolved(conflict.id)
+        true
     }
 
     /* ------------------------- 企划 ------------------------- */
@@ -1249,13 +1423,9 @@ class VaultRepo(
                             SearchHit(r.id, Kind.Relation.wire, title, r.note, proj(r.projectId), r.projectId)
                         r.note.contains(q, true) ->
                             SearchHit(r.id, Kind.Relation.wire, title, clip(r.note, q), proj(r.projectId), r.projectId)
-                        r.fromView.contains(q, true) || r.toView.contains(q, true) ->
-                            SearchHit(
-                                r.id, Kind.Relation.wire, title,
-                                clip(if (r.fromView.contains(q, true)) r.fromView else r.toView, q),
-                                proj(r.projectId), r.projectId,
-                            )
-                        else -> null
+                        else -> r.matchedDetail(q)?.let { detail ->
+                            SearchHit(r.id, Kind.Relation.wire, title, clip(detail, q), proj(r.projectId), r.projectId)
+                        }
                     }
                 }
                 .take(limitPerKind)
@@ -1430,9 +1600,8 @@ class VaultRepo(
     /**
      * 「都留」：本地版本另存成一条新记录，原条目采用服务端版本。
      *
-     * 通用做法 —— 只改 JSON 里的 `id`，再给标题加个「（副本）」后缀，
-     * 其余字段原样保留。这条规则对六种 kind 都成立，不必为每种实体
-     * 写一遍拷贝逻辑，也不会因为将来加了新 kind 就漏掉。
+     * 通用条目更换 ID 并给标题加后缀。关系还要同步更换原话关联的归属，
+     * 不修改阶段、事件或来源；若归属不明则不写副本，冲突保持待处理。
      *
      * 副本走 `dirty = true`、`rev = 0`，下次同步作为全新记录推上去，
      * 服务端会分配 rev=1，和原条目互不相干。
@@ -1440,64 +1609,43 @@ class VaultRepo(
      * 为什么必须「都留」而不是二选一：作者可能上午改了弱点、下午改了
      * 年龄，两台设备各自同步了其中一半。让他二选一，等于逼他放弃另一半。
      */
-    suspend fun keepBothConflicts(conflict: ConflictEntity) = db.withTransaction {
-        if (conflicts.openFor(conflict.itemId) != conflict) return@withTransaction
+    suspend fun keepBothConflicts(conflict: ConflictEntity, localRev: Int? = null): Boolean = db.withTransaction {
+        val prev = currentConflictRow(conflict, localRev) ?: return@withTransaction false
         if (!ConflictMerge.allowsCopy(conflict.kind) || conflict.localDeleted || conflict.serverDeleted)
-            return@withTransaction
-        val obj = runCatching {
-            json.parseToJsonElement(conflict.localPayload) as? JsonObject
-        }.getOrNull() ?: return@withTransaction
-
-        run {
-            val copyId = newId()
-            val map = obj.toMutableMap()
-            map["id"] = JsonPrimitive(copyId)
-
-            /*
-             * 标题加后缀。不加的话列表里会并排出现两条一模一样的记录，
-             * 作者根本分不出哪条是副本，也就失去了「都留」的意义。
-             */
-            val nameKey = when {
-                map["name"] != null -> "name"
-                map["title"] != null -> "title"
-                else -> null
+            return@withTransaction false
+        val obj = runCatching { json.parseToJsonElement(prev.payload) as? JsonObject }.getOrNull()
+            ?: return@withTransaction false
+        val copyId = newId()
+        if (items.get(uid, copyId) != null || conflicts.hasOpen(copyId)) return@withTransaction false
+        val map = obj.toMutableMap()
+        map["id"] = JsonPrimitive(copyId)
+        if (prev.kind == Kind.Relation.wire) {
+            // Validate the whole relation first. Never claim links belonging to another
+            // relation. Edit only self-references so unknown fields and sources survive.
+            val relation = decodeRelation(prev) ?: return@withTransaction false
+            if (relation.id != prev.id || relation.dialogueLinks.any { it.relationId != prev.id })
+                return@withTransaction false
+            if ("dialogueLinks" in obj) {
+                val links = obj["dialogueLinks"] as? JsonArray ?: return@withTransaction false
+                map["dialogueLinks"] = JsonArray(links.map { link ->
+                    if (link !is JsonObject || link["relationId"] != JsonPrimitive(prev.id))
+                        return@withTransaction false
+                    JsonObject(link + ("relationId" to JsonPrimitive(copyId)))
+                })
             }
-            if (nameKey != null) {
-                val base = (map[nameKey] as? JsonPrimitive)?.contentOrNull.orEmpty()
-                if (base.isNotBlank()) map[nameKey] = JsonPrimitive("$base（副本）")
-            }
-
-            items.upsert(
-                ItemEntity(
-                    ownerUid = uid,
-                    id = copyId,
-                    kind = conflict.kind,
-                    rev = 0,
-                    serverSeq = 0,
-                    deleted = false,
-                    payload = JsonObject(map).toString(),
-                    clientUpdatedAt = nowMs(),
-                    updatedAt = nowMs(),
-                    dirty = true,
-                )
-            )
         }
-
-        /* 原条目采用服务端的版本 */
-        val prev = items.get(uid, conflict.itemId)
-        if (prev != null) {
-            items.upsert(
-                prev.copy(
-                    rev = conflict.serverRev,
-                    serverSeq = conflict.serverSeq,
-                    payload = conflict.serverPayload,
-                        deleted = conflict.serverDeleted,
-                    dirty = false,
-                    updatedAt = nowMs(),
-                )
-            )
+        val nameKey = listOf("name", "title").firstOrNull { it in map }
+        if (nameKey != null) {
+            val base = (map[nameKey] as? JsonPrimitive)?.contentOrNull.orEmpty()
+            if (base.isNotBlank()) map[nameKey] = JsonPrimitive("$base（副本）")
         }
+        val ts = nowMs()
+        items.upsert(ItemEntity(ownerUid = uid, id = copyId, kind = conflict.kind,
+            rev = 0, serverSeq = 0, deleted = false, payload = JsonObject(map).toString(),
+            clientUpdatedAt = ts, updatedAt = ts, dirty = true))
+        items.upsert(prev.acceptServer(conflict))
         conflicts.markResolved(conflict.id)
+        true
     }
 
     /* ------------------------- 内部 ------------------------- */
@@ -1578,7 +1726,13 @@ class VaultRepo(
             .onFailure { reportUnreadable(e) }.getOrNull()
 
     private fun decodeRelationView(e: ItemEntity): RelationView? =
-        runCatching { json.decodeFromString(RelationView.serializer(), e.payload).copy(updatedAt = e.clientUpdatedAt) }
+        runCatching {
+            // Old clients could omit createdAt. A fresh nowMs() on every read defeats preview equality.
+            val fields = json.parseToJsonElement(e.payload) as JsonObject
+            val view = json.decodeFromJsonElement(RelationView.serializer(), fields)
+            view.copy(createdAt = if ("createdAt" in fields) view.createdAt else e.clientUpdatedAt,
+                updatedAt = e.clientUpdatedAt)
+        }
             .onFailure { reportUnreadable(e) }.getOrNull()
 
     private fun decodeQuestion(e: ItemEntity): Question? =
@@ -1603,6 +1757,12 @@ class VaultRepo(
  * 也很常见），显示时由界面用 i18n key 兜底。Repo 不碰文案：它没有 Resource，
  * 也不知道用户开关的是白话还是雅言。
  */
+internal fun relationTrashLabel(bond: Relation, people: Map<String, Oc>): String {
+    fun label(id: String) = people[id]?.takeIf { it.projectId == bond.projectId }?.name
+        ?.takeIf { it.isNotBlank() } ?: "#$id"
+    return "${label(bond.fromId)} · ${label(bond.toId)} · #${bond.id.take(8)}"
+}
+
 data class TrashItem(
     val id: String,
     val kind: String,
