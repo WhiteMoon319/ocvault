@@ -76,13 +76,14 @@ internal fun CountryDialog(vm: VaultViewModel, country: WorldEntry, dismiss: () 
     } else if (target != null) {
         var saving by remember { mutableStateOf(false) }
         val failed = com.whitemoon319.ocvault.ui.article.saveFailure()
+        val relations by vm.relations.collectAsStateWithLifecycle()
         TimelineEditDialog(target, axis.eras, cast.values.toList(), axis.events, worlds, { event = null }, { next ->
             saving = true
-            vm.timelineEditor.saveWorkEvent(pid, target, next, null) { ok ->
+            vm.timelineEditor.saveWorkEvent(axis, target, next, null, relations, tables) { ok ->
                 saving = false
                 if (ok) event = null else failed()
             }
-        }, null, saving, tables)
+        }, null, saving, tables, relations.filter { it.projectId == pid })
     } else if (chronicle) {
         ReignDialog(country.title + " · " + tr(R.string.reign_chronicle), { chronicle = false }) {
             val dates = buildList<Pair<Stamp, String>> {

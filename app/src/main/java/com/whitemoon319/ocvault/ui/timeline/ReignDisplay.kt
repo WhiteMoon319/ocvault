@@ -163,3 +163,22 @@ internal fun ReignLookup(eras: List<Era>, tables: List<CountryReigns>, worlds: L
         }
     }
 }
+
+/** Author-only reference. Neither reading an event nor opening this dialog changes casting. */
+@Composable
+internal fun EventDetails(axis: Timeline, people: List<Oc>, id: String, dismiss: () -> Unit) {
+    val event = axis.events.singleOrNull { it.id == id }
+    ReignDialog(event?.title?.ifBlank { null } ?: tr(R.string.ed_untitled), dismiss) {
+        if (event == null) ReignHint(tr(R.string.red_span_stale_hint), true) else {
+            ReignHint(stampText(axis.eras, event.stamp))
+            val actors = remember(people, axis, event) {
+                val cast = people.filter { it.projectId == axis.projectId && it.id in event.actorIds }
+                TimelineMath.castAt(cast, axis, event.stamp).joinToString { it.name }
+            }
+            if (actors.isNotBlank()) Text(actors)
+            if (event.action.isNotBlank()) Text(event.action)
+            if (event.note.isNotBlank()) Text(event.note)
+            remember(axis, event) { DurationIndex(axis).period(event) }?.let { PeriodSummary(axis.eras, it) }
+        }
+    }
+}
