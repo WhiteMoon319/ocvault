@@ -2,6 +2,8 @@ package com.whitemoon319.ocvault.ui.relation
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import com.whitemoon319.ocvault.data.model.Relation
+import com.whitemoon319.ocvault.data.model.RelationDirection
 import com.whitemoon319.ocvault.data.model.RelationTypeStyle
 import com.whitemoon319.ocvault.data.model.defaultRelationColorToken
 import com.whitemoon319.ocvault.data.model.defaultRelationLineStyle
@@ -62,3 +64,12 @@ internal fun relationLineEffect(lineStyle: String): PathEffect? = when (lineStyl
 /** 图例 / 画布共用：取某个类型的最终线型。 */
 internal fun relationLineStyleOf(type: String, styles: Map<String, RelationTypeStyle>): String =
     styles[type]?.lineStyle?.takeIf { it.isNotBlank() } ?: defaultRelationLineStyle(type)
+
+/** Project order for both legends; recover any labels absent from the style map. */
+internal fun legendTypes(relations: List<Relation>, order: Collection<String>): List<Pair<String, RelationDirection>> {
+    val used = linkedMapOf<String, RelationDirection>()
+    for (r in relations) for (name in r.typeList) {
+        if (name.isNotBlank()) used.putIfAbsent(name, r.direction)
+    }
+    return (order + used.keys).distinct().mapNotNull { name -> used[name]?.let { name to it } }
+}

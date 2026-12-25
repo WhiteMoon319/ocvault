@@ -58,14 +58,8 @@ internal fun RelationLegend(
     typeStyles: Map<String, RelationTypeStyle> = emptyMap(),
     modifier: Modifier = Modifier,
 ) {
-    val typeDirections = remember(relations) {
-        buildMap<String, RelationDirection> {
-            relations.forEach { relation ->
-                relation.typeList.forEach { type ->
-                    if (type.isNotBlank()) putIfAbsent(type, relation.direction)
-                }
-            }
-        }.toList()
+    val typeDirections = remember(relations, typeStyles.keys.toList()) {
+        legendTypes(relations, typeStyles.keys)
     }
     if (typeDirections.isEmpty()) return
 

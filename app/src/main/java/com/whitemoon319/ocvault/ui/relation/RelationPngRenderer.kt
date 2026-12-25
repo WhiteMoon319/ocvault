@@ -160,7 +160,7 @@ internal class RelationPngRenderer(private val graph: RelationExport) {
             }
             Edge(stroke, segment, color)
         }
-        val legend = graph.relations.flatMap { it.typeList }.filter { it.isNotBlank() }.distinct()
+        val legend = legendTypes(graph.relations, graph.styles.keys).map { it.first }
         val legendNames = legend.map { meta.fit(it, 220f) }
         val page = relationPage(bounds, graph.filters.isNotBlank(), legendNames.map { 38f + meta.measureText(it) })
         val bitmap = createBitmap(page.pixelWidth, page.pixelHeight)

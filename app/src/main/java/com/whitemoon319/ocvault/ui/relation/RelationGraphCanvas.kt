@@ -72,15 +72,11 @@ internal fun GraphArea(
     selectedId: String?,
     onSelect: (String) -> Unit,
     onGroup: (Pair<String, String>) -> Unit,
-    resetTick: Int,
     /** 已保存的构图（归一化 0..1），key = 角色 id */
     savedPositions: Map<String, List<Float>>,
     /** 松手时把当前构图交上去，归一化后存（VM 侧按 id 合并） */
     onPositions: (Map<String, List<Float>>) -> Unit,
-    /** 「重排」：只清当前企划的构图 */
-    onResetPositions: () -> Unit,
-    /** 换企划等于换一张图，用它触发内存坐标清空 */
-    sessionKey: String,
+    layoutKey: Any,
     /** 规模降级：Compact/List 时只给选中节点的边显示标签（见 relationGraphDensity） */
     graphDensity: RelationGraphDensity = RelationGraphDensity.Full,
     /** 关系类型 → 视觉样式（颜色令牌 / 线型）。缺省时退回内置默认。 */
@@ -92,15 +88,8 @@ internal fun GraphArea(
     var scale by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
     // 用户拖过的位置；没有记录就用算法算的
-    val userPos = remember { mutableStateMapOf<String, Offset>() }
-    /*
-     * 换企划 = 换一张图。
-     *
-     * `userPos` 里存的是**像素**，是上一张图的画布上量出来的；换了企划还留着，
-     * 遇上不同尺寸或不同节点集合就会让画面上多出几个"飘在别处"的点。
-     * 清掉之后，新图要么走 `savedPositions`（摆过的），要么走算法布局。
-     */
-    LaunchedEffect(sessionKey) { userPos.clear() }
+    // A new layout discards pixel offsets, never persisted positions. Re-entry is read-only.
+    val userPos = remember(layoutKey) { mutableStateMapOf<String, Offset>() }
 
     // Canvas 的 draw lambda 不是 @Composable，主题色必须在这里先取出来
     val primary = MaterialTheme.colorScheme.primary
@@ -142,21 +131,6 @@ internal fun GraphArea(
 
     /* 同一对端点的多条关系成组：绘制层做平行偏移，最多画三条、其余折叠成 +N */
     val strokes = remember(relations) { relationStrokes(relations) }
-
-    /*
-     * 「重排」按钮：清掉内存里的拖拽位置**和**存下来的构图。
-     *
-     * resetTick 初值是 0，首次组合也会跑这个 effect —— 所以必须判 > 0。
-     * 少了这个判断，就成了「一进页面把用户存好的构图清空」，比不保存还糟。
-     */
-    LaunchedEffect(resetTick) {
-        if (resetTick > 0) {
-            userPos.clear()
-            /* 不能交空 map 了 —— 合并语义下空 map 等于「什么都没变」。
-               交给 VM 只删当前企划的 key，别的企划的构图留着。 */
-            onResetPositions()
-        }
-    }
 
     BoxWithConstraints(modifier) {
         val w = with(density) { maxWidth.toPx() }
@@ -240,7 +214,7 @@ internal fun GraphArea(
 
         // 点击导出时才复制当前坐标，不让拖动的每一帧都触发顶栏重组。
         val unit = density.density
-        DisposableEffect(exportState, base, unit, nodeH, idKey) {
+        DisposableEffect(exportState, layoutKey, base, unit, nodeH, idKey) {
             exportState.snapshot = {
                 ocs.associate { oc ->
                     val node = userPos[oc.id] ?: base.getValue(oc.id)
@@ -395,7 +369,7 @@ internal fun GraphArea(
                         }
                         .width(NODE_W)
                         .graphicsLayer(alpha = alpha)
-                        .pointerInput(oc.id, base, w, h) {
+                        .pointerInput(layoutKey, oc.id, base, w, h) {
                             detectDragGestures(
                                 /*
                                  * 松手才存。

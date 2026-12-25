@@ -46,6 +46,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -59,11 +62,13 @@ import com.whitemoon319.ocvault.data.model.RelationGraphDensity
 import com.whitemoon319.ocvault.data.model.RelationGraphViewSet
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.TimelineMath
+import com.whitemoon319.ocvault.data.model.BondIndex
 import com.whitemoon319.ocvault.data.model.activeRelationGraphViewId
 import com.whitemoon319.ocvault.data.model.defaultRelationGraphView
 import com.whitemoon319.ocvault.data.model.relationGraphDensity
 import com.whitemoon319.ocvault.data.model.relationNeighborhood
 import com.whitemoon319.ocvault.data.model.relationTypeStyleMap
+import com.whitemoon319.ocvault.data.model.TypeCatalog
 import com.whitemoon319.ocvault.data.model.toNamedView
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.OcAvatar
@@ -99,7 +104,7 @@ fun RelationScreen(
     onCreate: (String, String, String) -> Unit,
     /** 从角色页「看关系图」进来时，直接聚焦该角色（局部图） */
     initialFocusId: String? = null,
-    onGroupPlay: (String) -> Unit = {},
+    onNavigate: (String) -> Unit = {},
 ) {
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val projectId by vm.currentProjectId.collectAsStateWithLifecycle()
@@ -112,6 +117,13 @@ fun RelationScreen(
     val settings by vm.settings.collectAsStateWithLifecycle()
     /* 专题图是独立的 RelationView 记录；默认视图不写库，仍由 Settings 旧字段生成 */
     val relationViews by vm.relationViews.collectAsStateWithLifecycle()
+    val catalog = remember(projectId, settings, relations, relationViews) {
+        TypeCatalog(projectId, settings, relations, relationViews)
+    }
+    var manageTypes by rememberSaveable(projectId) { mutableStateOf(false) }
+    if (manageTypes) androidx.compose.runtime.key(projectId) {
+        RelationTypeManager(catalog, ocs, timeline, vm::applyTypes) { manageTypes = false }
+    }
 
     val relationViewSet = remember(settings.relationGraphViewSets, settings.relationGraphViews, relationViews, projectId) {
         val records = relationViews.filter { it.projectId == projectId }
@@ -137,12 +149,14 @@ fun RelationScreen(
     var newFrom by remember(projectId) { mutableStateOf<String?>(null) }
     var newTo by remember(projectId) { mutableStateOf<String?>(null) }
     var newDirection by remember(projectId) { mutableStateOf(RelationDirection.Directed) }
-    var resetTick by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    var layoutKey by remember(projectId, activeRelationView.id) { mutableStateOf(Any()) }
+    var fabHeightPx by remember { mutableIntStateOf(0) }
 
     val exportState = remember(projectId, activeRelationView.id) { RelationExportState() }
     val exportScope = rememberCoroutineScope()
     var exporting by remember { mutableStateOf(false) }
     val ctx = LocalContext.current
+    val createFailed = com.whitemoon319.ocvault.ui.article.saveFailure()
     val exportDone = tr(R.string.rel_export_done)
     val exportFail = tr(R.string.rel_export_failed)
 
@@ -165,7 +179,9 @@ fun RelationScreen(
     var showStampPicker by remember { mutableStateOf(false) }
     val shownByTime = remember(relations, atStamp, timeline) {
         val st = atStamp ?: return@remember relations
-        relations.filter { TimelineMath.relationActiveAt(timeline.eras, timeline.events, it, st) }
+        val index = BondIndex(timeline)
+        val time = index.key(st) ?: return@remember emptyList()
+        relations.mapNotNull { index.history(it).at(time) }
     }
 
     var worldFilter by remember(projectId) { mutableStateOf(activeRelationView.worldId) }
@@ -287,8 +303,8 @@ fun RelationScreen(
         relationGraphDensity(graphOcs.size, scopedRelations.size)
     }
     /* 类型 → 样式（按企划覆盖 + 内置默认），画布与图例共用 */
-    val typeStyles = remember(settings.relationTypeStyles, projectId, relations) {
-        settings.relationTypeStyleMap(projectId, relations.flatMap { it.typeList })
+    val typeStyles = remember(catalog) {
+        settings.relationTypeStyleMap(projectId, catalog.legendOrder())
     }
 
     /* 用变换后的：关系列表里的名字、定位也该是那一刻的 */
@@ -372,7 +388,6 @@ fun RelationScreen(
      * 两个图标）。content 自己**不消费**这个 bottom —— 列表要一路铺到屏幕底，
      * 玻璃才有东西可透。
      */
-    val barInset = com.whitemoon319.ocvault.ui.components.LocalFloatingBarInset.current
     val barInsetPx = with(LocalDensity.current) {
         barInset.roundToPx()
     }
@@ -401,8 +416,11 @@ fun RelationScreen(
                     ) {
                         Icon(Icons.Outlined.Save, contentDescription = tr(R.string.rel_export))
                     }
-                    IconButton(onClick = { resetTick++ }) {
-                        Icon(Icons.Outlined.CenterFocusStrong, contentDescription = tr(R.string.rel_relayout))
+                    RelayoutButton(enabled = !listMode && graphOcs.isNotEmpty() && !exporting &&
+                        projectId.isNotBlank() && ocs.all { it.projectId == projectId }) {
+                        // Only a click writes. Recreating the canvas cannot replay this operation.
+                        vm.clearRelationGraphPositions(projectId, activeRelationView.id, ocs.mapTo(hashSetOf()) { it.id })
+                        layoutKey = Any()
                     }
                 },
             )
@@ -419,6 +437,7 @@ fun RelationScreen(
              * 永远差那么几像素，两颗胶囊就会一高一低，看着就不齐。
              */
             Column(
+                modifier = Modifier.onSizeChanged { fabHeightPx = it.height },
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
@@ -461,6 +480,7 @@ fun RelationScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        TextButton(tr(R.string.rt_manage), { manageTypes = true }, enabled = projectId.isNotBlank())
                     }
                 }
             } else {
@@ -564,6 +584,12 @@ fun RelationScreen(
                             onDismissRequest = { typeMenu = false },
                         ) {
                             OcDropdownMenuItem(
+                                text = { Text(tr(R.string.rt_manage)) },
+                                onClick = { typeMenu = false; manageTypes = true },
+                                reserveIconSpace = true,
+                            )
+                            OcDropdownMenuItem(
+                                modifier = Modifier.semantics { selected = typeFilter.isEmpty() },
                                 text = { Text(tr(R.string.filter_all)) },
                                 onClick = {
                                     setTypeFilter(emptySet())
@@ -576,12 +602,10 @@ fun RelationScreen(
                                 },
                                 reserveIconSpace = true,
                             )
-                            relationTypeOptions(
-                                settings.relTypes,
-                                relations.flatMap { it.typeList },
-                            ).forEach { t ->
+                            catalog.options(typeFilter, filtering = true).forEach { t ->
                                 OcDropdownMenuItem(
-                                    text = { Text(t) },
+                                    modifier = Modifier.semantics { selected = t in typeFilter },
+                                    text = { Text(if (t in catalog.archived) tr(R.string.rt_archived, t) else t) },
                                     onClick = {
                                         setTypeFilter(toggleRelationTypeFilter(typeFilter, t))
                                     },
@@ -692,7 +716,7 @@ fun RelationScreen(
                 )
                 Spacer(Modifier.height(Spacing.tight))
                 RelationLegend(
-                    relations = relations,
+                    relations = shownByWorld,
                     selectedTypes = typeFilter,
                     onToggleType = { type ->
                         setTypeFilter(toggleRelationTypeFilter(typeFilter, type))
@@ -745,7 +769,10 @@ fun RelationScreen(
                     } else {
                         LazyColumn(
                             modifier = Modifier.fillMaxWidth().weight(1f),
-                            contentPadding = PaddingValues(horizontal = Spacing.lg, vertical = Spacing.snug),
+                            contentPadding = PaddingValues(
+                                start = Spacing.lg, end = Spacing.lg, top = Spacing.snug,
+                                bottom = relationListTail(barInset, with(LocalDensity.current) { fabHeightPx.toDp() }),
+                            ),
                             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
                         ) {
                             items(shown, key = { it.id }) { rel ->
@@ -755,6 +782,9 @@ fun RelationScreen(
                                     to = ocById[rel.toId],
                                     onClick = { onOpen(rel.id) },
                                 )
+                                TextButton(tr(R.string.bond_log), {
+                                    onNavigate(pairRoute(projectId, rel.fromId, rel.toId, atStamp))
+                                })
                             }
                         }
                     }
@@ -783,13 +813,9 @@ fun RelationScreen(
                     selectedId = selectedId,
                     onSelect = { selectedId = if (selectedId == it) null else it },
                     onGroup = { edgePair = it },
-                    resetTick = resetTick,
+                    layoutKey = layoutKey,
                     savedPositions = savedRelationPositions,
-                    onPositions = { vm.saveRelationGraphPositions(projectId, it) },
-                    onResetPositions = {
-                        vm.clearRelationGraphPositions(projectId, ocs.map { it.id }.toSet())
-                    },
-                    sessionKey = "${settings.currentProjectId}:${relationViewSet.activeViewId}",
+                    onPositions = { vm.saveRelationGraphPositions(projectId, activeRelationView.id, it) },
                     graphDensity = density,
                     typeStyles = typeStyles,
                     exportState = exportState,
@@ -809,12 +835,21 @@ fun RelationScreen(
          * 触发胶囊已经挪进 Scaffold 的 FAB 槽（见上），和「连之」竖排对齐。
          * 这里只剩抽屉本身。
          */
+        androidx.activity.compose.BackHandler(enabled = sheetOpen || group != null) {
+            edgePair = null
+            sheetOpen = false
+        }
         RelationSheet(
             visible = sheetOpen || group != null,
             onGroupPlay = { pair ->
                 edgePair = null
                 sheetOpen = false
-                onGroupPlay(com.whitemoon319.ocvault.ui.roleplay.groupRoute(projectId, members = pair, date = atStamp))
+                onNavigate(com.whitemoon319.ocvault.ui.roleplay.groupRoute(projectId, members = pair, date = atStamp))
+            },
+            onChronicle = { rel ->
+                sheetOpen = false
+                edgePair = null
+                onNavigate(pairRoute(projectId, rel.fromId, rel.toId, atStamp))
             },
             relations = group?.relations ?: shown,
             ocById = ocById,
@@ -1016,7 +1051,9 @@ fun RelationScreen(
                             val a = pickedA ?: return@TextButton
                             val b = pickedB ?: return@TextButton
                             showCreate = false
-                            vm.createRelation(a, b, newDirection) { id -> onCreate(a, b, id) }
+                            vm.createRelation(a, b, newDirection) { id ->
+                                if (id != null) onCreate(a, b, id) else createFailed()
+                            }
                             newFrom = null
                             newTo = null
                             newDirection = RelationDirection.Directed
@@ -1136,3 +1173,13 @@ fun RelationScreen(
     }
 }
 
+@Composable
+internal fun RelayoutButton(enabled: Boolean, onClick: () -> Unit) {
+    IconButton(enabled = enabled, onClick = onClick) {
+        Icon(Icons.Outlined.CenterFocusStrong, contentDescription = tr(R.string.rel_relayout))
+    }
+}
+
+// Scaffold positions the FAB 16dp above its bottom inset. The list itself runs under the bar.
+internal fun relationListTail(bar: androidx.compose.ui.unit.Dp, fab: androidx.compose.ui.unit.Dp) =
+    bar + fab + 16.dp + Spacing.snug

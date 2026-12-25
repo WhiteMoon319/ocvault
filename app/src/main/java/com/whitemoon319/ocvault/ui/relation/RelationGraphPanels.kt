@@ -181,6 +181,7 @@ internal fun RelationScopeButton(
 @Composable
 internal fun RelationSheet(
     onGroupPlay: (List<String>) -> Unit,
+    onChronicle: (Relation) -> Unit,
     visible: Boolean,
     relations: List<Relation>,
     ocById: Map<String, Oc>,
@@ -256,7 +257,7 @@ internal fun RelationSheet(
                         IconButton(onClick = onDismiss) {
                             Icon(
                                 Icons.Outlined.ExpandMore,
-                                contentDescription = null,
+                                contentDescription = tr(R.string.rel_collapse_list),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -295,6 +296,7 @@ internal fun RelationSheet(
                                     to = ocById[rel.toId],
                                     onClick = { onOpen(rel.id) },
                                 )
+                                TextButton(tr(R.string.bond_log), { onChronicle(rel) })
                             }
                         }
                     }
