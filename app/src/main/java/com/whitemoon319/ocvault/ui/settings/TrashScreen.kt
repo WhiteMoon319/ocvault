@@ -74,6 +74,7 @@ fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
     var restoring by remember { mutableStateOf<TrashItem?>(null) }
     val scope = rememberCoroutineScope()
     restoring?.let { row ->
+        val relation = row.kind == Kind.Relation.wire
         val note = row.kind == Kind.WorldNote.wire
         val file = row.kind == Kind.WorldFile.wire
         val world = row.kind == Kind.World.wire
@@ -98,6 +99,9 @@ fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
                     }
                     if (row.kind == Kind.GroupRoom.wire) {
                         Text(if (failed) tr(R.string.rp_restore_failed) else tr(R.string.gp_restore, row.title, row.turnIds.size))
+                    } else if (relation) {
+                        Text(row.title)
+                        Text(tr(if (failed) R.string.trash_relation_failed else R.string.trash_relation_hint))
                     } else if (note) {
                         Text(row.title)
                         Text(tr(if (failed) R.string.hub_note_restore_fail else R.string.hub_note_restore))
@@ -123,6 +127,7 @@ fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
                         failed = !runCatching {
                             when {
                                 row.kind == Kind.GroupRoom.wire -> vm.groups.restore(row)
+                                relation -> vm.restoreTrashedRelation(row)
                                 note -> vm.restoreWorldNote(row)
                                 file -> vm.worldFiles.restore(row)
                                 world -> vm.restoreWorld(row, asRoot)
@@ -191,7 +196,9 @@ fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
             }
             items(rows, key = { it.id }) { row ->
                 TrashRow(row = row, onRestore = {
-                    if (row.kind == Kind.GroupRoom.wire || row.kind == Kind.WorldNote.wire || row.kind == Kind.WorldFile.wire || row.kind == Kind.World.wire || row.kind == Kind.RoleplaySession.wire || row.kind == Kind.RoleplayTurn.wire)
+                    if (row.kind == Kind.Relation.wire || row.kind == Kind.GroupRoom.wire ||
+                        row.kind == Kind.WorldNote.wire || row.kind == Kind.WorldFile.wire ||
+                        row.kind == Kind.World.wire || row.kind == Kind.RoleplaySession.wire || row.kind == Kind.RoleplayTurn.wire)
                         restoring = row else vm.restoreFromTrash(row.id)
                 })
                 ListItemDivider()
@@ -231,7 +238,7 @@ private fun TrashRow(row: TrashItem, onRestore: () -> Unit) {
                     text = row.subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = if (row.kind == Kind.Relation.wire) Int.MAX_VALUE else 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

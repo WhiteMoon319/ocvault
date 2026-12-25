@@ -680,12 +680,14 @@ fun SettingsScreen(
      * Flow 会推新的列表进来，对话框自己就少一条，不需要手动刷新。
      */
     if (showConflicts) {
+        val rejected = tr(R.string.conf_not_applied)
+        val onRejected = { android.widget.Toast.makeText(ctx, rejected, android.widget.Toast.LENGTH_LONG).show() }
         ConflictDialog(
             conflicts = conflicts,
-            onKeepLocal = { vm.resolveConflict(it, true) },
-            onKeepServer = { vm.resolveConflict(it, false) },
-            onKeepBoth = { vm.keepBoth(it) },
-            onMerge = { c, payload -> vm.resolveConflictWith(c, payload) },
+            onKeepLocal = { vm.resolveConflict(it, true, onRejected) },
+            onKeepServer = { vm.resolveConflict(it, false, onRejected) },
+            onKeepBoth = { vm.keepBoth(it, onRejected) },
+            onMerge = { c, payload -> vm.resolveConflictWith(c, payload, onRejected) },
             onDismiss = { showConflicts = false },
         )
     }

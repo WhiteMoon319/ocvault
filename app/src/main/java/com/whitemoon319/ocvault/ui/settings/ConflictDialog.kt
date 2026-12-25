@@ -36,7 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.whitemoon319.ocvault.data.db.ConflictEntity
+import com.whitemoon319.ocvault.data.db.ConflictPreview
 import com.whitemoon319.ocvault.data.sync.ConflictMerge
 import com.whitemoon319.ocvault.data.sync.PayloadDiff
 import com.whitemoon319.ocvault.ui.components.DiffLineRow
@@ -58,11 +58,11 @@ import com.whitemoon319.ocvault.ui.components.foldContext
  */
 @Composable
 fun ConflictDialog(
-    conflicts: List<ConflictEntity>,
-    onKeepLocal: (ConflictEntity) -> Unit,
-    onKeepServer: (ConflictEntity) -> Unit,
-    onKeepBoth: (ConflictEntity) -> Unit,
-    onMerge: (ConflictEntity, String) -> Unit,
+    conflicts: List<ConflictPreview>,
+    onKeepLocal: (ConflictPreview) -> Unit,
+    onKeepServer: (ConflictPreview) -> Unit,
+    onKeepBoth: (ConflictPreview) -> Unit,
+    onMerge: (ConflictPreview, String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     OpaqueTheme {
@@ -81,8 +81,8 @@ fun ConflictDialog(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(Spacing.sectionGap),
                     ) {
-                        conflicts.forEachIndexed { i, c ->
-                            ConflictBlock(c, onKeepLocal, onKeepServer, onKeepBoth, onMerge)
+                        conflicts.forEachIndexed { i, preview ->
+                            ConflictBlock(preview, onKeepLocal, onKeepServer, onKeepBoth, onMerge)
                             if (i != conflicts.lastIndex) HorizontalDivider()
                         }
                     }
@@ -97,12 +97,13 @@ fun ConflictDialog(
 
 @Composable
 private fun ConflictBlock(
-    c: ConflictEntity,
-    onKeepLocal: (ConflictEntity) -> Unit,
-    onKeepServer: (ConflictEntity) -> Unit,
-    onKeepBoth: (ConflictEntity) -> Unit,
-    onMerge: (ConflictEntity, String) -> Unit,
+    preview: ConflictPreview,
+    onKeepLocal: (ConflictPreview) -> Unit,
+    onKeepServer: (ConflictPreview) -> Unit,
+    onKeepBoth: (ConflictPreview) -> Unit,
+    onMerge: (ConflictPreview, String) -> Unit,
 ) {
+    val c = preview.snapshot
     val rows = remember(c) { PayloadDiff.diff(c.localPayload, c.serverPayload) }
     val title = remember(c) { PayloadDiff.displayName(c.serverPayload) }
     val shown = remember(c) { foldContext(rows) }
@@ -163,15 +164,15 @@ private fun ConflictBlock(
         if (c.localDeleted) Text(tr(R.string.conf_deleted_local))
         if (c.serverDeleted) Text(tr(R.string.conf_deleted_remote))
         if (!c.localDeleted && !c.serverDeleted && choices.isNotEmpty()) {
-            MergePicks(c, choices, onMerge)
+            MergePicks(preview, choices, onMerge)
         }
 
         Actions {
             val copy = remember(c) { c.groupRecovery() != null }
-            ActionButton(tr(if (copy) R.string.gp_keep_reply else R.string.conf_keep_local)) { onKeepLocal(c) }
-            ActionButton(tr(R.string.conf_keep_server)) { onKeepServer(c) }
+            ActionButton(tr(if (copy) R.string.gp_keep_reply else R.string.conf_keep_local)) { onKeepLocal(preview) }
+            ActionButton(tr(R.string.conf_keep_server)) { onKeepServer(preview) }
             if (!c.localDeleted && !c.serverDeleted && ConflictMerge.allowsCopy(c.kind))
-                ActionButton(tr(R.string.conf_keep_both)) { onKeepBoth(c) }
+                ActionButton(tr(R.string.conf_keep_both)) { onKeepBoth(preview) }
         }
     }
 }
@@ -226,12 +227,13 @@ private fun kindLabel(kind: String): String = when (kind) {
  */
 @Composable
 private fun MergePicks(
-    c: ConflictEntity,
+    preview: ConflictPreview,
     choices: List<ConflictMerge.FieldChoice>,
-    onMerge: (ConflictEntity, String) -> Unit,
+    onMerge: (ConflictPreview, String) -> Unit,
 ) {
+    val c = preview.snapshot
     /* key → 是否取本地值 */
-    var picks by remember(c) { mutableStateOf(emptySet<String>()) }
+    var picks by remember(preview) { mutableStateOf(emptySet<String>()) }
 
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
         Text(
@@ -279,7 +281,7 @@ private fun MergePicks(
                 )
             }
         }
-        TextButton(tr(R.string.conf_merge_apply), onClick = { onMerge(c, ConflictMerge.merge(c.localPayload, c.serverPayload, picks)) },)
+        TextButton(tr(R.string.conf_merge_apply), onClick = { onMerge(preview, ConflictMerge.merge(c.localPayload, c.serverPayload, picks)) },)
     }
 }
 
