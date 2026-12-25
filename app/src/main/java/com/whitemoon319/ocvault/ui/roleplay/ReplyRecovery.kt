@@ -17,7 +17,7 @@ import java.security.MessageDigest
 private data class PendingMemory(val fingerprint: String, val proposal: MemoryProposal)
 
 internal fun RoleplayTurn.fingerprint() =
-    MessageDigest.getInstance("SHA-256").digest(Json.encodeToString(this).toByteArray()).joinToString(",")
+    MessageDigest.getInstance("SHA-256").digest(Json.encodeToString(asDialogue()).toByteArray()).joinToString(",")
 
 @Serializable
 internal data class SavedReply(

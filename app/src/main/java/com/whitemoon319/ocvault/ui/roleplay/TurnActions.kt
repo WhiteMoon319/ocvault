@@ -32,6 +32,8 @@ internal fun TurnActions(
     val context = LocalContext.current
     val copyFailed = tr(R.string.rp_copy_failed)
     val copied = tr(R.string.rp_copied)
+    val staleMessage = tr(R.string.rp_stale)
+    val starHint = tr(R.string.dq_favorite_hint)
     val scope = rememberCoroutineScope()
     var expanded by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Transcript?>(null) }
@@ -57,6 +59,16 @@ internal fun TurnActions(
             if (displayedReply.isNotBlank())
                 OcDropdownMenuItem({ Text(tr(R.string.rp_copy_reply)) }, { copy(displayedReply) })
             if (!chat.archived) {
+                if (turn.usableBy(chat.session)) OcDropdownMenuItem(
+                    { Text(tr(if (turn.favorite) R.string.gp_unstar else R.string.dq_star)) }, {
+                        expanded = false
+                        saving = true
+                        scope.launch {
+                            val ok = runCatching { store.favorite(chat, turn) }.getOrDefault(false)
+                            saving = false
+                            if (!ok || !turn.favorite) Toast.makeText(context, if (ok) starHint else staleMessage, Toast.LENGTH_SHORT).show()
+                        }
+                    }, enabled = editable)
                 if (turn.usableBy(chat.session)) OcDropdownMenuItem({ Text(tr(R.string.rp_pin)) },
                     { expanded = false; onPin(turn.excerpt(user, name, limit = 300)) }, enabled = editable)
                 OcDropdownMenuItem({ Text(tr(R.string.rp_reuse)) },

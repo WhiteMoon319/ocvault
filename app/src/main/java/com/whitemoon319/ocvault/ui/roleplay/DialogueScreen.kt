@@ -266,7 +266,11 @@ private fun History(
     reviewing: String?, onReview: (String) -> Unit,
 ) {
     val scroll = rememberLazyListState()
-    val turns = chat.turns
+    var stars by rememberSaveable(chat.session.id) { mutableStateOf(false) }
+    val turns = remember(chat, stars) {
+        if (!stars) chat.turns else chat.turns.filter { it.favorite && it.usableBy(chat.session) }
+    }
+    LaunchedEffect(live?.busy) { if (live?.busy == true) stars = false }
     val name = chat.session.persona.name.ifBlank { tr(R.string.label_untitled) }
     var follow by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(scroll) {
@@ -275,81 +279,89 @@ private fun History(
         }
     }
     val viewport by remember { derivedStateOf { scroll.layoutInfo.viewportEndOffset } }
-    LaunchedEffect(turns.lastOrNull(), live?.text, viewport, follow) {
+    LaunchedEffect(stars, turns.lastOrNull(), live?.text, viewport, follow) {
         if (turns.isNotEmpty() && follow && !scroll.isScrollInProgress) {
             scroll.scrollToItem(turns.size + 1)
         }
     }
-    Box(modifier.fillMaxWidth()) {
-        LazyColumn(Modifier.fillMaxSize(), state = scroll,
-            contentPadding = PaddingValues(horizontal = Spacing.listHorizontal, vertical = Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sectionGap)) {
-            item("opening") {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    val scene = chat.session.persona.scene
-                    if (scene.isNotBlank()) Text(scene, style = MaterialTheme.typography.bodyMedium)
-                    if (turns.isEmpty()) Hint(tr(R.string.rp_empty))
-                }
+    Column(modifier.fillMaxWidth()) {
+        if (stars || remember(chat.turns) { chat.turns.any { it.favorite } }) {
+            FavoriteFilter(stars, !busy) {
+                stars = !stars
+                follow = true
             }
-            items(turns, key = { "turn-${it.id}" }) { turn ->
-                val writing = live?.busy == true && live.turnId == turn.id
-                val checkpoint = remember(turn, writing) {
-                    if (writing) null else controller.checkpoint(turn)
-                }
-                val reply = if (writing) live.text else checkpoint?.text ?: turn.reply
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    val user = chat.session.identity.contact?.name ?: tr(R.string.rp_you)
-                    Bubble(user, turn.input, true) {
-                        if (!writing) TurnActions(chat, turn, reply, name, user, store, busy, canReuse, reuse, onPin)
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(Modifier.fillMaxSize(), state = scroll,
+                contentPadding = PaddingValues(horizontal = Spacing.listHorizontal, vertical = Spacing.md),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sectionGap)) {
+                item("opening") {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        val scene = chat.session.persona.scene
+                        if (scene.isNotBlank()) Text(scene, style = MaterialTheme.typography.bodyMedium)
+                        if (turns.isEmpty()) Hint(tr(if (stars) R.string.dq_none else R.string.rp_empty))
                     }
-                    if (reply.isNotEmpty()) Bubble(name, reply, false)
-                    if (live?.turnId == turn.id) {
-                        live.matches?.let { Hint(tr(R.string.rp_tools_matches, it)) }
-                        live.lookups.forEach { (kind, count) ->
-                            Hint(tr(R.string.rp_lookup_matches, sliceToolName(kind), count))
+                }
+                items(turns, key = { "turn-${it.id}" }) { turn ->
+                    val writing = live?.busy == true && live.turnId == turn.id
+                    val checkpoint = remember(turn, writing) {
+                        if (writing) null else controller.checkpoint(turn)
+                    }
+                    val reply = if (writing) live.text else checkpoint?.text ?: turn.reply
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        val user = chat.session.identity.contact?.name ?: tr(R.string.rp_you)
+                        Bubble(if (turn.favorite) "$user ★" else user, turn.input, true) {
+                            if (!writing) TurnActions(chat, turn, reply, name, user, store, busy, canReuse, reuse, onPin)
+                        }
+                        if (reply.isNotEmpty()) Bubble(name, reply, false)
+                        if (live?.turnId == turn.id) {
+                            live.matches?.let { Hint(tr(R.string.rp_tools_matches, it)) }
+                            live.lookups.forEach { (kind, count) ->
+                                Hint(tr(R.string.rp_lookup_matches, sliceToolName(kind), count))
+                            }
+                        }
+                        if (writing) Hint(tr(R.string.rp_writing))
+                        else if (checkpoint != null && !chat.archived) {
+                            val scope = rememberCoroutineScope()
+                            var failed by remember(turn) { mutableStateOf(false) }
+                            var saving by remember(turn) { mutableStateOf(false) }
+                            val matches = remember(checkpoint, chat.session) { checkpoint.matches(chat.session) }
+                            Hint(tr(when {
+                                !matches -> R.string.rp_recovery_changed
+                                failed -> R.string.rp_stale
+                                checkpoint.state == TurnState.Complete -> R.string.rp_unsaved_full
+                                else -> R.string.rp_unsaved_partial
+                            }))
+                            OcTextButtonEx(tr(R.string.rp_save_reply), {
+                                saving = true
+                                scope.launch {
+                                    failed = !runCatching { controller.restoreReply(chat, turn) }.getOrDefault(false)
+                                    saving = false
+                                }
+                            }, enabled = matches && !saving && !busy && !chat.blocked)
+                        }
+                        else if (turn.state != TurnState.Complete) {
+                            Hint(tr(when (turn.state) {
+                                TurnState.Truncated -> R.string.rp_cut
+                                TurnState.Stopped -> R.string.rp_stopped
+                                TurnState.Failed -> R.string.rp_failed
+                                else -> R.string.rp_incomplete
+                            }))
+                            if (canReuse && !busy && !chat.readOnly && turn.input.length <= RoleplayPrompt.MAX_INPUT)
+                                OcTextButtonEx(tr(R.string.rp_reuse), { reuse(turn.input) })
+                        } else if (!chat.archived && turn.usableBy(chat.session)) {
+                            ProposalReview(chat, turn, controller, busy, reviewing, onReview)
                         }
                     }
-                    if (writing) Hint(tr(R.string.rp_writing))
-                    else if (checkpoint != null && !chat.archived) {
-                        val scope = rememberCoroutineScope()
-                        var failed by remember(turn) { mutableStateOf(false) }
-                        var saving by remember(turn) { mutableStateOf(false) }
-                        val matches = remember(checkpoint, chat.session) { checkpoint.matches(chat.session) }
-                        Hint(tr(when {
-                            !matches -> R.string.rp_recovery_changed
-                            failed -> R.string.rp_stale
-                            checkpoint.state == TurnState.Complete -> R.string.rp_unsaved_full
-                            else -> R.string.rp_unsaved_partial
-                        }))
-                        OcTextButtonEx(tr(R.string.rp_save_reply), {
-                            saving = true
-                            scope.launch {
-                                failed = !runCatching { controller.restoreReply(chat, turn) }.getOrDefault(false)
-                                saving = false
-                            }
-                        }, enabled = matches && !saving && !busy && !chat.blocked)
-                    }
-                    else if (turn.state != TurnState.Complete) {
-                        Hint(tr(when (turn.state) {
-                            TurnState.Truncated -> R.string.rp_cut
-                            TurnState.Stopped -> R.string.rp_stopped
-                            TurnState.Failed -> R.string.rp_failed
-                            else -> R.string.rp_incomplete
-                        }))
-                        if (canReuse && !busy && !chat.readOnly && turn.input.length <= RoleplayPrompt.MAX_INPUT)
-                            OcTextButtonEx(tr(R.string.rp_reuse), { reuse(turn.input) })
-                    } else if (!chat.archived && turn.usableBy(chat.session)) {
-                        ProposalReview(chat, turn, controller, busy, reviewing, onReview)
-                    }
                 }
+                // A trailing item lets even a multi-screen reply scroll all the way to its end.
+                item("end") { Spacer(Modifier.height(Spacing.xs)) }
             }
-            // A trailing item lets even a multi-screen reply scroll all the way to its end.
-            item("end") { Spacer(Modifier.height(Spacing.xs)) }
-        }
-        if (!follow && scroll.canScrollForward) {
-            Button(onClick = {
-                follow = true
-            }, modifier = Modifier.align(Alignment.BottomCenter).padding(Spacing.sm)) { Text(tr(R.string.rp_jump)) }
+            if (!follow && scroll.canScrollForward) {
+                Button(onClick = {
+                    follow = true
+                }, modifier = Modifier.align(Alignment.BottomCenter).padding(Spacing.sm)) { Text(tr(R.string.rp_jump)) }
+            }
         }
     }
 }
@@ -381,4 +393,10 @@ internal fun InputLimitHint(input: String, rejected: Boolean) {
         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
     else if (input.length >= RoleplayPrompt.MAX_INPUT * 9 / 10)
         Hint(tr(R.string.rp_count, input.length, RoleplayPrompt.MAX_INPUT))
+}
+
+@Composable
+internal fun FavoriteFilter(selected: Boolean, enabled: Boolean, toggle: () -> Unit) {
+    OcFilterChip(selected, toggle, { Text(tr(R.string.gp_favorites)) },
+        Modifier.padding(horizontal = Spacing.listHorizontal), enabled = enabled)
 }
