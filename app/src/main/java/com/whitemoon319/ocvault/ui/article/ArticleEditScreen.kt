@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.horizontalScroll
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.data.model.Article
@@ -668,11 +669,15 @@ fun ArticleEditScreen(
             },
         )
     }
-    if (confirmDelete) {
+    if (confirmDelete) OpaqueTheme {
         OcDialog(
             onDismissRequest = { if (!editorDialogs.saving.value) confirmDelete = false },
             title = { Text(tr(R.string.art_delete)) },
-            text = { Text(tr(R.string.art_delete_confirm)) },
+            text = {
+                val label = listOf(a.book, a.title.ifBlank { tr(R.string.ed_untitled) }, "#${a.id.take(8)}")
+                    .filter(String::isNotBlank).joinToString(" · ")
+                Text(tr(R.string.art_delete_confirm, label), Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()))
+            },
             confirmButton = {
                 OcTextButtonEx(tr(R.string.art_delete), enabled = !editorDialogs.saving.value, onClick = {
                     editorDialogs.saving.value = true
@@ -728,13 +733,18 @@ fun ArticleEditScreen(
             if (a.eventId != null && moment == null) emptyList()
             else timeline.worldsAt(worlds.filter { it.id in a.linkedWorldIds }, moment?.let { SliceAnchor(it) })
         }
+        val resolved = mentions.resolve(a).copy(stamp = moment)
         CastDialog(
-            article = mentions.resolve(a).copy(stamp = moment),
+            article = resolved,
             ocs = cast,
             worlds = places,
             eras = timeline.eras,
             onOpenOc = onOpenOc,
             backlinks = {
+                com.whitemoon319.ocvault.ui.relation.ChapterBonds(vm, resolved, timeline, cast) {
+                    showCast = false
+                    onHub(it)
+                }
                 com.whitemoon319.ocvault.ui.world.WorldBacklinks(vm, a.id, moment, a.linkedWorldIds) {
                     showCast = false
                     onHub(it)

@@ -1032,6 +1032,9 @@ fun OcEditScreen(
              *
              * 放在文章后面 —— 文章那块更长，关系通常只有三五条，扫一眼就看完了。
              */
+            item(key = "pair-chronicle") {
+                com.whitemoon319.ocvault.ui.relation.PickPeer(oc, allOcs, atStamp, onHub)
+            }
             if (myRelations.isNotEmpty()) {
                 item {
                     Spacer(Modifier.height(Spacing.xl))

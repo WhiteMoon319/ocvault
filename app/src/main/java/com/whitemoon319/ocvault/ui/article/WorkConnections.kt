@@ -235,13 +235,14 @@ internal fun WorkConnections(
         val failed = saveFailure()
         val worlds by vm.worlds.collectAsStateWithLifecycle()
         val tables by vm.countryReigns.collectAsStateWithLifecycle()
+        val relations by vm.relations.collectAsStateWithLifecycle()
         TimelineEditDialog(initial, timeline.eras, people, timeline.events, worlds.filter { it.projectId == timeline.projectId },
-            tables = tables,
+            tables = tables, relations = relations.filter { it.projectId == timeline.projectId },
             onDismiss = { if (!dialogs.saving.value) eventDraft = null }, onSave = { event ->
                 if (!dialogs.saving.value) {
                     dialogs.saving.value = true
-                    vm.timelineEditor.saveWorkEvent(timeline.projectId, initial.takeUnless { creating },
-                        event, work?.id?.takeIf { creating }) { ok ->
+                    vm.timelineEditor.saveWorkEvent(timeline, initial.takeUnless { creating },
+                        event, work?.id?.takeIf { creating }, relations, tables) { ok ->
                         dialogs.saving.value = false
                         if (ok) {
                             timeView = false
