@@ -269,7 +269,9 @@ private fun LazyListScope.profile(archive: CharacterArchive, slice: CharacterSli
     val fields = slice.fields.filter { it.value.isNotBlank() }
     section(R.string.slice_profile, fields) { Entry(it.name, it.value) }
     section(R.string.slice_relations, slice.relations) {
-        Entry(listOf(it.name, it.types.joinToString(" · ")).filter(String::isNotBlank).joinToString(" · "), it.view)
+        val address = if (it.address.isBlank()) "" else tr(R.string.bond_as, it.address)
+        Entry(listOf(it.name, it.types.joinToString(" · ")).filter(String::isNotBlank).joinToString(" · "),
+            listOf(address, it.view).filter(String::isNotBlank).joinToString("\n"))
     }
     section(R.string.slice_world, slice.worlds) { world ->
         Entry(world.title, world.content)

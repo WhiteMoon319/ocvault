@@ -14,7 +14,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.Alignment
 import androidx.core.content.edit
 import com.whitemoon319.ocvault.ui.theme.Spacing
-import com.whitemoon319.ocvault.ui.timeline.ReignDialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.*
@@ -30,11 +29,12 @@ import com.whitemoon319.ocvault.ui.timeline.StampField
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-internal fun groupRoute(pid: String, event: String? = null, members: List<String> = emptyList(), date: Stamp? = null) =
-    "groups/${Uri.encode(pid)}?event=${Uri.encode(event.orEmpty())}&members=${Uri.encode(Json.encodeToString(members))}&date=${Uri.encode(encodeStamp(date))}"
+internal fun groupRoute(pid: String, event: String? = null, members: List<String> = emptyList(),
+    date: Stamp? = null, before: Boolean = event != null) =
+    "groups/${Uri.encode(pid)}?event=${Uri.encode(event.orEmpty())}&members=${Uri.encode(Json.encodeToString(members))}&date=${Uri.encode(encodeStamp(date))}&before=$before"
 
 @Composable
-internal fun GroupScreen(vm: VaultViewModel, pid: String, eventId: String?, seed: String?, date: String?, back: () -> Unit) {
+internal fun GroupScreen(vm: VaultViewModel, pid: String, eventId: String?, seed: String?, date: String?, initialBefore: Boolean, back: () -> Unit) {
     val current by vm.currentProjectId.collectAsStateWithLifecycle()
     val axis by vm.timeline.collectAsStateWithLifecycle()
     val people by vm.ocs.collectAsStateWithLifecycle()
@@ -80,7 +80,7 @@ internal fun GroupScreen(vm: VaultViewModel, pid: String, eventId: String?, seed
                 creating -> GroupCasting(vm, axis, people.filter { it.projectId == pid },
                     event.takeIf { useSeed }, preset ?: GroupPreset("", if (useSeed) event?.actorIds ?: ids else emptyList()),
                     if (useSeed && date != null) runCatching { decodeStamp(date) }.getOrNull() else null,
-                    presets, castingExit, ::close,
+                    presets, useSeed && (initialBefore || event != null), castingExit, ::close,
                     { saved -> store(listOf(saved) + presets.filterNot { it.title == saved.title }) },
                     { created -> roomId = created; creating = false; useSeed = false })
                 id != null -> key(id) {
@@ -121,22 +121,13 @@ internal fun GroupScreen(vm: VaultViewModel, pid: String, eventId: String?, seed
 
 @Composable
 private fun GroupCasting(vm: VaultViewModel, axis: Timeline, people: List<Oc>, event: TimelineEvent?,
-    preset: GroupPreset, date: Stamp?, presets: List<GroupPreset>,
+    preset: GroupPreset, date: Stamp?, presets: List<GroupPreset>, initialBefore: Boolean,
     exit: MutableState<(() -> Unit)?>, close: () -> Unit, savePreset: (GroupPreset) -> Unit, created: (String) -> Unit) {
     val worlds by vm.worlds.collectAsStateWithLifecycle()
     var detail by rememberSaveable { mutableStateOf<String?>(null) }
     val display = com.whitemoon319.ocvault.ui.timeline.rememberReignDisplay(vm, axis, worlds, false, {}) { detail = it.id }
     detail?.let { id ->
-        val item = axis.events.find { it.id == id }
-        ReignDialog(item?.title?.ifBlank { null } ?: tr(R.string.ed_untitled), { detail = null }) {
-            if (item == null) Hint(tr(R.string.gp_changed)) else {
-                Hint(stampText(axis.eras, item.stamp))
-                val actors = people.filter { it.id in item.actorIds }.joinToString { it.name }
-                if (actors.isNotBlank()) Text(actors)
-                if (item.action.isNotBlank()) Text(item.action)
-                if (item.note.isNotBlank()) Text(item.note)
-            }
-        }
+        com.whitemoon319.ocvault.ui.timeline.EventDetails(axis, people, id) { detail = null }
     }
     val pid = axis.projectId
     val narrator = tr(R.string.gp_narrator)
@@ -145,7 +136,7 @@ private fun GroupCasting(vm: VaultViewModel, axis: Timeline, people: List<Oc>, e
     var scene by rememberSaveable { mutableStateOf(preset.scene) }
     var selected by formValue { preset.ids.distinct() }
     var stamp by formValue { event?.stamp ?: date }
-    var before by rememberSaveable { mutableStateOf(event != null) }
+    var before by rememberSaveable { mutableStateOf(initialBefore) }
     var author by rememberSaveable { mutableStateOf(narrator) }
     var play by rememberSaveable { mutableStateOf<String?>(null) }
     var late by formValue { emptySet<String>() }
@@ -186,7 +177,7 @@ private fun GroupCasting(vm: VaultViewModel, axis: Timeline, people: List<Oc>, e
         }
     }
     val dirty = (!stored && (title != initialTitle || scene != preset.scene || selected != preset.ids.distinct())) ||
-        stamp != (event?.stamp ?: date) || before != (event != null) || author != narrator ||
+        stamp != (event?.stamp ?: date) || before != initialBefore || author != narrator ||
         play != null || late.isNotEmpty() || savedGrants.isNotEmpty()
     val dismiss = rememberUpdatedState(guardedExit(dirty, saving, close = close))
     DisposableEffect(exit) {
@@ -285,7 +276,7 @@ private fun GroupCasting(vm: VaultViewModel, axis: Timeline, people: List<Oc>, e
                         Row(Modifier.fillMaxWidth().toggleable(i in chosen, role = Role.Checkbox, onValueChange = toggle)
                             .padding(vertical = Spacing.sm), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                            Checkbox(i in chosen, onCheckedChange = toggle, modifier = Modifier.clearAndSetSemantics { })
+                            Checkbox(i in chosen, onCheckedChange = null, modifier = Modifier.clearAndSetSemantics { })
                             Column(Modifier.weight(1f)) { DetailText(item) }
                         }
                     }
