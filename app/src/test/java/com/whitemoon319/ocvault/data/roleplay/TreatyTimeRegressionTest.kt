@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.data.roleplay
 
+import com.whitemoon319.ocvault.data.ai.payload
 import com.whitemoon319.ocvault.data.model.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -83,5 +84,107 @@ class TreatyTimeRegressionTest {
         assertTrue("书记" in prior && "盟使" !in prior && secret.text !in prior)
         assertTrue("盟使" in after.request("a").system && secret.text in after.request("a").system)
         assertFalse(secret.text in after.request("b").system)
+    }
+
+    @Test fun stageMaterialBelongsToTheSpeakerOnly() {
+        val later = day.copy(day = 12)
+        val phase = RelationPhase(name = "反目", since = later, fromAddress = "阁下", toView = "私下悔恨")
+        val expanded = archive.copy(relations = listOf(bond.copy(fromAddress = "殿下", toView = "暗中起疑", phases = listOf(phase))))
+        fun detail(who: Oc, date: Stamp, before: Boolean = false) = expanded.copy(subject = who)
+            .authorCasting(SliceAnchor(date, before))!!.options.single { it.kind == TraitKind.Relation }.toString()
+        assertTrue(detail(a, later, true).contains("殿下"))
+        assertFalse(detail(a, day).contains("暗中起疑"))
+        assertTrue(detail(b, day).contains("暗中起疑"))
+        assertTrue(detail(a, later).contains("阁下"))
+        assertFalse(detail(a, later).contains("悔恨"))
+        assertTrue(detail(b, later).contains("悔恨"))
+        assertFalse(detail(b, later).contains("阁下"))
+    }
+
+    @Test fun manualSourcesNeverChangeCastingLookupOrProviderPayloads() {
+        val slot = ChangeSlot(ChangeKind.Start)
+        val index = BondIndex(axis)
+        val source = DialogueSource(true, "作者房间", "台词引用", "a".repeat(64))
+        val target = requireNotNull(index.history(bond).target(slot, index))
+        val linked = requireNotNull(bond.addLink(target, "a", source))
+        val recast = archive.copy(relations = listOf(linked))
+        for (person in listOf(a, b)) for (before in listOf(false, true)) {
+            val anchor = SliceAnchor(day, before)
+            val cast = requireNotNull(archive.copy(subject = person).casting(anchor))
+            val compared = requireNotNull(recast.copy(subject = person).casting(anchor))
+            assertEquals(cast, compared)
+            assertEquals(cast.sourceDigest(), compared.sourceDigest())
+            assertEquals(cast.groupMember(cast.defaults), compared.groupMember(compared.defaults))
+            val original = cast.freeze(cast.defaults, "")
+            val next = compared.freeze(compared.defaults, "")
+            for (model in listOf(null, "custom")) {
+                val actual = RoleplayPrompt.build(next, emptyList(), "会盟").payload(model)
+                assertEquals(RoleplayPrompt.build(original, emptyList(), "会盟").payload(model), actual)
+                assertFalse(source.parentId in actual.toString() || source.lineId in actual.toString())
+            }
+            if (!before) {
+                val i = compared.options.indices.single { compared.options[it].kind == TraitKind.Relation }
+                val lookup = SliceSearch(compared.freeze(listOf(i), "", onDemand = listOf(i)))
+                assertTrue(lookup.find(SliceTool.Relations, source.lineId).isEmpty())
+            }
+        }
+    }
+
+    @Test fun staleBoundaryDoesNotBecomeAnUnrestrictedCastingDetail() {
+        val missing = archive.copy(timeline = axis.copy(events = listOf(letter)))
+        for (anchor in listOf(null, SliceAnchor(day), SliceAnchor(day, true))) {
+            val slice = (missing.resolve(anchor) as SliceResult.Ready).value
+            assertTrue(slice.incomplete); assertTrue(slice.relations.isEmpty())
+        }
+        assertTrue(missing.authorCasting(SliceAnchor(day))!!.options.none { it.kind == TraitKind.Relation })
+    }
+
+    @Test fun bothProviderBodiesAndDeferredSearchUseOnlyMyCurrentSide() {
+        val split = TimelineEvent("split", day.copy(month = 9, day = 1), title = "决裂")
+        val phase = RelationPhase(name = "反目", eventId = split.id, fromAddress = "阁下", toView = "私下悔恨")
+        val story = archive.copy(timeline = axis.copy(events = events + split), relations = listOf(
+            bond.copy(fromAddress = "殿下", toView = "暗中起疑", phases = listOf(phase), note = "作者的伏笔")))
+        val markers = setOf("殿下", "阁下", "暗中起疑", "私下悔恨", "作者的伏笔")
+        for (before in listOf(true, false)) {
+            val anchor = SliceAnchor(split.stamp, before)
+            val casts = listOf(a, b).map { requireNotNull(story.copy(subject = it).casting(anchor)) }
+            val members = casts.map { it.groupMember(it.options.indices.toList()) }
+            val room = GroupRoom("meeting_2", "p", "决裂", anchor, axis.eras.first(), members, setOf("a", "b"), "旁白", 1)
+            val thread = GroupThread(room, emptyList())
+            for (cast in casts) {
+                val mine = if (cast.ocId == a.id) { if (before) "殿下" else "阁下" }
+                    else if (before) "暗中起疑" else "私下悔恨"
+                val index = cast.options.indices.single { cast.options[it].kind == TraitKind.Relation }
+                val solo = cast.freeze(listOf(index), "")
+                val lookup = SliceSearch(cast.freeze(listOf(index), "", onDemand = listOf(index)))
+                for (marker in markers) {
+                    val found = lookup.find(SliceTool.Relations, marker)
+                    assertEquals(marker == mine, found.isNotEmpty())
+                    assertTrue((markers - mine).none { it in found.toString() })
+                }
+                for (model in listOf(null, "custom")) {
+                    val group = thread.request(cast.ocId).payload(model).toString()
+                    val single = RoleplayPrompt.build(solo, emptyList(), "再会").payload(model).toString()
+                    for (body in listOf(group, single)) assertEquals(setOf(mine), markers.filterTo(mutableSetOf()) { it in body })
+                    assertEquals(cast.ocId == a.id, secret.text in group)
+                }
+            }
+        }
+    }
+
+    @Test fun visibilityIsStillKeyedToTheRelationAfterAStageChange() {
+        val next = day.copy(day = 11)
+        val expanded = archive.copy(relations = listOf(bond.copy(phases = listOf(
+            RelationPhase(name = "反目", since = next, fromAddress = "阁下")))))
+        val key = expanded.authorCasting(SliceAnchor(day))!!.options.single { it.kind == TraitKind.Relation }.ruleKey
+        fun cast(rule: PlayVisibility) = expanded.copy(subject = a.copy(playVisibility = mapOf(key to rule)))
+            .casting(SliceAnchor(next))!!
+        for (rule in listOf(PlayVisibility(hidden = true), PlayVisibility(until = next))) {
+            assertTrue(cast(rule).options.none { it.kind == TraitKind.Relation })
+        }
+        val restricted = cast(PlayVisibility(partnerId = b.id))
+        val i = restricted.options.indices.single { restricted.options[it].kind == TraitKind.Relation }
+        assertFalse(i in restricted.defaults)
+        assertThrows(IllegalArgumentException::class.java) { restricted.groupMember(listOf(i)) }
     }
 }
