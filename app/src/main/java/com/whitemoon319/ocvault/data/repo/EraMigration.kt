@@ -15,7 +15,7 @@ internal class EraMigration(private val original: Timeline, private val removed:
             date.copy(eraId = remaining.first().id) else date
 
     fun timeline() = original.copy(eras = remaining, events = original.events.map {
-        it.copy(stamp = move(it.stamp))
+        it.copy(stamp = move(it.stamp), duration = it.duration?.let { d -> d.copy(until = d.until?.let(::move)) })
     })
 
     fun migrate(o: Oc) = o.copy(
@@ -25,10 +25,52 @@ internal class EraMigration(private val original: Timeline, private val removed:
         },
     )
     fun migrate(n: WorldNote) = n.copy(since = n.since?.let(::move), until = n.until?.let(::move))
-    fun migrate(r: Relation) = r.copy(since = r.since?.let(::move), until = r.until?.let(::move))
+    fun migrate(r: Relation) = r.copy(since = r.since?.let(::move), until = r.until?.let(::move),
+        phases = r.phases.map { it.copy(since = it.since?.let(::move)) })
     fun migrate(w: WorldEntry) = w.copy(founded = w.founded?.let(::move), ended = w.ended?.let(::move))
     fun migrate(a: Article) = a.copy(stamp = a.stamp?.let(::move))
     // 来源事件发生变化时保留原摘要，仍需作者复核。
     fun migrate(n: KnowledgeNote) = n.copy(fact = n.fact.copy(
         from = move(n.fact.from), until = n.fact.until?.let(::move)))
+}
+
+/** An era edit can move an event without changing its Stamp. Preview exactly the migration we save. */
+internal class EraChange private constructor(
+    val shown: Timeline, val next: Timeline, val migration: EraMigration?,
+) {
+    companion object {
+        fun edit(shown: Timeline, era: Era): EraChange? {
+            if (era.id.isBlank() || shown.eras.count { it.id == era.id } > 1 ||
+                Stamp(era.id, 1, 12, 31).reignRange(listOf(era)) == null) return null
+            val eras = shown.eras.toMutableList()
+            val i = eras.indexOfFirst { it.id == era.id }
+            if (i < 0) eras.add(era) else eras[i] = era
+            return EraChange(shown, shown.copy(eras = eras), null)
+        }
+
+        fun remove(shown: Timeline, id: String): EraChange? {
+            if (shown.eras.size <= 1 || shown.eras.count { it.id == id } != 1) return null
+            val migration = EraMigration(shown, id)
+            return EraChange(shown, migration.timeline(), migration)
+        }
+    }
+
+    data class Problems(val events: List<TimelineEvent>, val relations: List<Relation>) {
+        val empty get() = events.isEmpty() && relations.isEmpty()
+    }
+
+    /** Existing broken links stay repairable. Both transforms preserve the order and IDs of events. */
+    fun problems(relations: List<Relation>): Problems {
+        val oldTimes = DurationIndex(shown)
+        val newTimes = DurationIndex(next)
+        val events = shown.events.filterIndexed { i, e ->
+            e.duration != null && oldTimes.period(e)?.issue == null && newTimes.period(next.events[i])?.issue != null
+        }
+        val oldBonds = BondIndex(shown)
+        val newBonds = BondIndex(next)
+        return Problems(events, relations.filter { r ->
+            r.projectId == shown.projectId && oldBonds.history(r).issue == null &&
+                newBonds.history(migration?.migrate(r) ?: r).issue != null
+        })
+    }
 }

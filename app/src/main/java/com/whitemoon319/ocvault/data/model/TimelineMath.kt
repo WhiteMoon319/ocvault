@@ -165,7 +165,7 @@ object TimelineMath {
         val key = orderKey(timeline.eras, stamp) ?: return timeline
         val same = timeline.events.filter { orderKey(timeline.eras, it.stamp) == key }
         val owner = same.filter { target in it.overrides }.maxByOrNull { it.id }
-            ?: if (independent) null else same.maxByOrNull { it.id }
+            ?: if (independent || clear) null else same.maxByOrNull { it.id }
         if (owner == null) {
             if (overlay.isEmpty()) return timeline
             val event = TimelineEvent(stamp = stamp, overrides = mapOf(target to overlay))
@@ -184,12 +184,9 @@ object TimelineMath {
             }
             val next = if (fields.isEmpty()) event.overrides - target
                 else event.overrides + (target to fields)
-            if (next == event.overrides && !(clear && event.id == owner.id)) return@mapNotNull event
-            if (clear && next.isEmpty() && event.title.isBlank() && event.note.isBlank() &&
-                event.action.isBlank() && event.group.isBlank() && event.actorIds.isEmpty() &&
-                event.causeIds.isEmpty() && timeline.events.none { event.id in it.causeIds }) {
-                return@mapNotNull null
-            }
+            // Empty does not mean unreferenced: a stage, chapter, reign or knowledge note
+            // may point to this ID from another record. Only the timeline deletes an event.
+            if (next == event.overrides) return@mapNotNull event
             event.copy(overrides = next, updatedAt = nowMs())
         }
         return timeline.copy(events = events)
@@ -621,44 +618,12 @@ object TimelineMath {
         val staleEnd: Boolean = false,
     )
 
-    fun relationSpan(eras: List<Era>, events: List<TimelineEvent>, rel: Relation): RelationSpan {
-        val byId = events.associateBy { it.id }
-        val startEvent = rel.startEventId?.let { byId[it] }
-        val endEvent = rel.endEventId?.let { byId[it] }
-        val staleStart = rel.startEventId != null &&
-            (startEvent == null || orderKey(eras, startEvent.stamp) == null)
-        val staleEnd = rel.endEventId != null &&
-            (endEvent == null || orderKey(eras, endEvent.stamp) == null)
-        return RelationSpan(
-            since = if (rel.startEventId == null) rel.since else startEvent?.stamp,
-            until = if (rel.endEventId == null) rel.until else endEvent?.stamp,
-            startEventTitle = startEvent?.title?.takeIf { it.isNotBlank() },
-            endEventTitle = endEvent?.title?.takeIf { it.isNotBlank() },
-            staleStart = staleStart,
-            staleEnd = staleEnd,
-        )
-    }
+    fun relationSpan(eras: List<Era>, events: List<TimelineEvent>, rel: Relation): RelationSpan =
+        BondIndex(eras, events).span(rel)
 
-    /**
-     * 这段关系在某一时刻存在吗。
-     *
-     * 两端都可以不填（= 不限）。判断用半开区间 `[since, until)`：
-     * 「到 630 年为止」意味着 630 那年起就没了，这符合中文「至贞观四年」的语义。
-     *
-     * 时间点算不出来（纪元被删）时返回 `true` —— 宁可多画一条线，
-     * 也不要在用户眼里把关系凭空弄丢。
-     */
-    fun relationActiveAt(
-        eras: List<Era>,
-        events: List<TimelineEvent>,
-        rel: Relation,
-        at: Stamp,
-    ): Boolean {
-        val k = orderKey(eras, at) ?: return true
-        val span = relationSpan(eras, events, rel)
-        span.since?.let { s -> orderKey(eras, s)?.let { if (k < it) return false } }
-        span.until?.let { u -> orderKey(eras, u)?.let { if (k >= it) return false } }
-        return true
+    /** Invalid references remain visible in the unfiltered archive, never as active facts. */
+    fun relationActiveAt(eras: List<Era>, events: List<TimelineEvent>, rel: Relation, at: Stamp): Boolean {
+        val index = BondIndex(eras, events)
+        return index.history(rel).at(index.key(at) ?: return false) != null
     }
-
 }

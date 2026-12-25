@@ -110,7 +110,7 @@ internal fun Article.pathIn(project: Project?): String =
 
 /** 事件改期时跟随。删除或尚未同步时保留 ID 与旧日期用于修复，不能误挂到同日另一件事。 */
 internal class ChapterTimeline(private val timeline: Timeline) {
-    private val events = timeline.events.associateBy { it.id }
+    private val events = timeline.events.groupBy { it.id }.values.mapNotNull { it.singleOrNull() }.associateBy { it.id }
 
     fun event(article: Article): TimelineEvent? =
         if (article.projectId == timeline.projectId) events[article.eventId] else null
@@ -150,8 +150,16 @@ internal fun Timeline.replaceWorkEvent(original: TimelineEvent?, next: TimelineE
         return copy(events = events - original, updatedAt = nowMs())
     }
     if (original != null && original.id != next.id) return null
-    if (events.firstOrNull { it.id == next.id } != original ||
-        TimelineMath.orderKey(eras, next.stamp) == null) return null
+    val matches = events.filter { it.id == next.id }
+    if (next.id.isBlank() || matches.size > 1 || matches.singleOrNull() != original ||
+        next.stamp.reignRange(eras) == null) return null
+    val previous = DurationIndex(this)
+    if (next.duration != null && previous.period(next)?.issue != null) return null
+    if (original != null && original.stamp != next.stamp) {
+        val proposed = DurationIndex(eras, events.map { if (it.id == next.id) next else it })
+        if (events.any { it.duration?.endEventId == next.id && previous.period(it)?.issue == null &&
+                proposed.period(it)?.issue != null }) return null
+    }
     val changed = next.copy(updatedAt = nowMs())
     val result = if (original == null) events + changed else events.map { if (it.id == next.id) changed else it }
     return copy(events = result, updatedAt = nowMs())
