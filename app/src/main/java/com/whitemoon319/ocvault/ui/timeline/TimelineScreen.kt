@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Add
@@ -118,6 +119,8 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
     val dialogs = com.whitemoon319.ocvault.ui.article.writingDialogs(timeline.projectId)
     var editing by dialogs.event
     val failed = com.whitemoon319.ocvault.ui.article.saveFailure()
+    var pendingDesk by remember(timeline.projectId) { mutableStateOf(false) }
+    if (pendingDesk) PendingDesk(vm, timeline, { pendingDesk = false })
     var showEras by remember(timeline.projectId) { mutableStateOf(false) }
     var chooseCountries by remember(timeline.projectId) { mutableStateOf(false) }
     val tables by vm.countryReigns.collectAsStateWithLifecycle()
@@ -166,6 +169,9 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
             OcTopAppBar(
                 title = tr(R.string.tab_timeline),
                 actions = {
+                    IconButton(onClick = { pendingDesk = true }, enabled = timeline.projectId.isNotBlank()) {
+                        Icon(Icons.Outlined.Schedule, contentDescription = tr(R.string.plan_pending))
+                    }
                     TextButton(tr(R.string.reign_display), { chooseCountries = true })
                     IconButton(onClick = { showEras = true }) {
                         Icon(Icons.Outlined.DateRange, contentDescription = tr(R.string.tl_eras))
