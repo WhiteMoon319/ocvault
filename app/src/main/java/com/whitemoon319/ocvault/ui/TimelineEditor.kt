@@ -1,6 +1,7 @@
 package com.whitemoon319.ocvault.ui
 import com.whitemoon319.ocvault.data.repo.VaultRepo
 import com.whitemoon319.ocvault.data.repo.EraChange
+import com.whitemoon319.ocvault.data.model.DayOrderChange
 import com.whitemoon319.ocvault.data.model.PendingEdit
 import com.whitemoon319.ocvault.data.model.EventLinks
 import com.whitemoon319.ocvault.data.model.CountryReigns
@@ -139,6 +140,21 @@ class TimelineEditor internal constructor(
                 true
             }
         }
+
+    internal fun saveDayOrder(change: DayOrderChange, result: (Boolean) -> Unit) = scope.launch {
+        timelineWrites.withLock {
+            val current = _timeline.value
+            if (current != change.shown) return@withLock result(false)
+            try {
+                val saved = repo.saveDayOrder(change)
+                val latest = saved ?: repo.loadTimeline(current.projectId)
+                if (_timeline.value === current) _timeline.value = latest
+                result(saved != null)
+            } catch (error: android.database.sqlite.SQLiteException) {
+                result(false)
+            }
+        }
+    }
 
     internal fun editPending(change: PendingEdit, result: (Boolean) -> Unit) = scope.launch {
         timelineWrites.withLock {

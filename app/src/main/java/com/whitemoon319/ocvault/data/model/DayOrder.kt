@@ -24,6 +24,9 @@ internal class DayIndex(val axis: Timeline) {
         e.stamp.day != 0 && dates.resolvedStamp(e.stamp) != null && dates.key(e.stamp) != null
     fun event(id: String?) = byId[id]?.singleOrNull()?.takeIf(::eligible)
     fun sameDay(day: Stamp): List<TimelineEvent> = dates.key(day)?.let { days[it] }.orEmpty().sortedBy { it.id }
+    // Only declarations filed under this day may be removed, even after an event moved.
+    fun filed(day: Stamp): List<DayOrder> = dates.key(day)?.let { orders[it].orEmpty() }
+        ?: axis.dayOrders.filter { it.day == day }
     fun records(day: Stamp): List<DayOrder> {
         val key = dates.key(day) ?: return emptyList()
         return (orders[key].orEmpty() + days[key].orEmpty().flatMap { claims[it.id].orEmpty() }).distinct()
@@ -38,7 +41,7 @@ internal class DayIndex(val axis: Timeline) {
         if (ids.size != rows.size || ids.toSet() != rows.mapTo(hashSetOf()) { it.id }) return false
         val rank = groups.flatMapIndexed { i, group -> group.map { it to i } }.toMap()
         for ((i, group) in groups.withIndex()) {
-            val written = mutableMapOf<Pair<String, String>, String>()
+            val written = mutableMapOf<Pair<String, String>, Pair<String, String>>()
             for (id in group) {
                 val row = byId.getValue(id).single()
                 for (cause in row.causeIds) {
@@ -52,12 +55,8 @@ internal class DayIndex(val axis: Timeline) {
                 }
                 for ((target, fields) in row.overrides) for ((field, value) in fields) {
                     // Edits and deletions to the same custom field cannot be ordered by ID.
-                    val slot = target to when {
-                        field.startsWith("-") -> "f:" + field.drop(1)
-                        field.startsWith("+") -> "f:ov-" + field.drop(1)
-                        else -> field
-                    }
-                    val change = "$field=$value"
+                    val slot = target to field.orderSlot()
+                    val change = field to value
                     if (written.put(slot, change)?.let { it != change } == true) return false
                 }
             }
@@ -91,6 +90,25 @@ internal class DayIndex(val axis: Timeline) {
         confirmed.values.flatMap { order -> order.flatMapIndexed { i, group -> group.map { it to i } } }.toMap()
     }
     fun rank(id: String?) = id?.let { ranks[it] }
+    // A whole-day display can retain legacy ordering. A roleplay selection must not rely on
+    // one of two different writes to a slot when neither was confirmed to be last.
+    fun disputedFields(included: (Stamp, String) -> Boolean): Map<String, Set<String>> {
+        val uncertain = mutableMapOf<String, MutableSet<String>>()
+        val last = mutableMapOf<Pair<String, String>, Pair<Long, Pair<String, String>>>()
+        for (event in sorted()) {
+            if (event.overrides.isEmpty() || !included(event.stamp, event.id)) continue
+            val key = dates.key(event.stamp) ?: continue
+            for ((target, changes) in event.overrides) for ((field, value) in changes) {
+                val slot = field.orderSlot()
+                val write = field to value
+                val previous = last.put(target to slot, key to write)
+                if (previous?.first != key || rank(event.id) != null) uncertain[target]?.remove(slot)
+                else if (previous.second != write) uncertain.getOrPut(target) { mutableSetOf() }.add(slot)
+            }
+        }
+        return uncertain.filterValues { it.isNotEmpty() }
+    }
+
     fun sorted(): List<TimelineEvent> {
         if (axis.dayOrders.isEmpty()) return TimelineMath.sorted(axis.eras, axis.events)
         return axis.events.sortedWith(compareBy({ TimelineMath.orderKey(axis.eras, it.stamp) ?: Long.MAX_VALUE },
@@ -107,4 +125,27 @@ internal class DayIndex(val axis: Timeline) {
     }
 }
 
+private fun String.orderSlot() = when {
+    startsWith("-") -> "f:" + drop(1)
+    startsWith("+") -> "f:ov-" + drop(1)
+    else -> this
+}
+
 internal fun Timeline.chronological() = if (dayOrders.isEmpty()) TimelineMath.sorted(eras, events) else DayIndex(this).sorted()
+
+/** A null partition explicitly removes the reviewed declaration. Never infer an edit from event order. */
+internal class DayOrderChange(val shown: Timeline, val day: Stamp, groups: List<List<String>>?) {
+    val groups = groups?.map { it.toList() }
+
+    fun apply(live: Timeline): Timeline? {
+        if (live.projectId.isBlank() || live != shown) return null
+        val index = DayIndex(live)
+        val previous = index.filed(day)
+        if (groups == null) {
+            if (previous.isEmpty()) return null
+            return live.copy(dayOrders = live.dayOrders.filterNot { it in previous })
+        }
+        if (index.sameDay(day).size < 2 || previous.singleOrNull()?.groups == groups) return null
+        return index.preview(day, groups)
+    }
+}

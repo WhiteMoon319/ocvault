@@ -9,6 +9,7 @@ import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Kind
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.Article
+import com.whitemoon319.ocvault.data.model.DayOrderChange
 import com.whitemoon319.ocvault.data.model.PendingEdit
 import com.whitemoon319.ocvault.data.model.SceneIndex
 import com.whitemoon319.ocvault.data.model.inVolume
@@ -1028,6 +1029,15 @@ class VaultRepo(
         writes.forEach { it() }
         saveTimeline(nextAxis)
         nextAxis
+    }
+
+    internal suspend fun saveDayOrder(change: DayOrderChange): Timeline? = db.withTransaction {
+        val pid = change.shown.projectId
+        if (!liveProject(pid) || conflicts.hasOpen(pid)) return@withTransaction null
+        val live = editableTimeline(pid) ?: return@withTransaction null
+        val next = change.apply(live)?.copy(updatedAt = nowMs()) ?: return@withTransaction null
+        saveTimeline(next)
+        next
     }
 
     internal suspend fun editPending(change: PendingEdit): Timeline? = db.withTransaction {

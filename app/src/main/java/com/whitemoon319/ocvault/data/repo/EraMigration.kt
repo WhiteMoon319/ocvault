@@ -14,9 +14,11 @@ internal class EraMigration(private val original: Timeline, private val removed:
         if (TimelineMath.eraOf(original.eras, date.eraId)?.id == removed)
             date.copy(eraId = remaining.first().id) else date
 
-    fun timeline() = original.copy(eras = remaining, events = original.events.map {
-        it.copy(stamp = move(it.stamp), duration = it.duration?.let { d -> d.copy(until = d.until?.let(::move)) })
-    })
+    fun timeline() = original.copy(eras = remaining,
+        dayOrders = original.dayOrders.map { it.copy(day = move(it.day)) },
+        events = original.events.map {
+            it.copy(stamp = move(it.stamp), duration = it.duration?.let { d -> d.copy(until = d.until?.let(::move)) })
+        })
 
     fun migrate(o: Oc) = o.copy(
         birth = o.birth?.let(::move), death = o.death?.let(::move),
