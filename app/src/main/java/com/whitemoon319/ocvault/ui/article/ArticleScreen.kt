@@ -237,7 +237,7 @@ internal fun WorkScreen(
     }
 
     val send = articleExporter(vm.articleExport, safeName(work?.title.orEmpty(), "尺素寸心-文章合集") + "-${System.currentTimeMillis()}",
-        selection?.chapters.orEmpty())
+        selection?.selected.orEmpty())
     selection?.let { original ->
         val changed = !original.matches(activeOc, exportList, manuscript)
         if (changed) OcDialog(onDismissRequest = { selection = null },

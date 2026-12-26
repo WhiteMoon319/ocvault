@@ -19,12 +19,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal data class ExportSelection(
-    val actor: String?, val available: List<Article>, val directory: List<Article> = available,
+    val actor: String?, val chapters: List<Article>, val directory: List<Article> = chapters,
     val excluded: Set<String> = emptySet(), val format: Boolean = false,
 ) {
-    val chapters get() = available.filterNot { it.id in excluded }
+    val selected get() = chapters.filterNot { it.id in excluded }
     fun matches(filter: String?, visible: List<Article>, all: List<Article>) =
-        actor == filter && available == visible && directory == all
+        actor == filter && chapters == visible && directory == all
 }
 
 private data class ExportFile(

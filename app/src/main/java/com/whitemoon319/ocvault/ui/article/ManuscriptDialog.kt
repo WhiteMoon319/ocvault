@@ -85,10 +85,10 @@ internal fun ProofToggle(label: String, checked: Boolean, enabled: Boolean = tru
 @Composable
 internal fun ExportPreview(snapshot: ExportSelection, update: (ExportSelection) -> Unit,
     dismiss: () -> Unit, send: (String) -> Unit) {
-    val selected = snapshot.chapters
+    val selected = snapshot.selected
     val labels = snapshot.directory.chapterOptions().toMap()
     val count = tr(R.string.work_export_scope, selected.size, snapshot.directory.size)
-    val ids = snapshot.available.mapTo(mutableSetOf()) { it.id }
+    val ids = snapshot.chapters.mapTo(mutableSetOf()) { it.id }
     OcDialog(onDismissRequest = dismiss, title = { Text(tr(R.string.proof_preview)) }, text = {
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             item {
@@ -98,7 +98,7 @@ internal fun ExportPreview(snapshot: ExportSelection, update: (ExportSelection) 
                     update(snapshot.copy(excluded = if (snapshot.excluded.isEmpty()) ids else emptySet()))
                 }
             }
-            items(snapshot.available, key = { it.id }) { a ->
+            items(snapshot.chapters, key = { it.id }) { a ->
                 WorkDivider()
                 val suffix = if (a.body.isBlank()) tr(R.string.proof_blank) else tr(R.string.art_words_n, a.wordCount)
                 ProofToggle(labels[a.id].orEmpty() + " · " + suffix, a.id !in snapshot.excluded) { include ->
