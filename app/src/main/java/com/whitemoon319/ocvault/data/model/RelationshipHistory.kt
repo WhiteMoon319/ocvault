@@ -1,6 +1,7 @@
 package com.whitemoon319.ocvault.data.model
 
 import kotlinx.serialization.Serializable
+import com.whitemoon319.ocvault.data.roleplay.SliceClock
 
 /** Full snapshots, not patches. A blank impression on one side never borrows the other side. */
 @Serializable
@@ -19,8 +20,18 @@ internal enum class BondIssue { Missing, Reversed, Outside, Collision, Invalid }
 internal data class PhasePoint(val phase: RelationPhase, val date: Stamp?, val key: Long?)
 
 /** One index per timeline. A missing/ambiguous source must not turn into an open boundary. */
-internal class BondIndex(private val eras: List<Era>, events: List<TimelineEvent>) {
-    constructor(axis: Timeline) : this(axis.eras, axis.events)
+internal class BondIndex(private val eras: List<Era>, events: List<TimelineEvent>, private val fullAxis: Timeline? = null) {
+    constructor(axis: Timeline) : this(axis.eras, axis.events, axis)
+    private val order by lazy { fullAxis?.takeIf { it.dayOrders.isNotEmpty() }?.let(::DayIndex) }
+    fun rank(id: String?) = order?.rank(id)
+
+    // Compare event groups only when both boundaries are explicit and confirmed. Otherwise
+    // preserve the existing whole-date tests for open intervals and colliding phases.
+    private fun compare(a: Long, first: String?, b: Long, second: String?): Int {
+        if (a != b) return a.compareTo(b)
+        val left = rank(first) ?: return 0
+        return left.compareTo(rank(second) ?: return 0)
+    }
     private val sources = events.groupBy { it.id }.mapValues { it.value.singleOrNull() }
     fun key(date: Stamp?): Long? = date?.takeIf { it.reignRange(eras) != null }?.let { TimelineMath.orderKey(eras, it) }
     fun source(id: String?) = sources[id]
@@ -48,15 +59,18 @@ internal class BondIndex(private val eras: List<Era>, events: List<TimelineEvent
         val points = r.phases.map {
             val stamp = date(it.eventId, it.since)
             PhasePoint(it, stamp, key(stamp))
-        }.sortedBy { it.key ?: Long.MAX_VALUE }
+        }.sortedWith(compareBy({ it.key ?: Long.MAX_VALUE }, { rank(it.phase.eventId) ?: -1 }))
         val issue = when {
             span.staleStart || span.staleEnd -> BondIssue.Missing
-            start != null && end != null && end <= start -> BondIssue.Reversed
+            start != null && end != null && compare(start, r.startEventId, end, r.endEventId) >= 0 -> BondIssue.Reversed
             r.phases.any { it.id.isBlank() || it.name.isBlank() || (it.since != null && it.eventId != null) } ||
                 r.phases.distinctBy { it.id }.size != r.phases.size -> BondIssue.Invalid
             points.any { it.key == null } -> BondIssue.Missing
-            points.any { p -> p.key != null && (start != null && p.key < start || end != null && p.key >= end) } -> BondIssue.Outside
-            points.zipWithNext().any { (a, b) -> a.key == b.key } -> BondIssue.Collision
+            points.any { p -> p.key != null && (
+                start != null && compare(p.key, p.phase.eventId, start, r.startEventId) < 0 ||
+                end != null && compare(p.key, p.phase.eventId, end, r.endEventId) >= 0) } -> BondIssue.Outside
+            points.zipWithNext().any { (a, b) -> a.key != null && b.key != null &&
+                compare(a.key, a.phase.eventId, b.key, b.phase.eventId) == 0 } -> BondIssue.Collision
             else -> null
         }
         return BondHistory(r, span, points, issue, start, end)
@@ -67,13 +81,28 @@ internal class BondHistory(
     val base: Relation, val span: TimelineMath.RelationSpan, val points: List<PhasePoint>, val issue: BondIssue?,
     private val start: Long?, private val end: Long?,
 ) {
+    fun at(clock: SliceClock): Relation? {
+        val key = clock.cutoff ?: return null
+        if (issue != null || span.since?.let { !clock.includes(it, base.startEventId) } == true ||
+            span.until?.let { clock.includes(it, base.endEventId) || base.endEventId == null && clock.uncertain(it) } == true)
+            return null
+        val point = points.lastOrNull { it.key != null && it.key <= key && it.date != null &&
+            clock.includes(it.date, it.phase.eventId) }
+        if (points.any { it.phase.eventId == null && clock.uncertain(it.date) }) return null
+        return phase(point?.phase)
+    }
+
+    private fun phase(p: RelationPhase?): Relation {
+        if (p == null) return base
+        return base.withTypes(listOf(p.name)).copy(fromAddress = p.fromAddress, toAddress = p.toAddress,
+            fromView = p.fromView, toView = p.toView)
+    }
+
     /** Same whole-moment boundary for the graph, author view and character casting. */
     fun at(key: Long, before: Boolean = false): Relation? {
         fun included(k: Long) = k < key || (!before && k == key)
         if (issue != null || start != null && !included(start) || end != null && included(end)) return null
-        val p = points.lastOrNull { it.key != null && included(it.key) }?.phase ?: return base
-        return base.withTypes(listOf(p.name)).copy(fromAddress = p.fromAddress, toAddress = p.toAddress,
-            fromView = p.fromView, toView = p.toView)
+        return phase(points.lastOrNull { it.key != null && included(it.key) }?.phase)
     }
 }
 
@@ -152,7 +181,7 @@ internal class PairChronicle(axis: Timeline, a: String, b: String, relations: Li
         }
         entries = rows.values.map { row ->
             row.copy(changes = changes[row.id].orEmpty(), chapters = chapters[row.id].orEmpty().sortedBy { it.id })
-        }.sortedWith(compareBy({ index.key(it.date) ?: Long.MAX_VALUE }, { it.id }))
+        }.sortedWith(compareBy({ index.key(it.date) ?: Long.MAX_VALUE }, { index.rank(it.event?.id) ?: -1 }, { it.id }))
     }
 }
 

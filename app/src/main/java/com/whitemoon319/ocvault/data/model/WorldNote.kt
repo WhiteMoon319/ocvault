@@ -51,8 +51,8 @@ internal data class WorldNote(
     fun inTime(events: Map<String, TimelineEvent>, clock: SliceClock?): Boolean {
         if (eventId != null && eventId !in events) return false
         if (clock == null) return true
-        return clock.active(starts(events), until) &&
-            (target != TargetKind.Event || events[targetId]?.let { clock.includes(it.stamp) } == true)
+        return clock.active(starts(events), until, eventId) &&
+            (target != TargetKind.Event || events[targetId]?.let { clock.includes(it.stamp, it.id) } == true)
     }
 }
 
@@ -115,11 +115,11 @@ internal class WorldIndex(
     val eventIds = valid.mapNotNull { it.eventId }.toSet() +
         valid.filter { it.target == TargetKind.Event }.mapNotNull { it.targetId } +
         articleIds.mapNotNull { articles[it]?.eventId }
-    val history = TimelineMath.sorted(timeline.eras, events.values.filter { event ->
-        !foreign(event) && (event.overrides.keys.any(ids::contains) || event.id in eventIds ||
+    val history = timeline.chronological().filter { event ->
+        event.id in events && !foreign(event) && (event.overrides.keys.any(ids::contains) || event.id in eventIds ||
             event.actorIds.any { it in peopleIds && it !in shared } ||
             event.overrides.keys.any { it in peopleIds && it !in shared })
-    })
+    }
 
     fun diagnostics(): List<Pair<WorldIssue, String>> = buildList {
         for (n in notes) {
@@ -145,7 +145,8 @@ internal class WorldIndex(
             val doc = articles[id] ?: continue
             if (doc.eventId != null && doc.eventId !in events) add(WorldIssue.Missing to id)
         }
-        val seen = mutableMapOf<Triple<Long, String, String>, String>()
+        val order = timeline.takeIf { it.dayOrders.isNotEmpty() }?.let(::DayIndex)
+        val seen = mutableMapOf<Triple<Pair<Long, Int?>, String, String>, String>()
         val sections = entries.mapValues { (_,w) -> w.sections.mapTo(hashSetOf()) { it.key } }
         for (e in events.values) if (foreign(e) && e.overrides.keys.any(ids::contains))
             add(WorldIssue.Collision to e.id)
@@ -157,7 +158,7 @@ internal class WorldIndex(
                 add(WorldIssue.Causality to e.id)
             for ((id, changes) in e.overrides) if (id in ids) for ((field, value) in changes) {
                 if (field.startsWith(WorldSection.PREFIX) && field !in sections.getValue(id)) add(WorldIssue.Section to e.id)
-                val old = seen.put(Triple(time, id, field), value)
+                val old = seen.put(Triple(time to order?.rank(e.id), id, field), value)
                 if (old != null && old != value) add(WorldIssue.Collision to id)
             }
         }

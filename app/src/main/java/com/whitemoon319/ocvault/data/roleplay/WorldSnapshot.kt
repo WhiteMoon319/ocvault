@@ -4,16 +4,18 @@ import com.whitemoon319.ocvault.data.model.*
 
 internal class WorldSnapshot(val index: WorldIndex, val at: SliceAnchor?) {
     private val axis = index.timeline
-    private val clock = at?.let { SliceClock(axis.eras, it) }
-    private val events = index.events.values.filter { !index.foreign(it) && (clock == null || clock.includes(it.stamp)) }
-    val entries = axis.copy(events = events).worldsAt(index.entries.values.toList(), at).associateBy { it.id }
+    private val clock = at?.let { SliceClock(axis, it) }
+    private val events = axis.chronological().filter { it.id in index.events && !index.foreign(it) &&
+        (clock == null || clock.includes(it.stamp, it.id)) }
+    val entries = (if (clock == null) index.entries.values.toList() else projectWorlds(
+        index.entries.values.filter { clock.active(it.founded, it.ended) }, events)).associateBy { it.id }
     private val active = index.cast.filterValues { clock == null || clock.active(it.birth, it.death) }
     private val chapters = ChapterTimeline(axis)
     private fun visible(id: String?): Boolean {
         if (clock == null) return true
         val a = index.articles[id] ?: return false
         val time = if (a.eventId != null) chapters.moment(a) else a.stamp
-        return time != null && clock.includes(time)
+        return time != null && clock.includes(time, a.eventId)
     }
     val notes = index.valid.filter { n ->
         n.ownerId in entries && n.inTime(index.events, clock) &&
@@ -38,7 +40,7 @@ internal class WorldSnapshot(val index: WorldIndex, val at: SliceAnchor?) {
         if (oc.id !in index.shared) oc else oc.copy(fields = emptyList(), role = "", subtitle = "", tags = emptyList(),
             gallery = emptyList(), avatar = "", birth = null, death = null)
     }
-    private val people = TimelineMath.castAt(base, axis.copy(events = localEvents), at?.stamp).associate { oc ->
+    private val people = (if (at == null) base else TimelineMath.castThrough(base, localEvents)).associate { oc ->
         val identity = identities[oc.id]?.singleOrNull()
         oc.id to if (identity == null) oc else oc.copy(name = identity.label, role = identity.text)
     }
@@ -47,7 +49,7 @@ internal class WorldSnapshot(val index: WorldIndex, val at: SliceAnchor?) {
     private val references = docs.mapNotNull { it.eventId }.toSet() + notes.mapNotNull { it.eventId } +
         notes.filter { it.target == TargetKind.Event }.mapNotNull { it.targetId }
     private val visiblePeople = cast.mapTo(hashSetOf()) { it.id }
-    val history = index.history.filter { e -> clock == null || clock.includes(e.stamp) &&
+    val history = index.history.filter { e -> clock == null || clock.includes(e.stamp, e.id) &&
         (e.id in explicit || e.actorIds.any { it in visiblePeople && it !in index.shared } ||
             e.overrides.keys.any { it in visiblePeople && it !in index.shared } ||
             e.id in references) }

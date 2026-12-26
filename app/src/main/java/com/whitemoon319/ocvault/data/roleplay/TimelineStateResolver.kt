@@ -2,9 +2,15 @@ package com.whitemoon319.ocvault.data.roleplay
 
 import com.whitemoon319.ocvault.data.model.*
 
-/** 之前排除同刻整组事件，包括该刻开始和结束的区间边界。 */
+/** Old anchors keep whole-date semantics. A missing event must never widen a precise boundary. */
 @kotlinx.serialization.Serializable
-internal data class SliceAnchor(val stamp: Stamp, val before: Boolean = false)
+internal data class SliceAnchor(val stamp: Stamp, val before: Boolean = false, val eventId: String? = null)
+
+// Validate the stored date without reprojecting an old session against a possibly edited timeline.
+// Live casting must still resolve the complete event boundary in the current project.
+internal fun SliceAnchor.validFrozenDate(era: Era) =
+    (eventId == null || eventId.isNotBlank() && stamp.day > 0) &&
+        SliceClock(listOf(era), copy(eventId = null)).cutoff != null
 
 internal data class Connection(
     val id: String, val name: String, val types: List<String>, val view: String,
@@ -32,18 +38,26 @@ internal data class CharacterSlice(
     val contacts: List<Contact>,
 )
 
-internal class SliceClock(private val eras: List<Era>, private val anchor: SliceAnchor) {
+internal class SliceClock(private val eras: List<Era>, private val anchor: SliceAnchor,
+    private val point: EventBoundary? = null) {
+    constructor(axis: Timeline, anchor: SliceAnchor) : this(axis.eras, anchor,
+        anchor.eventId?.let { DayIndex(axis).boundary(anchor.stamp, it, anchor.before) })
+
+    val between get() = point?.between == true
+    val beforeDay get() = point?.let { it.index == 0 } ?: anchor.before
+    fun uncertain(date: Stamp?) = between && date != null && key(date) == cutoff
+
     fun key(stamp: Stamp): Long? {
         if (stamp.year == 0L || stamp.month !in 0..12 || stamp.day !in 0..31 ||
             (stamp.month == 0 && stamp.day != 0)) return null
         return TimelineMath.orderKey(eras, stamp)
     }
 
-    val cutoff = key(anchor.stamp)
-    fun includes(stamp: Stamp): Boolean {
+    val cutoff = if (anchor.eventId != null && point == null) null else key(anchor.stamp)
+    fun includes(stamp: Stamp, eventId: String? = null): Boolean {
         val time = key(stamp) ?: return false
         val limit = cutoff ?: return false
-        return time < limit || (!anchor.before && time == limit)
+        return time < limit || time == limit && (point?.has(eventId) ?: !anchor.before)
     }
 
     fun valid(from: Stamp?, until: Stamp?): Boolean {
@@ -52,8 +66,8 @@ internal class SliceClock(private val eras: List<Era>, private val anchor: Slice
         return start == null || end == null || start < end
     }
 
-    fun active(from: Stamp?, until: Stamp?) = cutoff != null && valid(from, until) &&
-        (from == null || includes(from)) && (until == null || !includes(until))
+    fun active(from: Stamp?, until: Stamp?, source: String? = null) = cutoff != null && valid(from, until) &&
+        (from == null || includes(from, source)) && !uncertain(until) && (until == null || !includes(until))
 }
 
 internal enum class SliceError { INVALID_TIME, BEFORE_BIRTH, DECEASED }
@@ -63,13 +77,15 @@ internal sealed interface SliceResult {
     data class Ready(val value: CharacterSlice) : SliceResult
 }
 
-internal fun CharacterArchive.resolve(anchor: SliceAnchor?, scopedCast: Map<String, Oc>? = null): SliceResult {
+internal fun CharacterArchive.resolve(anchor: SliceAnchor?, scopedCast: Map<String, Oc>? = null,
+    clockAxis: Timeline = timeline): SliceResult {
     val eras = timeline.eras
-    val clock = anchor?.let { SliceClock(eras, it) }
+    val clock = anchor?.let { SliceClock(clockAxis, it) }
     var missing = incomplete
     if (clock != null) {
         if (clock.cutoff == null || !clock.valid(subject.birth, subject.death))
             return SliceResult.Blocked(SliceError.INVALID_TIME)
+        if (clock.uncertain(subject.birth) || clock.uncertain(subject.death)) return SliceResult.Blocked(SliceError.INVALID_TIME)
         if (subject.birth?.let { !clock.includes(it) } == true)
             return SliceResult.Blocked(SliceError.BEFORE_BIRTH)
         if (subject.death?.let(clock::includes) == true)
@@ -80,14 +96,17 @@ internal fun CharacterArchive.resolve(anchor: SliceAnchor?, scopedCast: Map<Stri
         if (!clock.valid(start, end)) missing = true
         return clock.active(start, end)
     }
-    val events = if (clock == null) emptyList() else TimelineMath.sorted(eras, timeline.events.filter {
+    // A scoped world has already been filtered in full-axis order. Sorting that subset again
+    // can discard the day partition when some of the events belong to another world.
+    val historyEvents = if (clockAxis === timeline && clock != null) timeline.chronological() else timeline.events
+    val events = if (clock == null) emptyList() else historyEvents.filter {
         if (clock.key(it.stamp) == null) missing = true
-        clock.includes(it.stamp)
-    })
-    val projected = scopedCast ?: TimelineMath.castAt(cast.values.toList(), timeline.copy(events = events), anchor?.stamp)
+        clock.includes(it.stamp, it.id)
+    }
+    val projected = scopedCast ?: TimelineMath.castThrough(cast.values.toList(), events)
         .associateBy { it.id }
     val oc = projected.getValue(subject.id)
-    val bonds = BondIndex(timeline)
+    val bonds = BondIndex(eras, timeline.events, clockAxis)
     val links = relations.mapNotNull { raw ->
         val history = bonds.history(raw)
         if (history.issue != null) {
@@ -96,7 +115,7 @@ internal fun CharacterArchive.resolve(anchor: SliceAnchor?, scopedCast: Map<Stri
         }
         val rel = if (anchor == null) {
             raw.takeIf { history.span.since == null && history.span.until == null }
-        } else history.at(clock?.cutoff ?: return@mapNotNull null, anchor.before)
+        } else if (clock != null) history.at(clock) else null
         if (rel == null) return@mapNotNull null
         val outgoing = rel.fromId == oc.id
         val other = projected[if (outgoing) rel.toId else rel.fromId] ?: return@mapNotNull null
@@ -117,7 +136,7 @@ internal fun CharacterArchive.resolve(anchor: SliceAnchor?, scopedCast: Map<Stri
     val titles = articles.filter { a ->
         if (a.stamp == null) a.eventId == null && anchor == null else {
             if (clock != null && clock.key(a.stamp) == null) missing = true
-            clock?.includes(a.stamp) == true
+            clock?.includes(a.stamp, a.eventId) == true
         }
     }.map { it.title }
     fun ageAt(person: Oc) = anchor?.let {
@@ -125,7 +144,11 @@ internal fun CharacterArchive.resolve(anchor: SliceAnchor?, scopedCast: Map<Stri
         val years = TimelineMath.ageYears(eras, birth, it.stamp) ?: return@let null
         val birthday = birth.month > 0 && birth.day > 0 &&
             birth.month == it.stamp.month && birth.day == it.stamp.day
-        if (it.before && birthday && years > 0) years - 1 else years
+        when {
+            birthday && clock?.between == true -> null
+            birthday && clock?.beforeDay == true && years > 0 -> years - 1
+            else -> years
+        }
     }
     // Use the same projected cast and the same inclusive/exclusive boundary for both people.
     val contacts = if (clock == null) emptyList() else projected.values.asSequence()
@@ -134,5 +157,5 @@ internal fun CharacterArchive.resolve(anchor: SliceAnchor?, scopedCast: Map<Stri
         .map { Contact(it.id, it.name, ageAt(it)) }
         .sortedWith(compareBy(Contact::name, Contact::id)).toList()
     return SliceResult.Ready(CharacterSlice(oc.name, oc.role, oc.subtitle, oc.fields, ageAt(oc),
-        links, places, history, titles, anchor?.let(::knownAt).orEmpty(), missing, contacts))
+        links, places, history, titles, clock?.let { knownAt(it) }.orEmpty(), missing, contacts))
 }

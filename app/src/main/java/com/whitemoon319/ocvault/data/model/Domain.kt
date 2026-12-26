@@ -909,6 +909,7 @@ data class Timeline(
     val events: List<TimelineEvent> = emptyList(),
     val updatedAt: Long = nowMs(),
     val pendingEvents: List<PendingEvent> = emptyList(),
+    val dayOrders: List<DayOrder> = emptyList(),
 ) {
     companion object {
         /** 固定 id，不用 newId()：默认纪元的 id 每台设备都该一样，否则同步来同步去对不上 */

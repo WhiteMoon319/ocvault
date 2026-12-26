@@ -50,6 +50,7 @@ internal fun Perspective.validFor(timeline: Timeline): Boolean {
     val clock = SliceClock(timeline.eras, SliceAnchor(from))
     if (text.isBlank() || !clock.valid(from, until)) return false
     if (eventId == null) return eventDigest == null
+    if (timeline.pendingEvents.any { it.id == eventId }) return false
     val source = timeline.events.singleOrNull { it.id == eventId } ?: return false
     return clock.includes(source.stamp) && source.digest() == eventDigest
 }
@@ -61,10 +62,22 @@ internal data class KnownFact(
 )
 
 internal fun CharacterArchive.knownAt(anchor: SliceAnchor): List<KnownFact> {
-    val clock = SliceClock(timeline.eras, anchor)
+    return knownAt(SliceClock(timeline, anchor))
+}
+
+// An older citation is evidence, not the time the character learned this fact.
+internal fun Perspective.startEvent(index: BondIndex): String? = eventId?.takeIf { id ->
+    index.source(id)?.let { index.key(it.stamp) == index.key(from) } == true
+}
+
+internal fun CharacterArchive.knownAt(clock: SliceClock): List<KnownFact> {
     if (!clock.active(subject.birth, subject.death)) return emptyList()
+    val index = BondIndex(timeline)
     return knowledge.filter { it.projectId == project.id && it.ocId == subject.id }
-        .filter { clock.active(it.fact.from, it.fact.until) && it.fact.validFor(timeline) }
+        .filter { note ->
+            val fact = note.fact
+            clock.active(fact.from, fact.until, fact.startEvent(index)) && fact.validFor(timeline)
+        }
         .sortedBy { clock.key(it.fact.from) }.map {
             val fact = it.fact.normalized()
             KnownFact(fact.text, fact.belief, it.id, fact.effectiveMode)

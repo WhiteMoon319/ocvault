@@ -28,7 +28,7 @@ internal fun Transcript.favorites(r: Relation): List<FavoriteQuote> = authorQuot
 internal fun Transcript.authorQuotes(pid: String, r: Relation? = null): List<FavoriteQuote> {
     val s = session
     if (readOnly || s.projectId != pid || r != null && !s.forPair(r) || !s.supported() || s.era.id.isBlank() ||
-        SliceClock(listOf(s.era), s.anchor).cutoff == null) return emptyList()
+        !s.anchor.validFrozenDate(s.era)) return emptyList()
     val partner = s.identity.contact.takeIf { s.identity.mode == IdentityMode.Character }
     return turns.mapNotNull { turn ->
         if (!turn.favorite || !turn.usableBy(s) || turn.sequence <= 0 || turn.id.isBlank()) return@mapNotNull null

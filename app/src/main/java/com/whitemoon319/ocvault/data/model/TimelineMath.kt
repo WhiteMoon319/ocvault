@@ -149,10 +149,15 @@ object TimelineMath {
     /** Project the whole cast with one chronological traversal, before searching or sorting. */
     fun castAt(ocs: List<Oc>, timeline: Timeline, at: Stamp?): List<Oc> {
         val key = at?.let { orderKey(timeline.eras, it) } ?: return ocs
+        return castThrough(ocs, timeline.chronological().filter { event ->
+            orderKey(timeline.eras, event.stamp)?.let { it <= key } == true
+        })
+    }
+
+    /** Input has already been ordered on the full timeline and filtered to the requested boundary. */
+    internal fun castThrough(ocs: List<Oc>, events: List<TimelineEvent>): List<Oc> {
         val changes = mutableMapOf<String, MutableMap<String, String>>()
-        for (event in sorted(timeline.eras, timeline.events)) {
-            val time = orderKey(timeline.eras, event.stamp) ?: continue
-            if (time > key) break
+        for (event in events) {
             event.overrides.forEach { (id, fields) ->
                 mergeFields(changes.getOrPut(id) { linkedMapOf() }, fields)
             }
@@ -163,9 +168,9 @@ object TimelineMath {
     fun replaceMoment(timeline: Timeline, target: String, stamp: Stamp,
                       overlay: Map<String, String>, clear: Boolean = false, independent: Boolean = false): Timeline {
         val key = orderKey(timeline.eras, stamp) ?: return timeline
-        val same = timeline.events.filter { orderKey(timeline.eras, it.stamp) == key }
-        val owner = same.filter { target in it.overrides }.maxByOrNull { it.id }
-            ?: if (independent || clear) null else same.maxByOrNull { it.id }
+        val same = timeline.chronological().filter { orderKey(timeline.eras, it.stamp) == key }
+        val owner = same.lastOrNull { target in it.overrides }
+            ?: if (independent || clear) null else same.lastOrNull()
         if (owner == null) {
             if (overlay.isEmpty()) return timeline
             val event = TimelineEvent(stamp = stamp, overrides = mapOf(target to overlay))
@@ -173,7 +178,7 @@ object TimelineMath {
         }
         // Keep existing fields on their original event when several events share a stamp.
         val lastOwner = mutableMapOf<String, String>()
-        same.sortedBy { it.id }.forEach { event ->
+        same.forEach { event ->
             event.overrides[target].orEmpty().keys.forEach { lastOwner[it] = event.id }
         }
         val events = timeline.events.mapNotNull { event ->
@@ -217,10 +222,11 @@ object TimelineMath {
         events: List<TimelineEvent>,
         at: Stamp,
         targetId: String,
+        chronological: Boolean = false,
     ): Map<String, String> {
         val atKey = orderKey(eras, at) ?: return emptyMap()
         val acc = LinkedHashMap<String, String>()
-        sorted(eras, events).forEach { e ->
+        (if (chronological) events else sorted(eras, events)).forEach { e ->
             /*
              * 时刻落在已删除的纪元上 → 这个事件没有可用的时间坐标，跳过。
              *
@@ -443,11 +449,17 @@ object TimelineMath {
         events: List<TimelineEvent>,
         event: TimelineEvent,
     ): List<FieldChange> {
+        return changesBefore(eras, sorted(eras, events), event, null)
+    }
+
+    /** The event list must already be in full timeline order, even when the UI filters cards. */
+    internal fun changesBefore(eras: List<Era>, ordered: List<TimelineEvent>, event: TimelineEvent,
+        boundary: EventBoundary?): List<FieldChange> {
         val key = orderKey(eras, event.stamp) ?: return emptyList()
         val before = HashMap<String, MutableMap<String, String>>()
-        sorted(eras, events).forEach { e ->
+        ordered.forEach { e ->
             val k = orderKey(eras, e.stamp) ?: return@forEach
-            if (k >= key) return@forEach
+            if (k > key || k == key && boundary?.has(e.id) != true) return@forEach
             e.overrides.forEach { (t, ov) ->
                 mergeFields(before.getOrPut(t) { HashMap() }, ov)
             }

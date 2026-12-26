@@ -174,7 +174,7 @@ internal object WorldContextBuilder {
             relations = a.relations.filter { it.fromId in allowed && it.toId in allowed },
             knowledge = a.knowledge.filter { if (it.fact.eventId == null) a.subject.id !in shared else it.fact.eventId in explicit })
         val era = TimelineMath.eraOf(a.timeline.eras, at.stamp.eraId) ?: return null
-        val state = (local.resolve(at, projected) as? SliceResult.Ready)?.value ?: return null
+        val state = (local.resolve(at, projected, a.timeline) as? SliceResult.Ready)?.value ?: return null
         val cast = state.casting(a.project.id, subject.id, at, era)
         val options = cast.options.filter {
             when (it.kind) {
