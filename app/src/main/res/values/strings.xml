@@ -2891,8 +2891,8 @@
     <string name="plan_preview_lit">入册前核对</string>
     <string name="plan_links">已保存的引用章节共 %1$d 篇。定日后沿用原编号，正文和章序不变。</string>
     <string name="plan_links_lit">已有 %1$d 篇引此事。定日后仍用原号，篇次与文辞如故。</string>
-    <string name="plan_remove">删除待定事件后，引用它的场景将提示重新选择。</string>
-    <string name="plan_remove_lit">删去此事，援引各处须另择。</string>
+    <string name="plan_remove">永久删除这条待定事件？已有 %1$d 篇章节引用它。场景和正文保留，关联的场景需要重新选择事件。</string>
+    <string name="plan_remove_lit">永删此事？已有 %1$d 篇援引。文与景仍在，所引各景须另择纪事。</string>
     <string name="plan_use">用于本场景</string>
     <string name="plan_use_lit">引入此景</string>
     <string name="plan_edit">编辑待定事件</string>

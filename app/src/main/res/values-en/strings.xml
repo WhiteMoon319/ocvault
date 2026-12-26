@@ -2872,8 +2872,8 @@
     <string name="plan_preview_lit">Review event date</string>
     <string name="plan_links">Linked chapters on file · %1$d. Dating keeps the same ID, text and chapter order.</string>
     <string name="plan_links_lit">Linked chapters on file · %1$d. Dating keeps the same ID, text and chapter order.</string>
-    <string name="plan_remove">Delete the draft event? Linked scenes will need a new source.</string>
-    <string name="plan_remove_lit">Delete the draft event? Linked scenes will need a new source.</string>
+    <string name="plan_remove">Permanently delete this draft event? Chapters linked to it (%1$d) keep their text and scenes. Choose a new event for the affected scenes.</string>
+    <string name="plan_remove_lit">Permanently delete this draft event? Chapters linked to it (%1$d) keep their text and scenes. Choose a new event for the affected scenes.</string>
     <string name="plan_use">Use in scene</string>
     <string name="plan_use_lit">Use in scene</string>
     <string name="plan_edit">Edit draft event</string>
