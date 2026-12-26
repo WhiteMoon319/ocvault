@@ -196,7 +196,7 @@ internal class RoleplayStore(
         if (expected.readOnly || input.isBlank() || input.length > RoleplayPrompt.MAX_INPUT ||
             read(expected.session.id) != expected) return@withTransaction null
         val frozen = expected.session
-        if (frozen.rootId != null) {
+        if (frozen.rootId != null || frozen.anchor.eventId != null) {
             val read = CharacterSource(db, uid).current(frozen.projectId, frozen.ocId)
             if (read !is ArchiveRead.Ready ||
                 read.archive.casting(frozen.anchor, frozen.rootId)?.accepts(frozen) != true) return@withTransaction null

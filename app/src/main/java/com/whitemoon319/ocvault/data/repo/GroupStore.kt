@@ -87,7 +87,7 @@ internal class GroupStore(
     private suspend fun authorized(room: GroupRoom, member: GroupMember, creating: Boolean): Boolean {
         val read = sources.current(room.projectId, member.ocId) as? ArchiveRead.Ready ?: return false
         val cast = read.archive.casting(room.anchor) ?: return false
-        if (creating && room.moved(read.archive.timeline)) return false
+        if (cast.orderDigest != room.orderDigest || creating && room.moved(read.archive.timeline)) return false
         return cast.era == room.era && member.allowedBy(cast)
     }
 

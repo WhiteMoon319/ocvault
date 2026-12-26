@@ -1,6 +1,7 @@
 package com.whitemoon319.ocvault.data.roleplay
 
 import com.whitemoon319.ocvault.data.model.Era
+import com.whitemoon319.ocvault.data.model.DayIndex
 import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.data.model.nowMs
@@ -60,6 +61,7 @@ internal data class RoleplaySession(
     val title: String = "",
     val pinned: Boolean = false,
     val rootId: String? = null,
+    val orderDigest: String? = null,
 ) {
     fun organized(title: String, pinned: Boolean): RoleplaySession {
         val line = title.trim()
@@ -102,6 +104,7 @@ internal data class Casting(
     val contacts: List<Contact>,
     val audiences: Map<String, String> = emptyMap(),
     val rootId: String? = null,
+    val orderDigest: String? = null,
 ) {
     // Indices refer to this exact immutable list, even for duplicate field labels.
     private val digest by lazy { sourceDigest() }
@@ -133,7 +136,8 @@ internal data class Casting(
                 memoryTools || persona.details.any { it.knowledgeMode != null } -> 3
                 else -> 2
             },
-            identity = identity, supplement = supplement.trim(), sourceDigest = digest, rootId = rootId)
+            identity = identity, supplement = supplement.trim(), sourceDigest = digest, rootId = rootId,
+            orderDigest = orderDigest)
     }
 }
 
@@ -147,7 +151,9 @@ internal fun CharacterArchive.casting(at: SliceAnchor, rootId: String? = null): 
     val clock = SliceClock(timeline, at)
     if (at.eventId != null && (clock.cutoff == null || incomplete || timeline.projectId != project.id)) return null
     val raw = if (rootId == null) authorCasting(at) else WorldContextBuilder.casting(this, at, rootId)
-    return raw?.restrict(subject.playVisibility, clock)
+    val safe = raw?.withoutDisputedFields(DayIndex(timeline).disputedFields(clock::includes)) ?: return null
+    val cast = safe.restrict(subject.playVisibility, clock)
+    return if (at.eventId == null) cast else cast.copy(orderDigest = clock.orderDigest())
 }
 
 internal fun CharacterSlice.casting(projectId: String, ocId: String, at: SliceAnchor, era: Era) =

@@ -16,6 +16,24 @@ internal val Detail.ruleKey: String get() = when (kind) {
 // PayloadDelta splits version and conflict paths at '/'. Each rule must stay a single key.
 private val Detail.pathSafeId get() = sourceId.orEmpty().replace("%", "%25").replace("/", "%2F")
 
+/** Withhold only the affected options. The speaker's own name is mandatory. */
+internal fun Casting.withoutDisputedFields(disputed: Map<String, Set<String>>): Casting? {
+    if (disputed.isEmpty()) return this
+    val own = disputed[ocId].orEmpty()
+    if ("name" in own) return null
+    fun reliable(id: String?) = "name" !in disputed[id].orEmpty()
+    return copy(contacts = contacts.filter { reliable(it.id) }, options = options.filter { item ->
+        when (item.kind) {
+            TraitKind.Role -> "role" !in own
+            TraitKind.Subtitle -> "subtitle" !in own
+            TraitKind.Field -> "f:${item.sourceId}" !in own
+            TraitKind.Relation -> reliable(item.peerId)
+            TraitKind.World -> item.sourceId?.substringBefore(SECTION_SEPARATOR) !in disputed
+            else -> true
+        }
+    })
+}
+
 internal fun Casting.restrict(rules: Map<String, PlayVisibility>, clock: SliceClock): Casting {
     if (rules.isEmpty()) return this
     val audience = mutableMapOf<String, String>()
@@ -44,7 +62,7 @@ internal fun Casting.permits(item: Detail, identity: Identity): Boolean {
 
 internal fun Casting.accepts(session: RoleplaySession): Boolean {
     val who = session.identity
-    if (session.rootId != rootId || session.ocId != ocId || session.projectId != projectId || session.anchor != anchor ||
+    if (session.orderDigest != orderDigest || session.rootId != rootId || session.ocId != ocId || session.projectId != projectId || session.anchor != anchor ||
         session.era != era || session.persona.name != name || session.persona.age != age) return false
     if (who.mode == IdentityMode.Character) {
         if (who.contact == null || who.contact !in contacts) return false

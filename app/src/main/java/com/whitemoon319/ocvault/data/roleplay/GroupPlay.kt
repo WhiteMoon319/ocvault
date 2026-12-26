@@ -34,6 +34,7 @@ internal data class GroupRoom(
     val eventId: String? = null, val pinned: Boolean = false,
     val summary: String = "", val readers: Set<String> = emptySet(),
     val reviewed: Set<String> = emptySet(),
+    val orderDigest: String? = null,
 ) {
     val ids get() = members.map { it.ocId }.toSet()
     fun member(id: String?) = members.singleOrNull { it.ocId == id }
@@ -50,10 +51,16 @@ internal data class GroupRoom(
         ids.containsAll(readers) && authorOc !in readers && (eventId == null || eventId.isNotBlank()) && scene.length <= 2000 && summary.length <= 3000 &&
         members.all { it.ocId.isNotBlank() && it.name.isNotBlank() && it.memory.length <= 3000 } &&
         era.id.isNotBlank() && anchor.validFrozenDate(era) &&
+        (anchor.eventId != null || orderDigest == null) &&
         (anchor.eventId == null || eventId == null || anchor.eventId == eventId)
 
-    fun moved(timeline: Timeline) = eventId != null &&
-        timeline.events.singleOrNull { it.id == eventId }?.stamp != anchor.stamp
+    fun moved(timeline: Timeline): Boolean {
+        if (anchor.eventId != null) {
+            val current = SliceClock(timeline, anchor).orderDigest() ?: return true
+            return timeline.projectId != projectId || current != orderDigest
+        }
+        return eventId != null && timeline.events.singleOrNull { it.id == eventId }?.stamp != anchor.stamp
+    }
 }
 
 @Serializable
@@ -141,6 +148,7 @@ internal data class GroupThread(val room: GroupRoom, val lines: List<GroupLine>,
             put("era", room.era.name)
             put("date", Json.encodeToJsonElement(Stamp.serializer(), room.anchor.stamp.copy(eraId = "")))
             put("before", room.anchor.before)
+            if (room.anchor.eventId != null) put("boundary", "eventGroup")
             put("present", Json.encodeToJsonElement(room.members.filter { it.ocId in present }.map { room.displayName(it.ocId) }))
             put("author", room.displayName(room.authorOc))
             val details = who.details.map { it.copy(sourceId = null, peerId = null) }

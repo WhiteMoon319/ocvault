@@ -1,6 +1,9 @@
 package com.whitemoon319.ocvault.data.roleplay
 
 import com.whitemoon319.ocvault.data.model.*
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.security.MessageDigest
 
 /** Old anchors keep whole-date semantics. A missing event must never widen a precise boundary. */
 @kotlinx.serialization.Serializable
@@ -42,6 +45,17 @@ internal class SliceClock(private val eras: List<Era>, private val anchor: Slice
     private val point: EventBoundary? = null) {
     constructor(axis: Timeline, anchor: SliceAnchor) : this(axis.eras, anchor,
         anchor.eventId?.let { DayIndex(axis).boundary(anchor.stamp, it, anchor.before) })
+
+    // Bind an opening to the reviewed partition, even if reordering leaves the visible options unchanged.
+    // Within a simultaneous group only membership matters. Do not persist other events in a session.
+    fun orderDigest(): String? = point?.let { boundary ->
+        val digest = MessageDigest.getInstance("SHA-256")
+        digest.update(Json.encodeToString(anchor).toByteArray())
+        val groups = boundary.groups.map { it.sorted() }
+        digest.digest(Json.encodeToString(groups).toByteArray()).joinToString("") {
+            (it.toInt() and 255).toString(16).padStart(2, '0')
+        }
+    }
 
     val between get() = point?.between == true
     val beforeDay get() = point?.let { it.index == 0 } ?: anchor.before

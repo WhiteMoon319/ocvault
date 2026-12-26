@@ -51,12 +51,13 @@ internal fun RoleplaySession.compareWith(cast: Casting?): SnapshotChanges {
         profileChanged = persona.name != cast.name || persona.age != cast.age || era.name != cast.era.name,
         peerChanged = peer != null && peer !in cast.contacts,
         changes = changes,
-        sourcesChanged = sourceDigest != null && sourceDigest != cast.sourceDigest() && changes.isEmpty())
+        sourcesChanged = orderDigest != cast.orderDigest ||
+            sourceDigest != null && sourceDigest != cast.sourceDigest() && changes.isEmpty())
 }
 
 // Only reselect an exact, unambiguous match. Never preselect new or edited content.
 internal fun Casting.reselect(previous: RoleplaySession, lookupOnly: Boolean = false): List<Int> {
-    if (previous.compareWith(this).current == null) return emptyList()
+    if (orderDigest != previous.orderDigest || previous.compareWith(this).current == null) return emptyList()
     val oldDetails = if (lookupOnly) previous.lookup else previous.persona.details + previous.lookup
     return oldDetails.mapNotNull { old ->
         options.indices.singleOrNull { options[it] == old && old.ruleKey !in audiences && permits(old, previous.identity) }
