@@ -124,6 +124,9 @@ fun ArticleEditScreen(
     var showExport by remember { mutableStateOf(false) }
     var showFind by remember { mutableStateOf(false) }
     var showOutline by remember { mutableStateOf(false) }
+    var showScenes by rememberSaveable(id) { mutableStateOf(false) }
+    var sceneId by rememberSaveable(id) { mutableStateOf<String?>(null) }
+    var cursor by rememberSaveable(id) { mutableIntStateOf(0) }
     var showCast by remember { mutableStateOf(false) }
     var findQ by remember { mutableStateOf("") }
     var replaceQ by remember { mutableStateOf("") }
@@ -174,6 +177,7 @@ fun ArticleEditScreen(
     fun editBody(next: TextFieldValue, typing: Boolean = false, replay: Boolean = false) {
         if (!replay) history.record(field, next, if (typing) android.os.SystemClock.uptimeMillis() else null)
         if (field.text != next.text) draft = draft?.copy(body = next.text)
+        cursor = next.selection.start
         field = next
         jump = if (typing) null else next.selection.start
     }
@@ -250,7 +254,7 @@ fun ArticleEditScreen(
         val recovered = vm.unsavedArticle(id)?.takeIf { it.projectId == (a?.projectId ?: vm.currentProjectId.value) }
         stale = recovered != null
         draft = recovered ?: a
-        draft?.let { field = TextFieldValue(it.body) }
+        draft?.let { field = TextFieldValue(it.body, TextRange(cursor.coerceIn(0, it.body.length))) }
         loaded = true
     }
     /*
@@ -376,7 +380,12 @@ fun ArticleEditScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     ChapterLinks(a, timeline, links, names)
                 }
+                OcTextButtonEx(tr(R.string.scene_count, a.scenes.size), onClick = { showScenes = true },
+                    enabled = timeline.projectId == a.projectId)
                 OcTextButtonEx(tr(R.string.chapter_links), onClick = { showChapter = true })
+            }
+            a.scenes.singleOrNull { it.id == sceneId && timeline.projectId == a.projectId }?.let { pinned ->
+                key(pinned.id) { SceneReference(vm, timeline, pinned, a.linkedOcIds, { sceneId = null }, onHub) }
             }
             /* ── 标题 ── */
             val titleStyle = MaterialTheme.typography.headlineSmall.copy(
@@ -601,6 +610,22 @@ fun ArticleEditScreen(
         }
     }
 
+    if (showScenes && !stale && timeline.projectId == a.projectId) {
+        SceneCards(vm, a, timeline, ocs.filter { it.projectId == a.projectId }, editorDialogs.saving.value,
+            close = { showScenes = false }, inspect = { sceneId = it; showScenes = false }) { cards, done ->
+            if (!editorDialogs.saving.value) {
+                editorDialogs.saving.value = true
+                writer.save(mentions.resolve(a.copy(scenes = cards))) { saved ->
+                    editorDialogs.saving.value = false
+                    if (saved == null) failed() else {
+                        draft = saved
+                        submitted = saved
+                        done()
+                    }
+                }
+            }
+        }
+    }
     if (showChapter && !stale) {
         project?.takeIf { it.id == a.projectId }?.let { owner ->
             val dialogs = editorDialogs
