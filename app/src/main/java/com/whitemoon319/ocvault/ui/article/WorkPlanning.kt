@@ -38,7 +38,7 @@ private val WorkPlan.kind get() = when {
 internal fun WorkOutlines(
     work: StoryWork?, chapters: List<Article>, people: List<Oc>, timeline: Timeline,
     adding: Boolean, close: () -> Unit, update: WorkUpdate,
-    editChapter: (Article) -> Unit, createChapter: () -> Unit,
+    editChapter: (Article) -> Unit, createChapter: () -> Unit, open: (String) -> Unit,
 ) {
     var category by rememberSaveable { mutableStateOf(PlanType.All) }
     val dialogs = writingDialogs(timeline.projectId)
@@ -51,6 +51,8 @@ internal fun WorkOutlines(
     val showGeneral = filter == PlanType.All || filter == PlanType.General
     val showChapters = filter == PlanType.All || filter == PlanType.Chapter
     val outlines = chapters.filter { showChapters && it.chapterOutline.isNotBlank() }
+    val scenes = chapters.filter { showChapters && it.scenes.isNotEmpty() }
+    val sceneEvents = sceneLabels(timeline)
     val plans = work?.plans.orEmpty().filter { filter == PlanType.All || it.kind == filter }
     val ocLabels = people.ocOptions().toMap()
     val eventLabels = timeline.eventOptions().toMap()
@@ -63,6 +65,19 @@ internal fun WorkOutlines(
             NoteRow(listOf(a.book, a.title.ifBlank { tr(R.string.art_untitled) }).filter { it.isNotBlank() }
                 .joinToString(" › "), a.chapterOutline, tr(R.string.work_by_chapter)) { editChapter(a) }
         }
+        items(scenes, key = { "scenes-${it.id}" }) { article ->
+            val entries = article.scenes.mapIndexed { i, card ->
+                val source = card.eventId?.let { sceneEvents[it] ?: tr(R.string.plan_missing) }
+                listOfNotNull("${i + 1}   ${card.title}", source).joinToString(" · ")
+            }
+            Column(Modifier.fillMaxWidth().clickable { open(article.id) }.padding(Spacing.md),
+                verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Text(article.title.ifBlank { tr(R.string.art_untitled) } + " · " + tr(R.string.scene_count, entries.size),
+                    style = MaterialTheme.typography.titleMedium)
+                entries.forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
+            }
+            WorkDivider()
+        }
         items(plans, key = { it.id }) { n ->
             val source = when {
                 n.ocId != null -> ocLabels[n.ocId] ?: tr(R.string.chapter_missing_cast)
@@ -71,7 +86,7 @@ internal fun WorkOutlines(
             }
             NoteRow(n.title, n.text, listOfNotNull(tr(n.kind.label), source).joinToString(" · ")) { if (work != null) note = work to n }
         }
-        if (outlines.isEmpty() && plans.isEmpty() && (!showGeneral || work?.outline.isNullOrBlank())) item {
+        if (scenes.isEmpty() && outlines.isEmpty() && plans.isEmpty() && (!showGeneral || work?.outline.isNullOrBlank())) item {
             WorkEmpty(R.string.work_no_plan, R.string.work_add_plan, icon = Icons.Outlined.Description) { localAdd = true }
         }
     }

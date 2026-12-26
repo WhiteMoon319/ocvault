@@ -128,7 +128,7 @@ internal fun WorkScreen(
                     }
                 }
                 WorkTab.Outline -> WorkOutlines(work, manuscript, people, timeline, adding, { adding = false },
-                    update, { outlineChapter = it to false }, { outlineChapter = Article(projectId = pid, workId = work?.id) to true })
+                    update, { outlineChapter = it to false }, { outlineChapter = Article(projectId = pid, workId = work?.id) to true }, onOpen)
                 WorkTab.Cast, WorkTab.Plot -> WorkConnections(vm, tab == WorkTab.Plot, work, manuscript,
                     people, timeline, sources, activeOc, { actor = it }, adding, { adding = false },
                     update, onOpen, onOc, { seed = it }, { editing = it })
