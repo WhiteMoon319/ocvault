@@ -12,6 +12,22 @@ import com.whitemoon319.ocvault.R
  */
 internal object LiteraryMap {
     private val map: Map<Int, Int> = mapOf(
+        R.string.proof_menu to R.string.proof_menu_lit,
+        R.string.proof_hint to R.string.proof_hint_lit,
+        R.string.proof_ok to R.string.proof_ok_lit,
+        R.string.proof_early to R.string.proof_early_lit,
+        R.string.proof_intended to R.string.proof_intended_lit,
+        R.string.proof_blank to R.string.proof_blank_lit,
+        R.string.proof_missing_title to R.string.proof_missing_title_lit,
+        R.string.proof_missing_world to R.string.proof_missing_world_lit,
+        R.string.proof_missing_event to R.string.proof_missing_event_lit,
+        R.string.proof_invalid_order to R.string.proof_invalid_order_lit,
+        R.string.proof_address to R.string.proof_address_lit,
+        R.string.proof_preview to R.string.proof_preview_lit,
+        R.string.proof_choose to R.string.proof_choose_lit,
+        R.string.proof_skipped to R.string.proof_skipped_lit,
+        R.string.proof_all to R.string.proof_all_lit,
+        R.string.proof_none to R.string.proof_none_lit,
         R.string.body_archive to R.string.body_archive_lit,
         R.string.body_note to R.string.body_note_lit,
         R.string.body_name to R.string.body_name_lit,
