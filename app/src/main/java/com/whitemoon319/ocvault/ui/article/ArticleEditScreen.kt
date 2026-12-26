@@ -129,6 +129,7 @@ fun ArticleEditScreen(
     var showVersions by remember(id) { mutableStateOf(false) }
     var openingVersions by remember(id) { mutableStateOf(false) }
     var showScenes by rememberSaveable(id) { mutableStateOf(false) }
+    var sceneRejected by remember(id) { mutableStateOf(false) }
     var sceneId by rememberSaveable(id) { mutableStateOf<String?>(null) }
     var cursor by rememberSaveable(id) { mutableIntStateOf(0) }
     var showCast by remember { mutableStateOf(false) }
@@ -634,13 +635,47 @@ fun ArticleEditScreen(
         }
     }
     if (showScenes && !stale && timeline.projectId == a.projectId) {
+        val untitled = tr(R.string.art_untitled)
+        val base = saves.committed
+        val cardChanged = editorDialogs.sceneEdit.value?.let { (old, form) ->
+            a.scenes.singleOrNull { it.id == form.id } != old
+        } == true
+        val live = allArticles.singleOrNull { it.id == a.id && it.projectId == a.projectId }
+        val newer = live?.takeIf { (it != base || cardChanged) && base == saves.target }
+        val reviewed = if (base == null) null else newer?.reviewChapter(base, a)
         SceneCards(vm, a, timeline, ocs.filter { it.projectId == a.projectId }, editorDialogs.saving.value,
-            close = { showScenes = false }, inspect = { sceneId = it; showScenes = false }) { cards, done ->
-            if (!editorDialogs.saving.value) {
+            newer = newer, rejected = sceneRejected, missing = sceneRejected && live == null, canReview = reviewed != null,
+            review = { done ->
+                if (newer != null && base != null && reviewed != null && !editorDialogs.saving.value) {
+                    editorDialogs.saving.value = true
+                    writer.review(base, newer) { ok ->
+                        editorDialogs.saving.value = false
+                        sceneRejected = !ok
+                        if (ok) {
+                            if (reviewed.body != field.text) {
+                                editBody(TextFieldValue(reviewed.body, TextRange(field.selection.start.coerceIn(0, reviewed.body.length))))
+                            }
+                            saves.reset(newer)
+                            draft = reviewed
+                            done()
+                        }
+                    }
+                }
+            }, recover = {
+                val copy = a.withSceneDraft(editorDialogs.sceneEdit.value, untitled)
+                vm.retainArticleDraft(copy)
+                draft = copy
+                stale = true
+                showScenes = false
+            }, close = { showScenes = false; sceneRejected = false },
+            inspect = { sceneId = it; showScenes = false }) { cards, done ->
+            if (!editorDialogs.saving.value && newer == null) {
                 editorDialogs.saving.value = true
-                writer.save(mentions.resolve(a.copy(scenes = cards))) { saved ->
+                val next = if (a == base) a else mentions.resolve(a)
+                writer.save(next.copy(scenes = cards)) { saved ->
                     editorDialogs.saving.value = false
-                    if (saved == null) failed() else {
+                    sceneRejected = saved == null
+                    if (saved != null) {
                         draft = saved
                         saves.reset(saved)
                         done()

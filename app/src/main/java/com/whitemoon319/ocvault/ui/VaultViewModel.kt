@@ -632,6 +632,16 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             repo.getArticle(id).also { expected = it }
         }
 
+        /** A user-reviewed row becomes the new baseline only if both snapshots still match. */
+        fun review(base: Article, shown: Article, result: (Boolean) -> Unit) = scope.launch {
+            articleWrites.withLock {
+                val ok = expected == base && shown.id == base.id && shown.projectId == base.projectId &&
+                    shown.projectId == currentProjectId.value && repo.getArticle(shown.id) == shown
+                if (ok) expected = shown
+                result(ok)
+            }
+        }
+
         suspend fun restoreBody(shown: Article, version: com.whitemoon319.ocvault.data.db.BodyVersion,
             copySuffix: String?): Article? = articleWrites.withLock {
             if (expected != shown || shown.projectId != currentProjectId.value) return@withLock null

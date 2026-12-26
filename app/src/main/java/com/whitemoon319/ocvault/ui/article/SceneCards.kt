@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.data.model.*
 import com.whitemoon319.ocvault.data.repo.FavoriteQuote
 import com.whitemoon319.ocvault.ui.VaultViewModel
@@ -43,8 +44,9 @@ internal fun sceneLabels(axis: Timeline): Map<String, String> {
 
 @Composable
 internal fun SceneCards(vm: VaultViewModel, a: Article, axis: Timeline, people: List<Oc>,
-    saving: Boolean, close: () -> Unit, inspect: (String) -> Unit,
-    save: (List<ChapterScene>, () -> Unit) -> Unit) {
+    saving: Boolean, newer: Article?, rejected: Boolean, missing: Boolean, canReview: Boolean, review: (() -> Unit) -> Unit,
+    recover: () -> Unit, close: () -> Unit, inspect: (String) -> Unit,
+    save: (List<ChapterScene>, () -> Unit) -> Unit) = OpaqueTheme {
     val state = rememberLazyListState()
     val cards = a.scenes
     val labels = sceneLabels(axis)
@@ -52,17 +54,62 @@ internal fun SceneCards(vm: VaultViewModel, a: Article, axis: Timeline, people: 
     val dialogs = writingDialogs(a.id)
     var edit by dialogs.sceneEdit
     val exit = { if (!saving) close() }
+    val blocked = saving || newer != null || missing
+    val changes: @Composable () -> Unit = {
+        if (missing) {
+            ReignHint(tr(R.string.work_chapter_gone), true)
+            TextButton(tr(R.string.scene_keep_copy), recover, enabled = !saving)
+        } else if (rejected && newer == null) ReignHint(tr(R.string.scene_rejected), true)
+        if (newer != null) {
+            val original = edit?.first
+            val mine = edit?.second
+            val latest = newer.scenes.singleOrNull { it.id == mine?.id }
+            ReignHint(tr(R.string.scene_review), true)
+            Text(tr(R.string.work_review_new) + " · " + newer.title.ifBlank { tr(R.string.art_untitled) })
+            if (newer.body != a.body) {
+                val diff = remember(a.body, newer.body) { changedText(a.body, newer.body) }
+                Text(tr(R.string.body_now) + " · " + diff.first.ifEmpty { tr(R.string.body_empty) })
+                Text(tr(R.string.work_review_new) + " · " + diff.second.ifEmpty { tr(R.string.body_empty) })
+            }
+            if (original != null && latest != original) {
+                if (latest == null) ReignHint(tr(R.string.work_gone), true) else {
+                    Text(listOfNotNull(latest.title, latest.place, names[latest.viewpointId], labels[latest.eventId],
+                        latest.note).filter(String::isNotBlank).joinToString(" · "))
+                    latest.quote?.let { SceneQuote(vm, axis.projectId, it) }
+                }
+            } else if (newer.scenes != a.scenes) Text(newer.scenes.joinToString(" › ") { it.title })
+            if (canReview) {
+                val newCard = mine != null && (original == null && latest != null ||
+                    original != null && (latest == null || latest.conflictsWith(original, mine)))
+                TextButton(tr(if (newCard) R.string.scene_review_new else R.string.work_keep_draft), {
+                    review {
+                        if (mine != null) edit = when {
+                            newCard -> null to mine.copy(id = newId())
+                            latest != null && original != null -> latest to latest.review(original, mine)
+                            else -> null to mine
+                        }
+                    }
+                }, enabled = !saving)
+            } else {
+                ReignHint(tr(R.string.scene_body_conflict), true)
+                TextButton(tr(R.string.scene_keep_copy), recover, enabled = !saving)
+            }
+        }
+    }
     OcDialog(onDismissRequest = exit, title = { Text(tr(R.string.scene_list)) }, text = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            if (edit == null && (rejected || newer != null)) {
+                Column(Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState())) { changes() }
+            }
             ReignHint(tr(if (cards.isEmpty()) R.string.scene_hint else R.string.scene_pick) + if (cards.size > 1) " · " + tr(R.string.scene_hint) else "")
             if (a.eventId != null) ReignHint(tr(R.string.scene_main) + " · " + (labels[a.eventId] ?: tr(R.string.plan_missing)))
             LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 380.dp), state = state) {
                 itemsIndexed(cards, key = { i, card -> "$i-${card.id}" }) { i, card ->
                     var offset by remember(cards) { mutableFloatStateOf(0f) }
                     fun move(target: Int) {
-                        if (!saving && i != target) save(cards.moveScene(card.id, target)) {}
+                        if (!blocked && i != target) save(cards.moveScene(card.id, target)) {}
                     }
-                    val drag = if (cards.size < 2 || saving) Modifier else Modifier.pointerInput(cards, state) {
+                    val drag = if (cards.size < 2 || blocked) Modifier else Modifier.pointerInput(cards, state) {
                         fun centers() = state.layoutInfo.visibleItemsInfo.map { it.index to (it.offset + it.size / 2f) }
                         detectDragGesturesAfterLongPress(onDrag = { change, amount ->
                             change.consume()
@@ -87,10 +134,10 @@ internal fun SceneCards(vm: VaultViewModel, a: Article, axis: Timeline, people: 
                             TextButton(tr(R.string.scene_source), { inspect(card.id) }, enabled = !saving)
                         }
                         if (cards.size > 1) Column {
-                            IconButton({ move(i - 1) }, enabled = !saving && i > 0) {
+                            IconButton({ move(i - 1) }, enabled = !blocked && i > 0) {
                                 Icon(Icons.Outlined.KeyboardArrowUp, tr(R.string.scene_up))
                             }
-                            IconButton({ move(i + 1) }, enabled = !saving && i < cards.lastIndex) {
+                            IconButton({ move(i + 1) }, enabled = !blocked && i < cards.lastIndex) {
                                 Icon(Icons.Outlined.KeyboardArrowDown, tr(R.string.scene_down))
                             }
                         }
@@ -105,7 +152,7 @@ internal fun SceneCards(vm: VaultViewModel, a: Article, axis: Timeline, people: 
         val adding = original == null
         val seed = original ?: ChapterScene(id = draft.id)
         val stale = if (adding) cards.any { it.id == draft.id } else cards.singleOrNull { it.id == draft.id } != original
-        SceneForm(vm, axis, seed, draft, { edit = original to it }, adding, people, labels, saving, stale, { edit = null }) { next ->
+        SceneForm(vm, axis, seed, draft, { edit = original to it }, adding, people, labels, saving, stale || newer != null || missing, changes, { edit = null }) { next ->
             val list = if (adding) cards + listOfNotNull(next) else cards.mapNotNull { if (it.id == seed.id) next else it }
             save(list) { edit = null }
         }
@@ -115,14 +162,14 @@ internal fun SceneCards(vm: VaultViewModel, a: Article, axis: Timeline, people: 
 @Composable
 private fun SceneForm(vm: VaultViewModel, axis: Timeline, seed: ChapterScene, draft: ChapterScene, edit: (ChapterScene) -> Unit,
     adding: Boolean, people: List<Oc>, labels: Map<String, String>, saving: Boolean, stale: Boolean,
-    close: () -> Unit, save: (ChapterScene?) -> Unit) {
+    changes: @Composable () -> Unit, close: () -> Unit, save: (ChapterScene?) -> Unit) = OpaqueTheme {
     var pick by rememberSaveable(seed.id) { mutableStateOf<Int?>(null) }
     val exit = guardedExit(draft != seed, saving, close = close)
     val options = people.ocOptions()
     OcDialog(onDismissRequest = exit, title = { Text(tr(if (adding) R.string.scene_add else R.string.scene_list)) }, text = {
         Column(Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            if (stale) ReignHint(tr(R.string.work_changed), true)
+            changes()
             TextField(draft.title, { edit(draft.copy(title = it)) }, Modifier.fillMaxWidth(),
                 label = tr(R.string.scene_name), singleLine = true, enabled = !saving)
             TextField(draft.place, { edit(draft.copy(place = it)) }, Modifier.fillMaxWidth(),
@@ -140,6 +187,7 @@ private fun SceneForm(vm: VaultViewModel, axis: Timeline, seed: ChapterScene, dr
         }
     }, confirmButton = { TextButton(tr(R.string.tl_save), { save(draft.copy(title = draft.title.trim())) },
         enabled = !saving && !stale && draft.title.isNotBlank()) }, dismissButton = { TextButton(tr(R.string.cancel), exit, enabled = !saving) })
+    LaunchedEffect(stale) { if (stale && pick == R.string.scene_delete) pick = null }
     val dismiss = { pick = null }
     when (pick) {
         R.string.scene_pov -> WorkPicker(R.string.scene_pov, options, dismiss, R.string.plan_clear,
@@ -148,7 +196,13 @@ private fun SceneForm(vm: VaultViewModel, axis: Timeline, seed: ChapterScene, dr
             { edit(draft.copy(eventId = null)); dismiss() }) { edit(draft.copy(eventId = it)); dismiss() }
         R.string.plan_pending -> PendingDesk(vm, axis, dismiss) { edit(draft.copy(eventId = it)); dismiss() }
         R.string.scene_quote -> SceneQuotePicker(vm, axis.projectId, dismiss) { edit(draft.copy(quote = it)); dismiss() }
-        R.string.scene_delete -> if (!stale) OcDialog(onDismissRequest = dismiss, text = { Text(tr(R.string.scene_delete)) },
+        R.string.scene_delete -> if (!stale) OcDialog(onDismissRequest = dismiss,
+            title = { Text(seed.title + " · #" + seed.id.takeLast(8)) }, text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(tr(R.string.scene_delete))
+                    if (draft != seed) ReignHint(tr(R.string.remove_draft), true)
+                }
+            },
             confirmButton = { TextButton(tr(R.string.tl_delete), { dismiss(); save(null) }) },
             dismissButton = { TextButton(tr(R.string.cancel), dismiss) })
     }
@@ -169,7 +223,7 @@ internal fun SceneQuote(vm: VaultViewModel, pid: String, source: DialogueSource)
 }
 
 @Composable
-private fun SceneQuotePicker(vm: VaultViewModel, pid: String, close: () -> Unit, select: (DialogueSource?) -> Unit) {
+private fun SceneQuotePicker(vm: VaultViewModel, pid: String, close: () -> Unit, select: (DialogueSource?) -> Unit) = OpaqueTheme {
     val quotes by remember(vm, pid) { vm.writingQuotes(pid) }.collectAsStateWithLifecycle(initialValue = emptyList())
     var choice by remember { mutableStateOf<DialogueSource?>(null) }
     val lookup = quotes.associateBy { it.source.digest }
