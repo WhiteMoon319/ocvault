@@ -82,4 +82,6 @@ data class SyncStatResponse(
     val protocols: List<Int> = listOf(1),
     val maxPushOps: Int = 200,
     val serverSeq: Long = 0,
+    // Optional protections within existing kinds. Older servers still support whole-day records.
+    val features: List<String> = emptyList(),
 )

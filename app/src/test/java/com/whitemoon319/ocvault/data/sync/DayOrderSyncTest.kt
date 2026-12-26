@@ -2,6 +2,7 @@ package com.whitemoon319.ocvault.data.sync
 
 import com.whitemoon319.ocvault.data.db.ItemEntity
 import com.whitemoon319.ocvault.data.model.*
+import com.whitemoon319.ocvault.data.net.SyncStatResponse
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -14,6 +15,17 @@ class DayOrderSyncTest {
     private val groups = listOf(listOf("meet"), listOf("letter"))
     private val ordered = base.copy(dayOrders = listOf(DayOrder(day, groups)))
     private val other = base.copy(dayOrders = listOf(DayOrder(day, groups.reversed())))
+
+    @Test fun syncFeaturesAreIndependentOfKindsAndProtocolVersion() {
+        val old = Json.decodeFromString<SyncStatResponse>("""{"kinds":["timeline"],"protocols":[1,2]}""")
+        val current = Json.decodeFromString<SyncStatResponse>(
+            """{"kinds":["timeline"],"protocols":[1,2],"features":["dayOrders","eventAnchors"]}"""
+        )
+        assertTrue(old.features.isEmpty())
+        assertEquals(listOf("dayOrders", "eventAnchors"), current.features)
+        assertEquals(old.pushProtocol(), current.pushProtocol())
+        assertTrue(old.canPush(Kind.Timeline.wire) && current.canPush(Kind.Timeline.wire))
+    }
 
     @Test fun noMixingEventsWithAnotherClientsOrderOrLegacyOmission() {
         val local = Json.encodeToString(ordered)
