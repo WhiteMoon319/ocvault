@@ -893,6 +893,7 @@ data class TimelineEvent(
     val updatedAt: Long = nowMs(),
     /** null = point event. The original event and its stamp remain the only start. */
     val duration: EventDuration? = null,
+    val orderBounds: EventOrder? = null,
 )
 
 /**
@@ -907,6 +908,7 @@ data class Timeline(
     val eras: List<Era> = listOf(DEFAULT_ERA),
     val events: List<TimelineEvent> = emptyList(),
     val updatedAt: Long = nowMs(),
+    val pendingEvents: List<PendingEvent> = emptyList(),
 ) {
     companion object {
         /** 固定 id，不用 newId()：默认纪元的 id 每台设备都该一样，否则同步来同步去对不上 */
@@ -959,6 +961,7 @@ data class Article(
     val workId: String? = null,
     val chapterOutline: String = "",
     val updatedAt: Long = nowMs(),
+    val scenes: List<ChapterScene> = emptyList(),
 ) {
     /** 字数：只数非空白字符，中英文都按「一个字」算 —— 这是作者关心的那个数 */
     val wordCount: Int get() = body.count { !it.isWhitespace() }

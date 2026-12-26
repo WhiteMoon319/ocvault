@@ -151,6 +151,7 @@ internal fun Timeline.replaceWorkEvent(original: TimelineEvent?, next: TimelineE
     }
     if (original != null && original.id != next.id) return null
     val matches = events.filter { it.id == next.id }
+    if (pendingEvents.any { it.id == next.id }) return null
     if (next.id.isBlank() || matches.size > 1 || matches.singleOrNull() != original ||
         next.stamp.reignRange(eras) == null) return null
     val previous = DurationIndex(this)
