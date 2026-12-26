@@ -14,8 +14,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SyncStateEntity::class,
         ItemVersionEntity::class,
         SyncBaseEntity::class,
+        BodyVersion::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class AppDb : RoomDatabase() {
@@ -23,6 +24,7 @@ abstract class AppDb : RoomDatabase() {
     abstract fun items(): ItemDao
     abstract fun conflicts(): ConflictDao
     abstract fun syncState(): SyncStateDao
+    abstract fun bodyVersions(): BodyVersionDao
     abstract fun versions(): VersionDao
 
     companion object {
@@ -88,9 +90,24 @@ abstract class AppDb : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS oc_body_version (
+                        ownerUid TEXT NOT NULL, articleId TEXT NOT NULL, projectId TEXT NOT NULL,
+                        slot TEXT NOT NULL, createdAt INTEGER NOT NULL, label TEXT NOT NULL, body TEXT NOT NULL,
+                        PRIMARY KEY(ownerUid, articleId, projectId, slot),
+                        FOREIGN KEY(ownerUid, articleId) REFERENCES oc_item(ownerUid, id) ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         private fun build(context: Context): AppDb =
             Room.databaseBuilder(context, AppDb::class.java, NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 /*
                  * 刻意不写 fallbackToDestructiveMigration。
                  *
