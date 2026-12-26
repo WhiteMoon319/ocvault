@@ -201,4 +201,18 @@ class DialogueLinksTest {
         assertTrue(QuoteRequest(renamed, slot, axis).current(link))
         assertFalse(QuoteRequest(linked.copy(id = "copy"), slot, axis).current(link))
     }
+
+    @Test fun authorSelectionIsProjectScopedAndNeverGrantsAnAbsentCharacterAccess() {
+        assertEquals(source, solo().authorQuotes("p").single().source)
+        assertTrue(solo().authorQuotes("foreign").isEmpty())
+        assertTrue(solo(turn.copy(favorite = false)).authorQuotes("p").isEmpty())
+        assertTrue(group().authorQuotes("foreign").isEmpty())
+        assertTrue(group(line.copy(favorite = false)).authorQuotes("p").isEmpty())
+        val quotes = group().authorQuotes("p")
+        assertEquals(line.text, quotes.single().text)
+        assertTrue(group().favorites(bond.copy(toId = "c")).isEmpty())
+        val card = ChapterScene(title = "会盟", quote = quotes.single().source)
+        assertFalse(line.text in Json.encodeToString(card))
+        assertNotEquals(card.quote, group(line.copy(text = "改词")).authorQuotes("p").single().source)
+    }
 }
