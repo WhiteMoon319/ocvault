@@ -42,7 +42,7 @@ internal fun WorkHeader(
     title: String, words: Int, hasWork: Boolean, missing: Boolean, tab: WorkTab, select: (WorkTab) -> Unit,
     onBack: () -> Unit, add: () -> Unit, search: () -> Unit, manage: () -> Unit,
     details: () -> Unit, filtered: Boolean, export: (() -> Unit)?, trash: () -> Unit,
-    reverse: Boolean, reverseOrder: () -> Unit,
+    reverse: Boolean, reverseOrder: () -> Unit, proof: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     var more by remember { mutableStateOf(false) }
@@ -95,6 +95,7 @@ internal fun WorkHeader(
                     if (hasWork) WorkAction(R.string.work_settings) { more = false; details() }
                     WorkAction(R.string.work_find) { more = false; search() }
                     if (!missing) WorkAction(R.string.work_volumes) { more = false; manage() }
+                    if (!missing) WorkAction(R.string.proof_menu) { more = false; proof() }
                     if (export != null) WorkAction(if (filtered) R.string.work_export_filtered else R.string.work_export) { more = false; export() }
                     WorkAction(R.string.work_trash) { more = false; trash() }
                 }

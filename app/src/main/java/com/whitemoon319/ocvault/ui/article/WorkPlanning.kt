@@ -204,20 +204,26 @@ internal fun WorkClues(
         val existing = original.clues.any { it.id == clue.id }
         var setup by rememberSaveable { mutableStateOf(clue.setupId) }
         var payoff by rememberSaveable { mutableStateOf(clue.payoffId) }
+        var intentional by rememberSaveable { mutableStateOf(clue.intentionalReverse) }
         val latest = work.clues.find { it.id == clue.id }
         val changed = existing && latest != clue
         NoteEditor(R.string.work_clues, clue.title, clue.text, { editing = null },
-            valid = !changed, saving = saving, referencesChanged = setup != clue.setupId || payoff != clue.payoffId,
+            valid = !changed, saving = saving, referencesChanged = setup != clue.setupId || payoff != clue.payoffId || intentional != clue.intentionalReverse,
             remove = if (!existing || changed) null else { { update(original, { editing = null }) { w -> w.copy(clues = w.clues - clue) } } },
             fields = {
                 if (changed && latest != null) {
                     ReviewChange(listOfNotNull(latest.title, latest.text, names[latest.setupId],
                         names[latest.payoffId]).joinToString("\n"), saving) { editing = work to latest }
                 } else if (changed) Text(tr(R.string.work_gone))
-                ReferenceField(R.string.work_setup, labels, setup) { setup = it }
-                ReferenceField(R.string.work_payoff, labels, payoff) { payoff = it }
+                ReferenceField(R.string.work_setup, labels, setup) { if (setup != it) intentional = false; setup = it }
+                ReferenceField(R.string.work_payoff, labels, payoff) { if (payoff != it) intentional = false; payoff = it }
+                val first = chapters.indexOfFirst { it.id == setup }
+                val last = chapters.indexOfFirst { it.id == payoff }
+                if (intentional || last in 0 until first) {
+                    ProofToggle(tr(R.string.proof_intended), intentional, !saving) { intentional = it }
+                }
             }) { title, text ->
-            val next = clue.copy(title = title, text = text, setupId = setup, payoffId = payoff)
+            val next = clue.copy(title = title, text = text, setupId = setup, payoffId = payoff, intentionalReverse = intentional)
             update(original, { editing = null }) { w -> w.copy(clues = if (existing) w.clues.map { if (it.id == clue.id) next else it } else w.clues + next) }
             filter = 0
         }

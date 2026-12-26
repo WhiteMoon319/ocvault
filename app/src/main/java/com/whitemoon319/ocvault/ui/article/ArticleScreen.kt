@@ -66,6 +66,7 @@ internal fun WorkScreen(
     var editing by dialogs.editing
     var newVolume by rememberSaveable { mutableStateOf(false) }
     var showVolumes by rememberSaveable { mutableStateOf(false) }
+    var checking by rememberSaveable { mutableStateOf(false) }
     var selection by remember { mutableStateOf<ExportSelection?>(null) }
     var outlineChapter by dialogs.outlineChapter
     var adding by remember { mutableStateOf(false) }
@@ -113,7 +114,7 @@ internal fun WorkScreen(
             search = { page = WorkTab.Chapters; searching = true }, manage = { showVolumes = true },
             details = { editWork = work }, filtered = exportList.size != articles.size,
             export = if (exportList.isEmpty()) null else { { selection = ExportSelection(activeOc, exportList) } },
-            trash = onTrash, reverse = reverse, reverseOrder = { reverse = !reverse },
+            trash = onTrash, reverse = reverse, reverseOrder = { reverse = !reverse }, proof = { checking = true },
         )
         if (missing) WorkCaption(tr(R.string.chapter_missing_work))
         holder.SaveableStateProvider(tab.name) {
@@ -137,6 +138,12 @@ internal fun WorkScreen(
         }
     }
 
+    if (checking && !missing) ManuscriptDialog(vm, work, manuscript, timeline, names, { checking = false }, onOpen) { clue ->
+        if (work != null) {
+            page = WorkTab.Clues
+            dialogs.clue.value = work to clue
+        }
+    }
     seed?.let { NewChapterDialog(vm, it, { seed = null }, onOpen) }
     editWork?.let { original ->
         WorkDialog(project, original, { editWork = null }, saving) { next ->
