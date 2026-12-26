@@ -4,6 +4,8 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.whitemoon319.ocvault.data.db.AppDb
+import com.whitemoon319.ocvault.data.db.ItemEntity
+import java.time.ZoneId
 import com.whitemoon319.ocvault.data.model.*
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -78,6 +80,24 @@ class ManuscriptRoomTest {
         val safety = history.list(restored)!!.single { it.slot.startsWith("before:") }
         assertEquals("今稿", history.read(restored, safety.slot)?.body)
         assertTrue(history.remove(restored, mark)); assertNull(history.restore(restored, mark, "副本"))
+    }
+
+    @Test fun renamingALegacyChapterBeforeWritingKeepsYesterdaysBodyForAnIndependentCopy() = withVault { repo, db ->
+        val then = nowMs() - 2L * 86_400_000L
+        val legacy = """{"id":"letter","projectId":"p","title":"密信","body":"昨稿"}"""
+        db.items().upsert(ItemEntity(repo.uid, article.id, Kind.Article.wire, payload = legacy, clientUpdatedAt = then))
+        val original = repo.getArticle(article.id)!!
+        val old = original.daily(repo.uid, ZoneId.systemDefault())
+        val history = repo.bodyArchive
+        assertTrue(history.list(original)!!.isEmpty())
+        val renamed = repo.updateChapter(original, original.copy(title = "新题"))!!
+        assertEquals(listOf(old.slot), history.list(renamed)!!.map { it.slot })
+        val current = repo.updateChapter(renamed, renamed.copy(body = "今稿"))!!
+        assertEquals(2, history.list(current)!!.size)
+        assertEquals(old, history.read(current, old.slot))
+        val copy = history.restore(current, old, "（副本）")!!
+        assertEquals("昨稿", copy.body)
+        assertEquals(current, repo.getArticle(current.id))
     }
 
     @Test fun metadataChangesAndTrashNeverReplaceTheLastBodyOrResurrectTheArticle() = withVault { repo, db ->

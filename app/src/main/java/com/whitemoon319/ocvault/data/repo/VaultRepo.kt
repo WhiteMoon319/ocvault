@@ -396,7 +396,7 @@ class VaultRepo(
     /** 正文独立留存每日终稿与里程碑，避免把每次自动保存写进字段增量表。 */
     suspend fun saveArticle(a: Article, countWords: Boolean = true) = db.withTransaction {
         /*
-         * 先读一次旧值，只为了算「这次写了多少字」。
+         * 读旧值以保留旧稿并计算「这次写了多少字」。
          *
          * 800ms 自动保存一次，所以这个多出来的读有代价 —— 但它是码字统计
          * 唯一准确的来源。靠「每天存一次总字数快照再相减」会在「昨天没打开
@@ -1030,7 +1030,6 @@ class VaultRepo(
         nextAxis
     }
 
-    /** Saving a new plot event and pinning it to a book must succeed together. */
     internal suspend fun editPending(change: PendingEdit): Timeline? = db.withTransaction {
         val pid = change.shown.projectId
         if (!liveProject(pid)) return@withTransaction null
@@ -1040,6 +1039,7 @@ class VaultRepo(
         next
     }
 
+    /** Saving a new plot event and pinning it to a book must succeed together. */
     internal suspend fun saveWorkEvent(
         shown: Timeline, original: TimelineEvent?, event: TimelineEvent?, pinTo: String?, links: EventLinks,
     ): Timeline? = db.withTransaction {

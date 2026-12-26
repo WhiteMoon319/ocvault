@@ -26,16 +26,17 @@ internal class BodyArchive(private val db: AppDb, private val repo: VaultRepo) {
     private val uid get() = repo.uid
 
     suspend fun record(before: Article?, saved: Article) {
-        if (saved.body == before?.body || before == null && saved.body.isEmpty()) return
+        if (before == null && saved.body.isEmpty()) return
         val zone = ZoneId.systemDefault()
         val today = saved.daily(uid, zone)
-        // Preserve yesterday's pre-upgrade draft on the first edit, without fabricating a new
-        // daily entry when only the title or directory changed on an intervening day.
-        if (before != null && before.body.isNotEmpty() && before.projectId == saved.projectId) {
+        // A title or order change also replaces clientUpdatedAt. Capture the pre-upgrade
+        // body before losing its original day, without counting a metadata edit as writing.
+        if (before != null && before.updatedAt > 0 && before.body.isNotEmpty() && before.projectId == saved.projectId) {
             val old = before.daily(uid, zone)
             if (old.slot != today.slot && dao.list(uid, saved.id, saved.projectId).none { it.slot.startsWith("day:") })
                 dao.put(old)
         }
+        if (saved.body == before?.body) return
         dao.put(today)
         dao.trimDays(uid, saved.id, saved.projectId, 30)
     }
