@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
@@ -18,34 +19,59 @@ import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.ui.theme.Spacing
 
+private val revisionJson = kotlinx.serialization.json.Json { encodeDefaults = true }
+
+private fun groupKey(ids: List<String>) = ids.sorted().joinToString("") { "${it.length}:$it" }
+
 @Composable
 internal fun DayOrderDialog(vm: VaultViewModel, axis: Timeline, id: String, people: List<Oc>,
-    close: () -> Unit, preferredPerson: String? = null, edit: ((TimelineEvent) -> Unit)? = null) = OpaqueTheme {
+    close: () -> Unit, preferredPerson: String? = null, edit: ((TimelineEvent) -> Unit)? = null) {
+    val tables by vm.countryReigns.collectAsStateWithLifecycle()
+    DayOrderEditor(axis, id, people, tables, close, preferredPerson, edit,
+        save = { change, done -> vm.timelineEditor.saveDayOrder(change, done) },
+        observe = { oc ->
+            val read by remember(axis.projectId, oc) { vm.characters.observe(axis.projectId, oc) }
+                .collectAsStateWithLifecycle(ArchiveRead.Loading)
+            read
+        })
+}
+
+@Composable
+internal fun DayOrderEditor(axis: Timeline, id: String, people: List<Oc>, tables: List<CountryReigns>,
+    close: () -> Unit, preferredPerson: String?, edit: ((TimelineEvent) -> Unit)?,
+    save: (DayOrderChange, (OrderResult) -> Unit) -> Unit, observe: @Composable (String) -> ArchiveRead,
+) = OpaqueTheme {
     val index = remember(axis) { DayIndex(axis) }
     val selected = remember(axis, id) { SceneIndex(axis).event(id) }
-    if (selected == null) {
+    // A sync can move or remove the event while the author is rearranging groups.
+    val day = formValue { selected?.stamp }.value
+    if (day == null) {
         ReignDialog(tr(R.string.point_title), close) { ReignHint(tr(R.string.point_lost), true) }
         return@OpaqueTheme
     }
-    val day = selected.stamp
     val rows = remember(index, day) { index.sameDay(day) }
     val byId = remember(rows) { rows.associateBy { it.id } }
     val existing = index.groups(day)
     val valid = rows.isNotEmpty() && rows.all { index.event(it.id) != null }
-    val tables by vm.countryReigns.collectAsStateWithLifecycle()
-    var groups by formValue { existing ?: listOf(rows.map { it.id }) }
-    // A restored draft must still match the version the author opened before rotation.
-    val revision = remember(axis) { formDigest(kotlinx.serialization.json.Json { encodeDefaults = true }
-        .encodeToString(Timeline.serializer(), axis)) }
+    val initial by formValue { existing ?: listOf(rows.map { it.id }) }
+    var groups by formValue { initial }
+    val revision = remember(axis) { formDigest(revisionJson.encodeToString(Timeline.serializer(), axis)) }
     val original = rememberSaveable { revision }
     var review by remember { mutableStateOf<DayOrderChange?>(null) }
+    var repair by remember { mutableStateOf<TimelineEvent?>(null) }
+    val leave = guardedExit(groups.map(::groupKey) != initial.map(::groupKey), review != null) {
+        val source = repair
+        if (source != null && edit != null && revision == original && index.event(source.id) == source) edit(source)
+        else close()
+    }
+    val dismiss = { repair = null; leave() }
     val records = remember(index, day) { index.records(day).distinctBy { it.day } }
     var preview by rememberSaveable { mutableStateOf(false) }
     var inspected by rememberSaveable { mutableStateOf<String?>(null) }
     var person by rememberSaveable { mutableStateOf<String?>(null) }
     var focus by rememberSaveable { mutableStateOf(id) }
     val proposed = remember(index, day, groups, preview) { if (preview) index.preview(day, groups) else null }
-    val stale = revision != original || rows.map { it.id }.toSet() != groups.flatten().toSet()
+    val stale = selected?.stamp != day || revision != original || rows.map { it.id }.toSet() != groups.flatten().toSet()
     val active = proposed?.takeUnless { stale } ?: axis
     val involved = remember(people, rows, preferredPerson) {
         val ids = rows.flatMap { it.actorIds + it.overrides.keys }.toSet()
@@ -53,7 +79,7 @@ internal fun DayOrderDialog(vm: VaultViewModel, axis: Timeline, id: String, peop
             when (it.id) { preferredPerson -> 2; in ids -> 1; else -> 0 }
         }
     }
-    OcDialog(onDismissRequest = close, title = { Text(tr(R.string.point_title) + " · " + stampText(axis.eras, day)) },
+    OcDialog(onDismissRequest = dismiss, title = { Text(tr(R.string.point_title) + " · " + stampText(axis.eras, day)) },
         text = {
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 item {
@@ -69,17 +95,20 @@ internal fun DayOrderDialog(vm: VaultViewModel, axis: Timeline, id: String, peop
                         ReignHint(tr(R.string.point_try))
                     }
                     if (!valid) ReignHint(tr(R.string.point_invalid_date), true)
-                    if (stale) ReignHint(tr(R.string.point_reopen), true)
+                    if (stale) {
+                        ReignHint(tr(R.string.order_stale), true)
+                        groups.forEachIndexed { i, group -> OrderGroup(index, i, group) }
+                    }
                     if (preview && proposed == null) ReignHint(tr(R.string.point_invalid), true)
                     if (proposed != null && !stale) ReignHint(tr(R.string.point_grouped))
-                    ReignLink(tr(R.string.point_detail) + " · " + selected.pointLabel()) { inspected = id }
+                    if (selected != null) ReignLink(tr(R.string.point_detail) + " · " + selected.pointLabel()) { inspected = id }
                 }
-                if (valid && !stale) items(groups.size) { i ->
+                if (valid && !stale) items(groups.size, key = { "trial:" + groupKey(groups[it]) }) { i ->
                     val group = groups[i]
                     Text(tr(R.string.point_group, i + 1), style = MaterialTheme.typography.titleSmall)
                     if (group.size > 1 && (preview || existing != null)) ReignHint(tr(R.string.point_together))
-                    for (entry in group) {
-                        val event = byId[entry] ?: continue
+                    for (entry in group) if (entry in byId) key(entry) {
+                        val event = byId.getValue(entry)
                         ReignLink(event.pointLabel()) { inspected = entry }
                         if (event.action.isNotBlank()) ReignHint(event.action)
                         if (preview && proposed != null) {
@@ -88,7 +117,7 @@ internal fun DayOrderDialog(vm: VaultViewModel, axis: Timeline, id: String, peop
                             TextButton(tr(R.string.point_split), { groups = groups.toMutableList().apply {
                                 set(i, group - entry)
                                 add(i + 1, listOf(entry))
-                            } })
+                            } }, Modifier.testTag("order-split-$entry"))
                         }
                     }
                     if (!preview && groups.size > 1) Actions {
@@ -110,7 +139,7 @@ internal fun DayOrderDialog(vm: VaultViewModel, axis: Timeline, id: String, peop
                         if (preview) byId[focus]?.let { ReignHint(it.pointLabel()) }
                         if (involved.isEmpty()) ReignHint(tr(R.string.point_no_people))
                     }
-                    items(involved.size) { i ->
+                    items(involved.size, key = { "person:" + involved[it].id }) { i ->
                         val oc = involved[i]
                         ReignLink(oc.name + " · #" + oc.id.take(8)) { person = oc.id }
                     }
@@ -123,13 +152,19 @@ internal fun DayOrderDialog(vm: VaultViewModel, axis: Timeline, id: String, peop
                     review = DayOrderChange(axis, day, groups)
                 })
             }
-        }, dismissButton = { TextButton(tr(R.string.label_close), close) })
+        }, dismissButton = { TextButton(tr(R.string.label_close), dismiss, Modifier.testTag("order-close")) })
     review?.let { change ->
-        DayOrderConfirmation(axis, change, { review = null }, close) { saved -> vm.timelineEditor.saveDayOrder(change, saved) }
+        DayOrderConfirmation(axis, change, { review = null }, close) { saved -> save(change, saved) }
     }
-    inspected?.let { target -> EventDetails(active, people, target, edit = edit) { inspected = null } }
+    inspected?.let { target ->
+        EventDetails(active, people, target, edit = if (edit == null || stale) null else { event ->
+            inspected = null
+            repair = event
+            leave()
+        }) { inspected = null }
+    }
     person?.let { oc -> key(oc, active) {
-        val read by remember(axis.projectId, oc) { vm.characters.observe(axis.projectId, oc) }.collectAsStateWithLifecycle(ArchiveRead.Loading)
+        val read = observe(oc)
         val archive = (read as? ArchiveRead.Ready)?.archive
         val hide = { person = null }
         if (stale || archive == null || archive.timeline.copy(updatedAt = axis.updatedAt) != axis) {
@@ -146,11 +181,11 @@ internal fun DayOrderDialog(vm: VaultViewModel, axis: Timeline, id: String, peop
 
 @Composable
 internal fun DayOrderConfirmation(axis: Timeline, change: DayOrderChange, cancel: () -> Unit,
-    close: () -> Unit, save: ((Boolean) -> Unit) -> Unit) = OpaqueTheme {
+    close: () -> Unit, save: ((OrderResult) -> Unit) -> Unit) = OpaqueTheme {
     var saving by remember(change) { mutableStateOf(false) }
-    var failed by remember(change) { mutableStateOf(false) }
+    var failed by remember(change) { mutableStateOf<OrderResult?>(null) }
     val removing = change.groups == null
-    val stale = failed || axis != change.shown
+    val stale = axis != change.shown || failed == OrderResult.Stale || failed == OrderResult.Conflict
     val reviewed = change.shown
     val index = remember(reviewed) { DayIndex(reviewed) }
     val previous = remember(change) { index.filed(change.day) }
@@ -160,31 +195,53 @@ internal fun DayOrderConfirmation(axis: Timeline, change: DayOrderChange, cancel
         Text(tr(if (removing) R.string.point_remove else R.string.point_review) + " · " + stampText(reviewed.eras, change.day))
     }, text = {
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            if (stale || !enabled) item { ReignHint(tr(R.string.point_reopen), true) }
             item {
                 ReignHint(tr(if (removing) R.string.point_remove_hint else R.string.point_save_hint))
+                if (removing) {
+                    val groups = previous.flatMap { it.groups }
+                    ReignHint(tr(R.string.order_extent, groups.size, groups.flatten().distinct().size), true)
+                }
                 ReignHint(tr(R.string.point_sync_hint))
             }
-            for (order in previous) {
-                item { Text(tr(R.string.point_original), style = MaterialTheme.typography.titleSmall) }
-                items(order.groups.size) { i -> OrderGroup(index, i, order.groups[i]) }
+            previous.forEachIndexed { record, order ->
+                item("old:$record") { Text(tr(R.string.point_original), style = MaterialTheme.typography.titleSmall) }
+                // Old declarations can be corrupt, even containing two identical groups.
+                items(order.groups.size, key = { "old:$record:$it:" + groupKey(order.groups[it]) }) { i ->
+                    OrderGroup(index, i, order.groups[i])
+                }
             }
             change.groups?.let { groups ->
-                item { Text(tr(R.string.point_proposed), style = MaterialTheme.typography.titleSmall) }
-                items(groups.size) { i -> OrderGroup(index, i, groups[i]) }
+                item("proposal") { Text(tr(R.string.point_proposed), style = MaterialTheme.typography.titleSmall) }
+                items(groups.size, key = { "new:" + groupKey(groups[it]) }) { i -> OrderGroup(index, i, groups[i]) }
             }
         }
     }, confirmButton = {
-        TextButton(tr(if (removing) R.string.point_remove_confirm else R.string.point_save), {
+        val canSave = !saving && !stale && enabled
+        val submit = {
             if (!saving && !stale && enabled) {
                 saving = true
-                save { ok ->
+                failed = null
+                save { result ->
                     saving = false
-                    if (ok) close() else failed = true
+                    if (result == OrderResult.Saved) close() else failed = result
                 }
             }
-        }, enabled = !saving && !stale && enabled)
-    }, dismissButton = { TextButton(tr(R.string.tl_cancel), back, enabled = !saving) })
+        }
+        Column {
+            val message = when {
+                saving -> R.string.order_saving
+                failed == OrderResult.Conflict -> R.string.order_conflict
+                stale -> R.string.order_stale
+                failed == OrderResult.Storage -> R.string.order_storage
+                !enabled -> R.string.point_invalid
+                else -> null
+            }
+            if (message != null) ReignHint(tr(message), !saving)
+            if (removing) OcTextButtonEx(tr(R.string.point_remove_confirm), submit,
+                Modifier.testTag("order-remove"), enabled = canSave, contentColor = MaterialTheme.colorScheme.error)
+            else Button(submit, Modifier.testTag("order-save"), enabled = canSave) { Text(tr(R.string.point_save)) }
+        }
+    }, dismissButton = { TextButton(tr(R.string.tl_cancel), back, Modifier.testTag("order-cancel"), enabled = !saving) })
 }
 
 @Composable

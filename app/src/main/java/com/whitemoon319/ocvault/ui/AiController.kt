@@ -22,6 +22,9 @@ import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Timeline
 import com.whitemoon319.ocvault.data.model.TimelineMath
+import com.whitemoon319.ocvault.data.model.EventEdit
+import com.whitemoon319.ocvault.data.model.chronological
+import com.whitemoon319.ocvault.data.roleplay.SliceClock
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.describedText
@@ -252,7 +255,7 @@ class AiController internal constructor(
     private suspend fun lintOc(
         oc: Oc,
         others: List<Oc>,
-        at: Stamp? = null,
+        source: EventEdit?,
         mode: String = "moment",
         worlds: List<WorldEntry> = emptyList(),
     ): Result<LintResponse> {
@@ -260,9 +263,12 @@ class AiController internal constructor(
         if (s == null && !AiConfig.isActive()) return Result.failure(ApiException(401, "no_session", "请先在设置里登录云端账号"))
 
         val tl = timeline.value
-        if (oc.projectId != currentProjectId.value || tl.projectId != oc.projectId) {
+        if (oc.projectId != currentProjectId.value || tl.projectId != oc.projectId ||
+            source != null && (source.expected != tl || source.target != oc.id)) {
             return Result.failure(ApiException(409, "stale", app.getString(R.string.rp_stale)))
         }
+        val at = source?.event?.stamp
+        val anchor = source?.let { edit -> SliceAnchor(edit.event.stamp, eventId = edit.event.id.takeIf { edit.exact }) }
         val entry = buildMap {
             if (oc.name.isNotBlank()) put("名字", oc.name)
             if (oc.subtitle.isNotBlank()) put("定位", oc.subtitle)
@@ -283,7 +289,11 @@ class AiController internal constructor(
 
         val digest = linkedMapOf<String, String>()
         var truncatedByClient = false
-        val cast = TimelineMath.castAt(others.filter { it.projectId == oc.projectId && it.id != oc.id }, tl, at)
+        val peers = others.filter { it.projectId == oc.projectId && it.id != oc.id }
+        val cast = if (anchor == null) peers else {
+            val clock = SliceClock(tl, anchor)
+            TimelineMath.castThrough(peers, tl.chronological().filter { clock.includes(it.stamp, it.id) })
+        }
         val labels = quizLabels(cast.map { it.id to it.name })
         outer@ for (o in cast) {
             for (f in o.fields) {
@@ -298,7 +308,7 @@ class AiController internal constructor(
 
         // Free-form lore is evidence for the author, never an unconditional rule.
         if (at != null) {
-            val related = tl.worldsAt(worlds.filter { oc.id in it.linkedOcIds }, SliceAnchor(at))
+            val related = tl.worldsAt(worlds.filter { oc.id in it.linkedOcIds }, anchor)
             if (related.size > 3) truncatedByClient = true
             related.take(3).forEachIndexed { index, w ->
                 val text = w.describedText()
@@ -347,9 +357,10 @@ class AiController internal constructor(
      * 挪到 viewModelScope 之后：页面怎么翻都不影响请求，结果留在 flow 里，
      * 回到这个角色时还在。跑完由 [emitHint] 弹一句提示。
      */
+    data class EditorKey(val ocId: String, val at: Stamp?, val eventId: String?)
+
     data class StructureState(
-        val at: Stamp?,
-        val ocId: String,
+        val key: EditorKey,
         /** 原文也存下来，窗口关掉再打开时不用重新贴 */
         val raw: String = "",
         val busy: Boolean = false,
@@ -360,9 +371,8 @@ class AiController internal constructor(
     )
 
     data class LintState(
-        val at: Stamp?,
+        val key: EditorKey,
         val mode: String,
-        val ocId: String,
         val busy: Boolean = false,
         val done: Boolean = false,
         /** null = 没跑过；空列表 = 跑完了但没挑出问题 —— 这两个语义必须分开 */
@@ -371,10 +381,10 @@ class AiController internal constructor(
         val error: String? = null,
     )
 
-    private val _structure = EditorTasks<Pair<String, Stamp?>, StructureState>()
+    private val _structure = EditorTasks<EditorKey, StructureState>()
     val structure = _structure.states
 
-    private val _lint = EditorTasks<Pair<String, Stamp?>, LintState>()
+    private val _lint = EditorTasks<EditorKey, LintState>()
     val lint = _lint.states
 
     /**
@@ -409,15 +419,14 @@ class AiController internal constructor(
         _hint.tryEmit(UiHint(raw = msg))
     }
 
-    fun setStructureRaw(ocId: String, raw: String, at: Stamp?) {
-        val key = ocId to at
+    fun setStructureRaw(key: EditorKey, raw: String) {
         val current = _structure.states.value[key]
         if (current?.busy == true) return
-        _structure.put(key, if (raw.isEmpty()) null else StructureState(at = at, ocId = ocId, raw = raw))
+        _structure.put(key, if (raw.isEmpty()) null else StructureState(key = key, raw = raw))
     }
 
     fun clearStructure(expected: StructureState) {
-        if (!expected.busy) _structure.replace(expected.ocId to expected.at, expected, null)
+        if (!expected.busy) _structure.replace(expected.key, expected, null)
     }
 
     /* ═══════════════ 文章校对 / 润色 ═══════════════ */
@@ -538,13 +547,12 @@ class AiController internal constructor(
      * 调用后立刻返回，UI 应该把这个窗口关掉 —— 让用户盯着一个转圈十秒钟
      * 什么也做不了，而这十秒里服务端已经在算钱。
      */
-    fun startStructure(ocId: String, raw: String, at: Stamp?) {
+    fun startStructure(key: EditorKey, raw: String) {
         if (_structure.states.value.values.any { it.busy }) {
             emitHint(R.string.hint_structure_running)
             return
         }
-        val request = StructureState(at = at, ocId = ocId, raw = raw, busy = true)
-        val key = ocId to at
+        val request = StructureState(key = key, raw = raw, busy = true)
         _structure.put(key, request)
         emitHint(R.string.hint_structure_started)
         scope.launch {
@@ -575,10 +583,10 @@ class AiController internal constructor(
      * [oc] 和 [others] 在这一刻被快照进请求。传引用没意义 —— 调用方手里的
      * List 随时会被 Flow 推新的替换，而这次请求要的是「点下去那一刻的档案」。
      */
-    fun startLint(
+    internal fun startLint(
         oc: Oc,
         others: List<Oc>,
-        at: Stamp? = null,
+        source: EventEdit?,
         mode: String = "moment",
         worlds: List<WorldEntry> = emptyList(),
     ) {
@@ -586,12 +594,12 @@ class AiController internal constructor(
             emitHint(R.string.hint_lint_running)
             return
         }
-        val request = LintState(at = at, mode = mode, ocId = oc.id, busy = true)
-        val key = oc.id to at
+        val key = EditorKey(oc.id, source?.event?.stamp, source?.event?.id)
+        val request = LintState(key = key, mode = mode, busy = true)
         _lint.put(key, request)
         emitHint(R.string.hint_lint_started)
         scope.launch {
-            val r = lintOc(oc, others, at = at, mode = mode, worlds = worlds)
+            val r = lintOc(oc, others, source = source, mode = mode, worlds = worlds)
             // 同一条目关闭后可立即重试，旧结果只能写回原请求。
             val cur = request
             if (!_lint.replace(key, request, r.fold(

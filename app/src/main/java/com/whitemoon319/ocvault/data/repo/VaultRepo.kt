@@ -1031,9 +1031,13 @@ class VaultRepo(
         nextAxis
     }
 
-    internal suspend fun saveDayOrder(change: DayOrderChange): Timeline? = db.withTransaction {
+    internal suspend fun saveDayOrder(change: DayOrderChange, onConflict: () -> Unit = {}): Timeline? = db.withTransaction {
         val pid = change.shown.projectId
-        if (!liveProject(pid) || conflicts.hasOpen(pid)) return@withTransaction null
+        if (!liveProject(pid)) return@withTransaction null
+        if (conflicts.hasOpen(pid) || conflicts.hasOpen(timelineId(pid))) {
+            onConflict()
+            return@withTransaction null
+        }
         val live = editableTimeline(pid) ?: return@withTransaction null
         val next = change.apply(live)?.copy(updatedAt = nowMs()) ?: return@withTransaction null
         saveTimeline(next)
@@ -1088,13 +1092,21 @@ class VaultRepo(
             true
         }
 
+    internal suspend fun saveOcMoment(base: Oc, expected: Timeline, next: Timeline): Boolean = db.withTransaction {
+        if (base.projectId != expected.projectId || conflicts.hasOpen(base.id)) return@withTransaction false
+        val row = items.get(uid, base.id)?.takeIf { !it.deleted && it.kind == Kind.Oc.wire } ?: return@withTransaction false
+        val current = decodeOc(row) ?: return@withTransaction false
+        if (current.copy(updatedAt = base.updatedAt) != base) return@withTransaction false
+        saveTimelineIfCurrent(expected, next)
+    }
+
     internal suspend fun saveWorldMoment(base: WorldEntry, expected: Timeline, next: Timeline): Boolean =
         db.withTransaction {
             if (base.projectId != expected.projectId || next.projectId != expected.projectId ||
                 !liveProject(base.projectId) || conflicts.hasOpen(base.id)) return@withTransaction false
             val current = getWorld(base.id) ?: return@withTransaction false
             if (current.copy(updatedAt = base.updatedAt) != base) return@withTransaction false
-            saveTimelineIfCurrent(expected,next)
+            saveTimelineIfCurrent(expected, next)
         }
 
     suspend fun saveTimeline(timeline: Timeline) {

@@ -121,7 +121,7 @@ class EncounterTest {
         assertEquals("other", m.migrate(manual).phases.single().since!!.eraId)
         assertEquals("other", m.timeline().events.single().duration!!.until!!.eraId)
         val blank = part.copy(title = "", overrides = mapOf("a" to mapOf("role" to "盟使")))
-        val cleared = TimelineMath.replaceMoment(axis.copy(events = listOf(treaty, blank)), "a", end, emptyMap(), clear = true)
+        val cleared = TimelineMath.replaceMoment(axis.copy(events = listOf(treaty, blank)), "a", blank, emptyMap())
         assertEquals(2, cleared.events.size)
     }
 
@@ -206,11 +206,11 @@ class EncounterTest {
     @Test fun clearingAnOcMomentNeverDeletesABlankStageSource() {
         val marker = TimelineEvent(part.id, end, overrides = mapOf("a" to mapOf("role" to "使者")))
         val original = axis.copy(events = listOf(meet, marker))
-        val cleared = TimelineMath.replaceMoment(original, "a", end, emptyMap(), clear = true)
+        val cleared = TimelineMath.replaceMoment(original, "a", marker, emptyMap())
         assertTrue(cleared.events.single { it.id == marker.id }.overrides.isEmpty())
         assertTrue(TimelineMath.momentsOf(axis.eras, cleared.events, "a").isEmpty())
         val index = BondIndex(cleared)
         assertEquals("阁下", index.history(bond).at(index.key(end)!!)!!.fromAddress)
-        assertEquals(cleared, TimelineMath.replaceMoment(cleared, "a", end, emptyMap(), clear = true))
+        assertEquals(cleared, TimelineMath.replaceMoment(cleared, "a", cleared.events.last(), emptyMap()))
     }
 }

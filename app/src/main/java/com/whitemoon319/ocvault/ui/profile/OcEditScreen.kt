@@ -86,7 +86,8 @@ import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.timeline.StampField
-import com.whitemoon319.ocvault.ui.timeline.StampDialog
+import com.whitemoon319.ocvault.data.model.EventEdit
+import com.whitemoon319.ocvault.ui.roleplay.pointLabel
 import com.whitemoon319.ocvault.ui.timeline.stampText
 
 /*
@@ -135,10 +136,11 @@ fun OcEditScreen(
      */
     var base by remember(ocId) { mutableStateOf<Oc?>(null) }
     var momentKey by rememberSaveable(ocId) { mutableStateOf(encodeStamp(null)) }
+    var sourceId by rememberSaveable(ocId) { mutableStateOf<String?>(null) }
+    var edit by remember(ocId) { mutableStateOf<EventEdit?>(null) }
     val atStamp = remember(momentKey) { decodeStamp(momentKey) }
-    var showMomentPicker by remember { mutableStateOf(false) }
-    /* 删掉当前这个时刻（只摘掉这个角色那一份覆盖）要确认一次 */
-    var confirmClearMoment by remember { mutableStateOf(false) }
+    var badSource by remember(ocId) { mutableStateOf(false) }
+    var recovered by remember(ocId) { mutableStateOf<VaultViewModel.MomentDraft?>(null) }
     /*
      * 挑刺要用到的两样东西：
      *   · worlds —— 「此刻国号为唐」这类硬规则来自世界条目
@@ -209,8 +211,9 @@ fun OcEditScreen(
     val qaLogs = remember(allAnswers, ocId) {
         allAnswers.filter { it.ocId == ocId }.sortedByDescending { it.createdAt }
     }
-    val myStructure = structureState[ocId to atStamp]
-    val myLint = lintState[ocId to atStamp]
+    val taskKey = com.whitemoon319.ocvault.ui.AiController.EditorKey(ocId, atStamp, sourceId)
+    val myStructure = structureState[taskKey]
+    val myLint = lintState[taskKey]
 
     /*
      * 跑完就自动把结果窗口拉起来。
@@ -219,11 +222,11 @@ fun OcEditScreen(
      * 翻到别的页面，这段 LaunchedEffect 不会执行，结果留在 flow 里，等他
      * 回到这个角色时再弹 —— 这比「弹一个跟当前页面无关的对话框」正确。
      */
-    LaunchedEffect(myStructure?.done, myStructure?.fields?.size) {
+    LaunchedEffect(taskKey, myStructure?.done, myStructure?.fields?.size) {
         val s = myStructure
         if (!choosingCheck && s != null && s.done && s.fields.isNotEmpty()) showStructure = true
     }
-    LaunchedEffect(myLint?.done) {
+    LaunchedEffect(taskKey, myLint?.done) {
         val s = myLint
         if (!choosingCheck && !showStructure && s != null && s.done) showLint = true
     }
@@ -302,62 +305,79 @@ fun OcEditScreen(
 
     fun resetBaseline(value: Oc?) {
         momentKey = encodeStamp(null)
+        sourceId = null
+        edit = null
         base = value
         submitted = value
         draft = value
     }
 
-    fun persistDraft(d: Oc) {
-        if (d == submitted) return
-        val b = base ?: return
-        val st = decodeStamp(momentKey)
-        if (st == null) {
+    fun retain(value: Oc, source: EventEdit) {
+        val pending = VaultViewModel.MomentDraft(value, source.event)
+        vm.retainMoment(pending)
+        recovered = pending
+    }
+
+    fun persistDraft(d: Oc): Boolean {
+        if (d == submitted) return true
+        val b = base ?: return false
+        val current = edit
+        if (current == null) {
+            if (decodeStamp(momentKey) != null) return false
             base = d
             vm.saveOc(d)
         } else {
-            val tl = vm.timeline.value
-            val k = TimelineMath.orderKey(tl.eras, st) ?: return
-            val others = tl.chronological().filterNot { TimelineMath.orderKey(tl.eras, it.stamp) == k }
-            val prev = TimelineMath.overridesAt(tl.eras, others, st, ocId, chronological = true)
-            vm.timelineEditor.setOverlayAt(ocId, st, TimelineMath.overlayDiff(b, prev, d))
+            val next = vm.timelineEditor.submitMoment(current, current.edit(b, d), b) { retain(d, current) }
+            if (next == null) {
+                retain(d, current)
+                return false
+            }
+            edit = next
         }
         submitted = d
+        return true
     }
 
-    // Save against the old stamp before projecting the next one.
-    fun selectMoment(next: Stamp?, discard: Boolean = false) {
-        if (!discard) draft?.let { persistDraft(it) }
+    fun flush() = draft?.let { persistDraft(it) } == true
+
+    fun selectMoment(next: Stamp?, eventId: String?) {
+        if (!flush()) return
         val b = base ?: return
-        val tl = vm.timeline.value
-        val projected = if (next == null) b else TimelineMath.applyOverrides(
-            b, TimelineMath.overridesAt(tl.eras, tl.chronological(), next, ocId, chronological = true),
-        )
+        if (next == null) return resetBaseline(b)
+        val current = EventEdit.open(vm.timeline.value, ocId, next, eventId)
+        if (current == null || current.expected.projectId != b.projectId) {
+            badSource = true
+            return
+        }
+        edit = current
         momentKey = encodeStamp(next)
-        submitted = projected
-        draft = projected
+        sourceId = current.event.id
+        submitted = current.project(b)
+        draft = submitted
     }
 
     LaunchedEffect(ocId) {
         val original = vm.loadOc(ocId)
         val stamp = decodeStamp(momentKey)
-        val tl = vm.timeline.value
-        val point = stamp?.let { TimelineMath.orderKey(tl.eras, it) }
-        if (original != null && stamp != null && tl.projectId == original.projectId &&
-            point != null && tl.events.any { TimelineMath.orderKey(tl.eras, it.stamp) == point }) {
-            base = original
-            selectMoment(stamp, discard = true)
-        } else {
-            // Never apply a restored time-specific selection to the baseline.
-            if (stamp != null) showStructure = false
-            resetBaseline(original)
+        val event = sourceId
+        resetBaseline(original)
+        if (original != null) {
+            recovered = vm.retainedMoment(original.projectId, ocId)
+            if (stamp != null && event != null) selectMoment(stamp, event)
         }
         loaded = true
+    }
+
+    if (badSource) OpaqueTheme {
+        com.whitemoon319.ocvault.ui.timeline.ReignDialog(tr(R.string.point_lost), { badSource = false }) {
+            Text(tr(R.string.point_changed))
+        }
     }
 
     val latestDraft by rememberUpdatedState(draft)
     val latestPersist by rememberUpdatedState<(Oc) -> Unit> { d -> persistDraft(d) }
 
-    LaunchedEffect(draft, atStamp) {
+    LaunchedEffect(draft, atStamp, sourceId) {
         val d = draft
         if (!loaded || d == null || d == submitted) return@LaunchedEffect
         delay(500)
@@ -417,11 +437,11 @@ fun OcEditScreen(
      * 20 步容量连一句话都退不完，而用户心里的「一步」是「我刚写的那一段」。
      * 窗口按「距上次入栈」算，不看按键次数 —— 打字时的停顿天然就是断句。
      */
-    val undoStack = remember(ocId, atStamp) { mutableStateListOf<Oc>() }
-    var undoRestoring by remember(ocId, atStamp) { mutableStateOf(false) }
-    var lastUndoPushAt by remember(ocId, atStamp) { mutableLongStateOf(0L) }
+    val undoStack = remember(ocId, atStamp, sourceId) { mutableStateListOf<Oc>() }
+    var undoRestoring by remember(ocId, atStamp, sourceId) { mutableStateOf(false) }
+    var lastUndoPushAt by remember(ocId, atStamp, sourceId) { mutableLongStateOf(0L) }
 
-    LaunchedEffect(draft, atStamp) {
+    LaunchedEffect(draft, atStamp, sourceId) {
         val d = draft ?: return@LaunchedEffect
         if (undoRestoring) {
             // 这次变化是撤销本身造成的，别再记一步 —— 否则栈永远退不完
@@ -508,14 +528,20 @@ fun OcEditScreen(
              * 基线永远排第一 —— 它是默认形态，也是所有覆盖的参照物。
              */
             item {
-                OcMomentSelector(
-                    moments, timeline.eras, atStamp,
-                    selectMoment = { selectMoment(it) },
-                    onAdd = { showMomentPicker = true },
-                    onClear = { confirmClearMoment = true },
-                )
+                OcMomentSelector(timeline, ocId, oc.name, edit, ::selectMoment, ::flush) { shown ->
+                    val b = base
+                    if (b != null && edit === shown) {
+                        val cleared = vm.timelineEditor.submitMoment(shown, shown.clear(), b) { badSource = true }
+                        if (cleared != null) resetBaseline(b) else badSource = true
+                    }
+                }
                 OcTextButtonEx(tr(R.string.point_title), {
-                    onHub(com.whitemoon319.ocvault.ui.roleplay.sliceRoute(oc.projectId, oc.id, atStamp))
+                    if (flush()) {
+                        val point = edit?.takeIf { it.exact && it.expected == vm.timeline.value }
+                        onHub(if (point == null) com.whitemoon319.ocvault.ui.roleplay.sliceRoute(oc.projectId, oc.id, atStamp)
+                            else com.whitemoon319.ocvault.ui.roleplay.pointRoute(oc.projectId, oc.id,
+                                com.whitemoon319.ocvault.data.roleplay.SliceAnchor(point.event.stamp, eventId = point.event.id)))
+                    }
                 })
             }
 
@@ -760,7 +786,7 @@ fun OcEditScreen(
                                         } else if (st?.busy != true) {
                                             vm.ai.startLint(
                                                 oc, allOcs,
-                                                at = atStamp,
+                                                source = edit,
                                                 worlds = worlds,
                                             )
                                         }
@@ -774,7 +800,7 @@ fun OcEditScreen(
                                         lintMenu = false
                                         vm.ai.startLint(
                                             oc, allOcs,
-                                            at = atStamp,
+                                            source = edit,
                                             mode = "timeline",
                                             worlds = worlds,
                                         )
@@ -985,7 +1011,7 @@ fun OcEditScreen(
                 com.whitemoon319.ocvault.ui.world.WorldBacklinks(vm, ocId, atStamp,
                     worlds.filter { ocId in it.linkedOcIds }.map { it.id }, onHub)
                 OcTextButtonEx(tr(R.string.chapter_write_oc), onClick = {
-                    val event = timeline.events.singleOrNull { it.stamp == atStamp }
+                    val event = timeline.events.singleOrNull { it.id == sourceId && it.stamp == atStamp }
                     writing = Article(projectId = oc.projectId, linkedOcIds = listOf(ocId),
                         stamp = atStamp, eventId = event?.id)
                 })
@@ -1128,9 +1154,9 @@ fun OcEditScreen(
             stage = myStructure,
             existing = ocForStructure.fields,
             otherRunning = structureState.values.any { it.busy } && myStructure?.busy != true && myStructure?.fields.isNullOrEmpty(),
-            onRawChange = { vm.ai.setStructureRaw(ocForStructure.id, it, atStamp) },
+            onRawChange = { vm.ai.setStructureRaw(taskKey, it) },
             onStart = { raw ->
-                vm.ai.startStructure(ocForStructure.id, raw, atStamp)
+                vm.ai.startStructure(taskKey, raw)
                 /* 立刻关窗：让用户盯着转圈十秒什么也做不了，而这十秒服务端已在算钱 */
                 showStructure = false
             },
@@ -1164,12 +1190,12 @@ fun OcEditScreen(
                     })
                     OcTextButtonEx(tr(R.string.ai_lint_moment), {
                         choosingCheck = false
-                        vm.ai.startLint(ocForLint, allOcs, at = atStamp, worlds = worlds)
+                        vm.ai.startLint(ocForLint, allOcs, source = edit, worlds = worlds)
                     }, enabled = lintState.values.none { it.busy })
                     if (moments.isEmpty()) Text(tr(R.string.rp_hub_no_moment))
                     else OcTextButtonEx(tr(R.string.ai_lint_timeline), {
                         choosingCheck = false
-                        vm.ai.startLint(ocForLint, allOcs, at = atStamp, mode = "timeline", worlds = worlds)
+                        vm.ai.startLint(ocForLint, allOcs, source = edit, mode = "timeline", worlds = worlds)
                     }, enabled = lintState.values.none { it.busy })
                 }
             },
@@ -1190,55 +1216,27 @@ fun OcEditScreen(
      * 不重新加载的话界面上还是旧内容，作者会以为回滚没生效然后又保存一次
      * —— 那次保存会把刚回滚的内容又覆盖回去。
      */
-    if (showMomentPicker) {
-        StampDialog(
-            initial = null,
-            eras = timeline.eras,
-            suggestions = TimelineMath.sorted(timeline.eras, timeline.events),
-            onDismiss = { showMomentPicker = false },
-            onConfirm = { st ->
-                showMomentPicker = false
-                /* 先建空壳，选择器里才有这一格；内容随后填 */
-                vm.timelineEditor.ensureMoment(st)
-                selectMoment(st)
-            },
-        )
-    }
-
-    /*
-     * 删掉当前时刻。
-     *
-     * 只摘掉**这个角色**那一份覆盖，不删整条事件 —— 同一个时刻可能还挂着别的
-     * 角色和世界条目的变化，那些不在这一屏上，误删了也看不见。措辞要把这个
-     * 区别说出来，否则用户以为是「从时间轴上抹掉这一刻」。
-     */
-    val momentToClear = atStamp
-    if (confirmClearMoment && momentToClear != null) {
-        OpaqueTheme {
-            OcDialog(
-                onDismissRequest = { confirmClearMoment = false },
-                title = {
-                    Text(
-                        tr(
-                            R.string.tl_clear_moment_title,
-                            stampText(timeline.eras, momentToClear),
-                        ),
-                    )
-                },
-                text = { Text(tr(R.string.tl_clear_moment_body)) },
-                confirmButton = {
-                    OcTextButtonEx(tr(R.string.tl_clear_moment_ok), onClick = {
-                        confirmClearMoment = false
-                        vm.timelineEditor.clearMoment(ocId, momentToClear)
-                        selectMoment(null, discard = true)
-                    }, contentColor = MaterialTheme.colorScheme.error)
-                },
-                dismissButton = {
-                    TextButton(tr(R.string.ed_nevermind), onClick = { confirmClearMoment = false })
-                },
-            )
-        }
-    }
+    recovered?.let { pending -> OpaqueTheme {
+        OcDialog(onDismissRequest = { recovered = null }, title = { Text(tr(R.string.timeline_edit_failed)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stampText(timeline.eras, pending.event.stamp) + " · " + pending.event.pointLabel())
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text((listOf(pending.oc.name, pending.oc.subtitle, pending.oc.role) +
+                            pending.oc.fields.map { it.name + " · " + it.value }).joinToString("\n"))
+                    }
+                }
+            }, confirmButton = {
+                TextButton(tr(R.string.timeline_back_base), {
+                    scope.launch {
+                        val saved = vm.reloadOc(ocId)?.takeIf { it.projectId == pending.oc.projectId } ?: return@launch
+                        resetBaseline(saved)
+                        vm.forgetMoment(pending.oc.projectId, ocId)
+                        recovered = null
+                    }
+                })
+            }, dismissButton = { TextButton(tr(R.string.tl_cancel), { recovered = null }) })
+    } }
 
     if (showHistory && draft != null) {
         VersionHistoryDialog(

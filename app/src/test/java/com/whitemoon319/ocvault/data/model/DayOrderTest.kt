@@ -92,7 +92,7 @@ class DayOrderTest {
         val people = listOf(Oc("a", "p", role = "书记"))
         assertEquals("使者", TimelineMath.castAt(people, base, day).single().role)
         assertEquals("使节", TimelineMath.castAt(people, axis, day).single().role)
-        val changed = TimelineMath.replaceMoment(axis, "a", day, mapOf("role" to "信使"))
+        val changed = TimelineMath.replaceMoment(axis, "a", letter, mapOf("role" to "信使"))
         assertEquals(meet, changed.events.single { it.id == "meet" })
         assertEquals("信使", changed.events.single { it.id == "letter" }.overrides["a"]?.get("role"))
     }

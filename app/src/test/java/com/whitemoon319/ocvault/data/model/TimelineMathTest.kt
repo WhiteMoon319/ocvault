@@ -228,9 +228,11 @@ class TimelineMathTest {
             event("a", 1, mapOf("oc" to mapOf("role" to "A"))).copy(action = "出发"),
             event("b", 1, mapOf("oc" to mapOf("role" to "B"), "other" to mapOf("role" to "C"))),
         ))
-        val edited = TimelineMath.replaceMoment(original, "oc", stamp(1), mapOf("role" to "D"))
+        val edited = TimelineMath.replaceMoment(original, "oc", original.events.last(), mapOf("role" to "D"))
         assertEquals("D", TimelineMath.overridesAt(eras, edited.events, stamp(1), "oc")["role"])
-        val cleared = TimelineMath.replaceMoment(edited, "oc", stamp(1), emptyMap(), clear = true)
+        val one = TimelineMath.replaceMoment(edited, "oc", edited.events.last(), emptyMap())
+        assertEquals("A", TimelineMath.overridesAt(eras, one.events, stamp(1), "oc")["role"])
+        val cleared = TimelineMath.replaceMoment(one, "oc", one.events.first(), emptyMap())
         assertTrue(TimelineMath.overridesAt(eras, cleared.events, stamp(1), "oc").isEmpty())
         assertEquals("C", TimelineMath.overridesAt(eras, cleared.events, stamp(1), "other")["role"])
         assertEquals("出发", cleared.events.first().action)

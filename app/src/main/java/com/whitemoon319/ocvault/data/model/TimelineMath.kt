@@ -165,36 +165,16 @@ object TimelineMath {
         return ocs.map { oc -> changes[oc.id]?.let { applyOverrides(oc, it) } ?: oc }
     }
 
-    fun replaceMoment(timeline: Timeline, target: String, stamp: Stamp,
-                      overlay: Map<String, String>, clear: Boolean = false, independent: Boolean = false): Timeline {
-        val key = orderKey(timeline.eras, stamp) ?: return timeline
-        val same = timeline.chronological().filter { orderKey(timeline.eras, it.stamp) == key }
-        val owner = same.lastOrNull { target in it.overrides }
-            ?: if (independent || clear) null else same.lastOrNull()
-        if (owner == null) {
-            if (overlay.isEmpty()) return timeline
-            val event = TimelineEvent(stamp = stamp, overrides = mapOf(target to overlay))
-            return timeline.copy(events = timeline.events + event)
-        }
-        // Keep existing fields on their original event when several events share a stamp.
-        val lastOwner = mutableMapOf<String, String>()
-        same.forEach { event ->
-            event.overrides[target].orEmpty().keys.forEach { lastOwner[it] = event.id }
-        }
-        val events = timeline.events.mapNotNull { event ->
-            if (orderKey(timeline.eras, event.stamp) != key) return@mapNotNull event
-            val fields = event.overrides[target].orEmpty().filterKeys { it in overlay }.toMutableMap()
-            overlay.forEach { (key, value) ->
-                if ((lastOwner[key] ?: owner.id) == event.id) fields[key] = value
-            }
-            val next = if (fields.isEmpty()) event.overrides - target
-                else event.overrides + (target to fields)
-            // Empty does not mean unreferenced: a stage, chapter, reign or knowledge note
-            // may point to this ID from another record. Only the timeline deletes an event.
-            if (next == event.overrides) return@mapNotNull event
-            event.copy(overrides = next, updatedAt = nowMs())
-        }
-        return timeline.copy(events = events)
+    /** Replace only this explicit event's fields. An empty event may still be a chapter or bond source. */
+    internal fun replaceMoment(timeline: Timeline, target: String, event: TimelineEvent,
+        overlay: Map<String, String>): Timeline {
+        val existing = timeline.events.filter { it.id == event.id }
+        if (existing.isNotEmpty() && existing.singleOrNull() != event) return timeline
+        val changes = if (overlay.isEmpty()) event.overrides - target else event.overrides + (target to overlay)
+        if (event.overrides == changes) return timeline
+        val updated = event.copy(overrides = changes, updatedAt = nowMs())
+        return timeline.copy(events = if (existing.isEmpty()) timeline.events + updated
+            else timeline.events.map { if (it.id == event.id) updated else it })
     }
 
     /**

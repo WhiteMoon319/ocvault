@@ -59,7 +59,11 @@ import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.timeline.CountryDialog
 import com.whitemoon319.ocvault.ui.timeline.StampField
-import com.whitemoon319.ocvault.ui.timeline.StampDialog
+import com.whitemoon319.ocvault.data.model.EventEdit
+import com.whitemoon319.ocvault.ui.roleplay.pointLabel
+import com.whitemoon319.ocvault.ui.roleplay.encodeStamp
+import com.whitemoon319.ocvault.ui.roleplay.decodeStamp
+import com.whitemoon319.ocvault.ui.profile.OcMomentSelector
 import com.whitemoon319.ocvault.ui.timeline.stampText
 import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.data.model.chronological
@@ -110,11 +114,12 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
      * `atStamp == null` = 基线；否则显示「那一刻的它」，改动只写覆盖层。
      */
     var base by remember(id) { mutableStateOf<WorldEntry?>(null) }
-    var atStamp by remember(id) { mutableStateOf<Stamp?>(null) }
-    var showMomentPicker by remember { mutableStateOf(false) }
+    var momentKey by rememberSaveable(id) { mutableStateOf(encodeStamp(null)) }
+    var sourceId by rememberSaveable(id) { mutableStateOf<String?>(null) }
+    var edit by remember(id) { mutableStateOf<EventEdit?>(null) }
+    val atStamp = remember(momentKey) { decodeStamp(momentKey) }
+    var badSource by remember(id) { mutableStateOf(false) }
     var showReigns by rememberSaveable(id) { mutableStateOf(false) }
-    /* 删掉当前这个时刻（只摘掉这个条目那一份覆盖）要确认一次 */
-    var confirmClearMoment by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var versionList by remember(id) {
         mutableStateOf(emptyList<com.whitemoon319.ocvault.data.repo.VersionHistory.VersionInfo>())
@@ -131,12 +136,11 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
     val templates = remember(notes, root) { notes.filter { it.rootId == root &&
         it.kind == com.whitemoon319.ocvault.data.model.NoteKind.Template } }
 
-    var momentTimeline by remember(id) { mutableStateOf(vm.timeline.value) }
     var recovered by remember(id) { mutableStateOf(vm.retainedWorld(id)) }
     val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
     val changed = tr(R.string.world_changed)
-    fun retain(value: WorldEntry, moment: Stamp?) {
-        val unsaved = VaultViewModel.WorldDraft(value, moment)
+    fun retain(value: WorldEntry, moment: Stamp?, source: EventEdit? = null) {
+        val unsaved = VaultViewModel.WorldDraft(value, moment, source?.event)
         vm.retainWorld(unsaved)
         recovered = unsaved
     }
@@ -144,57 +148,77 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
     var submitted by remember(id) { mutableStateOf<WorldEntry?>(null) }
 
     fun resetBaseline(value: WorldEntry?) {
-        atStamp = null
+        momentKey = encodeStamp(null)
+        sourceId = null
+        edit = null
         base = value
         submitted = value
         draft = value
     }
 
-    LaunchedEffect(id) {
-        resetBaseline(vm.loadWorld(id))
-        loaded = true
-    }
-
-    fun persistDraft(d: WorldEntry) {
-        if (d == submitted) return
-        val b = base ?: return
-        val st = atStamp
-        if (st == null) {
+    fun persistDraft(d: WorldEntry): Boolean {
+        if (d == submitted) return true
+        val b = base ?: return false
+        val current = edit
+        if (current == null) {
+            if (decodeStamp(momentKey) != null) return false
             if (b.founded != d.founded || b.ended != d.ended) {
                 val calendar = com.whitemoon319.ocvault.data.roleplay.SliceClock(timeline.eras,
                     com.whitemoon319.ocvault.data.roleplay.SliceAnchor(Stamp(year=1)))
-                if (!calendar.valid(d.founded,d.ended)) return retain(d,null)
+                if (!calendar.valid(d.founded,d.ended)) { retain(d, null); return false }
             }
             base = d
             vm.editWorld(b, d) { ok -> if (!ok) retain(d, null) }
         } else {
-            val tl = momentTimeline
-            val k = TimelineMath.orderKey(tl.eras, st) ?: return retain(d, st)
-            val others = tl.chronological().filterNot { TimelineMath.orderKey(tl.eras, it.stamp) == k }
-            val prev = TimelineMath.overridesAt(tl.eras, others, st, id, chronological = true)
-            vm.timelineEditor.editWorldMoment(b, tl, st, TimelineMath.overlayDiff(b, prev, d)) { retain(d, st) }
-            momentTimeline = vm.timeline.value
+            val next = vm.timelineEditor.submitMoment(current, current.edit(b, d), b) { retain(d, current.event.stamp, current) }
+            if (next == null) {
+                retain(d, current.event.stamp, current)
+                return false
+            }
+            edit = next
         }
         submitted = d
+        return true
     }
 
-    // Save against the old stamp before projecting the next one.
-    fun selectMoment(next: Stamp?, discard: Boolean = false) {
-        if (!discard) draft?.let { persistDraft(it) }
+    fun flush() = draft?.let { persistDraft(it) } == true
+
+    fun selectMoment(next: Stamp?, eventId: String?) {
+        if (!flush()) return
         val b = base ?: return
-        val tl = vm.timeline.value
-        val projected = if (next == null) b else TimelineMath.applyOverrides(
-            b, TimelineMath.overridesAt(tl.eras, tl.chronological(), next, id, chronological = true),
-        )
-        momentTimeline = tl
-        atStamp = next
-        submitted = projected
-        draft = projected
+        if (next == null) return resetBaseline(b)
+        val current = EventEdit.open(vm.timeline.value, id, next, eventId)
+        if (current == null || current.expected.projectId != b.projectId) {
+            badSource = true
+            return
+        }
+        edit = current
+        momentKey = encodeStamp(next)
+        sourceId = current.event.id
+        submitted = current.project(b)
+        draft = submitted
+    }
+
+    LaunchedEffect(id) {
+        val original = vm.loadWorld(id)
+        val stamp = decodeStamp(momentKey)
+        val event = sourceId
+        resetBaseline(original)
+        if (original != null) {
+            if (stamp != null && event != null) selectMoment(stamp, event)
+        }
+        loaded = true
+    }
+
+    if (badSource) OpaqueTheme {
+        com.whitemoon319.ocvault.ui.timeline.ReignDialog(tr(R.string.point_lost), { badSource = false }) {
+            Text(tr(R.string.point_changed))
+        }
     }
 
     val latestPersist by rememberUpdatedState<(WorldEntry) -> Unit> { d -> persistDraft(d) }
 
-    LaunchedEffect(draft, atStamp) {
+    LaunchedEffect(draft, atStamp, sourceId) {
         val d = draft
         if (!loaded || d == null || d == submitted) return@LaunchedEffect
         delay(500)
@@ -221,6 +245,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         Text(tr(R.string.world_draft_retained))
                         pending.at?.let { Text(stampText(timeline.eras, it)) }
+                        pending.event?.let { Text(it.pointLabel()) }
                         SelectionContainer {
                             Text(listOf(pending.entry.title, pending.entry.category, pending.entry.describedText())
                                 .joinToString("\n"))
@@ -292,66 +317,11 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
              * 时间点选择器。和角色页一致：基线 + 这个条目出现过的每个时刻 + 新增。
              */
             item {
-                val moments = TimelineMath.momentsOf(timeline.eras, timeline.events, id)
-                Column {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        OcFilterChip(
-                            selected = atStamp == null,
-                            onClick = { selectMoment(null) },
-                            label = { Text(tr(R.string.tl_at_base)) },
-                        )
-                        atStamp?.takeIf { st -> moments.none { it.stamp == st } }?.let { st ->
-                            OcFilterChip(true, { selectMoment(null) }, { Text(stampText(timeline.eras, st)) })
-                        }
-                        moments.forEach { ev ->
-                            OcFilterChip(
-                                selected = atStamp == ev.stamp,
-                                onClick = {
-                                    selectMoment(if (atStamp == ev.stamp) null else ev.stamp)
-                                },
-                                label = {
-                                    val shown = if (ev.title.isBlank()) {
-                                        stampText(timeline.eras, ev.stamp)
-                                    } else {
-                                        ev.title
-                                    }
-                                    Text(shown)
-                                },
-                            )
-                        }
-                        OcAssistChip(
-                            onClick = { showMomentPicker = true },
-                            label = { Text(tr(R.string.tl_add_moment)) },
-                        )
-                    }
-                    if (atStamp != null) {
-                        Spacer(Modifier.height(Spacing.xs))
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                tr(R.string.tl_at_hint),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.weight(1f),
-                            )
-                            /*
-                             * 删除入口必须显眼。
-                             *
-                             * 「新增时间点」是个按钮，一眼看得见；而建错了想删的时候
-                             * 原来无处可点 —— 只能让它一直挂在时间轴上。加和删要一样
-                             * 容易找。
-                             */
-                            OcTextButtonEx(tr(R.string.tl_clear_moment), onClick = { confirmClearMoment = true }, contentColor = MaterialTheme.colorScheme.error)
-                        }
+                OcMomentSelector(timeline, id, entry.title, edit, ::selectMoment, ::flush) { shown ->
+                    val b = base
+                    if (b != null && edit === shown) {
+                        val cleared = vm.timelineEditor.submitMoment(shown, shown.clear(), b) { badSource = true }
+                        if (cleared != null) resetBaseline(b) else badSource = true
                     }
                 }
             }
@@ -377,7 +347,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
                     // Wait for moves to reach the tree before routing to the owning world.
                     hubEnabled = worlds.firstOrNull { it.id == id }?.parentId == entry.parentId,
                     onReigns = if (atStamp == null) ({ showReigns = true }) else null,
-                    onHub = { persistDraft(entry); onHub(root, id) },
+                    onHub = { if (persistDraft(entry)) onHub(root, id) },
                 )
             }
             item {
@@ -609,57 +579,6 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
     if (showReigns && atStamp == null && root != null) {
         CountryDialog(vm, entry, dismiss = { showReigns = false })
     }
-    if (showMomentPicker) {
-        StampDialog(
-            initial = null,
-            eras = timeline.eras,
-            suggestions = TimelineMath.sorted(timeline.eras, timeline.events),
-            onDismiss = { showMomentPicker = false },
-            onConfirm = { st ->
-                showMomentPicker = false
-                selectMoment(st)
-            },
-        )
-    }
-
-    /*
-     * 删掉当前时刻。
-     *
-     * 只摘掉**这个条目**那一份覆盖，不删整条事件 —— 同一个时刻可能还挂着别的
-     * 世界条目和角色，那些不在这一屏上，误删了也看不见。
-     */
-    val momentToClear = atStamp
-    if (confirmClearMoment && momentToClear != null) {
-        OpaqueTheme {
-            OcDialog(
-                onDismissRequest = { confirmClearMoment = false },
-                title = {
-                    Text(
-                        tr(
-                            R.string.tl_clear_moment_title,
-                            stampText(timeline.eras, momentToClear),
-                        ),
-                    )
-                },
-                text = { Text(tr(R.string.tl_clear_moment_body)) },
-                confirmButton = {
-                    OcTextButtonEx(tr(R.string.tl_clear_moment_ok), onClick = {
-                        confirmClearMoment = false
-                        base?.let { b ->
-                            vm.timelineEditor.editWorldMoment(b, momentTimeline, momentToClear, emptyMap()) {
-                                android.widget.Toast.makeText(context, changed, android.widget.Toast.LENGTH_LONG).show()
-                            }
-                        }
-                        selectMoment(null, discard = true)
-                    }, contentColor = MaterialTheme.colorScheme.error)
-                },
-                dismissButton = {
-                    TextButton(tr(R.string.ed_nevermind), onClick = { confirmClearMoment = false })
-                },
-            )
-        }
-    }
-
     if (showHistory) {
         VersionHistoryDialog(
             versions = versionList,

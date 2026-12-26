@@ -1,4 +1,5 @@
 package com.whitemoon319.ocvault.ui
+import com.whitemoon319.ocvault.data.model.TimelineEvent
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -777,7 +778,13 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     /* -------------------------- 世界 -------------------------- */
 
-    internal data class WorldDraft(val entry: WorldEntry, val at: Stamp?)
+    internal data class MomentDraft(val oc: Oc, val event: TimelineEvent)
+    private val momentDrafts = mutableMapOf<Pair<String, String>, MomentDraft>()
+    internal fun retainedMoment(pid: String, id: String) = momentDrafts[pid to id]
+    internal fun retainMoment(value: MomentDraft) { momentDrafts[value.oc.projectId to value.oc.id] = value }
+    internal fun forgetMoment(pid: String, id: String) { momentDrafts.remove(pid to id) }
+
+    internal data class WorldDraft(val entry: WorldEntry, val at: Stamp?, val event: TimelineEvent? = null)
     private val worldDrafts = mutableMapOf<String, WorldDraft>()
     internal fun retainedWorld(id: String) = worldDrafts[id]
     internal fun retainWorld(value: WorldDraft) { worldDrafts[value.entry.id] = value }

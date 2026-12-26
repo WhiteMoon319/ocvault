@@ -47,7 +47,7 @@ class WorldSectionTest {
         val cleared = country.editSection(economy.copy(body = ""))
         val empty = TimelineMath.overlayDiff(country, diff, cleared)
         assertEquals("", empty[economy.key])
-        val future = TimelineMath.replaceMoment(timeline, country.id, Stamp(year = 110), empty)
+        val future = TimelineMath.replaceMoment(timeline, country.id, TimelineEvent(stamp = Stamp(year = 110)), empty)
         assertEquals("盐业", future.worldsAt(listOf(country), SliceAnchor(at, true)).single().sections.last().body)
         assertEquals("新货币", future.worldsAt(listOf(country), SliceAnchor(at)).single().sections.last().body)
         assertEquals("", future.worldsAt(listOf(country), SliceAnchor(Stamp(year = 110))).single().sections.last().body)

@@ -229,7 +229,7 @@ class WorldHubTest {
     @Test fun independentMomentDoesNotAttachToAnotherWorldAtSameDate() {
         val old=event.copy(overrides=mapOf(peer.id to mapOf("content" to "镜线")))
         val t=axis.copy(events=listOf(old))
-        val changed=TimelineMath.replaceMoment(t,city.id,day1,mapOf("content" to "京师"),independent=true)
+        val changed=TimelineMath.replaceMoment(t,city.id,TimelineEvent(stamp = day1),mapOf("content" to "京师"))
         assertEquals(old, changed.events.first())
         assertEquals(2, changed.events.size)
         val shot=WorldSnapshot(index(emptyList(), changed),SliceAnchor(day1))
