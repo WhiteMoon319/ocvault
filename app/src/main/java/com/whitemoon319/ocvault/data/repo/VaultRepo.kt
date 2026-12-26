@@ -244,8 +244,10 @@ class VaultRepo(
                     if (!sources.has(event)) return false
                 }
                 val who = scene.viewpointId
-                if (who != null && who != old?.viewpointId &&
-                    (conflicts.hasOpen(who) || getOc(who)?.projectId != pid)) return false
+                if (who != null && who != old?.viewpointId) {
+                    val oc = items.get(uid, who)?.takeIf { !it.deleted && it.kind == Kind.Oc.wire }?.let(::decodeOc)
+                    if (oc?.projectId != pid || oc.id != who || conflicts.hasOpen(who)) return false
+                }
                 val quote = scene.quote
                 if (quote != null && quote != old?.quote &&
                     authorQuotes(items, pid, quote).none { it.source == quote }) return false
