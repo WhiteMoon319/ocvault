@@ -123,4 +123,74 @@ class ScenesTest {
         val ambiguous = axis.copy(eras = axis.eras + axis.eras.first())
         assertEquals(OrderIssue.Missing, SceneIndex(ambiguous).problem(order))
     }
+
+    @Test fun sceneOnlyChaptersArePlacedOnceWithoutInventingAMainEvent() {
+        val one = first.copy(eventId = null, scenes = listOf(flashback, flashback.copy(id = "another")))
+        val two = second.copy(eventId = null, scenes = listOf(flashback))
+        val pending = first.copy(id = "pending", eventId = null, scenes = listOf(card))
+        val missing = pending.copy(id = "gone", scenes = listOf(card.copy(eventId = "gone")))
+        val byDate = pending.copy(id = "old", stamp = meet.stamp)
+        val sources = WorkSources(StoryWork("w", "书"), listOf(one, two, pending, missing, byDate), planned)
+        assertEquals(listOf(one, two, byDate), sources.chaptersAt(meet.id))
+        assertEquals(listOf(pending, missing), sources.unplaced)
+        assertNull(ChapterTimeline(planned).moment(one))
+        assertEquals(meet.stamp, ChapterTimeline(planned).moment(byDate))
+    }
+
+    @Test fun anchorMoveCannotBreakADatedOrPendingOrderAndClearingAllowsReattachment() {
+        val dated = promote.apply(planned)!!
+        val letter = dated.events.last()
+        val crossing = date.copy(day = 13)
+        assertEquals(1, dated.invalidatedOrders(meet.id, crossing).size)
+        assertNull(dated.replaceWorkEvent(meet, meet.copy(stamp = crossing)))
+        assertNotNull(dated.replaceWorkEvent(meet, meet.copy(stamp = date.copy(day = 11))))
+        assertNull(planned.replaceWorkEvent(meet, meet.copy(stamp = split.stamp.copy(month = 8, day = 31))))
+        val cleared = dated.replaceWorkEvent(letter, letter.copy(orderBounds = null))!!
+        val reopened = cleared.events.single { it.id == letter.id }
+        assertNotNull(cleared.replaceWorkEvent(reopened, reopened.copy(orderBounds = order)))
+        assertNull(cleared.replaceWorkEvent(reopened, reopened.copy(orderBounds = order, stamp = date.copy(day = 0))))
+        assertNotNull(cleared.replaceWorkEvent(reopened, reopened.copy(stamp = date.copy(day = 0))))
+    }
+
+    @Test fun allFourSourcesReportMissingActorsAndInvalidDatesOrOrderIndependently() {
+        val dated = promote.apply(planned)!!
+        val letter = dated.events.last().copy(actorIds = listOf("a", "b"))
+        val book = StoryWork("w", "书", eventIds = listOf(letter.id), plans = listOf(WorkPlan(title = "纲", eventId = letter.id)))
+        val chapter = first.copy(eventId = letter.id, scenes = listOf(card))
+        fun inspect(t: Timeline, people: Set<String> = setOf("a", "b")) =
+            manuscriptCheck(book, listOf(chapter), t, people, emptySet(), emptyList(), emptySet())
+        val valid = dated.copy(events = listOf(meet, split, letter))
+        val missing = inspect(valid, setOf("a"))
+        assertEquals(4, missing.size)
+        assertEquals(setOf("书", "纲", "上", "上 › 归来"), missing.map { it.subject.substringBeforeLast(" › ") }.toSet())
+        assertTrue(missing.all { it.issue == ManuscriptIssue.MissingPerson })
+        assertTrue(inspect(valid).isEmpty())
+        for (invalid in listOf(valid.copy(eras = valid.eras + valid.eras.last()),
+            valid.copy(events = listOf(meet.copy(stamp = date.copy(day = 13)), split, letter)))) {
+            assertEquals(4, inspect(invalid).size)
+            assertTrue(inspect(invalid).all { it.issue == ManuscriptIssue.InvalidOrder })
+        }
+    }
+
+    @Test fun simultaneousAddressesAreSetsAndOnlyValidDatedAppearancesChangeThem() {
+        val phases = listOf(RelationPhase(name = "反目", eventId = split.id, fromAddress = "阁下", toAddress = "大人"))
+        val bond = Relation("r1", "p", "a", "b", type = "君臣", fromAddress = "殿下", toAddress = "大人", phases = phases)
+        val other = Relation("r2", "p", "a", "b", type = "同门", fromAddress = "师兄")
+        val a = first.copy(eventId = null, stamp = meet.stamp, linkedOcIds = listOf("a", "b"), scenes = emptyList())
+        val b = a.copy(id = "two", title = "下", stamp = split.stamp)
+        fun warnings(chapters: List<Article>, relations: List<Relation> = listOf(bond, other), t: Timeline = axis) =
+            manuscriptCheck(StoryWork("w", "书"), chapters, t, setOf("a", "b"), emptySet(), relations, emptySet())
+                .filter { it.issue == ManuscriptIssue.Address }
+        assertTrue(warnings(listOf(a, b.copy(stamp = a.stamp))).isEmpty())
+        val notices = warnings(listOf(a, b))
+        assertEquals(notices, warnings(listOf(a, b), listOf(other, bond)))
+        assertEquals(notices, warnings(listOf(a.atEvent(meet), b.atEvent(split))))
+        assertEquals("a" to "b", notices.single().pair)
+        assertTrue(listOf("殿下", "师兄", "阁下").all { it in notices.single().subject })
+        for (ambiguous in listOf(b.copy(stamp = null), b.copy(stamp = split.stamp.copy(day = 0)),
+            b.copy(eventId = "gone"), b.copy(linkedOcIds = listOf("a")))) {
+            assertTrue(warnings(listOf(a, ambiguous)).isEmpty())
+        }
+        assertTrue(warnings(listOf(a, b), t = axis.copy(eras = axis.eras + axis.eras.first())).isEmpty())
+    }
 }
