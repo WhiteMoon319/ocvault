@@ -95,6 +95,7 @@ object PayloadDiff {
         "favorite" to "收藏",
         "eras" to "纪元、事件与待定区",
         "pendingEvents" to "待定事件",
+        "dayOrders" to "同日顺序",
         "scenes" to "场景与讲述顺序",
         "fromAddress" to "起点对终点的称谓",
         "toAddress" to "终点对起点的称谓",
