@@ -37,4 +37,64 @@ class MomentViewsTest {
         compose.onAllNodes(hasClickAction() and hasAnyAncestor(hasScrollToIndexAction()))[0].performClick()
         compose.runOnIdle { assertEquals(SliceAnchor(day, true), result) }
     }
+
+    @Test fun confirmationCancelAndStalePreviewNeverWrite() {
+        val shown = androidx.compose.runtime.mutableStateOf(axis)
+        val edit = DayOrderChange(axis, day, listOf(listOf(meet.id), listOf(letter.id)))
+        var writes = 0
+        var cancels = 0
+        compose.setContent { OcTheme {
+            com.whitemoon319.ocvault.ui.timeline.DayOrderConfirmation(shown.value, edit, { cancels++ }, {}) { writes++ }
+        } }
+        compose.onNodeWithText("确认保存顺序").assertIsEnabled()
+        compose.onNodeWithText("取消").performClick()
+        compose.runOnIdle {
+            assertEquals(1, cancels)
+            assertEquals(0, writes)
+            shown.value = ordered
+        }
+        compose.onNodeWithText("确认保存顺序").assertIsNotEnabled()
+        compose.runOnIdle { assertEquals(0, writes) }
+    }
+
+    @Test fun removingAnOrderRequiresConfirmationAndPreventsDoubleSubmit() {
+        val change = DayOrderChange(ordered, day, null)
+        var pending: ((Boolean) -> Unit)? = null
+        var closed = false
+        compose.setContent { OcTheme {
+            com.whitemoon319.ocvault.ui.timeline.DayOrderConfirmation(ordered, change, {}, { closed = true }) {
+                assertNull(pending)
+                pending = it
+            }
+        } }
+        val confirm = compose.onNodeWithText("确认移除顺序")
+        confirm.performClick()
+        confirm.assertIsNotEnabled()
+        compose.runOnIdle {
+            assertFalse(closed)
+            requireNotNull(pending)(true)
+            assertTrue(closed)
+        }
+    }
+
+    @Test fun exactChoiceAndEncodedRoutesPreserveSideSourceAndScopeSeparately() {
+        var result: SliceAnchor? = null
+        compose.setContent { OcTheme { MomentPicker(ordered, null, {}) { result = it } } }
+        compose.onAllNodesWithText("这件事之后")[0].performClick()
+        compose.runOnIdle { assertEquals(SliceAnchor(day, false, meet.id), result) }
+        val point = SliceAnchor(day, false, "meet/a&b?#")
+        val cast = android.net.Uri.parse("oc://local/" + setupRoute("pid", "oc", point, "w /&"))
+        assertEquals("w /&", cast.getQueryParameter("world"))
+        assertEquals(point.eventId, cast.getQueryParameter("event"))
+        assertEquals("false", cast.lastPathSegment)
+        assertEquals(day, decodeStamp(cast.pathSegments[3]))
+        val group = android.net.Uri.parse("oc://local/" + groupRoute("pid", "story", date = day,
+            before = false, point = point.eventId))
+        assertEquals("story", group.getQueryParameter("event"))
+        assertEquals(point.eventId, group.getQueryParameter("point"))
+        assertEquals("false", group.getQueryParameter("before"))
+        assertEquals(day, decodeStamp(group.getQueryParameter("date")!!))
+        assertFalse("?" in setupRoute("pid", "oc", SliceAnchor(day)))
+        assertFalse("&point=" in groupRoute("pid", "story"))
+    }
 }

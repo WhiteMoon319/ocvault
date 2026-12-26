@@ -42,4 +42,34 @@ class DayOrderSyncTest {
         assertEquals(ordered, read)
         assertEquals(setOf("meet"), DayIndex(read).boundary(day, "letter", true)!!.included)
     }
+
+    @Test fun offlineReorderCannotRestoreAnOrderRemovedByAnotherClient() = runBlocking {
+        val files = mutableMapOf<String, Pair<ByteArray, String>>()
+        val codec = Json { encodeDefaults = true }
+        val one = memoryDav(files)
+        val two = memoryDav(files)
+        fun op(value: Timeline, rev: Int) = ItemEntity("local", "timeline-project28", Kind.Timeline.wire,
+            rev = rev, payload = codec.encodeToString(value)).toSyncOp(null)
+        suspend fun fresh(): Timeline {
+            val device = memoryDav(files)
+            val row = device.pull(0, 100).changes.single()
+            device.confirmPull()
+            return codec.decodeFromString<Timeline>(row.payload.toString())
+        }
+        val saved = DayOrderChange(base, day, groups).apply(base)!!
+        assertEquals("ok", one.push("one", listOf(op(saved, 0))).results.single().status)
+        val received = codec.decodeFromString<Timeline>(two.pull(0, 100).changes.single().payload.toString())
+        two.confirmPull()
+        assertEquals(setOf("meet"), DayIndex(fresh()).boundary(day, "letter", true)!!.included)
+        val offline = DayOrderChange(received, day, groups.reversed()).apply(received)!!
+        val removed = DayOrderChange(saved, day, null).apply(saved)!!
+        assertEquals("ok", one.push("one", listOf(op(removed, 1))).results.single().status)
+        assertEquals("conflict", two.push("two", listOf(op(offline, 1))).results.single().status)
+        assertNull(DayIndex(fresh()).boundary(day, "letter", true))
+        val latest = codec.decodeFromString<Timeline>(two.pull(1, 100).changes.single().payload.toString())
+        two.confirmPull()
+        val reviewed = DayOrderChange(latest, day, groups.reversed()).apply(latest)!!
+        assertEquals("ok", two.push("two", listOf(op(reviewed, 2))).results.single().status)
+        assertEquals(setOf("letter"), DayIndex(fresh()).boundary(day, "meet", true)!!.included)
+    }
 }
