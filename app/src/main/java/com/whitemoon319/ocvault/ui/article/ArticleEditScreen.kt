@@ -283,11 +283,15 @@ fun ArticleEditScreen(
             }
         }
     }
-    LaunchedEffect(draft, mentions, showChapter) {
-        val d = draft ?: return@LaunchedEffect
-        if (!loaded || d == submitted || showChapter || stale) return@LaunchedEffect
+    // A scene edit writes the whole article. Never queue an older draft behind that write,
+    // even if the debounce wakes before the next recomposition cancels this effect.
+    fun pendingAutoSave() = draft?.takeIf {
+        loaded && it != submitted && !showChapter && !stale && !editorDialogs.saving.value && !openingVersions
+    }
+    LaunchedEffect(draft, mentions, showChapter, editorDialogs.saving.value, openingVersions) {
+        val d = pendingAutoSave() ?: return@LaunchedEffect
         delay(800)
-        if (draft == d && submitted != d) submit(d)
+        if (pendingAutoSave() == d) submit(d)
     }
     com.whitemoon319.ocvault.ui.SaveOnExit(id) {
         if (!stale && !editorDialogs.saving.value && !editorDialogs.trashed.value) draft?.takeIf { it != submitted }?.let { submit(it) }
