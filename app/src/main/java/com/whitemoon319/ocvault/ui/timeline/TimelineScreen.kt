@@ -152,6 +152,16 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
     val worldById = remember(worlds) { worlds.associateBy { it.id } }
     val dayIndex = remember(timeline) { DayIndex(timeline) }
     val events = remember(dayIndex) { dayIndex.sorted() }
+    // Keep declarations reachable even if the last event on the old date was moved or deleted.
+    val unresolved = remember(dayIndex) {
+        timeline.dayOrders.map { it.day }.distinct().filter { dayIndex.groups(it) == null }
+    }
+    var clearing by remember(timeline.projectId) { mutableStateOf<com.whitemoon319.ocvault.data.model.DayOrderChange?>(null) }
+    clearing?.let { change ->
+        DayOrderConfirmation(timeline, change, { clearing = null }, { clearing = null }) { result ->
+            vm.timelineEditor.saveDayOrder(change, result)
+        }
+    }
     /*
      * 连续的同名事件折叠成一块。
      *
@@ -197,7 +207,7 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
             )
         },
     ) { pad ->
-        if (events.isEmpty()) {
+        if (events.isEmpty() && unresolved.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(pad).padding(32.dp), contentAlignment = Alignment.Center) {
                 Text(
                     tr(R.string.tl_empty),
@@ -243,6 +253,14 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
                 ),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
+                items(unresolved) { day ->
+                    Column {
+                        ReignHint(tr(R.string.point_unresolved) + " · " + stampText(timeline.eras, day), true)
+                        TextButton(tr(R.string.point_remove), {
+                            clearing = com.whitemoon319.ocvault.data.model.DayOrderChange(timeline, day, null)
+                        })
+                    }
+                }
                 if (periods.isNotEmpty() || onDate != null) item {
                     Column {
                         StampField(tr(R.string.period_filter), onDate, timeline.eras) { onDate = it }
@@ -556,7 +574,8 @@ private fun EventCard(
                         onHub(com.whitemoon319.ocvault.ui.relation.pairRoute(project.id, pair[0], pair[1], event.stamp))
                     })
                     if (project != null) TextButton(tr(R.string.gp_new), {
-                        onHub(com.whitemoon319.ocvault.ui.roleplay.groupRoute(project.id, event.id))
+                        onHub(com.whitemoon319.ocvault.ui.roleplay.groupRoute(project.id, event.id,
+                            date = event.stamp, point = event.id.takeIf { index.groups(event.stamp) != null }))
                     })
                 }
             }

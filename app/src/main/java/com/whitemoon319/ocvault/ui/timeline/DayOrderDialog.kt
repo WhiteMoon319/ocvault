@@ -34,13 +34,18 @@ internal fun DayOrderDialog(vm: VaultViewModel, axis: Timeline, id: String, peop
     val valid = rows.isNotEmpty() && rows.all { index.event(it.id) != null }
     val tables by vm.countryReigns.collectAsStateWithLifecycle()
     var groups by formValue { existing ?: listOf(rows.map { it.id }) }
-    val original = remember { axis }
+    // A restored draft must still match the version the author opened before rotation.
+    val revision = remember(axis) { formDigest(kotlinx.serialization.json.Json { encodeDefaults = true }
+        .encodeToString(Timeline.serializer(), axis)) }
+    val original = rememberSaveable { revision }
+    var review by remember { mutableStateOf<DayOrderChange?>(null) }
+    val records = remember(index, day) { index.records(day).distinctBy { it.day } }
     var preview by rememberSaveable { mutableStateOf(false) }
     var inspected by rememberSaveable { mutableStateOf<String?>(null) }
     var person by rememberSaveable { mutableStateOf<String?>(null) }
     var focus by rememberSaveable { mutableStateOf(id) }
     val proposed = remember(index, day, groups, preview) { if (preview) index.preview(day, groups) else null }
-    val stale = axis != original || rows.map { it.id }.toSet() != groups.flatten().toSet()
+    val stale = revision != original || rows.map { it.id }.toSet() != groups.flatten().toSet()
     val active = proposed?.takeUnless { stale } ?: axis
     val involved = remember(people, rows, preferredPerson) {
         val ids = rows.flatMap { it.actorIds + it.overrides.keys }.toSet()
@@ -52,13 +57,19 @@ internal fun DayOrderDialog(vm: VaultViewModel, axis: Timeline, id: String, peop
         text = {
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 item {
-                    if (rows.size > 1) ReignHint(tr(R.string.point_readonly))
+                    if (rows.size > 1) ReignHint(tr(R.string.point_order_hint))
+                    if (existing != null && rows.size > 1 && !preview) ReignHint(tr(R.string.point_confirmed))
+                    if (!stale && !preview) for (record in records) {
+                        TextButton(tr(R.string.point_remove) + " · " + stampText(axis.eras, record.day), {
+                            review = DayOrderChange(axis, record.day, null)
+                        })
+                    }
                     if (valid && existing == null && !preview) {
                         ReignHint(tr(R.string.point_unknown), true)
                         ReignHint(tr(R.string.point_try))
                     }
                     if (!valid) ReignHint(tr(R.string.point_invalid_date), true)
-                    if (stale) ReignHint(tr(R.string.point_changed), true)
+                    if (stale) ReignHint(tr(R.string.point_reopen), true)
                     if (preview && proposed == null) ReignHint(tr(R.string.point_invalid), true)
                     if (proposed != null && !stale) ReignHint(tr(R.string.point_grouped))
                     ReignLink(tr(R.string.point_detail) + " · " + selected.pointLabel()) { inspected = id }
@@ -106,8 +117,16 @@ internal fun DayOrderDialog(vm: VaultViewModel, axis: Timeline, id: String, peop
                 }
             }
         }, confirmButton = {
-            if (valid && !stale && rows.size > 1) TextButton(tr(if (preview) R.string.label_back else R.string.point_preview), { preview = !preview })
+            if (valid && !stale && rows.size > 1) Actions {
+                TextButton(tr(if (preview) R.string.label_back else R.string.point_preview), { preview = !preview })
+                if (proposed != null && existing != groups) TextButton(tr(R.string.point_review), {
+                    review = DayOrderChange(axis, day, groups)
+                })
+            }
         }, dismissButton = { TextButton(tr(R.string.label_close), close) })
+    review?.let { change ->
+        DayOrderConfirmation(axis, change, { review = null }, close) { saved -> vm.timelineEditor.saveDayOrder(change, saved) }
+    }
     inspected?.let { target -> EventDetails(active, people, target, edit = edit) { inspected = null } }
     person?.let { oc -> key(oc, active) {
         val read by remember(axis.projectId, oc) { vm.characters.observe(axis.projectId, oc) }.collectAsStateWithLifecycle(ArchiveRead.Loading)
@@ -123,4 +142,54 @@ internal fun DayOrderDialog(vm: VaultViewModel, axis: Timeline, id: String, peop
                 original = archive.takeIf { proposed != null })
         }
     } }
+}
+
+@Composable
+internal fun DayOrderConfirmation(axis: Timeline, change: DayOrderChange, cancel: () -> Unit,
+    close: () -> Unit, save: ((Boolean) -> Unit) -> Unit) = OpaqueTheme {
+    var saving by remember(change) { mutableStateOf(false) }
+    var failed by remember(change) { mutableStateOf(false) }
+    val removing = change.groups == null
+    val stale = failed || axis != change.shown
+    val reviewed = change.shown
+    val index = remember(reviewed) { DayIndex(reviewed) }
+    val previous = remember(change) { index.filed(change.day) }
+    val enabled = remember(change) { change.apply(reviewed) != null }
+    val back = { if (!saving) cancel() }
+    OcDialog(onDismissRequest = back, title = {
+        Text(tr(if (removing) R.string.point_remove else R.string.point_review) + " · " + stampText(reviewed.eras, change.day))
+    }, text = {
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            if (stale || !enabled) item { ReignHint(tr(R.string.point_reopen), true) }
+            item {
+                ReignHint(tr(if (removing) R.string.point_remove_hint else R.string.point_save_hint))
+                ReignHint(tr(R.string.point_sync_hint))
+            }
+            for (order in previous) {
+                item { Text(tr(R.string.point_original), style = MaterialTheme.typography.titleSmall) }
+                items(order.groups.size) { i -> OrderGroup(index, i, order.groups[i]) }
+            }
+            change.groups?.let { groups ->
+                item { Text(tr(R.string.point_proposed), style = MaterialTheme.typography.titleSmall) }
+                items(groups.size) { i -> OrderGroup(index, i, groups[i]) }
+            }
+        }
+    }, confirmButton = {
+        TextButton(tr(if (removing) R.string.point_remove_confirm else R.string.point_save), {
+            if (!saving && !stale && enabled) {
+                saving = true
+                save { ok ->
+                    saving = false
+                    if (ok) close() else failed = true
+                }
+            }
+        }, enabled = !saving && !stale && enabled)
+    }, dismissButton = { TextButton(tr(R.string.tl_cancel), back, enabled = !saving) })
+}
+
+@Composable
+private fun OrderGroup(index: DayIndex, i: Int, ids: List<String>) {
+    Text(tr(R.string.point_group, i + 1))
+    if (ids.size > 1) ReignHint(tr(R.string.point_together))
+    for (id in ids) ReignHint(index.event(id)?.pointLabel() ?: "#$id")
 }

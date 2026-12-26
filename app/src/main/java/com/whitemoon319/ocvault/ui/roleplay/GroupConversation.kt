@@ -16,7 +16,6 @@ import com.whitemoon319.ocvault.data.roleplay.*
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.design.*
 import com.whitemoon319.ocvault.ui.text.tr
-import com.whitemoon319.ocvault.ui.timeline.stampText
 import kotlinx.coroutines.launch
 import android.widget.Toast
 import com.whitemoon319.ocvault.ui.theme.Spacing
@@ -76,8 +75,9 @@ internal fun GroupConversation(vm: VaultViewModel, chat: GroupThread, axis: Time
     }
     LaunchedEffect(visible.size, speaker, stars) { if (visible.isNotEmpty()) list.scrollToItem(visible.lastIndex) }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.tight)) {
-        Hint(stampText(listOf(room.era), room.anchor.stamp) + " · " + tr(if (room.anchor.before) R.string.gp_before else R.string.gp_after))
-        if (room.moved(axis)) Hint(tr(R.string.gp_moved))
+        Hint(frozenMoment(room.era, room.anchor, group = true))
+        if (remember(room, axis) { room.moved(axis) })
+            Hint(tr(if (room.anchor.eventId == null) R.string.gp_moved else R.string.point_chat_changed))
         if (chat.blocked || chat.incomplete || failed) Hint(tr(R.string.gp_changed))
         Actions {
             TextButton(tr(R.string.gp_manage), { manage = true })

@@ -66,6 +66,7 @@ import com.whitemoon319.ocvault.ui.roleplay.RecastScreen
 import com.whitemoon319.ocvault.ui.roleplay.DialogueScreen
 import com.whitemoon319.ocvault.ui.roleplay.SessionHistoryScreen
 import com.whitemoon319.ocvault.ui.roleplay.setupRoute
+import com.whitemoon319.ocvault.ui.roleplay.CASTING_ROUTE
 import android.net.Uri
 import com.whitemoon319.ocvault.ui.roleplay.sliceRoute
 import androidx.navigation.compose.NavHost
@@ -670,7 +671,8 @@ fun VaultApp(
                         },
                     ) { nav.popBackStack() }
                 }
-                composable("casting/{project}/{id}/{anchor}/{before}?world={world}", arguments = listOf(
+                composable(CASTING_ROUTE, arguments = listOf(
+                    navArgument("event") { type = androidx.navigation.NavType.StringType; nullable = true; defaultValue = null },
                     navArgument("world") { type = androidx.navigation.NavType.StringType; nullable = true; defaultValue = null }
                 )) { back ->
                     CastingScreen(
@@ -679,22 +681,23 @@ fun VaultApp(
                         back.arguments?.getString("anchor").orEmpty(),
                         back.arguments?.getString("before").toBoolean(),
                         rootId = back.arguments?.getString("world"),
+                        eventId = back.arguments?.getString("event"),
                         onBack = { nav.popBackStack() },
                         onCreated = { id ->
                             if (nav.currentBackStackEntry == back) nav.navigate("dialogue/${Uri.encode(id)}") {
-                                popUpTo("casting/{project}/{id}/{anchor}/{before}?world={world}") { inclusive = true }
+                                popUpTo(CASTING_ROUTE) { inclusive = true }
                             }
                         },
                     )
                 }
-                composable("groups/{project}?event={event}&members={members}&date={date}&before={before}",
-                    arguments = listOf("event", "members", "date", "before").map { name ->
+                composable("groups/{project}?event={event}&members={members}&date={date}&before={before}&point={point}",
+                    arguments = listOf("event", "members", "date", "before", "point").map { name ->
                         navArgument(name) { type = androidx.navigation.NavType.StringType; nullable = true; defaultValue = null }
                     }) { entry ->
                     val args = entry.arguments
                     com.whitemoon319.ocvault.ui.roleplay.GroupScreen(vm, args?.getString("project").orEmpty(),
                         args?.getString("event")?.ifBlank { null }, args?.getString("members"), args?.getString("date"),
-                        args?.getString("before").toBoolean()) {
+                        args?.getString("before").toBoolean(), args?.getString("point")) {
                         nav.popBackStack()
                     }
                 }

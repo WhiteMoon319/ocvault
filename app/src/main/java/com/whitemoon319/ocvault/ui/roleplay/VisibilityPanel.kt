@@ -83,7 +83,7 @@ internal fun VisibilityDraft(vm: VaultViewModel, archive: CharacterArchive, cast
 
 internal fun LazyListScope.visibilityRows(archive: CharacterArchive, cast: Casting, state: VisibilityState) {
     val eras = archive.timeline.eras
-    val clock = SliceClock(eras, cast.anchor)
+    val clock = SliceClock(archive.timeline, cast.anchor)
     item("visibilityHint") {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Hint(tr(R.string.rp_vis_intro))

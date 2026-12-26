@@ -101,7 +101,7 @@ internal fun CompareMoments(archive: CharacterArchive, tables: List<CountryReign
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 item {
                     ReignHint(tr(R.string.point_author))
-                    if (original != null) ReignHint(tr(R.string.point_readonly))
+                    if (original != null) ReignHint(tr(R.string.point_order_hint))
                     for ((i, anchor) in listOf(a, b).withIndex()) {
                         val title = tr(if (i == 0) R.string.point_first else R.string.point_last)
                         ReignLink(title + " · " + (anchor?.let { pointLabel(axis, it) } ?: tr(R.string.point_pick))) { choosing = i + 1 }

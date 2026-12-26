@@ -31,13 +31,24 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.security.MessageDigest
 
-internal fun setupRoute(project: String, oc: String, at: SliceAnchor) =
-    "casting/${Uri.encode(project)}/${Uri.encode(oc)}/${Uri.encode(encodeStamp(at.stamp))}/${at.before}"
+internal const val CASTING_ROUTE = "casting/{project}/{id}/{anchor}/{before}?world={world}&event={event}"
+
+internal fun setupRoute(project: String, oc: String, at: SliceAnchor, world: String? = null): String {
+    val path = "casting/${Uri.encode(project)}/${Uri.encode(oc)}/${Uri.encode(encodeStamp(at.stamp))}/${at.before}"
+    val args = listOfNotNull(world?.let { "world=" + Uri.encode(it) }, at.eventId?.let { "event=" + Uri.encode(it) })
+    return if (args.isEmpty()) path else path + "?" + args.joinToString("&")
+}
 
 @Composable
-internal fun moment(session: RoleplaySession) =
-    stampText(listOf(session.era), session.anchor.stamp) + " · " +
-        tr(if (session.anchor.before) R.string.slice_before else R.string.slice_through)
+internal fun frozenMoment(era: com.whitemoon319.ocvault.data.model.Era, anchor: SliceAnchor, group: Boolean = false): String {
+    val day = stampText(listOf(era), anchor.stamp)
+    if (anchor.eventId != null) return day + " · #" + anchor.eventId.take(8) + " · " + pointSide(anchor.before)
+    return day + " · " + if (group) tr(if (anchor.before) R.string.gp_before else R.string.gp_after)
+        else tr(if (anchor.before) R.string.slice_before else R.string.slice_through)
+}
+
+@Composable
+internal fun moment(session: RoleplaySession) = frozenMoment(session.era, session.anchor)
 
 internal fun LazyListScope.sessions(
     history: List<RoleplaySession>?, anchor: SliceAnchor?, ready: Boolean,
@@ -131,8 +142,9 @@ internal fun RecastScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, on
 internal fun CastingScreen(
     vm: VaultViewModel, project: String, oc: String, encoded: String, before: Boolean,
     onBack: () -> Unit, onCreated: (String) -> Unit,
-    previous: RoleplaySession? = null, rootId: String? = previous?.rootId, onDirty: (Boolean) -> Unit = {},
-) = key(project, oc, encoded, before, rootId) {
+    previous: RoleplaySession? = null, rootId: String? = previous?.rootId, eventId: String? = previous?.anchor?.eventId,
+    onDirty: (Boolean) -> Unit = {},
+) = key(project, oc, encoded, before, rootId, eventId) {
     val draft = rememberCastingDraft(previous)
     val task = viewModel<OpeningTask>().request
     val submission by task.state.collectAsStateWithLifecycle()
@@ -145,7 +157,7 @@ internal fun CastingScreen(
     var refreshed by rememberSaveable { mutableStateOf(false) }
     val dismiss = guardedExit(dirty, saving, close = onBack)
     androidx.activity.compose.BackHandler { dismiss() }
-    val anchor = remember { decodeStamp(encoded)?.let { SliceAnchor(it, before) } }
+    val anchor = remember { runCatching { decodeStamp(encoded) }.getOrNull()?.let { SliceAnchor(it, before, eventId) } }
     val read by remember { vm.characters.observe(project, oc) }.collectAsStateWithLifecycle(ArchiveRead.Loading)
     val archive = (read as? ArchiveRead.Ready)?.archive
     var initial by rememberSaveable { mutableStateOf<String?>(null) }
@@ -190,13 +202,14 @@ internal fun CastingScreen(
                             Text(tr(R.string.rp_refresh_cast))
                         }
                     }
-                    else -> Text(tr(R.string.rp_changed))
+                    else -> Text(tr(if (eventId != null) R.string.point_lost else R.string.rp_changed))
                 }
                 listOf(draft.description.value, draft.scene.value, draft.supplement.value)
                     .filter(String::isNotBlank).forEach { androidx.compose.foundation.text.selection.SelectionContainer { Text(it) } }
             }
         } else selections.SaveableStateProvider(requireNotNull(initial)) {
-            CastingForm(casting, body, loaded, previous, refreshed, draft, saving, submission.failed, { optionsChanged = it }) { session ->
+            val heading = if (archive != null && anchor?.eventId != null) pointLabel(archive.timeline, anchor) else null
+            CastingForm(casting, body, loaded, previous, refreshed, draft, saving, submission.failed, heading, { optionsChanged = it }) { session ->
                 task.submit(session.id) { vm.roleplay.create(session, casting) }
             }
         }
@@ -207,7 +220,7 @@ internal fun CastingScreen(
 @Composable
 private fun CastingForm(
     casting: Casting, modifier: Modifier, ready: Boolean, previous: RoleplaySession?,
-    refreshed: Boolean, draft: CastingDraft, saving: Boolean, error: Boolean, changed: (Boolean) -> Unit,
+    refreshed: Boolean, draft: CastingDraft, saving: Boolean, error: Boolean, heading: String?, changed: (Boolean) -> Unit,
     create: (RoleplaySession) -> Unit,
 ) {
     var scene by draft.scene
@@ -249,7 +262,8 @@ private fun CastingForm(
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(Spacing.listHorizontal),
                 verticalArrangement = Arrangement.spacedBy(Spacing.listItemVertical)) {
                 item {
-                    SectionTitle(moment(snapshot))
+                    SectionTitle(heading ?: moment(snapshot))
+                    if (previous != null && previous.orderDigest != casting.orderDigest) Hint(tr(R.string.point_chat_changed))
                     if (casting.rootId != null) Hint(tr(R.string.hub_strict))
                     snapshot.persona.age?.let { Hint(tr(R.string.slice_age, it)) }
                     Spacer(Modifier.height(Spacing.sm))

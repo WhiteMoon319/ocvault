@@ -32,7 +32,8 @@ import kotlinx.coroutines.launch
 private fun SourceHeader(q: FavoriteQuote) {
     Text(tr(if (q.source.group) R.string.dq_group else R.string.dq_solo, q.title, q.sequence),
         style = MaterialTheme.typography.titleSmall)
-    ReignHint(tr(R.string.dq_source_time, stampText(listOf(q.era), q.anchor.stamp),
+    if (q.anchor.eventId != null) ReignHint(com.whitemoon319.ocvault.ui.roleplay.frozenMoment(q.era, q.anchor))
+    else ReignHint(tr(R.string.dq_source_time, stampText(listOf(q.era), q.anchor.stamp),
         tr(if (q.anchor.before) R.string.gp_before else R.string.gp_after)))
     ReignHint(tr(R.string.dq_heard, q.audience.joinToString()))
 }

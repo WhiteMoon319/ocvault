@@ -210,7 +210,7 @@ private fun SceneForm(vm: VaultViewModel, axis: Timeline, seed: ChapterScene, dr
 
 @Composable
 private fun QuoteText(q: FavoriteQuote) {
-    ReignHint(q.title + " · " + TimelineMath.timelineStampLabel(listOf(q.era), q.anchor.stamp) + " · #" + q.sequence)
+    ReignHint(q.title + " · " + com.whitemoon319.ocvault.ui.roleplay.frozenMoment(q.era, q.anchor, q.source.group) + " · #" + q.sequence)
     q.input?.let { Text((q.partner ?: tr(R.string.scene_user)) + " · " + it) }
     Text(q.speaker + " · " + q.text)
 }

@@ -106,7 +106,9 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
     var comparison by rememberSaveable { mutableStateOf("base") }
     var before by rememberSaveable { mutableStateOf(false) }
     var edit by remember { mutableStateOf<Pair<WorldNote,WorldNote?>?>(null) }
-    val at = remember(date, before) { decodeStamp(date)?.let { SliceAnchor(it, before) } }
+    var point by rememberSaveable { mutableStateOf<String?>(null) }
+    val at = remember(date, before, point) { decodeStamp(date)?.let { SliceAnchor(it, before, point) } }
+    val dayIndex = remember(current.timeline) { DayIndex(current.timeline) }
     val other = remember(comparison) { decodeStamp(comparison)?.let { SliceAnchor(it) } }
     val snapshot by produceState<WorldSnapshot?>(null, current, at) {
         value = withContext(Dispatchers.Default) { WorldSnapshot(current, at) }
@@ -193,12 +195,18 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
                 Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                     StampField(tr(R.string.hub_now), at?.stamp, eras) {
                         date = encodeStamp(it)
+                        point = null
                         if (it == null) before = false
                     }
+                    if (at?.eventId != null) {
+                        Text(pointLabel(index.timeline, at))
+                        if (dayIndex.boundary(at.stamp, at.eventId, before) == null) Hint(tr(R.string.point_lost))
+                    }
                     if (at != null) Actions {
-                        OcFilterChip(before, { before = true }, { Text(tr(R.string.hub_before)) })
-                        OcFilterChip(!before, { before = false }, { Text(tr(R.string.hub_after)) })
-                        TextButton(tr(R.string.hub_resume), { date = "base"; before = false })
+                        OcFilterChip(before, { before = true }, { Text(if (point == null) tr(R.string.hub_before) else pointSide(true)) })
+                        OcFilterChip(!before, { before = false }, { Text(if (point == null) tr(R.string.hub_after) else pointSide(false)) })
+                        if (point != null) TextButton(tr(R.string.point_whole), { point = null })
+                        TextButton(tr(R.string.hub_resume), { date = "base"; before = false; point = null })
                     }
                     if (pane == Pane.Overview) Hint(tr(R.string.hub_scope))
                     if (at == null && (pane == Pane.Overview || pane == Pane.Links)) {
@@ -298,11 +306,15 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
                                 TextButton(tr(R.string.hub_person), { open("oc/${oc.id}") })
                                 TextButton(tr(R.string.hub_links), { select(Pane.Links, oc.id) })
                                 TextButton(tr(R.string.hub_history), { select(Pane.History, oc.id) })
-                                TextButton(tr(R.string.hub_know), { open(sliceRoute(index.project, oc.id, at?.stamp) + if (before) "?tool=knowledge-before" else "?tool=knowledge") })
+                                TextButton(tr(R.string.hub_know), {
+                                    val tool = if (before) "knowledge-before" else "knowledge"
+                                    open(sliceRoute(index.project, oc.id, at?.stamp) + "?tool=$tool" +
+                                        (point?.let { "&event=" + android.net.Uri.encode(it) } ?: ""))
+                                })
                                 if (at != null && oc.id !in s.ambiguous && (s.entries.values.any { oc.id in it.linkedOcIds } ||
                                     s.adjacent[oc.id].orEmpty().any { it.confirmed && it.target == TargetKind.Oc }))
                                     TextButton(tr(R.string.hub_play), {
-                                    open(setupRoute(index.project, oc.id, at) + "?world=" + root.id)
+                                    open(setupRoute(index.project, oc.id, at, root.id))
                                 })
                             }
                         }
@@ -430,7 +442,15 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
                             if (causes.isNotEmpty()) Hint(tr(R.string.hub_cause) + " · " + causes.joinToString())
                             if (effects.isNotEmpty()) Hint(tr(R.string.hub_effect) + " · " + effects.joinToString())
                             Actions {
-                                TextButton(tr(R.string.hub_after), { date = encodeStamp(e.stamp); before = false })
+                                val precise = dayIndex.groups(e.stamp) != null
+                                for (side in listOf(true, false)) {
+                                    val label = if (precise) pointSide(side) else tr(if (side) R.string.gp_before else R.string.gp_after)
+                                    TextButton(label, {
+                                        date = encodeStamp(e.stamp)
+                                        point = e.id.takeIf { precise }
+                                        before = side
+                                    })
+                                }
                                 TextButton(tr(R.string.hub_links), { select(Pane.Links, e.id) })
                                 e.overrides.keys.filter { it in index.ids }.forEach { id ->
                                     s.entries[id]?.let { w -> TextButton(w.title, { open("world/$id") }) }

@@ -168,7 +168,7 @@ private fun CharacterContent(
     }
     val slice = (result as? SliceResult.Ready)?.value
     val author = remember(play, visibility, archive, anchor, slice) {
-        if (exact || !play || !visibility || anchor == null || slice == null) null
+        if (!play || !visibility || anchor == null || slice == null) null
         else TimelineMath.eraOf(archive.timeline.eras, anchor.stamp.eraId)?.let { era ->
             slice.casting(archive.project.id, archive.subject.id, anchor, era)
         }
@@ -259,12 +259,12 @@ private fun CharacterContent(
         }
         if (play) {
             item("visibility") {
-                if (exact) Hint(tr(R.string.point_role_only))
-                else OcTextButtonEx(tr(if (author != null) R.string.rp_vis_close else R.string.rp_visibility),
+                if (exact) Hint(tr(R.string.point_chat))
+                OcTextButtonEx(tr(if (author != null) R.string.rp_vis_close else R.string.rp_visibility),
                     { visibility = author == null }, enabled = anchor != null && slice != null)
             }
             if (author != null) visibilityRows(archive, author, visibilityState)
-            else sessions(history, anchor, slice != null && !exact, busyId, { anchor?.takeIf { it.eventId == null }?.let(onSetup) }, onChat,
+            else sessions(history, anchor, slice != null && (!exact || !archive.incomplete), busyId, { anchor?.let(onSetup) }, onChat,
                 { editing = SessionEdit(it) }, { removing = it })
         } else if (panel == Panel.Knowledge) {
             knowledge(archive, at, slice?.known, allNotes, { managing = !allNotes }) { note ->

@@ -82,11 +82,13 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
                     OcTextButtonEx(tr(if (changes.current != null) R.string.rp_diff else R.string.rp_diff_missing),
                         { details = true }, Modifier.fillMaxWidth())
                 }
+                val canPlay = chat.session.anchor.eventId == null || changes?.current?.accepts(chat.session) == true
+                if (!canPlay && changes != null) Hint(tr(R.string.point_chat_changed))
                 Conversation(chat, active, config, account?.userId, vm.dialogueDrafts, controller, Modifier.weight(1f), onStop = { running?.let(controller::stop) },
                     onPin = { excerpt = it }, reviewing = reviewing, onReview = { reviewing = it },
                     useTools = useTools, setTools = { toolsChoice = it }, store = vm.roleplay,
                     useLookup = useLookup, setLookup = { lookupChoice = it },
-                    onSend = { input -> controller.send(chat, input, config, account?.userId, useTools, useLookup) })
+                    canPlay = canPlay, onSend = { input -> controller.send(chat, input, config, account?.userId, useTools, useLookup) })
             }
         }
     }
@@ -174,7 +176,7 @@ private fun Conversation(
     useTools: Boolean, setTools: (Boolean) -> Unit,
     useLookup: Boolean, setLookup: (Boolean) -> Unit,
     store: RoleplayStore, reviewing: String?, onReview: (String) -> Unit,
-    onStop: () -> Unit, onPin: (String) -> Unit, onSend: (String) -> Boolean,
+    onStop: () -> Unit, onPin: (String) -> Unit, canPlay: Boolean, onSend: (String) -> Boolean,
 ) {
     val session = chat.session
     val mine = active?.takeIf { it.sessionId == session.id && !it.summarizing }
@@ -199,7 +201,7 @@ private fun Conversation(
     var confirming by remember(session, config, account, chat.turns) { mutableStateOf(false) }
     val inserting = mine?.busy == true && mine.turnId == null
     fun submit() {
-        if (input.isNotBlank() && !chat.blocked && provider != null && !busy && onSend(input.trim())) {
+        if (canPlay && input.isNotBlank() && !chat.blocked && provider != null && !busy && onSend(input.trim())) {
             confirmed = true
         }
         confirming = false
@@ -233,7 +235,7 @@ private fun Conversation(
                     OcTextButtonEx(tr(R.string.rp_stop), onStop, contentColor = MaterialTheme.colorScheme.error)
                 } else {
                     Button(onClick = { if (confirmed) submit() else confirming = true },
-                        enabled = !busy && !chat.blocked && input.isNotBlank() && provider != null) {
+                        enabled = canPlay && !busy && !chat.blocked && input.isNotBlank() && provider != null) {
                         Text(tr(R.string.rp_send))
                     }
                 }
