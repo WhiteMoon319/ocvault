@@ -108,7 +108,7 @@ fun ArticleEditScreen(
     onHub: (String) -> Unit = {},
     openPolish: Boolean = false,
 ) {
-    var submitted by remember(id) { mutableStateOf<Article?>(null) }
+    val saves = remember(id) { ArticleSaves() }
     var draft by remember(id) { mutableStateOf<Article?>(null) }
     var loaded by remember(id) { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -254,7 +254,7 @@ fun ArticleEditScreen(
     var stale by remember(id) { mutableStateOf(false) }
     LaunchedEffect(id) {
         val a = writer.load(id)
-        submitted = a
+        saves.reset(a)
         val recovered = vm.unsavedArticle(id)?.takeIf { it.projectId == (a?.projectId ?: vm.currentProjectId.value) }
         stale = recovered != null
         draft = recovered ?: a
@@ -270,31 +270,34 @@ fun ArticleEditScreen(
     val mentions = remember(ocs, draft?.projectId) {
         ArticleMentions(ocs, draft?.projectId.orEmpty())
     }
-    fun submit(d: Article) {
-        val resolved = mentions.resolve(d)
+    fun submit(d: Article, preview: Boolean = false) {
+        val resolved = if (d == saves.target) d else mentions.resolve(d)
         if (resolved != d) draft = resolved
-        if (resolved == submitted) return
-        submitted = resolved
-        writer.save(resolved) { saved ->
-            if (saved == null) {
+        if (preview) openingVersions = true
+        saves.submit(resolved, preview, { next, complete -> writer.save(next, complete) },
+            current = { draft }, finishPreview = { openingVersions = false },
+            accept = { saved ->
+                draft = saved
+                if (preview && !showScenes && !showChapter && !editorDialogs.saving.value && !stale) showVersions = true
+            },
+            recover = { latest ->
                 if (!stale) failed()
                 stale = true
-                vm.retainArticleDraft(resolved)
-            }
-        }
+                vm.retainArticleDraft(latest)
+            })
     }
     // A scene edit writes the whole article. Never queue an older draft behind that write,
     // even if the debounce wakes before the next recomposition cancels this effect.
     fun pendingAutoSave() = draft?.takeIf {
-        loaded && it != submitted && !showChapter && !stale && !editorDialogs.saving.value && !openingVersions
+        loaded && it != saves.target && !showChapter && !showScenes && !stale && !editorDialogs.saving.value && !openingVersions
     }
-    LaunchedEffect(draft, mentions, showChapter, editorDialogs.saving.value, openingVersions) {
+    LaunchedEffect(draft, mentions, saves.target, showChapter, showScenes, editorDialogs.saving.value, openingVersions) {
         val d = pendingAutoSave() ?: return@LaunchedEffect
         delay(800)
         if (pendingAutoSave() == d) submit(d)
     }
     com.whitemoon319.ocvault.ui.SaveOnExit(id) {
-        if (!stale && !editorDialogs.saving.value && !editorDialogs.trashed.value) draft?.takeIf { it != submitted }?.let { submit(it) }
+        if (!stale && !editorDialogs.saving.value && !editorDialogs.trashed.value) draft?.takeIf { it != saves.target }?.let { submit(it) }
     }
 
     val a = draft
@@ -401,7 +404,7 @@ fun ArticleEditScreen(
             )
             BasicTextField(
                 value = a.title,
-                onValueChange = { draft = a.copy(title = it) },
+                onValueChange = { draft = draft?.copy(title = it) },
                 textStyle = titleStyle,
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 singleLine = true,
@@ -597,17 +600,8 @@ fun ArticleEditScreen(
                  */
                 OcTextButtonEx(tr(R.string.art_cast), onClick = { showCast = true })
                 OcTextButtonEx(tr(R.string.body_archive), onClick = {
-                    if (!openingVersions && !editorDialogs.saving.value) {
-                        openingVersions = true
-                        writer.save(if (a == submitted) a else mentions.resolve(a)) { saved ->
-                            openingVersions = false
-                            // Input may have advanced while the transaction was waiting for a sync.
-                            if (saved == null || draft != a) failed() else {
-                                draft = saved
-                                submitted = saved
-                                showVersions = true
-                            }
-                        }
+                    if (!openingVersions && !stale && !editorDialogs.saving.value) {
+                        draft?.let { submit(it, preview = true) }
                     }
                 })
                 Text(
@@ -636,7 +630,7 @@ fun ArticleEditScreen(
         BodyVersionsDialog(vm, writer, a, { showVersions = false }) { saved ->
             editBody(TextFieldValue(saved.body, TextRange(field.selection.start.coerceIn(0, saved.body.length))))
             draft = saved
-            submitted = saved
+            saves.reset(saved)
         }
     }
     if (showScenes && !stale && timeline.projectId == a.projectId) {
@@ -648,7 +642,7 @@ fun ArticleEditScreen(
                     editorDialogs.saving.value = false
                     if (saved == null) failed() else {
                         draft = saved
-                        submitted = saved
+                        saves.reset(saved)
                         done()
                     }
                 }
@@ -676,7 +670,7 @@ fun ArticleEditScreen(
                                 editBody(TextFieldValue(saved.body, TextRange(field.selection.start.coerceIn(0, saved.body.length))))
                             }
                             dialogs.form.value = null
-                            submitted = saved
+                            saves.reset(saved)
                             draft = saved
                             showChapter = false
                         }

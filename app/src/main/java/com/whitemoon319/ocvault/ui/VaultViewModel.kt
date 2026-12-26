@@ -658,7 +658,14 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
                 val original = expected ?: return@withLock result(null)
                 val next = if (draft.workId == original.workId && draft.book == original.book)
                     draft.copy(order = original.order) else draft
-                val saved = repo.updateChapter(original, next, fromEditor = true)
+                val saved = try {
+                    repo.updateChapter(original, next, fromEditor = true)
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // A rolled-back transaction must leave the last input recoverable.
+                    null
+                }
                 if (saved != null) expected = saved
                 result(saved)
             }
