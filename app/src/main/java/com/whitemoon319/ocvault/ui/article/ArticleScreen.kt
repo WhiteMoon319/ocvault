@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.data.model.*
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.design.*
@@ -241,13 +242,10 @@ internal fun WorkScreen(
         selection?.selected.orEmpty())
     selection?.let { original ->
         val changed = !original.matches(activeOc, exportList, manuscript)
-        if (changed) OcDialog(onDismissRequest = { selection = null },
-            text = { Text(tr(R.string.export_changed)) },
-            confirmButton = { TextButton(tr(R.string.label_close), onClick = { selection = null }) })
-        else ExportPreview(original, { selection = it }, { selection = null }) { kind ->
-            selection = null
-            send(kind)
-        }
+        if (changed) OpaqueTheme {
+            OcDialog(onDismissRequest = { selection = null }, text = { Text(tr(R.string.export_changed)) },
+                confirmButton = { TextButton(tr(R.string.label_close), onClick = { selection = null }) })
+        } else ExportPreview(original, { selection = it }, { selection = null }, vm.articleExport.busy, send)
     }
 }
 
@@ -263,15 +261,17 @@ internal fun WorkScreen(
 @Composable
 internal fun ExportDialog(
     scopeLabel: String? = null,
+    busy: Boolean,
     onPick: (String) -> Unit,
     onDismiss: () -> Unit,
-) {
+) = OpaqueTheme {
     OcDialog(
         onDismissRequest = onDismiss,
         title = { Text(tr(R.string.exp_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 if (scopeLabel != null) Text(scopeLabel, style = MaterialTheme.typography.bodySmall)
+                if (busy) Text(tr(R.string.export_previous))
                 listOf(
                     Triple("txt", R.string.exp_txt, R.string.exp_txt_hint),
                     Triple("docx", R.string.exp_docx, R.string.exp_docx_hint),
@@ -280,7 +280,7 @@ internal fun ExportDialog(
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .clickable { onPick(kind) }
+                            .clickable(enabled = !busy) { onPick(kind) }
                             .padding(vertical = Spacing.snug),
                     ) {
                         Text(tr(label), style = MaterialTheme.typography.bodyMedium)

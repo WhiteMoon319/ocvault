@@ -805,7 +805,8 @@ fun ArticleEditScreen(
 
     val sendFile = articleExporter(vm.articleExport, safeName(a.title, "article"), listOf(a), ocs)
     if (showExport) ExportDialog(
-        onPick = { kind -> showExport = false; sendFile(kind) },
+        busy = vm.articleExport.busy,
+        onPick = { kind -> if (sendFile(kind)) showExport = false },
         onDismiss = { showExport = false },
     )
 

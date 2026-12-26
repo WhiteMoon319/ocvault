@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.data.model.*
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.design.*
@@ -25,7 +26,7 @@ import com.whitemoon319.ocvault.ui.timeline.ReignLink
 
 @Composable
 internal fun ManuscriptDialog(vm: VaultViewModel, work: StoryWork?, manuscript: List<Article>, axis: Timeline,
-    names: Map<String, String>, close: () -> Unit, open: (String) -> Unit, clue: (WorkClue) -> Unit) {
+    names: Map<String, String>, close: () -> Unit, open: (String) -> Unit, clue: (WorkClue) -> Unit) = OpaqueTheme {
     val relations by vm.relations.collectAsStateWithLifecycle()
     val worlds by vm.worlds.collectAsStateWithLifecycle()
     val pid = axis.projectId
@@ -84,7 +85,7 @@ internal fun ProofToggle(label: String, checked: Boolean, enabled: Boolean = tru
 
 @Composable
 internal fun ExportPreview(snapshot: ExportSelection, update: (ExportSelection) -> Unit,
-    dismiss: () -> Unit, send: (String) -> Unit) {
+    dismiss: () -> Unit, busy: Boolean = false, send: (String) -> Boolean) = OpaqueTheme {
     val selected = snapshot.selected
     val labels = snapshot.directory.chapterOptions().toMap()
     val count = tr(R.string.work_export_scope, selected.size, snapshot.directory.size)
@@ -93,6 +94,7 @@ internal fun ExportPreview(snapshot: ExportSelection, update: (ExportSelection) 
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             item {
                 Text(count, style = MaterialTheme.typography.titleMedium)
+                if (busy) ReignHint(tr(R.string.export_previous))
                 ReignHint(tr(R.string.proof_skipped, snapshot.directory.size - selected.size, selected.count { it.body.isBlank() }))
                 ReignLink(tr(if (snapshot.excluded.isEmpty()) R.string.proof_none else R.string.proof_all)) {
                     update(snapshot.copy(excluded = if (snapshot.excluded.isEmpty()) ids else emptySet()))
@@ -106,7 +108,8 @@ internal fun ExportPreview(snapshot: ExportSelection, update: (ExportSelection) 
                 }
             }
         }
-    }, confirmButton = { TextButton(tr(R.string.proof_choose), { update(snapshot.copy(format = true)) }, enabled = selected.isNotEmpty()) },
+    }, confirmButton = { TextButton(tr(R.string.proof_choose), { update(snapshot.copy(format = true)) }, enabled = !busy && selected.isNotEmpty()) },
         dismissButton = { TextButton(tr(R.string.cancel), dismiss) })
-    if (snapshot.format && selected.isNotEmpty()) ExportDialog(count, { send(it) }, { update(snapshot.copy(format = false)) })
+    if (snapshot.format && selected.isNotEmpty()) ExportDialog(count, busy,
+        { if (send(it)) dismiss() }, { update(snapshot.copy(format = false)) })
 }

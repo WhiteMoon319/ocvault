@@ -8,7 +8,9 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
+import com.whitemoon319.ocvault.data.model.newId
 import kotlinx.coroutines.CoroutineScope
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.Article
@@ -27,44 +29,64 @@ internal data class ExportSelection(
         actor == filter && chapters == visible && directory == all
 }
 
-private data class ExportFile(
+internal data class ExportFile(
     val name: String, val mime: String, val bytes: () -> ByteArray,
-    val success: String, val failure: String,
+    val success: String, val failure: String, val id: String = newId(),
 )
 
-internal class ArticleExport(private val app: Application, private val scope: CoroutineScope) {
-    private var pending: ExportFile? = null
-    var busy by mutableStateOf(false)
-        private set
+/** Main-thread handoff from either editor to the shared writer. A late picker result
+ * cannot cancel another request or release a file while its bytes are being written. */
+internal class ExportSession {
+    private var active by mutableStateOf<ExportFile?>(null)
+    private var writing = false
+    val busy get() = active != null
 
-    fun start(
-        name: String, mime: String, bytes: () -> ByteArray, success: String, failure: String,
-        choose: (Intent) -> Unit,
-    ) {
-        if (busy) return
-        busy = true
-        pending = ExportFile(name, mime, bytes, success, failure)
-        if (Build.VERSION.SDK_INT >= 29) write(null)
-        else runCatching {
-            choose(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = mime
-                putExtra(Intent.EXTRA_TITLE, name)
-            })
-        }.onFailure {
-            cancel()
-            Toast.makeText(app, failure, Toast.LENGTH_LONG).show()
+    fun tryStart(file: ExportFile): Boolean {
+        if (busy) return false
+        active = file
+        return true
+    }
+
+    fun claim(id: String): ExportFile? = active?.takeIf { it.id == id && !writing }?.also { writing = true }
+
+    fun cancel(id: String): ExportFile? = active?.takeIf { it.id == id && !writing }?.also { active = null }
+
+    fun finish(file: ExportFile) {
+        if (active === file && writing) {
+            writing = false
+            active = null
         }
     }
+}
 
-    fun cancel() {
-        pending = null
-        busy = false
+internal class ArticleExport(private val app: Application, private val scope: CoroutineScope) {
+    private val session = ExportSession()
+    val busy get() = session.busy
+
+    fun tryStart(file: ExportFile, choose: (Intent) -> Unit): Boolean {
+        if (!session.tryStart(file)) return false
+        if (Build.VERSION.SDK_INT >= 29) write(file.id, null)
+        else try {
+            choose(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = file.mime
+                putExtra(Intent.EXTRA_TITLE, file.name)
+            })
+        } catch (_: Exception) {
+            session.cancel(file.id)
+            Toast.makeText(app, file.failure, Toast.LENGTH_LONG).show()
+            return false
+        }
+        return true
     }
 
-    fun write(uri: Uri?) {
-        val file = pending ?: return
-        pending = null
+    fun cancel(id: String, message: String) {
+        val file = session.cancel(id) ?: return
+        Toast.makeText(app, "$message · ${file.name}", Toast.LENGTH_SHORT).show()
+    }
+
+    fun write(id: String, uri: Uri?) {
+        val file = session.claim(id) ?: return
         scope.launch {
             try {
                 val ok = withContext(Dispatchers.IO) {
@@ -76,7 +98,7 @@ internal class ArticleExport(private val app: Application, private val scope: Co
                 }
                 Toast.makeText(app, if (ok) file.success else file.failure, Toast.LENGTH_LONG).show()
             } finally {
-                busy = false
+                session.finish(file)
             }
         }
     }
@@ -85,29 +107,42 @@ internal class ArticleExport(private val app: Application, private val scope: Co
 @Composable
 internal fun articleExporter(
     exporter: ArticleExport, base: String, chapters: List<Article>, singleCast: List<Oc>? = null,
-): (String) -> Unit {
+): (String) -> Boolean {
     val app = LocalContext.current.applicationContext
-    val chooser = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        val uri = it.data?.data
-        if (it.resultCode == android.app.Activity.RESULT_OK && uri != null) exporter.write(uri)
-        else exporter.cancel()
+    var waiting by rememberSaveable { mutableStateOf<String?>(null) }
+    val cancelled = tr(R.string.export_cancelled)
+    val chooser = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val id = waiting ?: return@rememberLauncherForActivityResult
+        waiting = null
+        val uri = result.data?.data
+        if (result.resultCode == android.app.Activity.RESULT_OK && uri != null) exporter.write(id, uri)
+        else exporter.cancel(id, cancelled)
     }
     val success = tr(if (Build.VERSION.SDK_INT >= 29) R.string.art_export_ok else R.string.export_saved)
     val failure = tr(R.string.art_export_fail)
     val running = tr(R.string.export_running)
+    val previous = tr(R.string.export_previous)
     return { kind ->
         val mime = when (kind) {
             "txt" -> "text/plain"
             "md" -> "text/markdown"
             else -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         }
-        Toast.makeText(app, running, Toast.LENGTH_SHORT).show()
-        if (!exporter.busy) exporter.start("$base.$kind", mime, {
+        val name = "$base.$kind"
+        val file = ExportFile(name, mime, {
             when (kind) {
                 "txt" -> (if (singleCast == null) textOfAll(chapters) else textOf(chapters.single())).toByteArray()
                 "md" -> (if (singleCast == null) markdownOfAll(chapters) else markdownOf(chapters.single(), singleCast)).toByteArray()
                 else -> docxOfAll(chapters)
             }
-        }, success, failure) { chooser.launch(it) }
+        }, "$success · $name", "$failure · $name")
+        val accepted = exporter.tryStart(file) {
+            waiting = file.id
+            chooser.launch(it)
+        }
+        if (accepted) Toast.makeText(app, "$running · $name", Toast.LENGTH_SHORT).show()
+        else if (exporter.busy) Toast.makeText(app, previous, Toast.LENGTH_LONG).show()
+        else waiting = null
+        accepted
     }
 }
