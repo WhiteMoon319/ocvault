@@ -88,7 +88,7 @@ class ScenesTest {
         val same = cleared.copy(events = cleared.events + TimelineEvent(title = draft.title, stamp = date))
         assertNull(SceneIndex(same).event(card.eventId))
         assertEquals(ManuscriptIssue.MissingEvent, manuscriptCheck(StoryWork("w", "书"), listOf(first), same,
-            setOf("a"), emptySet(), emptyList(), emptySet()).single().issue)
+            setOf("a", "b"), emptySet(), emptyList(), emptySet()).single().issue)
     }
 
     @Test fun flashbacksKeepHistoricalNamesAndAddressesAndDoNotTransferTextOrEventDates() {

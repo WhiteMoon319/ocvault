@@ -66,8 +66,8 @@ internal class WorkSources(work: StoryWork?, articles: List<Article>, timeline: 
         chapters.forEach { addAll(it.linkedOcIds) }
         events.forEach { addAll(it.actorIds) }
     }
-    private val dates = events.mapTo(mutableSetOf()) { it.stamp }
-    val unplaced = chapters.filter { it.eventId == null && it.stamp !in dates }
+    private val placed = byEvent.values.asSequence().flatten().map { it.id }.toSet()
+    val unplaced = chapters.filter { it.eventId == null && it.id !in placed }
     fun chaptersAt(id: String) = byEvent[id] ?: chaptersById[id].orEmpty()
     private val chaptersById = chapters.groupBy { it.eventId }
 }

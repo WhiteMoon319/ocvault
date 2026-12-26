@@ -69,7 +69,10 @@ class ManuscriptTest {
         val ambiguous = timeline.copy(eras = timeline.eras + timeline.eras.first())
         assertEquals(setOf(ManuscriptIssue.InvalidOrder), inspect(ambiguous, setOf("a"), listOf(chapter)))
         val legacy = chapter.copy(eventId = null, stamp = date)
-        assertEquals(setOf(ManuscriptIssue.MissingEvent), inspect(ambiguous, setOf("a"), listOf(legacy)))
+        assertEquals(setOf(ManuscriptIssue.InvalidOrder), inspect(ambiguous, setOf("a")))
+        assertEquals(setOf(ManuscriptIssue.InvalidOrder, ManuscriptIssue.MissingEvent), inspect(ambiguous, setOf("a"), listOf(legacy)))
+        assertEquals(listOf(ManuscriptIssue.MissingEvent), manuscriptCheck(book.copy(eventIds = emptyList()), listOf(legacy),
+            ambiguous, setOf("a"), emptySet(), emptyList(), emptySet()).map { it.issue })
     }
 
     @Test fun reportsBrokenSourcesWithoutTreatingAnUnloadedQuoteAsRevoked() {
