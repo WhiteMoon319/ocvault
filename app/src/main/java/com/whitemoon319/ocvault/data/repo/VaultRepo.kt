@@ -390,18 +390,9 @@ class VaultRepo(
         true
     }
 
-    /**
-     * 存一篇正文。**不记版本**。
-     *
-     * ── 为什么这里要破例 ────────────────────────────────────────
-     * 版本表是按「字段级增量」存的：角色改一个字段，只多存那个字段。
-     * 但正文是**一个**字段 —— 每改一个字，diff 出来就是整篇。
-     * 加上编辑页 800ms 防抖自动保存，写半小时能堆出几十份全文（上限 30 版），
-     * 一句话：把库写爆。
-     *
-     * 所以文章走 `history = false`。真要留底，用「另存为」复制一篇，
-     * 那是用户主动的动作，也是他能理解的语义。
-     */
+    internal val bodyArchive = BodyArchive(db, this)
+
+    /** 正文独立留存每日终稿与里程碑，避免把每次自动保存写进字段增量表。 */
     suspend fun saveArticle(a: Article, countWords: Boolean = true) = db.withTransaction {
         /*
          * 先读一次旧值，只为了算「这次写了多少字」。
@@ -420,6 +411,7 @@ class VaultRepo(
             history = false,
         )
         if (!written) return@withTransaction
+        bodyArchive.record(prev, next)
         /* 只记正增长；删改不扣（理由见 WritingLog 的注释）。副本不算 */
         if (!countWords) return@withTransaction
         val delta = next.wordCount - (prev?.wordCount ?: 0)

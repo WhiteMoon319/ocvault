@@ -551,12 +551,6 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * 另存为：复制出一篇独立的新文章。
      *
-     * ── 为什么这个必须有 ────────────────────────────────────────
-     *
-     * 文章没有版本历史（800ms 自动保存会把库写爆，理由见 `saveArticle`），
-     * 所以「改坏了」的退路只有一条：提前留个副本。这也正是那个 `history = false`
-     * 的注释里承诺的东西 —— 之前一直没做。
-     *
      * 副本不计入码字：点一下复制就 +5000 字，那数字立刻变成假的。
      */
     fun duplicateArticle(
@@ -625,6 +619,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     internal fun unsavedArticle(id: String): Article? = unsavedArticles[id]
     internal fun forgetArticleDraft(id: String) { unsavedArticles.remove(id) }
 
+    internal val bodyArchive get() = repo.bodyArchive
     internal fun writingQuotes(pid: String) = repo.observeWritingQuotes(pid)
 
     private val articleWrites = kotlinx.coroutines.sync.Mutex()
@@ -634,6 +629,14 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         private var expected: Article? = null
         suspend fun load(id: String): Article? = articleWrites.withLock {
             repo.getArticle(id).also { expected = it }
+        }
+
+        suspend fun restoreBody(shown: Article, version: com.whitemoon319.ocvault.data.db.BodyVersion,
+            copySuffix: String?): Article? = articleWrites.withLock {
+            if (expected != shown || shown.projectId != currentProjectId.value) return@withLock null
+            val saved = bodyArchive.restore(shown, version, copySuffix) ?: return@withLock null
+            if (copySuffix == null) expected = saved
+            saved
         }
 
         fun trash(draft: Article, result: (Boolean) -> Unit) = scope.launch {
