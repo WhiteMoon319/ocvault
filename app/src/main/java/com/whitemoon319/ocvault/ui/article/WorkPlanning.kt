@@ -152,10 +152,12 @@ internal fun WorkOutlines(
             valid = !changed && (kind == PlanType.General || target != null),
             saving = saving, referencesChanged = target != (n.ocId ?: n.eventId),
             remove = if (!existing || changed) null else { { update(original, { note = null }) { w -> w.copy(plans = w.plans - n) } } },
-            fields = {
+            fields = { reviewText ->
                 if (changed && latest != null) {
                     val label = ocLabels[latest.ocId] ?: eventLabels[latest.eventId]
                     ReviewChange(listOfNotNull(latest.title, label, latest.text).joinToString("\n"), saving) {
+                        reviewText(latest.title, latest.text)
+                        if (target == (n.ocId ?: n.eventId)) target = latest.ocId ?: latest.eventId
                         note = work to latest
                     }
                 } else if (changed) Text(tr(R.string.work_gone))
@@ -205,22 +207,46 @@ internal fun WorkClues(
         var setup by rememberSaveable { mutableStateOf(clue.setupId) }
         var payoff by rememberSaveable { mutableStateOf(clue.payoffId) }
         var intentional by rememberSaveable { mutableStateOf(clue.intentionalReverse) }
+        var confirmPair by rememberSaveable { mutableStateOf(false) }
         val latest = work.clues.find { it.id == clue.id }
         val changed = existing && latest != clue
         NoteEditor(R.string.work_clues, clue.title, clue.text, { editing = null },
-            valid = !changed, saving = saving, referencesChanged = setup != clue.setupId || payoff != clue.payoffId || intentional != clue.intentionalReverse,
+            valid = !changed && !confirmPair, saving = saving, referencesChanged = setup != clue.setupId || payoff != clue.payoffId || intentional != clue.intentionalReverse,
             remove = if (!existing || changed) null else { { update(original, { editing = null }) { w -> w.copy(clues = w.clues - clue) } } },
-            fields = {
+            fields = { reviewText ->
                 if (changed && latest != null) {
-                    ReviewChange(listOfNotNull(latest.title, latest.text, names[latest.setupId],
-                        names[latest.payoffId]).joinToString("\n"), saving) { editing = work to latest }
+                    val localFlag = tr(if (intentional) R.string.proof_intended else R.string.proof_not_intended)
+                    Text(tr(R.string.proj_current) + " · " + localFlag)
+                    val reverse = tr(if (latest.intentionalReverse) R.string.proof_intended else R.string.proof_not_intended)
+                    ReviewChange(listOf(latest.title, latest.text,
+                        tr(R.string.work_setup) + " · " + (names[latest.setupId] ?: tr(R.string.work_not_set)),
+                        tr(R.string.work_payoff) + " · " + (names[latest.payoffId] ?: tr(R.string.work_not_set)),
+                        reverse).joinToString("\n"), saving) {
+                        reviewText(latest.title, latest.text)
+                        val reviewed = latest.reviewLinks(clue, clue.copy(setupId = setup, payoffId = payoff, intentionalReverse = intentional))
+                        confirmPair = reviewed.intentionalReverse && (reviewed.setupId != clue.setupId || reviewed.payoffId != clue.payoffId)
+                        setup = reviewed.setupId
+                        payoff = reviewed.payoffId
+                        intentional = reviewed.intentionalReverse
+                        editing = work to latest
+                    }
                 } else if (changed) Text(tr(R.string.work_gone))
-                ReferenceField(R.string.work_setup, labels, setup) { if (setup != it) intentional = false; setup = it }
-                ReferenceField(R.string.work_payoff, labels, payoff) { if (payoff != it) intentional = false; payoff = it }
+                ReferenceField(R.string.work_setup, labels, setup) {
+                    if (setup != it) { intentional = false; confirmPair = false }
+                    setup = it
+                }
+                ReferenceField(R.string.work_payoff, labels, payoff) {
+                    if (payoff != it) { intentional = false; confirmPair = false }
+                    payoff = it
+                }
                 val first = chapters.indexOfFirst { it.id == setup }
                 val last = chapters.indexOfFirst { it.id == payoff }
                 if (intentional || last in 0 until first) {
-                    ProofToggle(tr(R.string.proof_intended), intentional, !saving) { intentional = it }
+                    ProofToggle(tr(R.string.proof_intended), intentional, !saving) {
+                        intentional = it
+                        confirmPair = false
+                    }
+                    if (confirmPair) TextButton(tr(R.string.proof_confirm_pair), { confirmPair = false }, enabled = !saving)
                 }
             }) { title, text ->
             val next = clue.copy(title = title, text = text, setupId = setup, payoffId = payoff, intentionalReverse = intentional)
@@ -262,7 +288,8 @@ private fun ReferenceField(
 @Composable
 private fun NoteEditor(
     label: Int, initialTitle: String, initialText: String, dismiss: () -> Unit, valid: Boolean = true,
-    saving: Boolean, referencesChanged: Boolean, remove: (() -> Unit)?, fields: @Composable () -> Unit, save: (String, String) -> Unit,
+    saving: Boolean, referencesChanged: Boolean, remove: (() -> Unit)?,
+    fields: @Composable ((String, String) -> Unit) -> Unit, save: (String, String) -> Unit,
 ) {
     var title by rememberSaveable { mutableStateOf(initialTitle) }
     var text by rememberSaveable { mutableStateOf(initialText) }
@@ -272,7 +299,11 @@ private fun NoteEditor(
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             TextField(title, { title = it }, Modifier.fillMaxWidth(), enabled = !saving, label = tr(R.string.work_note_title), singleLine = true)
             TextField(text, { text = it }, Modifier.fillMaxWidth(), enabled = !saving, label = tr(R.string.work_note_text), minLines = 3, maxLines = 8)
-            if (!saving) fields()
+            if (!saving) fields { newTitle, newText ->
+                if (title == initialTitle) title = newTitle
+                if (text == initialText) text = newText
+                confirm = false
+            }
             if (remove != null) OcTextButtonEx(tr(if (confirm) R.string.ans_delete_confirm else R.string.label_delete),
                 enabled = !saving, onClick = { if (confirm) { remove() } else confirm = true },
                 contentColor = MaterialTheme.colorScheme.error)
