@@ -33,6 +33,7 @@ data class WorkClue(
     val text: String = "",
     val setupId: String? = null,
     val payoffId: String? = null,
+    val intentionalReverse: Boolean = false,
 )
 
 /** 修改数据库中的最新作品，避免用旧页面覆盖其他页刚写入的卷或大纲。 */
