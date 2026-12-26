@@ -57,6 +57,21 @@ class ManuscriptTest {
         assertEquals(3, inspect(clue).count { it == ManuscriptIssue.Pending })
     }
 
+    @Test fun checksIncludeManualWorkSourcesAndAmbiguousCalendarReferences() {
+        val book = work.copy(ocIds = listOf("a"), eventIds = listOf("meet"))
+        val date = Stamp(Timeline.DEFAULT_ERA_ID, 630, 8, 10)
+        val timeline = axis.copy(events = listOf(TimelineEvent("meet", date, "会盟")))
+        fun inspect(t: Timeline, people: Set<String>, chapters: List<Article> = emptyList()) =
+            manuscriptCheck(book, chapters, t, people, emptySet(), emptyList(), emptySet()).map { it.issue }.toSet()
+        assertEquals(setOf(ManuscriptIssue.MissingEvent, ManuscriptIssue.MissingPerson), inspect(axis, emptySet()))
+        val chapter = Article(projectId = "p", workId = book.id, title = "回忆", body = "盟书", eventId = "meet")
+        assertTrue(inspect(timeline, setOf("a"), listOf(chapter)).isEmpty())
+        val ambiguous = timeline.copy(eras = timeline.eras + timeline.eras.first())
+        assertEquals(setOf(ManuscriptIssue.InvalidOrder), inspect(ambiguous, setOf("a"), listOf(chapter)))
+        val legacy = chapter.copy(eventId = null, stamp = date)
+        assertEquals(setOf(ManuscriptIssue.MissingEvent), inspect(ambiguous, setOf("a"), listOf(legacy)))
+    }
+
     @Test fun reportsBrokenSourcesWithoutTreatingAnUnloadedQuoteAsRevoked() {
         val a = article.copy(body = " ", title = "", eventId = "missing")
         fun inspect(quotes: Set<DialogueSource>?) = manuscriptCheck(work, listOf(a, a.copy(projectId = "other")), axis,

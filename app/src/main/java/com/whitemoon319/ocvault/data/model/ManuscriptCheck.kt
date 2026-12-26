@@ -27,6 +27,10 @@ internal fun manuscriptCheck(work: StoryWork?, manuscript: List<Article>, axis: 
         }
         add(ManuscriptNotice(issue, clue.title, clue = clue.id))
     }
+    if (work != null) {
+        if (work.eventIds.any { index.event(it) == null }) add(ManuscriptNotice(ManuscriptIssue.MissingEvent, work.title))
+        if (work.ocIds.any { it !in cast }) add(ManuscriptNotice(ManuscriptIssue.MissingPerson, work.title))
+    }
     for (plan in work?.plans.orEmpty()) {
         if (plan.eventId != null && index.event(plan.eventId) == null) add(ManuscriptNotice(ManuscriptIssue.MissingEvent, plan.title))
         if (plan.ocId != null && plan.ocId !in cast) add(ManuscriptNotice(ManuscriptIssue.MissingPerson, plan.title))
@@ -42,10 +46,10 @@ internal fun manuscriptCheck(work: StoryWork?, manuscript: List<Article>, axis: 
         if (a.linkedOcIds.any { it !in cast }) flag(ManuscriptIssue.MissingPerson)
         if (a.linkedWorldIds.any { it !in worlds }) flag(ManuscriptIssue.MissingWorld)
         if (a.eventId != null && index.event(a.eventId) == null ||
-            a.eventId == null && a.stamp != null && bonds.key(a.stamp) == null) flag(ManuscriptIssue.MissingEvent)
+            a.eventId == null && a.stamp != null && bonds.key(bonds.resolvedStamp(a.stamp)) == null) flag(ManuscriptIssue.MissingEvent)
         fun checkEvent(event: TimelineEvent?, pov: String?, title: String) {
             val date = event?.stamp ?: return
-            val key = bonds.key(date)
+            val key = bonds.key(bonds.resolvedStamp(date))
             if (key == null || event.orderBounds?.let { index.problem(it, date) } != null) {
                 flag(ManuscriptIssue.InvalidOrder, title)
                 return
