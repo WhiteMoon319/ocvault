@@ -625,6 +625,10 @@ class VaultRepo(
 
     private suspend fun liveQuoteTarget(r: Relation) = !conflicts.hasOpen(r.id) && livePair(r) && getRelation(r.id) == r
 
+    internal fun observeWritingQuotes(pid: String) = db.invalidationTracker.createFlow("oc_item", "oc_conflict").map {
+        db.withTransaction { if (liveProject(pid)) authorQuotes(items, pid) else emptyList() }
+    }.distinctUntilChanged().flowOn(Dispatchers.Default)
+
     internal fun observeQuotes(request: QuoteRequest) = db.invalidationTracker.createFlow("oc_item", "oc_conflict").map {
         db.withTransaction {
             val r = request.relation

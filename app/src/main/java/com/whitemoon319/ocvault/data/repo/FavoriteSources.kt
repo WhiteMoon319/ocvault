@@ -23,29 +23,33 @@ private fun signature(vararg parts: String?): String = MessageDigest.getInstance
 private fun RoleplaySession.forPair(r: Relation) = projectId == r.projectId && id.isNotBlank() &&
     identity.mode == IdentityMode.Character && identity.contact?.let { r.connects(ocId, it.id) } == true
 
-internal fun Transcript.favorites(r: Relation): List<FavoriteQuote> {
+internal fun Transcript.favorites(r: Relation): List<FavoriteQuote> = authorQuotes(r.projectId, r)
+
+internal fun Transcript.authorQuotes(pid: String, r: Relation? = null): List<FavoriteQuote> {
     val s = session
-    if (readOnly || !s.forPair(r) || !s.supported() || s.era.id.isBlank() ||
+    if (readOnly || s.projectId != pid || r != null && !s.forPair(r) || !s.supported() || s.era.id.isBlank() ||
         SliceClock(listOf(s.era), s.anchor).cutoff == null) return emptyList()
-    val partner = s.identity.contact ?: return emptyList()
+    val partner = s.identity.contact.takeIf { s.identity.mode == IdentityMode.Character }
     return turns.mapNotNull { turn ->
         if (!turn.favorite || !turn.usableBy(s) || turn.sequence <= 0 || turn.id.isBlank()) return@mapNotNull null
         val digest = signature("turn-v1", Json.encodeToString(turn.asDialogue()), s.ocId, s.persona.name,
-            partner.id, partner.name, s.createdAt.toString(), Json.encodeToString(s.era), Json.encodeToString(s.anchor))
+            partner?.id, partner?.name, s.createdAt.toString(), Json.encodeToString(s.era), Json.encodeToString(s.anchor))
         FavoriteQuote(DialogueSource(false, s.id, turn.id, digest), s.title.ifBlank { s.persona.name },
-            s.era, s.anchor, turn.sequence, turn.createdAt, listOf(partner.name, s.persona.name),
-            s.persona.name, turn.reply, partner.name, turn.input)
+            s.era, s.anchor, turn.sequence, turn.createdAt, listOfNotNull(partner?.name, s.persona.name),
+            s.persona.name, turn.reply, partner?.name, turn.input)
     }
 }
 
 private fun GroupRoom.forPair(r: Relation) = projectId == r.projectId && r.fromId != r.toId &&
     r.fromId in ids && r.toId in ids
 
-internal fun GroupThread.favorites(r: Relation): List<FavoriteQuote> {
-    if (blocked || !room.forPair(r) || !room.valid() || incomplete || needsReview) return emptyList()
+internal fun GroupThread.favorites(r: Relation): List<FavoriteQuote> = authorQuotes(r.projectId, r)
+
+internal fun GroupThread.authorQuotes(pid: String, r: Relation? = null): List<FavoriteQuote> {
+    if (blocked || room.projectId != pid || r != null && !room.forPair(r) || !room.valid() || incomplete || needsReview) return emptyList()
     return lines.mapNotNull { line ->
         if (!line.favorite || !line.complete || line.id in excluded || line.id in disputed ||
-            r.fromId !in line.audience || r.toId !in line.audience) return@mapNotNull null
+            r != null && (r.fromId !in line.audience || r.toId !in line.audience)) return@mapNotNull null
         val ids = line.audience.sorted()
         val names = ids.map(room::displayName)
         val digest = signature("group-v1", Json.encodeToString(line.copy(audience = ids.toSet(), favorite = false)),
@@ -68,15 +72,19 @@ private suspend fun ItemDao.favoriteParents(uid: String, pid: String): Set<Strin
 }
 
 /** Read only while the author is inspecting sources. Reuse the stores' conflict and deletion checks. */
-internal suspend fun VaultRepo.favorites(items: ItemDao, r: Relation, only: DialogueSource? = null): List<FavoriteQuote> {
-    val pid = r.projectId
+internal suspend fun VaultRepo.favorites(items: ItemDao, r: Relation, only: DialogueSource? = null): List<FavoriteQuote> =
+    authorQuotes(items, r.projectId, only, r)
+
+internal suspend fun VaultRepo.authorQuotes(
+    items: ItemDao, pid: String, only: DialogueSource? = null, r: Relation? = null,
+): List<FavoriteQuote> {
     val result = mutableListOf<FavoriteQuote>()
     // Preselect parent IDs, not all payloads. Bound the number of message bodies resident at once.
     val ids = if (only == null) items.favoriteParents(uid, pid) else setOf(only.parentId)
     for (id in ids) {
         val row = items.get(uid, id)?.takeUnless { it.deleted } ?: continue
-        if (row.kind == Kind.RoleplaySession.wire) roleplay.read(row.id)?.let { result += it.favorites(r) }
-        if (row.kind == Kind.GroupRoom.wire) groups.read(pid, row.id)?.let { result += it.favorites(r) }
+        if (row.kind == Kind.RoleplaySession.wire) roleplay.read(row.id)?.let { result += it.authorQuotes(pid, r) }
+        if (row.kind == Kind.GroupRoom.wire) groups.read(pid, row.id)?.let { result += it.authorQuotes(pid, r) }
     }
     return result.sortedWith(compareByDescending<FavoriteQuote> { it.createdAt }.thenBy { it.source.lineId })
 }

@@ -625,6 +625,8 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     internal fun unsavedArticle(id: String): Article? = unsavedArticles[id]
     internal fun forgetArticleDraft(id: String) { unsavedArticles.remove(id) }
 
+    internal fun writingQuotes(pid: String) = repo.observeWritingQuotes(pid)
+
     private val articleWrites = kotlinx.coroutines.sync.Mutex()
 
     /** One writer per editor instance. A second window must not advance this window's expected version. */
