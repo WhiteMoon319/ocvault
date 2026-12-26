@@ -18,7 +18,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal data class ExportSelection(val actor: String?, val chapters: List<Article>)
+internal data class ExportSelection(
+    val actor: String?, val available: List<Article>, val directory: List<Article> = available,
+    val excluded: Set<String> = emptySet(), val format: Boolean = false,
+) {
+    val chapters get() = available.filterNot { it.id in excluded }
+    fun matches(filter: String?, visible: List<Article>, all: List<Article>) =
+        actor == filter && available == visible && directory == all
+}
 
 private data class ExportFile(
     val name: String, val mime: String, val bytes: () -> ByteArray,

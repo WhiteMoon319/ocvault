@@ -113,7 +113,7 @@ internal fun WorkScreen(
             add = { if (tab == WorkTab.Chapters) write("") else adding = true },
             search = { page = WorkTab.Chapters; searching = true }, manage = { showVolumes = true },
             details = { editWork = work }, filtered = exportList.size != articles.size,
-            export = if (exportList.isEmpty()) null else { { selection = ExportSelection(activeOc, exportList) } },
+            export = if (exportList.isEmpty()) null else { { selection = ExportSelection(activeOc, exportList, manuscript) } },
             trash = onTrash, reverse = reverse, reverseOrder = { reverse = !reverse }, proof = { checking = true },
         )
         if (missing) WorkCaption(tr(R.string.chapter_missing_work))
@@ -239,15 +239,14 @@ internal fun WorkScreen(
     val send = articleExporter(vm.articleExport, safeName(work?.title.orEmpty(), "尺素寸心-文章合集") + "-${System.currentTimeMillis()}",
         selection?.chapters.orEmpty())
     selection?.let { original ->
-        val changed = original != ExportSelection(activeOc, exportList)
+        val changed = !original.matches(activeOc, exportList, manuscript)
         if (changed) OcDialog(onDismissRequest = { selection = null },
             text = { Text(tr(R.string.export_changed)) },
             confirmButton = { TextButton(tr(R.string.label_close), onClick = { selection = null }) })
-        else ExportDialog(
-            scopeLabel = tr(R.string.work_export_scope, original.chapters.size, articles.size),
-            onPick = { kind -> selection = null; send(kind) },
-            onDismiss = { selection = null },
-        )
+        else ExportPreview(original, { selection = it }, { selection = null }) { kind ->
+            selection = null
+            send(kind)
+        }
     }
 }
 

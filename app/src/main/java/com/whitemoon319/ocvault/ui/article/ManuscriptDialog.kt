@@ -81,3 +81,32 @@ internal fun ProofToggle(label: String, checked: Boolean, enabled: Boolean = tru
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
     }
 }
+
+@Composable
+internal fun ExportPreview(snapshot: ExportSelection, update: (ExportSelection) -> Unit,
+    dismiss: () -> Unit, send: (String) -> Unit) {
+    val selected = snapshot.chapters
+    val labels = snapshot.directory.chapterOptions().toMap()
+    val count = tr(R.string.work_export_scope, selected.size, snapshot.directory.size)
+    val ids = snapshot.available.mapTo(mutableSetOf()) { it.id }
+    OcDialog(onDismissRequest = dismiss, title = { Text(tr(R.string.proof_preview)) }, text = {
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            item {
+                Text(count, style = MaterialTheme.typography.titleMedium)
+                ReignHint(tr(R.string.proof_skipped, snapshot.directory.size - selected.size, selected.count { it.body.isBlank() }))
+                ReignLink(tr(if (snapshot.excluded.isEmpty()) R.string.proof_none else R.string.proof_all)) {
+                    update(snapshot.copy(excluded = if (snapshot.excluded.isEmpty()) ids else emptySet()))
+                }
+            }
+            items(snapshot.available, key = { it.id }) { a ->
+                WorkDivider()
+                val suffix = if (a.body.isBlank()) tr(R.string.proof_blank) else tr(R.string.art_words_n, a.wordCount)
+                ProofToggle(labels[a.id].orEmpty() + " · " + suffix, a.id !in snapshot.excluded) { include ->
+                    update(snapshot.copy(excluded = if (include) snapshot.excluded - a.id else snapshot.excluded + a.id))
+                }
+            }
+        }
+    }, confirmButton = { TextButton(tr(R.string.proof_choose), { update(snapshot.copy(format = true)) }, enabled = selected.isNotEmpty()) },
+        dismissButton = { TextButton(tr(R.string.cancel), dismiss) })
+    if (snapshot.format && selected.isNotEmpty()) ExportDialog(count, { send(it) }, { update(snapshot.copy(format = false)) })
+}
