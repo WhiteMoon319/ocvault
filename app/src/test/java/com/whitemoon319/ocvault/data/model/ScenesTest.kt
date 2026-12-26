@@ -110,4 +110,17 @@ class ScenesTest {
         assertEquals(ManuscriptIssue.Address, warning.issue); assertEquals("a" to "b", warning.pair)
         assertEquals(listOf(meet.stamp, split.stamp), updated.events.map { it.stamp })
     }
+
+    @Test fun aDatedEventKeepsBoundsUntilTheyAreExplicitlyChangedOrCleared() {
+        val result = promote.apply(planned)!!
+        val e = result.events.last()
+        assertNull(result.replaceWorkEvent(e, e.copy(stamp = meet.stamp)))
+        assertNull(result.replaceWorkEvent(e, e.copy(orderBounds = EventOrder(e.id))))
+        val missing = result.copy(events = result.events - meet)
+        assertNull(missing.replaceWorkEvent(e, e.copy(title = "复核")))
+        assertNotNull(missing.replaceWorkEvent(e, e.copy(orderBounds = EventOrder(beforeId = split.id))))
+        assertNotNull(missing.replaceWorkEvent(e, e.copy(orderBounds = null)))
+        val ambiguous = axis.copy(eras = axis.eras + axis.eras.first())
+        assertEquals(OrderIssue.Missing, SceneIndex(ambiguous).problem(order))
+    }
 }
