@@ -12,6 +12,19 @@ import com.whitemoon319.ocvault.R
  */
 internal object LiteraryMap {
     private val map: Map<Int, Int> = mapOf(
+        R.string.plan_review to R.string.plan_review_lit,
+        R.string.plan_already to R.string.plan_already_lit,
+        R.string.remove_draft to R.string.remove_draft_lit,
+        R.string.scene_rejected to R.string.scene_rejected_lit,
+        R.string.scene_review to R.string.scene_review_lit,
+        R.string.scene_review_new to R.string.scene_review_new_lit,
+        R.string.scene_keep_copy to R.string.scene_keep_copy_lit,
+        R.string.proof_confirm_pair to R.string.proof_confirm_pair_lit,
+        R.string.scene_body_conflict to R.string.scene_body_conflict_lit,
+        R.string.proof_not_intended to R.string.proof_not_intended_lit,
+        R.string.order_dependency to R.string.order_dependency_lit,
+        R.string.export_previous to R.string.export_previous_lit,
+        R.string.export_cancelled to R.string.export_cancelled_lit,
         R.string.proof_menu to R.string.proof_menu_lit,
         R.string.proof_hint to R.string.proof_hint_lit,
         R.string.proof_ok to R.string.proof_ok_lit,
