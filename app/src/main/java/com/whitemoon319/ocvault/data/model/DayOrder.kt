@@ -109,6 +109,18 @@ internal class DayIndex(val axis: Timeline) {
         return uncertain.filterValues { it.isNotEmpty() }
     }
 
+    /** Latest unresolved writes only, with their sources for author-side review. */
+    fun disputes(target: String, included: (Stamp, String) -> Boolean): Map<String, List<TimelineEvent>> {
+        val slots = disputedFields(included)[target].orEmpty()
+        if (slots.isEmpty()) return emptyMap()
+        val rows = sorted().filter { target in it.overrides && included(it.stamp, it.id) }
+        return slots.associateWith { slot ->
+            val writes = rows.filter { e -> e.overrides.getValue(target).keys.any { it.orderSlot() == slot } }
+            val day = writes.lastOrNull()?.stamp
+            writes.filter { dates.key(it.stamp) == dates.key(day) }
+        }
+    }
+
     fun sorted(): List<TimelineEvent> {
         if (axis.dayOrders.isEmpty()) return TimelineMath.sorted(axis.eras, axis.events)
         return axis.events.sortedWith(compareBy({ TimelineMath.orderKey(axis.eras, it.stamp) ?: Long.MAX_VALUE },
@@ -149,3 +161,5 @@ internal class DayOrderChange(val shown: Timeline, val day: Stamp, groups: List<
         return index.preview(day, groups)
     }
 }
+
+internal enum class OrderResult { Saved, Stale, Conflict, Storage }

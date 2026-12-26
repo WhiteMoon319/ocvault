@@ -87,7 +87,7 @@ internal class GroupStore(
     private suspend fun authorized(room: GroupRoom, member: GroupMember, creating: Boolean): Boolean {
         val read = sources.current(room.projectId, member.ocId) as? ArchiveRead.Ready ?: return false
         val cast = read.archive.casting(room.anchor) ?: return false
-        if (cast.orderDigest != room.orderDigest || creating && room.moved(read.archive.timeline)) return false
+        if (cast.orderDigest != room.orderDigest || (creating || room.anchor.eventId != null) && room.moved(read.archive.timeline)) return false
         return cast.era == room.era && member.allowedBy(cast)
     }
 
@@ -118,6 +118,15 @@ internal class GroupStore(
     suspend fun append(chat: GroupThread, action: GroupAction, speaker: String?, text: String = "", reply: String? = null): GroupLine? =
         db.withTransaction {
             if (!current(chat) || !(chat.ready || (action == GroupAction.Enter && chat.canChangeCast))) return@withTransaction null
+            if (action == GroupAction.Author && chat.room.anchor.eventId != null) {
+                // Recheck inside this transaction, even if the editor still has the previous axis.
+                val room = chat.room
+                val row = items.get(uid, "timeline-${room.projectId}") ?: return@withTransaction null
+                if (row.deleted || row.kind != Kind.Timeline.wire || db.conflicts().hasOpen(row.id)) return@withTransaction null
+                val timeline = runCatching { groupCodec.decodeFromString<Timeline>(row.payload) }.getOrNull()
+                    ?: return@withTransaction null
+                if (!room.canContinue(timeline)) return@withTransaction null
+            }
             if (action == GroupAction.Speech) {
                 val member = chat.room.member(speaker) ?: return@withTransaction null
                 if (!authorized(chat.room, member, false)) return@withTransaction null

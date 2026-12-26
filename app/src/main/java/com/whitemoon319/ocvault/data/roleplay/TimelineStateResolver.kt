@@ -57,6 +57,18 @@ internal class SliceClock(private val eras: List<Era>, private val anchor: Slice
         }
     }
 
+    fun ageAt(person: Oc) = anchor.let {
+        val birth = person.birth ?: return@let null
+        val years = TimelineMath.ageYears(eras, birth, it.stamp) ?: return@let null
+        val birthday = birth.month > 0 && birth.day > 0 &&
+            birth.month == it.stamp.month && birth.day == it.stamp.day
+        when {
+            birthday && between -> null
+            birthday && beforeDay && years > 0 -> years - 1
+            else -> years
+        }
+    }
+
     val between get() = point?.between == true
     val beforeDay get() = point?.let { it.index == 0 } ?: anchor.before
     fun uncertain(date: Stamp?) = between && date != null && key(date) == cutoff
@@ -153,17 +165,7 @@ internal fun CharacterArchive.resolve(anchor: SliceAnchor?, scopedCast: Map<Stri
             clock?.includes(a.stamp, a.eventId) == true
         }
     }.map { it.title }
-    fun ageAt(person: Oc) = anchor?.let {
-        val birth = person.birth ?: return@let null
-        val years = TimelineMath.ageYears(eras, birth, it.stamp) ?: return@let null
-        val birthday = birth.month > 0 && birth.day > 0 &&
-            birth.month == it.stamp.month && birth.day == it.stamp.day
-        when {
-            birthday && clock?.between == true -> null
-            birthday && clock?.beforeDay == true && years > 0 -> years - 1
-            else -> years
-        }
-    }
+    fun ageAt(person: Oc) = clock?.ageAt(person)
     // Use the same projected cast and the same inclusive/exclusive boundary for both people.
     val contacts = if (clock == null) emptyList() else projected.values.asSequence()
         .filter { it.projectId == project.id && it.id != oc.id && it.name.isNotBlank() &&
@@ -172,4 +174,17 @@ internal fun CharacterArchive.resolve(anchor: SliceAnchor?, scopedCast: Map<Stri
         .sortedWith(compareBy(Contact::name, Contact::id)).toList()
     return SliceResult.Ready(CharacterSlice(oc.name, oc.role, oc.subtitle, oc.fields, ageAt(oc),
         links, places, history, titles, clock?.let { knownAt(it) }.orEmpty(), missing, contacts))
+}
+
+/** Actor names and ages for the author, after the whole group or after the whole day. */
+internal fun DayIndex.actorLabels(event: TimelineEvent, people: Map<String, Oc>, ordered: List<TimelineEvent>): List<String> {
+    val boundary = boundary(event.stamp, event.id, before = false)
+    val anchor = SliceAnchor(event.stamp, eventId = event.id.takeIf { boundary != null })
+    val clock = SliceClock(axis.eras, anchor, boundary)
+    val cast = event.actorIds.distinct().mapNotNull { people[it] }.filter { it.projectId == axis.projectId }
+    val actors = TimelineMath.castThrough(cast, ordered.filter { clock.includes(it.stamp, it.id) })
+    return actors.filter { it.name.isNotBlank() }.map { oc ->
+        val age = clock.ageAt(oc)
+        if (age == null) oc.name else "${oc.name}（$age）"
+    }
 }

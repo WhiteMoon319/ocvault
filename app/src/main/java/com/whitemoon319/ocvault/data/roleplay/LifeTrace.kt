@@ -8,6 +8,7 @@ internal data class TraceRow(
     val kind: TraceKind, val label: String, val from: String?, val to: String?,
     val events: List<String>, val date: Stamp? = null, val noteId: String? = null,
     val relationId: String? = null, val countryId: String? = null, val termId: String? = null,
+    val slot: String? = null, val disputed: Boolean = false,
 )
 internal data class LifeTrace(
     val rows: List<TraceRow>, val uncertain: Boolean, val stale: List<KnowledgeNote>,
@@ -22,16 +23,21 @@ internal fun CharacterArchive.compareMoments(first: SliceAnchor, last: SliceAnch
     val end = SliceClock(timeline, last)
     val index = BondIndex(timeline)
     fun unresolved(date: Stamp?) = start.uncertain(date) || end.uncertain(date)
-    val history = timeline.chronological()
+    val days = DayIndex(timeline)
+    val atStart = days.disputes(subject.id, start::includes)
+    val atEnd = days.disputes(subject.id, end::includes)
+    val history = days.sorted()
     val across = history.filter { start.includes(it.stamp, it.id) != end.includes(it.stamp, it.id) }
     val rows = mutableListOf<TraceRow>()
     fun change(kind: TraceKind, key: String, a: String?, b: String?, label: String = "") {
-        if (a == b) return
+        val disputed = atStart[key].orEmpty() + atEnd[key].orEmpty()
+        if (a == b && disputed.isEmpty()) return
         val sources = across.filter { e -> e.overrides[subject.id]?.keys?.any {
             it == key || key == "f:" + it.removePrefix("-") && it.startsWith("-") ||
                 it.startsWith("+") && key == "f:ov-" + it.drop(1)
         } == true }.map { it.id }
-        rows += TraceRow(kind, label, a, b, sources)
+        rows += TraceRow(kind, label, a, b, (sources + disputed.map { it.id }).distinct(),
+            slot = key, disputed = disputed.isNotEmpty())
     }
     change(TraceKind.Name, "name", left.name, right.name)
     change(TraceKind.Role, "role", left.role, right.role)

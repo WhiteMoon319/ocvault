@@ -262,4 +262,51 @@ class EventMomentTest {
         val chronicle = PairChronicle(story.timeline, "a", "b", listOf(stages), emptyList())
         assertEquals(order.flatten(), chronicle.entries.map { it.event?.id })
     }
+
+    @Test fun projectedActorNamesAndBirthdayAgesMatchTheSelectedGroup() {
+        val renamed = meeting.copy(overrides = mapOf("a" to mapOf("name" to "甲使")))
+        val index = DayIndex(story.timeline.copy(events = listOf(renamed, letter)))
+        assertEquals(listOf("甲使", "乙"), index.actorLabels(renamed, story.cast, index.sorted()))
+        assertEquals(listOf("甲使（20）"), index.actorLabels(letter, story.cast, index.sorted()))
+    }
+
+    @Test fun disputedFieldsHaveSourcesAndNeverBecomePlayableByDisplayOrder() {
+        val conflict = letter.copy(overrides = mapOf("a" to mapOf("role" to "县令")))
+        val source = archive.copy(timeline = axis.copy(events = listOf(meeting, conflict)))
+        val dayEnd = SliceAnchor(day)
+        val trace = source.compareMoments(dayEnd.copy(before = true), dayEnd, emptyList())!!
+        val role = trace.rows.single { it.slot == "role" }
+        assertTrue(role.disputed)
+        assertEquals(setOf(meeting.id, letter.id), role.events.toSet())
+        assertFalse(source.casting(dayEnd)!!.options.any { it.kind == TraitKind.Role })
+        val resolved = source.copy(timeline = DayIndex(source.timeline).preview(day, order)!!)
+        assertTrue(resolved.casting(dayEnd)!!.options.any { it.label == "县令" })
+        assertTrue(resolved.compareMoments(before, end, emptyList())!!.rows.none { it.disputed })
+    }
+
+    @Test fun withdrawalReorderAndRemovalAreDifferentReasonsForRecasting() {
+        val cast = story.casting(middle)!!
+        val session = cast.freeze(listOf(cast.options.indexOfFirst { it.kind == TraitKind.Role }), "")
+        val hidden = story.copy(subject = a.copy(playVisibility = mapOf("role" to PlayVisibility(hidden = true))))
+        val revoked = session.review(hidden)
+        assertFalse(revoked.boundaryChanged)
+        assertFalse(revoked.current!!.accepts(session))
+        val reordered = story.copy(timeline = DayIndex(axis).preview(day, order.reversed())!!)
+        assertTrue(session.review(reordered).boundaryChanged)
+        assertTrue(session.review(archive).boundaryChanged)
+        assertNull(session.review(archive).current)
+        assertTrue(cast.accepts(session))
+    }
+
+    @Test fun stalePreciseRoomCannotContinueEvenIfThreadIsReady() {
+        val cast = story.casting(middle)!!
+        val room = GroupRoom("old", "p", "会盟", middle, cast.era,
+            listOf(cast.groupMember(emptySet()), story.copy(subject = b).casting(middle)!!.groupMember(emptySet())),
+            setOf("a", "b"), "作者", 1L, eventId = meeting.id, orderDigest = cast.orderDigest)
+        assertTrue(GroupThread(room, emptyList()).ready)
+        assertTrue(room.canContinue(story.timeline))
+        assertFalse(room.canContinue(axis))
+        assertFalse(room.canContinue(DayIndex(axis).preview(day, order.reversed())!!))
+        assertTrue(room.copy(anchor = SliceAnchor(day), orderDigest = null).canContinue(axis))
+    }
 }

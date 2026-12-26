@@ -22,8 +22,9 @@ internal data class SnapshotChanges(
     val peerChanged: Boolean = false,
     val changes: List<DetailChange> = emptyList(),
     val sourcesChanged: Boolean = false,
+    val boundaryChanged: Boolean = false,
 ) {
-    val changed get() = current == null || profileChanged || peerChanged || changes.isNotEmpty() || sourcesChanged
+    val changed get() = boundaryChanged || current == null || profileChanged || peerChanged || changes.isNotEmpty() || sourcesChanged
 }
 
 private fun Detail.sameSource(other: Detail): Boolean {
@@ -62,4 +63,12 @@ internal fun Casting.reselect(previous: RoleplaySession, lookupOnly: Boolean = f
     return oldDetails.mapNotNull { old ->
         options.indices.singleOrNull { options[it] == old && old.ruleKey !in audiences && permits(old, previous.identity) }
     }.distinct()
+}
+
+/** A revoked grant may remove the whole casting. Check its boundary independently. */
+internal fun RoleplaySession.review(archive: CharacterArchive?): SnapshotChanges {
+    val changes = compareWith(archive?.casting(anchor, rootId))
+    if (anchor.eventId == null || archive == null) return changes
+    val clock = SliceClock(archive.timeline, anchor)
+    return changes.copy(boundaryChanged = clock.cutoff == null || clock.orderDigest() != orderDigest)
 }

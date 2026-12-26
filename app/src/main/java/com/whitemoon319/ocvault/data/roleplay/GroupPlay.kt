@@ -54,6 +54,9 @@ internal data class GroupRoom(
         (anchor.eventId != null || orderDigest == null) &&
         (anchor.eventId == null || eventId == null || anchor.eventId == eventId)
 
+    // Whole-day rooms retain their original compatibility rules.
+    fun canContinue(timeline: Timeline) = anchor.eventId == null || !moved(timeline)
+
     fun moved(timeline: Timeline): Boolean {
         if (anchor.eventId != null) {
             val current = SliceClock(timeline, anchor).orderDigest() ?: return true
