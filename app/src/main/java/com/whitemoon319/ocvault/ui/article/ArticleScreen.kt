@@ -61,6 +61,7 @@ internal fun WorkScreen(
     var page by rememberSaveable { mutableStateOf(WorkTab.Chapters) }
     val tab = if (work == null && (page == WorkTab.Clues || workId != null)) WorkTab.Chapters else page
     val dialogs = writingDialogs(pid)
+    val clueEditor = work?.let { writingDialogs(it.id) }
     var editWork by dialogs.details
     var seed by dialogs.seed
     var editing by dialogs.editing
@@ -141,7 +142,7 @@ internal fun WorkScreen(
     if (checking && !missing) ManuscriptDialog(vm, work, manuscript, timeline, names, { checking = false }, onOpen) { clue ->
         if (work != null) {
             page = WorkTab.Clues
-            dialogs.clue.value = work to clue
+            clueEditor?.clue?.value = work to clue
         }
     }
     seed?.let { NewChapterDialog(vm, it, { seed = null }, onOpen) }

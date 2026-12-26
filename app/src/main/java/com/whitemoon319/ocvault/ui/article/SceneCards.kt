@@ -52,7 +52,7 @@ internal fun SceneCards(vm: VaultViewModel, a: Article, axis: Timeline, people: 
     val exit = { if (!saving) close() }
     OcDialog(onDismissRequest = exit, title = { Text(tr(R.string.scene_list)) }, text = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            ReignHint(tr(R.string.scene_hint))
+            ReignHint(tr(if (cards.isEmpty()) R.string.scene_hint else R.string.scene_pick) + if (cards.size > 1) " · " + tr(R.string.scene_hint) else "")
             if (a.eventId != null) ReignHint(tr(R.string.scene_main) + " · " + (labels[a.eventId] ?: tr(R.string.plan_missing)))
             LazyColumn(Modifier.weight(1f, fill = false).heightIn(max = 380.dp), state = state) {
                 itemsIndexed(cards, key = { i, card -> "$i-${card.id}" }) { i, card ->
