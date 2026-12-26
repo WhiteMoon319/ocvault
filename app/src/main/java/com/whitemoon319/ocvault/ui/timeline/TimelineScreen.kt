@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.repo.EraChange
 import com.whitemoon319.ocvault.data.model.DurationIndex
+import com.whitemoon319.ocvault.data.model.DayIndex
 import com.whitemoon319.ocvault.data.model.EventPeriod
 import com.whitemoon319.ocvault.data.model.Progress
 import com.whitemoon319.ocvault.ui.roleplay.formValue
@@ -119,6 +120,13 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
     }
     val dialogs = com.whitemoon319.ocvault.ui.article.writingDialogs(timeline.projectId)
     var editing by dialogs.event
+    var dayEvent by rememberSaveable(timeline.projectId) { mutableStateOf<String?>(null) }
+    dayEvent?.let { id -> androidx.compose.runtime.key(timeline.projectId, id) {
+        DayOrderDialog(vm, timeline, id, ocs, { dayEvent = null }) { source ->
+            dayEvent = null
+            editing = source to false
+        }
+    } }
     val failed = com.whitemoon319.ocvault.ui.article.saveFailure()
     var pendingDesk by rememberSaveable(timeline.projectId) { mutableStateOf(false) }
     if (pendingDesk) PendingDesk(vm, timeline, { pendingDesk = false })
@@ -142,7 +150,8 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
 
     val ocById = remember(ocs) { ocs.associateBy { it.id } }
     val worldById = remember(worlds) { worlds.associateBy { it.id } }
-    val events = remember(timeline) { TimelineMath.sorted(timeline.eras, timeline.events) }
+    val dayIndex = remember(timeline) { DayIndex(timeline) }
+    val events = remember(dayIndex) { dayIndex.sorted() }
     /*
      * 连续的同名事件折叠成一块。
      *
@@ -243,7 +252,7 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
                 items(blocks, key = { it.key }) { block ->
                     when (block) {
                         is Block.Single -> EventCard(
-                            event = block.event, display = display, period = periods[block.event.id],
+                            event = block.event, index = dayIndex, display = display, period = periods[block.event.id],
                             progress = matches?.get(block.event.id),
                             prev = block.prev,
                             events = events,
@@ -253,6 +262,7 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
                             onOpenArticle = onOpenArticle, onHub = onHub, hubIndex = hubIndex,
                             ocById = ocById,
                             worldById = worldById,
+                            onPoint = { dayEvent = block.event.id },
                             onEdit = { editing = block.event to false },
                         )
 
@@ -273,7 +283,7 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
                             if (open) {
                                 block.items.forEachIndexed { j, ev ->
                                     EventCard(
-                                        event = ev, display = display, period = periods[ev.id],
+                                        event = ev, index = dayIndex, display = display, period = periods[ev.id],
                                         prev = if (j == 0) block.prev else block.items[j - 1],
                                         events = events,
                                         eras = timeline.eras,
@@ -282,6 +292,7 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
                                         onOpenArticle = onOpenArticle, onHub = onHub, hubIndex = hubIndex,
                                         ocById = ocById,
                                         worldById = worldById,
+                                        onPoint = { dayEvent = ev.id },
                                         onEdit = { editing = ev to false },
                                     )
                                 }
@@ -344,6 +355,7 @@ private fun EventCard(
     progress: Progress? = null,
     event: TimelineEvent,
     prev: TimelineEvent?,
+    index: DayIndex,
     events: List<TimelineEvent>,
     eras: List<Era>,
     articles: List<Article>,
@@ -354,6 +366,7 @@ private fun EventCard(
     onHub: (String) -> Unit,
     ocById: Map<String, Oc>,
     worldById: Map<String, WorldEntry>,
+    onPoint: () -> Unit,
     onEdit: () -> Unit,
 ) {
     /*
@@ -362,8 +375,9 @@ private fun EventCard(
      * 这是整个页面的重点：用户不该在这里填任何东西，而应该一眼看出
      * 「谁变了、变成什么」。原始数据在角色页 / 世界页按时间点录入。
      */
-    val changes = remember(event, events, eras) {
-        TimelineMath.deltaAt(eras, events, event)
+    val prior = remember(index, event) { index.boundary(event.stamp, event.id, before = true) }
+    val changes = remember(event, events, eras, prior) {
+        TimelineMath.changesBefore(eras, events, event, prior)
             /* `_free` 是没有归属的自由补充（老数据），它不对应任何条目，不参与摘要 */
             .filter { it.targetId != "_free" }
     }
@@ -535,6 +549,7 @@ private fun EventCard(
                 com.whitemoon319.ocvault.ui.world.BacklinkRows(hubIndex, event.id, event.stamp,
                     event.overrides.keys.toList() + articles.flatMap { it.linkedWorldIds }, onHub)
                 Actions {
+                    TextButton(tr(R.string.point_title), onClick = onPoint)
                     TextButton(tr(R.string.chapter_write_event), onClick = { onWrite(event) })
                     val pair = event.actorIds.distinct().filter { it in ocById }
                     if (project != null && pair.size == 2) TextButton(tr(R.string.bond_log), {

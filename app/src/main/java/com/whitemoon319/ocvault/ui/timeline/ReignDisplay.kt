@@ -15,6 +15,9 @@ import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.*
 import com.whitemoon319.ocvault.ui.design.*
 import com.whitemoon319.ocvault.ui.text.tr
+import com.whitemoon319.ocvault.ui.roleplay.pointLabel
+import com.whitemoon319.ocvault.data.roleplay.SliceClock
+import com.whitemoon319.ocvault.data.roleplay.SliceAnchor
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.ui.VaultViewModel
@@ -166,18 +169,35 @@ internal fun ReignLookup(eras: List<Era>, tables: List<CountryReigns>, worlds: L
 
 /** Author-only reference. Neither reading an event nor opening this dialog changes casting. */
 @Composable
-internal fun EventDetails(axis: Timeline, people: List<Oc>, id: String, dismiss: () -> Unit) {
-    val event = axis.events.singleOrNull { it.id == id }
+internal fun EventDetails(axis: Timeline, people: List<Oc>, id: String, edit: ((TimelineEvent) -> Unit)? = null,
+    dismiss: () -> Unit) = com.whitemoon319.ocvault.ui.theme.OpaqueTheme {
+    var target by rememberSaveable(id) { mutableStateOf(id) }
+    val index = remember(axis) { SceneIndex(axis) }
+    val event = index.event(target)
     ReignDialog(event?.title?.ifBlank { null } ?: tr(R.string.ed_untitled), dismiss) {
         if (event == null) ReignHint(tr(R.string.red_span_stale_hint), true) else {
             ReignHint(stampText(axis.eras, event.stamp))
             val actors = remember(people, axis, event) {
                 val cast = people.filter { it.projectId == axis.projectId && it.id in event.actorIds }
-                TimelineMath.castAt(cast, axis, event.stamp).joinToString { it.name }
+                val point = SliceAnchor(event.stamp, eventId = event.id.takeIf { DayIndex(axis).groups(event.stamp) != null })
+                val clock = SliceClock(axis, point)
+                TimelineMath.castThrough(cast, axis.chronological().filter { clock.includes(it.stamp, it.id) }).joinToString { it.name }
             }
             if (actors.isNotBlank()) Text(actors)
             if (event.action.isNotBlank()) Text(event.action)
             if (event.note.isNotBlank()) Text(event.note)
+            val causes = event.causeIds.distinct()
+            val effects = remember(axis, event) { axis.chronological().filter { event.id in it.causeIds } }
+            if (causes.isNotEmpty()) Text(tr(R.string.tl_event_cause))
+            for (cause in causes) {
+                val origin = index.event(cause)
+                if (origin == null) ReignHint(tr(R.string.point_check) + " #" + cause.take(8), true)
+                else ReignLink(origin.pointLabel()) { target = origin.id }
+            }
+            if (effects.isNotEmpty()) Text(tr(R.string.point_effect))
+            for (effect in effects) ReignLink(effect.pointLabel()) { target = effect.id }
+            if (target != id) TextButton(tr(R.string.label_back), { target = id })
+            if (edit != null) TextButton(tr(R.string.point_record), { edit(event) })
             remember(axis, event) { DurationIndex(axis).period(event) }?.let { PeriodSummary(axis.eras, it) }
         }
     }

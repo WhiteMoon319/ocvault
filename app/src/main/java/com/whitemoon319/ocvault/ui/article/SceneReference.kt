@@ -13,12 +13,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.*
-import com.whitemoon319.ocvault.data.roleplay.SliceAnchor
+import com.whitemoon319.ocvault.data.roleplay.SliceClock
 import com.whitemoon319.ocvault.data.roleplay.worldsAt
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.design.*
 import com.whitemoon319.ocvault.ui.relation.pairRoute
-import com.whitemoon319.ocvault.ui.roleplay.sliceRoute
+import com.whitemoon319.ocvault.ui.roleplay.pointLabel
+import com.whitemoon319.ocvault.ui.roleplay.pointRoute
+import com.whitemoon319.ocvault.ui.roleplay.pointSide
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.timeline.*
@@ -33,7 +35,11 @@ internal fun SceneReference(vm: VaultViewModel, axis: Timeline, scene: ChapterSc
     val worlds by vm.worlds.collectAsStateWithLifecycle()
     val tables by vm.countryReigns.collectAsStateWithLifecycle()
     val pid = axis.projectId
-    val reading = remember(axis, scene, linked, people, relations) { SceneIndex(axis).reading(scene, linked, people, relations) }
+    var before by remember(pid, scene.id, scene.eventId) { mutableStateOf(false) }
+    var trial by remember(pid, scene.id, scene.eventId) { mutableStateOf(false) }
+    val reading = remember(axis, scene, linked, people, relations, before) {
+        SceneIndex(axis).reading(scene, linked, people, relations, before)
+    }
     var detail by remember(axis, scene.id) { mutableStateOf<String?>(null) }
     Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.md), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f).heightIn(max = 172.dp).verticalScroll(rememberScrollState()),
@@ -48,25 +54,43 @@ internal fun SceneReference(vm: VaultViewModel, axis: Timeline, scene: ChapterSc
             } else {
                 val at = reading.date
                 val names = reading.cast.values.toList().ocOptions().toMap()
-                ReignHint(TimelineMath.timelineStampLabel(axis.eras, at) + " · " + tr(R.string.scene_day))
-                val countries = remember(axis, at, worlds, tables) {
-                    val available = axis.worldsAt(worlds.filter { it.projectId == pid }, SliceAnchor(at)).associateBy { it.id }
+                val anchor = reading.anchor
+                val exact = anchor.eventId != null
+                val clock = remember(axis, anchor) { SliceClock(axis, anchor) }
+                ReignHint(pointLabel(axis, anchor))
+                if (!exact) {
+                    ReignHint(tr(R.string.point_unknown))
+                    if (!before) ReignHint(tr(R.string.scene_day))
+                }
+                if (clock.between) ReignHint(tr(R.string.point_mid))
+                Actions {
+                    for (side in listOf(true, false)) OcFilterChip(before == side, { before = side }, {
+                        Text(if (exact) pointSide(side) else tr(if (side) R.string.gp_before else R.string.gp_after))
+                    })
+                    if (remember(axis, at) { DayIndex(axis).sameDay(at).size > 1 }) {
+                        TextButton(tr(R.string.point_test), { trial = true })
+                    }
+                }
+                val countries = remember(axis, anchor, worlds, tables) {
+                    val available = axis.worldsAt(worlds.filter { it.projectId == pid }, anchor).associateBy { it.id }
                     tables.filter { it.projectId == pid }.mapNotNull { t -> available[t.countryId]?.let { it to ReignIndex(t, axis.eras) } }
                 }
-                EventReigns(ReignDisplay(countries) { id ->
+                if (!before && !clock.between) EventReigns(ReignDisplay(countries) { id ->
                     val root = WorldTree(worlds.filter { it.projectId == pid }).rootById[id] ?: id
                     open(worldHubRoute(root, id, at))
                 }, at)
                 for (oc in reading.participants) {
                     val prefix = if (oc.id == scene.viewpointId) tr(R.string.scene_pov) + " · " else ""
                     ReignLink(prefix + listOfNotNull(names[oc.id], oc.role.takeIf { it.isNotBlank() }).joinToString(" · ")) {
-                        open(sliceRoute(pid, oc.id, at))
+                        open(pointRoute(pid, oc.id, anchor))
                     }
                 }
                 for (r in reading.relations) {
                     val a = names[r.fromId].orEmpty()
                     val b = names[r.toId].orEmpty()
-                    ReignLink("$a · ${r.typeList.joinToString(" / ")} · $b") { open(pairRoute(pid, r.fromId, r.toId, at)) }
+                    val text = "$a · ${r.typeList.joinToString(" / ")} · $b"
+                    if (before || clock.between) Text(text)
+                    else ReignLink(text) { open(pairRoute(pid, r.fromId, r.toId, at)) }
                     if (r.fromAddress.isNotBlank()) ReignHint(tr(R.string.scene_address, a, b, r.fromAddress))
                     if (r.toAddress.isNotBlank()) ReignHint(tr(R.string.scene_address, b, a, r.toAddress))
                 }
@@ -80,5 +104,6 @@ internal fun SceneReference(vm: VaultViewModel, axis: Timeline, scene: ChapterSc
         IconButton(close) { Icon(Icons.Outlined.Close, tr(R.string.label_close)) }
     }
     WorkDivider()
+    if (trial) scene.eventId?.let { DayOrderDialog(vm, axis, it, people, { trial = false }, preferredPerson = scene.viewpointId) }
     detail?.let { EventDetails(axis, people, it) { detail = null } }
 }

@@ -652,14 +652,16 @@ fun VaultApp(
                         },
                     )
                 }
-                composable("slice/{project}/{id}/{anchor}?tool={tool}", arguments = toolArgument) { back ->
+                composable("slice/{project}/{id}/{anchor}?tool={tool}&event={event}", arguments = toolArgument +
+                    navArgument("event") { type = androidx.navigation.NavType.StringType; nullable = true; defaultValue = null }) { back ->
                     val project = back.arguments?.getString("project").orEmpty()
                     val id = back.arguments?.getString("id").orEmpty()
                     CharacterScreen(
                         vm, project, id, back.arguments?.getString("anchor").orEmpty(),
                         onSetup = { nav.navigate(setupRoute(project, id, it)) },
                         onChat = { nav.navigate("dialogue/${Uri.encode(it)}") },
-                        initialBefore = back.arguments?.getString("tool") == "knowledge-before",
+                        initialBefore = back.arguments?.getString("tool") in setOf("knowledge-before", "before"),
+                        initialEvent = back.arguments?.getString("event"),
                         startPanel = when (back.arguments?.getString("tool")) {
                             "knowledge", "knowledge-before" -> Panel.Knowledge
                             AiTool.Play.name -> Panel.Play

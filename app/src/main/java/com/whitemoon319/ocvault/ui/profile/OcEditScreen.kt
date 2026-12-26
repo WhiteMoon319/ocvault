@@ -76,6 +76,7 @@ import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.ui.roleplay.encodeStamp
 import com.whitemoon319.ocvault.ui.roleplay.decodeStamp
 import com.whitemoon319.ocvault.data.model.TimelineMath
+import com.whitemoon319.ocvault.data.model.chronological
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.components.OcAvatar
 import kotlinx.coroutines.delay
@@ -316,8 +317,8 @@ fun OcEditScreen(
         } else {
             val tl = vm.timeline.value
             val k = TimelineMath.orderKey(tl.eras, st) ?: return
-            val others = tl.events.filterNot { TimelineMath.orderKey(tl.eras, it.stamp) == k }
-            val prev = TimelineMath.overridesAt(tl.eras, others, st, ocId)
+            val others = tl.chronological().filterNot { TimelineMath.orderKey(tl.eras, it.stamp) == k }
+            val prev = TimelineMath.overridesAt(tl.eras, others, st, ocId, chronological = true)
             vm.timelineEditor.setOverlayAt(ocId, st, TimelineMath.overlayDiff(b, prev, d))
         }
         submitted = d
@@ -329,7 +330,7 @@ fun OcEditScreen(
         val b = base ?: return
         val tl = vm.timeline.value
         val projected = if (next == null) b else TimelineMath.applyOverrides(
-            b, TimelineMath.overridesAt(tl.eras, tl.events, next, ocId),
+            b, TimelineMath.overridesAt(tl.eras, tl.chronological(), next, ocId, chronological = true),
         )
         momentKey = encodeStamp(next)
         submitted = projected
@@ -513,6 +514,9 @@ fun OcEditScreen(
                     onAdd = { showMomentPicker = true },
                     onClear = { confirmClearMoment = true },
                 )
+                OcTextButtonEx(tr(R.string.point_title), {
+                    onHub(com.whitemoon319.ocvault.ui.roleplay.sliceRoute(oc.projectId, oc.id, atStamp))
+                })
             }
 
             item {

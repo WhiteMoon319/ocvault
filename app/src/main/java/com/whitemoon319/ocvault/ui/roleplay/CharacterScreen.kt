@@ -56,6 +56,10 @@ internal fun decodeStamp(encoded: String) =
 internal fun sliceRoute(project: String, id: String, stamp: Stamp?) =
     "slice/${Uri.encode(project)}/${Uri.encode(id)}/${Uri.encode(encodeStamp(stamp))}"
 
+internal fun pointRoute(project: String, id: String, anchor: SliceAnchor) =
+    sliceRoute(project, id, anchor.stamp) + "?tool=" + (if (anchor.before) "before" else "after") +
+        (anchor.eventId?.let { "&event=" + Uri.encode(it) } ?: "")
+
 internal enum class Panel(val label: Int) {
     Profile(R.string.slice_tab_profile), Knowledge(R.string.slice_tab_knowledge),
     Play(R.string.rp_tab), Review(R.string.slice_tab_lint)
@@ -65,7 +69,7 @@ internal enum class Panel(val label: Int) {
 internal fun CharacterScreen(
     vm: VaultViewModel, projectId: String, id: String, initial: String,
     onSetup: (SliceAnchor) -> Unit, onChat: (String) -> Unit, startPanel: Panel = Panel.Profile, initialBefore: Boolean = false,
-    onBack: () -> Unit,
+    initialEvent: String? = null, onBack: () -> Unit,
 ) = key(projectId, id) {
     val savedContent = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val source = remember { vm.characters.observe(projectId, id) }
@@ -96,7 +100,7 @@ internal fun CharacterScreen(
             }), modifier.padding(Spacing.listHorizontal))
         } else {
             savedContent.SaveableStateProvider(id) {
-                CharacterContent(vm, archive, initial, modifier, onSetup, onChat, startPanel, initialBefore)
+                CharacterContent(vm, archive, initial, modifier, onSetup, onChat, startPanel, initialBefore, initialEvent)
             }
         }
     }
@@ -105,7 +109,7 @@ internal fun CharacterScreen(
 @Composable
 private fun CharacterContent(
     vm: VaultViewModel, archive: CharacterArchive, initial: String, modifier: Modifier,
-    onSetup: (SliceAnchor) -> Unit, onChat: (String) -> Unit, startPanel: Panel, initialBefore: Boolean,
+    onSetup: (SliceAnchor) -> Unit, onChat: (String) -> Unit, startPanel: Panel, initialBefore: Boolean, initialEvent: String?,
 ) {
     var panel by rememberSaveable { mutableStateOf(startPanel) }
     var encoded by rememberSaveable { mutableStateOf(initial) }
@@ -115,8 +119,37 @@ private fun CharacterContent(
     // Keep the original revision for the repository's concurrent edit check.
     var draft by rememberSaveable { mutableStateOf<String?>(null) }
     val at = remember(encoded) { decodeStamp(encoded) }
-    val anchor = at?.let { SliceAnchor(it, before) }
+    var event by rememberSaveable { mutableStateOf(initialEvent) }
+    var chooseEvent by rememberSaveable { mutableStateOf(false) }
+    var tryDay by rememberSaveable { mutableStateOf<String?>(null) }
+    var source by rememberSaveable { mutableStateOf<String?>(null) }
+    val anchor = at?.let { SliceAnchor(it, before, event) }
     val timeline = archive.timeline
+    val index = remember(timeline) { DayIndex(timeline) }
+    val dateEvents = remember(index, at) { at?.let(index::sameDay).orEmpty() }
+    val exact = anchor?.eventId != null
+    val between = remember(anchor, index) { anchor?.eventId?.let { index.boundary(anchor.stamp, it, before)?.between } == true }
+    if (chooseEvent) MomentPicker(timeline, anchor, { chooseEvent = false }) {
+        encoded = encodeStamp(it.stamp)
+        event = it.eventId
+        before = it.before
+        chooseEvent = false
+    }
+    source?.let { com.whitemoon319.ocvault.ui.timeline.EventDetails(timeline, archive.cast.values.toList(), it) { source = null } }
+    tryDay?.let { id -> key(timeline.projectId, id) {
+        com.whitemoon319.ocvault.ui.timeline.DayOrderDialog(vm, timeline, id, archive.cast.values.toList(),
+            { tryDay = null }, preferredPerson = archive.subject.id)
+    } }
+    var comparing by rememberSaveable { mutableStateOf(false) }
+    if (comparing) {
+        val tables by vm.countryReigns.collectAsStateWithLifecycle()
+        CompareMoments(archive, tables, anchor, { comparing = false }) { note ->
+            comparing = false
+            panel = Panel.Knowledge
+            managing = true
+            draft = Json.encodeToString(KnowledgeNote.serializer(), note)
+        }
+    }
     val reviewTab = panel == Panel.Review
     val play = panel == Panel.Play
     var visibility by rememberSaveable { mutableStateOf(false) }
@@ -135,7 +168,7 @@ private fun CharacterContent(
     }
     val slice = (result as? SliceResult.Ready)?.value
     val author = remember(play, visibility, archive, anchor, slice) {
-        if (!play || !visibility || anchor == null || slice == null) null
+        if (exact || !play || !visibility || anchor == null || slice == null) null
         else TimelineMath.eraOf(archive.timeline.eras, anchor.stamp.eraId)?.let { era ->
             slice.casting(archive.project.id, archive.subject.id, anchor, era)
         }
@@ -188,14 +221,25 @@ private fun CharacterContent(
             Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Actions {
-                    OcFilterChip(at == null, { encoded = "base"; before = false }, { Text(tr(R.string.slice_baseline)) })
+                    OcFilterChip(at == null, { encoded = "base"; before = false; event = null }, { Text(tr(R.string.slice_baseline)) })
                     OcFilterChip(at != null, onClick = { picking = true }, label = {
                         Text(if (at == null) tr(R.string.slice_choose) else stampText(timeline.eras, at))
                     }, leadingIcon = { Icon(Icons.Outlined.DateRange, contentDescription = null) })
                 }
+                if (exact) {
+                    Text(pointLabel(timeline, anchor), style = MaterialTheme.typography.titleSmall)
+                    if (between) Hint(tr(R.string.point_mid))
+                }
                 if (at != null) Actions {
-                    OcFilterChip(before, { before = true }, { Text(tr(R.string.slice_before)) })
-                    OcFilterChip(!before, { before = false }, { Text(tr(R.string.slice_through)) })
+                    for (side in listOf(true, false)) OcFilterChip(before == side, { before = side }, {
+                        Text(if (exact) pointSide(side) else tr(if (side) R.string.slice_before else R.string.slice_through))
+                    })
+                    if (exact) TextButton(tr(R.string.point_whole), { event = null })
+                }
+                Actions {
+                    TextButton(tr(R.string.point_pick), { chooseEvent = true })
+                    TextButton(tr(R.string.point_compare), { comparing = true })
+                    if (dateEvents.size > 1) TextButton(tr(R.string.point_test), { tryDay = event ?: dateEvents.first().id })
                 }
             }
         }
@@ -204,7 +248,7 @@ private fun CharacterContent(
             null -> item { Hint(tr(R.string.slice_loading)) }
             is SliceResult.Blocked -> item {
                 Text(tr(when (result.reason) {
-                    SliceError.INVALID_TIME -> R.string.slice_invalid
+                    SliceError.INVALID_TIME -> if (exact) R.string.point_lost else R.string.slice_invalid
                     SliceError.BEFORE_BIRTH -> R.string.slice_unborn
                     SliceError.DECEASED -> R.string.slice_dead
                 }), color = MaterialTheme.colorScheme.error)
@@ -215,18 +259,19 @@ private fun CharacterContent(
         }
         if (play) {
             item("visibility") {
-                OcTextButtonEx(tr(if (author != null) R.string.rp_vis_close else R.string.rp_visibility),
+                if (exact) Hint(tr(R.string.point_role_only))
+                else OcTextButtonEx(tr(if (author != null) R.string.rp_vis_close else R.string.rp_visibility),
                     { visibility = author == null }, enabled = anchor != null && slice != null)
             }
             if (author != null) visibilityRows(archive, author, visibilityState)
-            else sessions(history, anchor, slice != null, busyId, { anchor?.let(onSetup) }, onChat,
+            else sessions(history, anchor, slice != null && !exact, busyId, { anchor?.takeIf { it.eventId == null }?.let(onSetup) }, onChat,
                 { editing = SessionEdit(it) }, { removing = it })
         } else if (panel == Panel.Knowledge) {
             knowledge(archive, at, slice?.known, allNotes, { managing = !allNotes }) { note ->
                 draft = note?.let { Json.encodeToString(KnowledgeNote.serializer(), it) }.orEmpty()
             }
         } else if (slice != null) {
-            profile(archive, slice, at)
+            profile(archive, slice, at) { source = it }
         }
     }
     editing?.let { draft ->
@@ -237,8 +282,8 @@ private fun CharacterContent(
     VisibilityDraft(vm, archive, author, visibilityState)
     if (picking) StampDialog(
         initial = at, eras = timeline.eras,
-        suggestions = remember(timeline) { TimelineMath.sorted(timeline.eras, timeline.events) },
-        onDismiss = { picking = false }, onConfirm = { encoded = encodeStamp(it); picking = false },
+        suggestions = remember(timeline) { timeline.chronological() },
+        onDismiss = { picking = false }, onConfirm = { encoded = encodeStamp(it); event = null; picking = false },
     )
     draft?.let { saved ->
         val old = remember(saved) {
@@ -264,7 +309,7 @@ private fun CharacterHeader(subject: Oc, slice: CharacterSlice?) {
     }
 }
 
-private fun LazyListScope.profile(archive: CharacterArchive, slice: CharacterSlice, at: Stamp?) {
+internal fun LazyListScope.profile(archive: CharacterArchive, slice: CharacterSlice, at: Stamp?, inspect: (String) -> Unit) {
     item { Hint(tr(if (at == null) R.string.slice_base_hint else R.string.slice_hint)) }
     val fields = slice.fields.filter { it.value.isNotBlank() }
     section(R.string.slice_profile, fields) { Entry(it.name, it.value) }
@@ -278,7 +323,9 @@ private fun LazyListScope.profile(archive: CharacterArchive, slice: CharacterSli
         world.sections.forEach { Entry(it.title, it.body) }
     }
     if (at != null) section(R.string.slice_events, slice.experiences) {
-        Entry(stampText(archive.timeline.eras, it.stamp) + " · " + it.title, it.action)
+        com.whitemoon319.ocvault.ui.timeline.ReignLink(stampText(archive.timeline.eras, it.stamp) + " · " +
+            it.title.ifBlank { "#" + it.id.take(8) }) { inspect(it.id) }
+        if (it.action.isNotBlank()) Text(it.action)
     }
     section(R.string.slice_articles, slice.articleTitles) { Text(it.ifBlank { tr(R.string.label_untitled) }) }
     if (fields.isEmpty() && slice.relations.isEmpty() && slice.worlds.isEmpty() &&

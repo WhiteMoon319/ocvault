@@ -62,6 +62,7 @@ import com.whitemoon319.ocvault.ui.timeline.StampField
 import com.whitemoon319.ocvault.ui.timeline.StampDialog
 import com.whitemoon319.ocvault.ui.timeline.stampText
 import com.whitemoon319.ocvault.data.model.TimelineMath
+import com.whitemoon319.ocvault.data.model.chronological
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -169,8 +170,8 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
         } else {
             val tl = momentTimeline
             val k = TimelineMath.orderKey(tl.eras, st) ?: return retain(d, st)
-            val others = tl.events.filterNot { TimelineMath.orderKey(tl.eras, it.stamp) == k }
-            val prev = TimelineMath.overridesAt(tl.eras, others, st, id)
+            val others = tl.chronological().filterNot { TimelineMath.orderKey(tl.eras, it.stamp) == k }
+            val prev = TimelineMath.overridesAt(tl.eras, others, st, id, chronological = true)
             vm.timelineEditor.editWorldMoment(b, tl, st, TimelineMath.overlayDiff(b, prev, d)) { retain(d, st) }
             momentTimeline = vm.timeline.value
         }
@@ -183,7 +184,7 @@ fun WorldEditScreen(vm: VaultViewModel, id: String, onBack: () -> Unit, onOpenAr
         val b = base ?: return
         val tl = vm.timeline.value
         val projected = if (next == null) b else TimelineMath.applyOverrides(
-            b, TimelineMath.overridesAt(tl.eras, tl.events, next, id),
+            b, TimelineMath.overridesAt(tl.eras, tl.chronological(), next, id, chronological = true),
         )
         momentTimeline = tl
         atStamp = next
