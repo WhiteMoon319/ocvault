@@ -29,7 +29,12 @@ internal class SceneIndex(val axis: Timeline) {
 
     /** Strictly after the last possible day and before the first possible day. No inferred same-day order. */
     fun problem(bounds: EventOrder, date: Stamp? = null): OrderIssue? {
-        fun range(id: String?) = event(id)?.stamp?.reignRange(axis.eras)
+        fun range(id: String?): ReignRange? {
+            val stamp = event(id)?.stamp ?: return null
+            val era = stamp.eraId.ifEmpty { axis.eras.firstOrNull()?.id ?: return null }
+            if (era.isBlank() || axis.eras.count { it.id == era } != 1) return null
+            return stamp.reignRange(axis.eras)
+        }
         val lower = range(bounds.afterId)?.until
         val upper = range(bounds.beforeId)?.from
         if (bounds.afterId != null && lower == null || bounds.beforeId != null && upper == null) return OrderIssue.Missing

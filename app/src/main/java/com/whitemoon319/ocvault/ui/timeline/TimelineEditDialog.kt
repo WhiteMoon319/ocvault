@@ -35,6 +35,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import com.whitemoon319.ocvault.ui.roleplay.guardedExit
 import com.whitemoon319.ocvault.ui.roleplay.formValue
 import com.whitemoon319.ocvault.data.model.DurationIndex
+import com.whitemoon319.ocvault.data.model.EventOrder
+import com.whitemoon319.ocvault.data.model.SceneIndex
+import com.whitemoon319.ocvault.data.model.Timeline
+import com.whitemoon319.ocvault.ui.article.eventOptions
 import com.whitemoon319.ocvault.data.model.invalidatedBonds
 import com.whitemoon319.ocvault.data.model.Relation
 import androidx.compose.runtime.setValue
@@ -121,6 +125,11 @@ internal fun TimelineEditDialog(
     )
 
     var duration by androidx.compose.runtime.key(initial.id) { formValue { initial.duration } }
+    var bounds by androidx.compose.runtime.key(initial.id) { formValue { initial.orderBounds } }
+    val orderIndex = remember(eras, events, initial.id, initial.orderBounds) {
+        if (initial.orderBounds == null) null else SceneIndex(Timeline(eras = eras, events = events.filterNot { it.id == initial.id }))
+    }
+    val orderIssue = bounds?.let { orderIndex?.problem(it, stamp) }
     val durations = remember(eras, events) { DurationIndex(eras, events) }
     val period = durations.period(initial.copy(stamp = stamp, duration = duration))
     val invalidated = remember(initial.id, stamp, durations) {
@@ -132,7 +141,7 @@ internal fun TimelineEditDialog(
         invalidatedBonds(eras, events, initial.id, stamp, relations)
     }
     var confirmDelete by rememberSaveable(initial.id) { mutableStateOf(false) }
-    val dirty = duration != initial.duration || title != initial.title || note != initial.note || action != initial.action ||
+    val dirty = bounds != initial.orderBounds || duration != initial.duration || title != initial.title || note != initial.note || action != initial.action ||
         actorIds != initial.actorIds || causeIds != initial.causeIds || group != initial.group ||
         overrides != initial.overrides || freeRows != initial.overrides["_free"].orEmpty().toList() ||
         eraId != initial.stamp.eraId.ifBlank { eras.firstOrNull()?.id.orEmpty() } ||
@@ -201,6 +210,12 @@ internal fun TimelineEditDialog(
                     )
                 }
 
+                if (orderIndex != null) {
+                    OrderFields(bounds ?: EventOrder(), orderIndex.axis.eventOptions().filter { orderIndex.event(it.first) != null }, !saving) {
+                        bounds = it.takeUnless { order -> order == EventOrder() }
+                    }
+                    if (orderIssue != null) ReignHint(orderWarning(orderIssue), true)
+                }
                 DurationControls(initial, eras, events, duration, period) { duration = it }
                 EventDependents(initial.id, refs, ocs, bondIssues)
                 if (invalidated != null) ReignHint(invalidated.title + " · " + tr(R.string.bond_reverse), true)
@@ -311,7 +326,7 @@ TextField(
         },
         confirmButton = {
             TextButton(tr(R.string.tl_save), enabled = !saving && invalidated == null && bondIssues.isEmpty() &&
-                period?.issue == null && validStampInput(year, month, day, eras, eraId), onClick = {
+                orderIssue == null && period?.issue == null && validStampInput(year, month, day, eras, eraId), onClick = {
                 /* 自由行落到 `_free` 这个保留 key 下，和真实条目 id 不会撞（id 是 uuid） */
                 val merged = overrides
                     .filterValues { it.isNotEmpty() }
@@ -324,6 +339,7 @@ TextField(
                     initial.copy(
                         stamp = stamp,
                         duration = duration,
+                        orderBounds = bounds,
                         title = title.trim(),
                         actorIds = actorIds,
                         action = action.trim(),

@@ -158,6 +158,10 @@ internal fun Timeline.replaceWorkEvent(original: TimelineEvent?, next: TimelineE
     if (pendingEvents.any { it.id == next.id }) return null
     if (next.id.isBlank() || matches.size > 1 || matches.singleOrNull() != original ||
         next.stamp.reignRange(eras) == null) return null
+    next.orderBounds?.let { order ->
+        if (next.id == order.afterId || next.id == order.beforeId || SceneIndex(this).problem(order, next.stamp) != null)
+            return null
+    }
     val previous = DurationIndex(this)
     if (next.duration != null && previous.period(next)?.issue != null) return null
     if (original != null && original.stamp != next.stamp) {

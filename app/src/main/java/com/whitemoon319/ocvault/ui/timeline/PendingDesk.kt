@@ -80,14 +80,14 @@ private fun PendingForm(vm: VaultViewModel, shown: Timeline, old: PendingEvent?,
     val seed by formValue { old ?: PendingEvent() }
     var draft by formValue { seed }
     var date by formValue<Stamp?> { null }
-    var picking by remember { mutableStateOf<Int?>(null) }
     var confirm by remember { mutableStateOf<Boolean?>(null) }
     var saving by remember { mutableStateOf(false) }
     val exit = guardedExit(draft != seed || date != null, saving, close = close)
     val failure = saveFailure()
-    val options = shown.eventOptions()
+    val index = remember(shown) { SceneIndex(shown) }
+    val options = shown.eventOptions().filter { index.event(it.first) != null }
     val labels = options.toMap()
-    val issue = remember(shown, draft.order, date) { SceneIndex(shown).problem(draft.order, date) }
+    val issue = index.problem(draft.order, if (draft == old) date else null)
     val changed = draft != old
     fun save(next: PendingEvent?, stamp: Stamp?) {
         if (saving) return
@@ -102,10 +102,9 @@ private fun PendingForm(vm: VaultViewModel, shown: Timeline, old: PendingEvent?,
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             TextField(draft.title, { draft = draft.copy(title = it) }, Modifier.fillMaxWidth(), enabled = !saving,
                 label = tr(R.string.plan_title), singleLine = true)
-            listOf(R.string.plan_after to draft.order.afterId, R.string.plan_before to draft.order.beforeId).forEach { (label, id) ->
-                ReignLink(tr(label) + " · " + (if (id == null) tr(R.string.work_not_set) else labels[id] ?: tr(R.string.plan_missing))) {
-                    if (!saving) picking = label
-                }
+            OrderFields(draft.order, options, !saving) {
+                draft = draft.copy(order = it)
+                date = null
             }
             if (old != null && !changed) {
                 StampField(tr(R.string.plan_date), date, shown.eras, enabled = !saving) { date = it }
@@ -120,15 +119,6 @@ private fun PendingForm(vm: VaultViewModel, shown: Timeline, old: PendingEvent?,
             enabled = !saving && draft.title.isNotBlank() && issue == null)
         else TextButton(tr(R.string.plan_preview), { confirm = true }, enabled = !saving && date != null && issue == null)
     }, dismissButton = { TextButton(tr(R.string.cancel), exit, enabled = !saving) })
-    picking?.let { key ->
-        fun set(id: String?) {
-            draft = draft.copy(order = if (key == R.string.plan_after) draft.order.copy(afterId = id)
-                else draft.order.copy(beforeId = id))
-            date = null
-            picking = null
-        }
-        WorkPicker(key, options, { picking = null }, R.string.plan_clear, { set(null) }) { set(it) }
-    }
     confirm?.let { promote ->
         val cancel = { if (!saving) confirm = null }
         OcDialog(onDismissRequest = cancel, title = { Text(draft.title) }, text = {
@@ -143,5 +133,24 @@ private fun PendingForm(vm: VaultViewModel, shown: Timeline, old: PendingEvent?,
         }, confirmButton = { TextButton(tr(if (promote) R.string.plan_promote else R.string.tl_delete), {
             if (promote) save(old, date) else save(null, null)
         }, enabled = !saving) }, dismissButton = { TextButton(tr(R.string.cancel), cancel, enabled = !saving) })
+    }
+}
+
+@Composable
+internal fun OrderFields(bounds: EventOrder, options: List<Pair<String, String>>, enabled: Boolean,
+    change: (EventOrder) -> Unit) {
+    var picking by remember { mutableStateOf<Int?>(null) }
+    val labels = options.toMap()
+    listOf(R.string.plan_after to bounds.afterId, R.string.plan_before to bounds.beforeId).forEach { (label, id) ->
+        ReignLink(tr(label) + " · " + (if (id == null) tr(R.string.work_not_set) else labels[id] ?: tr(R.string.plan_missing))) {
+            if (enabled) picking = label
+        }
+    }
+    picking?.let { key ->
+        fun set(id: String?) {
+            change(if (key == R.string.plan_after) bounds.copy(afterId = id) else bounds.copy(beforeId = id))
+            picking = null
+        }
+        WorkPicker(key, options, { picking = null }, R.string.plan_clear, { set(null) }) { set(it) }
     }
 }
