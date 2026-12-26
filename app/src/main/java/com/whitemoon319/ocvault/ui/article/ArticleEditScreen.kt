@@ -126,6 +126,8 @@ fun ArticleEditScreen(
     var showExport by remember { mutableStateOf(false) }
     var showFind by remember { mutableStateOf(false) }
     var showOutline by remember { mutableStateOf(false) }
+    var showVersions by remember(id) { mutableStateOf(false) }
+    var openingVersions by remember(id) { mutableStateOf(false) }
     var showScenes by rememberSaveable(id) { mutableStateOf(false) }
     var sceneId by rememberSaveable(id) { mutableStateOf<String?>(null) }
     var cursor by rememberSaveable(id) { mutableIntStateOf(0) }
@@ -590,6 +592,20 @@ fun ArticleEditScreen(
                  * 纯文本架构。
                  */
                 OcTextButtonEx(tr(R.string.art_cast), onClick = { showCast = true })
+                OcTextButtonEx(tr(R.string.body_archive), onClick = {
+                    if (!openingVersions && !editorDialogs.saving.value) {
+                        openingVersions = true
+                        writer.save(if (a == submitted) a else mentions.resolve(a)) { saved ->
+                            openingVersions = false
+                            // Input may have advanced while the transaction was waiting for a sync.
+                            if (saved == null || draft != a) failed() else {
+                                draft = saved
+                                submitted = saved
+                                showVersions = true
+                            }
+                        }
+                    }
+                })
                 Text(
                     tr(R.string.art_words_n, bodyWords),
                     style = MaterialTheme.typography.labelSmall,
@@ -612,6 +628,13 @@ fun ArticleEditScreen(
         }
     }
 
+    if (showVersions && !stale) {
+        BodyVersionsDialog(vm, writer, a, { showVersions = false }) { saved ->
+            editBody(TextFieldValue(saved.body, TextRange(field.selection.start.coerceIn(0, saved.body.length))))
+            draft = saved
+            submitted = saved
+        }
+    }
     if (showScenes && !stale && timeline.projectId == a.projectId) {
         SceneCards(vm, a, timeline, ocs.filter { it.projectId == a.projectId }, editorDialogs.saving.value,
             close = { showScenes = false }, inspect = { sceneId = it; showScenes = false }) { cards, done ->
