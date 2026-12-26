@@ -100,6 +100,54 @@ class ManuscriptRoomTest {
         assertEquals(current, repo.getArticle(current.id))
     }
 
+    @Test fun deletingTheOnlyDayPreventsBackfillAfterRestartButAllowsNewWriting() = withVault { repo, db ->
+        assertTrue(repo.appendChapter(article))
+        val first = repo.getArticle(article.id)!!
+        val history = repo.bodyArchive
+        val day = history.read(first, history.list(first)!!.single().slot)!!
+        assertTrue(history.remove(first, day))
+        assertFalse(history.remove(first, day))
+        val row = db.items().get(repo.uid, article.id)!!
+        db.items().upsert(row.copy(clientUpdatedAt = nowMs() - 2L * 86_400_000L))
+        val reopened = VaultRepo(db, repo.uid)
+        val old = reopened.getArticle(article.id)!!
+        assertNotEquals(day.slot, old.daily(repo.uid, ZoneId.systemDefault()).slot)
+        val renamed = reopened.updateChapter(old, old.copy(title = "另题"))!!
+        val archive = reopened.bodyArchive
+        assertTrue(archive.list(renamed)!!.isEmpty())
+        assertNull(archive.read(renamed, day.slot))
+        for (heading in db.bodyVersions().list(repo.uid, article.id, article.projectId)) {
+            assertNull(archive.read(renamed, heading.slot))
+            assertEquals("", db.bodyVersions().read(repo.uid, article.id, article.projectId, heading.slot)?.body)
+        }
+        val next = reopened.updateChapter(renamed, renamed.copy(body = "新稿"))!!
+        assertEquals("新稿", archive.read(next, archive.list(next)!!.single().slot)?.body)
+    }
+
+    @Test fun deletedLegacyDayStaysGoneThroughReorderWithOnlyMilestonesLeft() = withVault { repo, db ->
+        val time = nowMs() - 3L * 86_400_000L
+        val json = """{"id":"letter","projectId":"p","title":"密信","body":"昨稿"}"""
+        db.items().upsert(ItemEntity(repo.uid, article.id, Kind.Article.wire, payload = json, clientUpdatedAt = time))
+        val old = repo.getArticle(article.id)!!
+        val history = repo.bodyArchive
+        history.record(null, old)
+        val day = old.daily(repo.uid, ZoneId.systemDefault())
+        assertTrue(history.mark(old, "第一稿")); assertTrue(history.mark(old, "第一稿"))
+        assertTrue(history.remove(old, day))
+        val moved = repo.updateChapter(old, old.copy(order = 3))!!
+        val marks = history.list(moved)!!
+        assertEquals(2, marks.size)
+        assertTrue(marks.all { it.label == "第一稿" })
+        assertNotEquals(marks[0].slot, marks[1].slot)
+        val one = history.read(moved, marks[0].slot)!!
+        assertTrue(history.remove(moved, one))
+        assertEquals(marks[1], history.list(moved)!!.single())
+        val current = repo.updateChapter(moved, moved.copy(body = "新稿"))!!
+        assertNull(history.read(current, day.slot))
+        assertEquals(2, history.list(current)!!.size)
+        assertEquals("昨稿", history.read(current, marks[1].slot)?.body)
+    }
+
     @Test fun metadataChangesAndTrashNeverReplaceTheLastBodyOrResurrectTheArticle() = withVault { repo, db ->
         assertTrue(repo.appendChapter(article))
         val current = repo.getArticle(article.id)!!
