@@ -84,8 +84,8 @@ object ConflictMerge {
     internal val typeSettingsGroups = listOf(listOf(
         "relationTypeBooks", "relTypes", "relationTypeStyles", "relationGraphViews", "relationGraphViewSets",
     ))
-    internal val timelineGroups = listOf(listOf("eras", "events"))
-    internal val chapterGroups = listOf(listOf("workId", "book", "order"), listOf("eventId", "stamp"))
+    internal val timelineGroups = listOf(listOf("eras", "events", "pendingEvents"))
+    internal val chapterGroups = listOf(listOf("workId", "book", "order"), listOf("eventId", "stamp"), listOf("scenes"))
     private val writingGroups = relationGroups + typeSettingsGroups + timelineGroups + chapterGroups + listOf(
         listOf("works"),
         listOf("volumes"),
