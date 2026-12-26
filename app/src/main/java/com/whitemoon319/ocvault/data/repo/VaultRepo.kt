@@ -9,6 +9,8 @@ import com.whitemoon319.ocvault.data.model.AnswerLog
 import com.whitemoon319.ocvault.data.model.Kind
 import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.Article
+import com.whitemoon319.ocvault.data.model.PendingEdit
+import com.whitemoon319.ocvault.data.model.SceneIndex
 import com.whitemoon319.ocvault.data.model.inVolume
 import com.whitemoon319.ocvault.data.model.directory
 import com.whitemoon319.ocvault.data.model.work
@@ -1006,6 +1008,15 @@ class VaultRepo(
     }
 
     /** Saving a new plot event and pinning it to a book must succeed together. */
+    internal suspend fun editPending(change: PendingEdit): Timeline? = db.withTransaction {
+        val pid = change.shown.projectId
+        if (!liveProject(pid)) return@withTransaction null
+        val live = editableTimeline(pid) ?: return@withTransaction null
+        val next = change.apply(live) ?: return@withTransaction null
+        saveTimeline(next)
+        next
+    }
+
     internal suspend fun saveWorkEvent(
         shown: Timeline, original: TimelineEvent?, event: TimelineEvent?, pinTo: String?, links: EventLinks,
     ): Timeline? = db.withTransaction {

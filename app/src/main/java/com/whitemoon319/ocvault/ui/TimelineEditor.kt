@@ -1,6 +1,7 @@
 package com.whitemoon319.ocvault.ui
 import com.whitemoon319.ocvault.data.repo.VaultRepo
 import com.whitemoon319.ocvault.data.repo.EraChange
+import com.whitemoon319.ocvault.data.model.PendingEdit
 import com.whitemoon319.ocvault.data.model.EventLinks
 import com.whitemoon319.ocvault.data.model.CountryReigns
 import com.whitemoon319.ocvault.data.model.Relation
@@ -138,6 +139,16 @@ class TimelineEditor internal constructor(
                 true
             }
         }
+
+    internal fun editPending(change: PendingEdit, result: (Boolean) -> Unit) = scope.launch {
+        timelineWrites.withLock {
+            val current = _timeline.value
+            if (current != change.shown) return@withLock result(false)
+            val saved = repo.editPending(change)
+            if (_timeline.value === current) _timeline.value = saved ?: repo.loadTimeline(current.projectId)
+            result(saved != null)
+        }
+    }
 
     internal fun saveWorkEvent(
         shown: Timeline, original: TimelineEvent?, event: TimelineEvent?, pinTo: String?,
