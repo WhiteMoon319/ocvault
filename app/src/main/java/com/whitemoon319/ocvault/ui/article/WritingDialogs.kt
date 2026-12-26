@@ -9,6 +9,8 @@ import com.whitemoon319.ocvault.data.model.*
 /** Navigation-entry scope. Keep the original versions for stale checks without putting prose in the Bundle. */
 internal class WritingDialogs : ViewModel() {
     val pendingOc = mutableStateOf<String?>(null)
+    val sceneEdit = mutableStateOf<Pair<ChapterScene?, ChapterScene>?>(null)
+    val pendingEdit = mutableStateOf<Pair<Timeline, PendingEvent?>?>(null)
     val chapterOpen = mutableStateOf(false)
     val trashed = mutableStateOf(false)
     val saving = mutableStateOf(false)

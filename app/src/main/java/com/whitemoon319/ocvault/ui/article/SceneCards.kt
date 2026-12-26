@@ -14,6 +14,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -48,7 +49,8 @@ internal fun SceneCards(vm: VaultViewModel, a: Article, axis: Timeline, people: 
     val cards = a.scenes
     val labels = sceneLabels(axis)
     val names = people.ocOptions().toMap()
-    var edit by remember { mutableStateOf<ChapterScene?>(null) }
+    val dialogs = writingDialogs(a.id)
+    var edit by dialogs.sceneEdit
     val exit = { if (!saving) close() }
     OcDialog(onDismissRequest = exit, title = { Text(tr(R.string.scene_list)) }, text = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -75,7 +77,7 @@ internal fun SceneCards(vm: VaultViewModel, a: Article, axis: Timeline, people: 
                         .background(if (offset == 0f) androidx.compose.ui.graphics.Color.Transparent else MaterialTheme.colorScheme.primaryContainer)
                         .then(drag).padding(vertical = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Column(Modifier.fillMaxWidth().clickable(enabled = !saving) { edit = card }.padding(vertical = Spacing.sm)) {
+                            Column(Modifier.fillMaxWidth().clickable(enabled = !saving) { edit = card to card }.padding(vertical = Spacing.sm)) {
                                 Text("${i + 1}   ${card.title}", style = MaterialTheme.typography.titleMedium)
                                 val info = listOfNotNull(card.place.takeIf { it.isNotBlank() },
                                     card.viewpointId?.let { names[it] ?: tr(R.string.chapter_missing_cast) })
@@ -97,11 +99,13 @@ internal fun SceneCards(vm: VaultViewModel, a: Article, axis: Timeline, people: 
                 }
             }
         }
-    }, confirmButton = { TextButton(tr(R.string.scene_add), { edit = ChapterScene() }, enabled = !saving) },
+    }, confirmButton = { TextButton(tr(R.string.scene_add), { edit = null to ChapterScene() }, enabled = !saving) },
         dismissButton = { TextButton(tr(R.string.label_close), exit, enabled = !saving) })
-    edit?.let { seed ->
-        val adding = cards.none { it.id == seed.id }
-        SceneForm(vm, axis, seed, adding, people, labels, saving, { edit = null }) { next ->
+    edit?.let { (original, draft) ->
+        val adding = original == null
+        val seed = original ?: ChapterScene(id = draft.id)
+        val stale = if (adding) cards.any { it.id == draft.id } else cards.singleOrNull { it.id == draft.id } != original
+        SceneForm(vm, axis, seed, draft, { edit = original to it }, adding, people, labels, saving, stale, { edit = null }) { next ->
             val list = if (adding) cards + listOfNotNull(next) else cards.mapNotNull { if (it.id == seed.id) next else it }
             save(list) { edit = null }
         }
@@ -109,18 +113,19 @@ internal fun SceneCards(vm: VaultViewModel, a: Article, axis: Timeline, people: 
 }
 
 @Composable
-private fun SceneForm(vm: VaultViewModel, axis: Timeline, seed: ChapterScene, adding: Boolean, people: List<Oc>,
-    labels: Map<String, String>, saving: Boolean, close: () -> Unit, save: (ChapterScene?) -> Unit) {
-    var draft by remember(seed) { mutableStateOf(seed) }
-    var pick by remember { mutableStateOf<Int?>(null) }
+private fun SceneForm(vm: VaultViewModel, axis: Timeline, seed: ChapterScene, draft: ChapterScene, edit: (ChapterScene) -> Unit,
+    adding: Boolean, people: List<Oc>, labels: Map<String, String>, saving: Boolean, stale: Boolean,
+    close: () -> Unit, save: (ChapterScene?) -> Unit) {
+    var pick by rememberSaveable(seed.id) { mutableStateOf<Int?>(null) }
     val exit = guardedExit(draft != seed, saving, close = close)
     val options = people.ocOptions()
     OcDialog(onDismissRequest = exit, title = { Text(tr(if (adding) R.string.scene_add else R.string.scene_list)) }, text = {
         Column(Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            TextField(draft.title, { draft = draft.copy(title = it) }, Modifier.fillMaxWidth(),
+            if (stale) ReignHint(tr(R.string.work_changed), true)
+            TextField(draft.title, { edit(draft.copy(title = it)) }, Modifier.fillMaxWidth(),
                 label = tr(R.string.scene_name), singleLine = true, enabled = !saving)
-            TextField(draft.place, { draft = draft.copy(place = it) }, Modifier.fillMaxWidth(),
+            TextField(draft.place, { edit(draft.copy(place = it)) }, Modifier.fillMaxWidth(),
                 label = tr(R.string.scene_place), singleLine = true, enabled = !saving)
             val pov = draft.viewpointId?.let { options.toMap()[it] ?: tr(R.string.chapter_missing_cast) }
             ReignLink(tr(R.string.scene_pov) + " · " + (pov ?: tr(R.string.work_not_set))) { if (!saving) pick = R.string.scene_pov }
@@ -129,21 +134,21 @@ private fun SceneForm(vm: VaultViewModel, axis: Timeline, seed: ChapterScene, ad
             ReignLink(tr(R.string.plan_pending)) { if (!saving) pick = R.string.plan_pending }
             ReignLink(tr(R.string.scene_quote)) { if (!saving) pick = R.string.scene_quote }
             draft.quote?.let { SceneQuote(vm, axis.projectId, it) }
-            TextField(draft.note, { draft = draft.copy(note = it) }, Modifier.fillMaxWidth(),
+            TextField(draft.note, { edit(draft.copy(note = it)) }, Modifier.fillMaxWidth(),
                 label = tr(R.string.scene_note), minLines = 2, maxLines = 6, enabled = !saving)
-            if (!adding) TextButton(tr(R.string.tl_delete), { pick = R.string.scene_delete }, enabled = !saving)
+            if (!adding && !stale) TextButton(tr(R.string.tl_delete), { pick = R.string.scene_delete }, enabled = !saving)
         }
     }, confirmButton = { TextButton(tr(R.string.tl_save), { save(draft.copy(title = draft.title.trim())) },
-        enabled = !saving && draft.title.isNotBlank()) }, dismissButton = { TextButton(tr(R.string.cancel), exit, enabled = !saving) })
+        enabled = !saving && !stale && draft.title.isNotBlank()) }, dismissButton = { TextButton(tr(R.string.cancel), exit, enabled = !saving) })
     val dismiss = { pick = null }
     when (pick) {
         R.string.scene_pov -> WorkPicker(R.string.scene_pov, options, dismiss, R.string.plan_clear,
-            { draft = draft.copy(viewpointId = null); dismiss() }) { draft = draft.copy(viewpointId = it); dismiss() }
+            { edit(draft.copy(viewpointId = null)); dismiss() }) { edit(draft.copy(viewpointId = it)); dismiss() }
         R.string.plan_pick -> WorkPicker(R.string.plan_pick, labels.toList(), dismiss, R.string.plan_clear,
-            { draft = draft.copy(eventId = null); dismiss() }) { draft = draft.copy(eventId = it); dismiss() }
-        R.string.plan_pending -> PendingDesk(vm, axis, dismiss) { draft = draft.copy(eventId = it); dismiss() }
-        R.string.scene_quote -> SceneQuotePicker(vm, axis.projectId, dismiss) { draft = draft.copy(quote = it); dismiss() }
-        R.string.scene_delete -> OcDialog(onDismissRequest = dismiss, text = { Text(tr(R.string.scene_delete)) },
+            { edit(draft.copy(eventId = null)); dismiss() }) { edit(draft.copy(eventId = it)); dismiss() }
+        R.string.plan_pending -> PendingDesk(vm, axis, dismiss) { edit(draft.copy(eventId = it)); dismiss() }
+        R.string.scene_quote -> SceneQuotePicker(vm, axis.projectId, dismiss) { edit(draft.copy(quote = it)); dismiss() }
+        R.string.scene_delete -> if (!stale) OcDialog(onDismissRequest = dismiss, text = { Text(tr(R.string.scene_delete)) },
             confirmButton = { TextButton(tr(R.string.tl_delete), { dismiss(); save(null) }) },
             dismissButton = { TextButton(tr(R.string.cancel), dismiss) })
     }

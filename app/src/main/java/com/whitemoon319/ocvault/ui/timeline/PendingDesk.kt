@@ -16,6 +16,7 @@ import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.article.*
 import com.whitemoon319.ocvault.ui.design.*
 import com.whitemoon319.ocvault.ui.roleplay.guardedExit
+import com.whitemoon319.ocvault.ui.roleplay.formValue
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.theme.Spacing
 
@@ -33,7 +34,7 @@ internal fun PendingDesk(vm: VaultViewModel, axis: Timeline, close: () -> Unit, 
     val articles by vm.articles.collectAsStateWithLifecycle()
     val labels = axis.eventOptions().toMap()
     val drafts = axis.pendingEvents.map { it.id to it.title }.distinctLabels().toMap()
-    var editing by remember(axis.projectId) { mutableStateOf<Pair<Timeline, PendingEvent?>?>(null) }
+    var editing by writingDialogs(axis.projectId).pendingEdit
     val links = remember(articles, axis.projectId) {
         articles.filter { it.projectId == axis.projectId }.flatMap { a ->
             a.scenes.mapNotNull { it.eventId }.distinct().map { it to a }
@@ -76,9 +77,9 @@ private fun OrderLabels(bounds: EventOrder, labels: Map<String, String>) {
 @Composable
 private fun PendingForm(vm: VaultViewModel, shown: Timeline, old: PendingEvent?, links: List<Article>,
     close: () -> Unit, done: (String?) -> Unit) {
-    val seed = remember { old ?: PendingEvent() }
-    var draft by remember { mutableStateOf(seed) }
-    var date by remember { mutableStateOf<Stamp?>(null) }
+    val seed by formValue { old ?: PendingEvent() }
+    var draft by formValue { seed }
+    var date by formValue<Stamp?> { null }
     var picking by remember { mutableStateOf<Int?>(null) }
     var confirm by remember { mutableStateOf<Boolean?>(null) }
     var saving by remember { mutableStateOf(false) }

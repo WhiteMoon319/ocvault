@@ -51,6 +51,7 @@ import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import com.whitemoon319.ocvault.ui.design.TextButton
 import com.whitemoon319.ocvault.ui.design.OcTopAppBar
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -119,7 +120,7 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
     val dialogs = com.whitemoon319.ocvault.ui.article.writingDialogs(timeline.projectId)
     var editing by dialogs.event
     val failed = com.whitemoon319.ocvault.ui.article.saveFailure()
-    var pendingDesk by remember(timeline.projectId) { mutableStateOf(false) }
+    var pendingDesk by rememberSaveable(timeline.projectId) { mutableStateOf(false) }
     if (pendingDesk) PendingDesk(vm, timeline, { pendingDesk = false })
     var showEras by remember(timeline.projectId) { mutableStateOf(false) }
     var chooseCountries by remember(timeline.projectId) { mutableStateOf(false) }

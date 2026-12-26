@@ -145,7 +145,8 @@ class TimelineEditor internal constructor(
             val current = _timeline.value
             if (current != change.shown) return@withLock result(false)
             val saved = repo.editPending(change)
-            if (_timeline.value === current) _timeline.value = saved ?: repo.loadTimeline(current.projectId)
+            val latest = saved ?: repo.loadTimeline(current.projectId)
+            if (_timeline.value === current) _timeline.value = latest
             result(saved != null)
         }
     }
