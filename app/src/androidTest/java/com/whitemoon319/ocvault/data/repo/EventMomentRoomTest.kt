@@ -59,6 +59,66 @@ class EventMomentRoomTest {
         }
     }
 
+    @Test fun sourceEditsSurviveReopenAndRejectStaleBaselines() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val file = "event-edits-${newId()}.db"
+        fun open() = Room.databaseBuilder(context, AppDb::class.java, file).build()
+        var db = open()
+        var repo = VaultRepo(db, "author")
+        fun reopen() {
+            db.close()
+            db = open()
+            repo = VaultRepo(db, "author")
+        }
+        try {
+            val project = Project(name = "海州")
+            val pid = project.id
+            val oc = Oc(projectId = pid, name = "甲", role = "配角")
+            val world = WorldEntry(projectId = pid, title = "海州", content = "闭港")
+            val day = Stamp(Timeline.DEFAULT_ERA_ID, 630, 8, 10)
+            fun row(id: String, role: String, body: String) = TimelineEvent(id, day, overrides = mapOf(
+                oc.id to mapOf("role" to role), world.id to mapOf("content" to body)))
+            val meet = row("z", "主角", "开港")
+            val letter = row("a", "配角", "闭港")
+            val axis = Timeline(pid, events = listOf(letter, meet),
+                dayOrders = listOf(DayOrder(day, listOf(listOf(meet.id), listOf(letter.id)))))
+            repo.saveProject(project)
+            repo.saveOc(oc)
+            repo.saveWorld(world)
+            repo.saveTimeline(axis)
+            val form = EventEdit.open(axis, oc.id, day, letter.id)!!
+            val next = form.edit(oc, form.project(oc).copy(subtitle = "在任"))!!
+            assertTrue(repo.saveOcMoment(oc, axis, next))
+            assertFalse(repo.saveOcMoment(oc, axis, form.clear()!!))
+            reopen()
+            assertEquals(next, repo.loadTimeline(pid))
+            val place = EventEdit.open(next, world.id, day, letter.id)!!
+            val edited = place.edit(world, place.project(world).copy(category = "港城"))!!
+            assertTrue(repo.saveWorldMoment(world, next, edited))
+            reopen()
+            val saved = repo.loadTimeline(pid)
+            assertEquals(edited, saved)
+            assertEquals(meet, saved.events.last())
+            assertEquals(mapOf("role" to "配角", "subtitle" to "在任"), saved.events.first().overrides[oc.id])
+            assertEquals(mapOf("content" to "闭港", "category" to "港城"), saved.events.first().overrides[world.id])
+            val clear = EventEdit.open(saved, world.id, day, meet.id)!!.clear()!!
+            assertTrue(repo.saveWorldMoment(world, saved, clear))
+            reopen()
+            assertEquals(clear, repo.loadTimeline(pid))
+            assertEquals(saved.events.first(), clear.events.first())
+            assertEquals(meet.overrides - world.id, clear.events.last().overrides)
+            assertEquals(axis.dayOrders, clear.dayOrders)
+            repo.saveOc(oc.copy(role = "反派"))
+            repo.saveWorld(world.copy(content = "限航"))
+            assertFalse(repo.saveOcMoment(oc, clear, EventEdit.open(clear, oc.id, day, meet.id)!!.clear()!!))
+            assertFalse(repo.saveWorldMoment(world, clear, EventEdit.open(clear, world.id, day, letter.id)!!.clear()!!))
+            assertEquals(clear, repo.loadTimeline(pid))
+        } finally {
+            db.close()
+            context.deleteDatabase(file)
+        }
+    }
+
     @Test fun reopenAfterSavingReorderingAndRemovingProtectsBothKindsOfChat() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val file = "day-order-${newId()}.db"
@@ -116,7 +176,9 @@ class EventMomentRoomTest {
             val flip = DayOrderChange(saved, day, groups.reversed())
             db.conflicts().insert(com.whitemoon319.ocvault.data.db.ConflictEntity(
                 "conflict-axis", tid, Kind.Timeline.wire, "{}", "{}", 1, 2L, 3L))
-            assertNull(repo.saveDayOrder(flip))
+            var conflict = false
+            assertNull(repo.saveDayOrder(flip) { conflict = true })
+            assertTrue(conflict)
             db.conflicts().markResolved("conflict-axis")
             val reversed = requireNotNull(repo.saveDayOrder(flip))
             assertNull(repo.saveDayOrder(DayOrderChange(saved, day, null)))
@@ -129,6 +191,9 @@ class EventMomentRoomTest {
                 val group = requireNotNull(repo.groups.read(pid, room.id))
                 assertEquals(session, solo.session)
                 assertEquals(room, group.room)
+                assertNull(repo.groups.append(group, GroupAction.Author, room.authorOc, "不可写入旧群聊"))
+                assertNull(repo.groups.append(group, GroupAction.Speech, a.id))
+                assertEquals(group, repo.groups.read(pid, room.id))
                 assertNull(repo.roleplay.begin(solo, "重试"))
                 assertEquals(setOf(a.id, b.id), repo.groups.checkSpeakers(group, listOf(a.id, b.id)))
                 assertFalse(repo.roleplay.create(session.copy(id = newId()), cast))
