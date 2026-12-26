@@ -237,7 +237,7 @@ internal fun WorkConnections(
         val tables by vm.countryReigns.collectAsStateWithLifecycle()
         val relations by vm.relations.collectAsStateWithLifecycle()
         TimelineEditDialog(initial, timeline.eras, people, timeline.events, worlds.filter { it.projectId == timeline.projectId },
-            tables = tables, relations = relations.filter { it.projectId == timeline.projectId },
+            pendingEvents = timeline.pendingEvents, tables = tables, relations = relations.filter { it.projectId == timeline.projectId },
             onDismiss = { if (!dialogs.saving.value) eventDraft = null }, onSave = { event ->
                 if (!dialogs.saving.value) {
                     dialogs.saving.value = true

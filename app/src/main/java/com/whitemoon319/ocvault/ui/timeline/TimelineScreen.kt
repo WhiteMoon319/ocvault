@@ -314,7 +314,7 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
             }
         }
         TimelineEditDialog(
-            tables = tables, relations = relations.filter { it.projectId == timeline.projectId },
+            pendingEvents = timeline.pendingEvents, tables = tables, relations = relations.filter { it.projectId == timeline.projectId },
             initial = ev,
             eras = timeline.eras,
             ocs = ocs,

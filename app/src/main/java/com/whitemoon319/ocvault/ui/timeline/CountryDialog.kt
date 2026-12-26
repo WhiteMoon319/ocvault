@@ -83,7 +83,7 @@ internal fun CountryDialog(vm: VaultViewModel, country: WorldEntry, dismiss: () 
                 saving = false
                 if (ok) event = null else failed()
             }
-        }, null, saving, tables, relations.filter { it.projectId == pid })
+        }, null, saving, tables, relations.filter { it.projectId == pid }, axis.pendingEvents)
     } else if (chronicle) {
         ReignDialog(country.title + " · " + tr(R.string.reign_chronicle), { chronicle = false }) {
             val dates = buildList<Pair<Stamp, String>> {

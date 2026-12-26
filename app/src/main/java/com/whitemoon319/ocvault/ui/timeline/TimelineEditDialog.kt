@@ -39,6 +39,8 @@ import com.whitemoon319.ocvault.data.model.EventOrder
 import com.whitemoon319.ocvault.data.model.SceneIndex
 import com.whitemoon319.ocvault.data.model.Timeline
 import com.whitemoon319.ocvault.ui.article.eventOptions
+import com.whitemoon319.ocvault.data.model.PendingEvent
+import com.whitemoon319.ocvault.data.model.invalidatedOrders
 import com.whitemoon319.ocvault.data.model.invalidatedBonds
 import com.whitemoon319.ocvault.data.model.Relation
 import androidx.compose.runtime.setValue
@@ -89,6 +91,7 @@ internal fun TimelineEditDialog(
     saving: Boolean = false,
     tables: List<CountryReigns> = emptyList(),
     relations: List<Relation> = emptyList(),
+    pendingEvents: List<PendingEvent> = emptyList(),
 ) = OpaqueTheme {
     var eraId by rememberSaveable(initial.id) {
         mutableStateOf(initial.stamp.eraId.ifBlank { eras.firstOrNull()?.id.orEmpty() })
@@ -126,10 +129,10 @@ internal fun TimelineEditDialog(
 
     var duration by androidx.compose.runtime.key(initial.id) { formValue { initial.duration } }
     var bounds by androidx.compose.runtime.key(initial.id) { formValue { initial.orderBounds } }
-    val orderIndex = remember(eras, events, initial.id, initial.orderBounds) {
-        if (initial.orderBounds == null) null else SceneIndex(Timeline(eras = eras, events = events.filterNot { it.id == initial.id }))
-    }
-    val orderIssue = bounds?.let { orderIndex?.problem(it, stamp) }
+    val axis = remember(eras, events, pendingEvents) { Timeline(eras = eras, events = events, pendingEvents = pendingEvents) }
+    val orderIndex = remember(axis, initial.id) { SceneIndex(axis.copy(events = events.filterNot { it.id == initial.id })) }
+    val orderIssue = bounds?.let { orderIndex.problem(it, stamp) }
+    val affected = remember(axis, initial.id, stamp) { axis.invalidatedOrders(initial.id, stamp) }
     val durations = remember(eras, events) { DurationIndex(eras, events) }
     val period = durations.period(initial.copy(stamp = stamp, duration = duration))
     val invalidated = remember(initial.id, stamp, durations) {
@@ -210,11 +213,16 @@ internal fun TimelineEditDialog(
                     )
                 }
 
-                if (orderIndex != null) {
-                    OrderFields(bounds ?: EventOrder(), orderIndex.axis.eventOptions().filter { orderIndex.event(it.first) != null }, !saving) {
+                val options = orderIndex.axis.eventOptions().filter { orderIndex.event(it.first) != null }
+                if (options.isNotEmpty() || bounds != null) {
+                    OrderFields(bounds ?: EventOrder(), options, !saving) {
                         bounds = it.takeUnless { order -> order == EventOrder() }
                     }
                     if (orderIssue != null) ReignHint(orderWarning(orderIssue), true)
+                }
+                if (affected.isNotEmpty()) {
+                    ReignHint(tr(R.string.order_dependency), true)
+                    affected.forEach { ReignHint(it, true) }
                 }
                 DurationControls(initial, eras, events, duration, period) { duration = it }
                 EventDependents(initial.id, refs, ocs, bondIssues)
@@ -326,7 +334,7 @@ TextField(
         },
         confirmButton = {
             TextButton(tr(R.string.tl_save), enabled = !saving && invalidated == null && bondIssues.isEmpty() &&
-                orderIssue == null && period?.issue == null && validStampInput(year, month, day, eras, eraId), onClick = {
+                affected.isEmpty() && orderIssue == null && period?.issue == null && validStampInput(year, month, day, eras, eraId), onClick = {
                 /* 自由行落到 `_free` 这个保留 key 下，和真实条目 id 不会撞（id 是 uuid） */
                 val merged = overrides
                     .filterValues { it.isNotEmpty() }

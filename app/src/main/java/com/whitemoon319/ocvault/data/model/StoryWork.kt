@@ -165,6 +165,7 @@ internal fun Timeline.replaceWorkEvent(original: TimelineEvent?, next: TimelineE
     val previous = DurationIndex(this)
     if (next.duration != null && previous.period(next)?.issue != null) return null
     if (original != null && original.stamp != next.stamp) {
+        if (invalidatedOrders(next.id, next.stamp).isNotEmpty()) return null
         val proposed = DurationIndex(eras, events.map { if (it.id == next.id) next else it })
         if (events.any { it.duration?.endEventId == next.id && previous.period(it)?.issue == null &&
                 proposed.period(it)?.issue != null }) return null

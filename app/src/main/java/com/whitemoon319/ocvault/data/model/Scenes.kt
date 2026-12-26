@@ -48,6 +48,21 @@ internal class SceneIndex(val axis: Timeline) {
     }
 }
 
+/** Reject newly broken constraints only. Existing damaged links must remain repairable. */
+internal fun Timeline.invalidatedOrders(id: String, stamp: Stamp): List<String> {
+    val original = events.singleOrNull { it.id == id } ?: return emptyList()
+    if (stamp == original.stamp) return emptyList()
+    val before = SceneIndex(this)
+    val after = SceneIndex(copy(events = events.map { if (it.id == id) it.copy(stamp = stamp) else it }))
+    fun broken(bounds: EventOrder, at: Stamp?) = (bounds.afterId == id || bounds.beforeId == id) &&
+        before.problem(bounds, at) == null && after.problem(bounds, at) != null
+    return buildList {
+        for (e in events) if (e.id != id && e.orderBounds?.let { broken(it, e.stamp) } == true)
+            add(e.title + " · #" + e.id.take(8))
+        for (e in pendingEvents) if (broken(e.order, null)) add(e.title + " · #" + e.id.take(8))
+    }
+}
+
 /** Save, remove or date one draft against the original preview. Promotion is a single timeline write. */
 internal data class PendingEdit(
     val shown: Timeline, val original: PendingEvent?, val next: PendingEvent?, val date: Stamp? = null,
