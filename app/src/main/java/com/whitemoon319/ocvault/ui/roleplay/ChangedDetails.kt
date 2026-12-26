@@ -19,7 +19,7 @@ internal fun observeChanges(vm: VaultViewModel, session: RoleplaySession): Snaps
     val compare = remember {
         vm.characters.observe(session.projectId, session.ocId).map { read ->
             if (read == ArchiveRead.Loading) null
-            else session.compareWith((read as? ArchiveRead.Ready)?.archive?.casting(session.anchor, session.rootId))
+            else session.review((read as? ArchiveRead.Ready)?.archive)
         }.flowOn(Dispatchers.Default)
     }
     compare.collectAsStateWithLifecycle(initialValue = null).value
@@ -31,7 +31,8 @@ internal fun ChangedDetails(session: RoleplaySession, diff: SnapshotChanges, sta
     Hint(tr(R.string.rp_vis_frozen))
     val current = diff.current
     if (current == null) {
-        Hint(tr(R.string.rp_diff_missing))
+        Hint(tr(if (diff.boundaryChanged) R.string.point_chat_changed else R.string.point_permissions))
+        OcTextButtonEx(tr(if (diff.boundaryChanged) R.string.point_reselect else R.string.point_regrant), start)
         return
     }
     Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {

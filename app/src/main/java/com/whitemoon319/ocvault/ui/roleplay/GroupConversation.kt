@@ -51,7 +51,9 @@ internal fun GroupConversation(vm: VaultViewModel, chat: GroupThread, axis: Time
     var stars by remember { mutableStateOf(false) }
     var manage by rememberSaveable { mutableStateOf(false) }
     var export by remember { mutableStateOf(false) }
-    var preview by remember(chat, config, account) { mutableStateOf(false) }
+    val moved = remember(room, axis) { room.moved(axis) }
+    val invalid = room.anchor.eventId != null && moved
+    var preview by remember(chat, config, account, invalid) { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var review by remember(chat) { mutableStateOf(false) }
     var interrupt by remember(chat) { mutableStateOf<GroupLine?>(null) }
@@ -65,6 +67,7 @@ internal fun GroupConversation(vm: VaultViewModel, chat: GroupThread, axis: Time
     val byId = remember(chat.lines) { chat.lines.associateBy { it.id } }
     val recovered = remember(chat.lines) { chat.lines.mapNotNull { it.recoveredFrom }.toSet() }
     val editable = !busy && !saving && !chat.blocked
+    val canSend = editable && !invalid && chat.ready
     fun commit(action: suspend () -> Boolean) {
         if (saving) return
         saving = true
@@ -76,10 +79,11 @@ internal fun GroupConversation(vm: VaultViewModel, chat: GroupThread, axis: Time
     LaunchedEffect(visible.size, speaker, stars) { if (visible.isNotEmpty()) list.scrollToItem(visible.lastIndex) }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Spacing.tight)) {
         Hint(frozenMoment(room.era, room.anchor, group = true))
-        if (remember(room, axis) { room.moved(axis) })
+        if (moved)
             Hint(tr(if (room.anchor.eventId == null) R.string.gp_moved else R.string.point_chat_changed))
         if (chat.blocked || chat.incomplete || failed) Hint(tr(R.string.gp_changed))
         Actions {
+            if (invalid) TextButton(tr(R.string.gp_recast), recast, enabled = !busy && !saving)
             TextButton(tr(R.string.gp_manage), { manage = true })
             TextButton(tr(R.string.gp_more), { menu = true })
             if (selected.isNotEmpty()) TextButton(tr(R.string.gp_excerpt, selected.size), { export = true },
@@ -130,7 +134,7 @@ internal fun GroupConversation(vm: VaultViewModel, chat: GroupThread, axis: Time
                                 }, enabled = editable)
                             } else if (line.id !in recovered && line.speaker in chat.speakers) TextButton(tr(R.string.gp_only, name), {
                                 order = listOfNotNull(line.speaker); reply = line.replyTo?.takeUnless { it in chat.excluded }; preview = true
-                            }, enabled = editable && chat.ready)
+                            }, enabled = canSend)
                         }
                     }
                 }
@@ -149,7 +153,7 @@ internal fun GroupConversation(vm: VaultViewModel, chat: GroupThread, axis: Time
             }
             TextField(input, { drafts.edit(room.id, it.take(RoleplayPrompt.MAX_INPUT)) }, Modifier.fillMaxWidth().heightIn(max = 130.dp),
                 label = tr(R.string.gp_input, room.author))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.tight)) {
+            if (!invalid) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Spacing.tight)) {
                 for (m in room.members.filter { it.ocId in chat.speakers }) {
                     val ix = order.indexOf(m.ocId)
                     GroupChoice(ix >= 0, if (ix < 0) room.displayName(m.ocId) else "${ix + 1} · ${room.displayName(m.ocId)}") {
@@ -166,8 +170,8 @@ internal fun GroupConversation(vm: VaultViewModel, chat: GroupThread, axis: Time
                         if (saved) { drafts.accepted(room.id, body); if (reply == ref) reply = null }
                         saved
                     }
-                }, enabled = editable && input.isNotBlank())
-                TextButton(tr(R.string.gp_round, order.size), { preview = true }, enabled = editable && order.isNotEmpty() && input.isBlank())
+                }, enabled = canSend && input.isNotBlank())
+                TextButton(tr(R.string.gp_round, order.size), { preview = true }, enabled = canSend && order.isNotEmpty() && input.isBlank())
             }
         }
     }
@@ -193,7 +197,7 @@ internal fun GroupConversation(vm: VaultViewModel, chat: GroupThread, axis: Time
         review = false
         commit { vm.groups.update(chat, room.copy(reviewed = chat.disputed)) }
     }
-    if (preview) {
+    if (preview && !invalid) com.whitemoon319.ocvault.ui.theme.OpaqueTheme {
         var checked by remember(chat, order) { mutableStateOf(false) }
         val revoked by produceState<Set<String>?>(null, chat, order) {
             value = runCatching { vm.groups.checkSpeakers(chat, order) }.getOrNull()
@@ -224,7 +228,7 @@ internal fun GroupConversation(vm: VaultViewModel, chat: GroupThread, axis: Time
                 failed = !vm.groupController.start(chat, order, reply, config, account)
                 if (!failed) { order = emptyList(); reply = null }
                 preview = false
-            }, enabled = editable && chat.ready && provider != null && checked && revoked?.isEmpty() == true && requests.isNotEmpty() && requests.all { it != null }) },
+            }, enabled = canSend && provider != null && checked && revoked?.isEmpty() == true && requests.isNotEmpty() && requests.all { it != null }) },
             dismissButton = { TextButton(tr(R.string.tl_cancel), { preview = false }) })
     }
     if (manage) GroupManage(vm, chat, editable, { manage = false }, back)

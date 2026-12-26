@@ -129,7 +129,11 @@ private fun CharacterContent(
     val dateEvents = remember(index, at) { at?.let(index::sameDay).orEmpty() }
     val exact = anchor?.eventId != null
     val between = remember(anchor, index) { anchor?.eventId?.let { index.boundary(anchor.stamp, it, before)?.between } == true }
-    if (chooseEvent) MomentPicker(timeline, anchor, { chooseEvent = false }) {
+    val disputes = remember(index, anchor, archive.subject.id) {
+        if (anchor == null) emptyMap() else index.disputes(archive.subject.id, SliceClock(timeline, anchor)::includes)
+    }
+    val tables by vm.countryReigns.collectAsStateWithLifecycle()
+    if (chooseEvent) MomentPicker(timeline, anchor, { chooseEvent = false }, tables, archive.worldData) {
         encoded = encodeStamp(it.stamp)
         event = it.eventId
         before = it.before
@@ -142,7 +146,6 @@ private fun CharacterContent(
     } }
     var comparing by rememberSaveable { mutableStateOf(false) }
     if (comparing) {
-        val tables by vm.countryReigns.collectAsStateWithLifecycle()
         CompareMoments(archive, tables, anchor, { comparing = false }) { note ->
             comparing = false
             panel = Panel.Knowledge
@@ -243,6 +246,23 @@ private fun CharacterContent(
                 }
             }
         }
+        if (!allNotes && disputes.isNotEmpty()) item("disputes") {
+            Column {
+                Hint(tr(if ("name" in disputes) R.string.point_name_dispute else R.string.point_dispute))
+                for ((slot, entries) in disputes) {
+                    val field = when (slot) {
+                        "name" -> tr(R.string.ed_name)
+                        "role" -> tr(R.string.point_role)
+                        "subtitle" -> tr(R.string.ed_subtitle)
+                        else -> slice?.fields?.firstOrNull { "f:" + it.id == slot }?.name ?: slot.removePrefix("f:")
+                    }
+                    Text(field + " · " + entries.joinToString { it.pointLabel() })
+                    entries.firstOrNull()?.let { first ->
+                        TextButton(tr(R.string.point_test) + " · " + stampText(timeline.eras, first.stamp), { tryDay = first.id })
+                    }
+                }
+            }
+        }
         if (allNotes && archive.incomplete) item { Text(tr(R.string.slice_partial), color = MaterialTheme.colorScheme.error) }
         if (!allNotes) when (result) {
             null -> item { Hint(tr(R.string.slice_loading)) }
@@ -264,7 +284,7 @@ private fun CharacterContent(
                     { visibility = author == null }, enabled = anchor != null && slice != null)
             }
             if (author != null) visibilityRows(archive, author, visibilityState)
-            else sessions(history, anchor, slice != null && (!exact || !archive.incomplete), busyId, { anchor?.let(onSetup) }, onChat,
+            else sessions(history, anchor, slice != null && "name" !in disputes && (!exact || !archive.incomplete), busyId, { anchor?.let(onSetup) }, onChat,
                 { editing = SessionEdit(it) }, { removing = it })
         } else if (panel == Panel.Knowledge) {
             knowledge(archive, at, slice?.known, allNotes, { managing = !allNotes }) { note ->

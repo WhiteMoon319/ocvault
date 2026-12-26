@@ -1,5 +1,7 @@
 package com.whitemoon319.ocvault.ui.timeline
 
+import com.whitemoon319.ocvault.data.roleplay.actorLabels
+
 import androidx.compose.foundation.background
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.repo.EraChange
@@ -253,7 +255,7 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
                 ),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
-                items(unresolved) { day ->
+                items(unresolved, key = { "lost:" + com.whitemoon319.ocvault.ui.roleplay.encodeStamp(it) }) { day ->
                     Column {
                         ReignHint(tr(R.string.point_unresolved) + " · " + stampText(timeline.eras, day), true)
                         TextButton(tr(R.string.point_remove), {
@@ -469,13 +471,7 @@ private fun EventCard(
              */
             if (event.actorIds.isNotEmpty() || event.action.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
-                val who = event.actorIds.mapNotNull { id ->
-                    val oc = ocById[id] ?: return@mapNotNull null
-                    if (oc.name.isBlank()) return@mapNotNull null
-                    /* 有生日就带上年龄：一块读「他做了什么、当时多大」最省事 */
-                    val age = TimelineMath.ageAt(eras, oc.birth, oc.death, event.stamp)
-                    if (age == null) oc.name else "${oc.name}（$age）"
-                }
+                val who = remember(index, event, ocById, events) { index.actorLabels(event, ocById, events) }
                 Text(
                     buildString {
                         if (who.isNotEmpty()) append(who.joinToString("、"))

@@ -1,5 +1,7 @@
 package com.whitemoon319.ocvault.ui.timeline
 
+import com.whitemoon319.ocvault.data.roleplay.actorLabels
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -104,7 +106,7 @@ internal fun rememberReignDisplay(vm: VaultViewModel, axis: Timeline, worlds: Li
 }
 
 @Composable
-internal fun EventReigns(display: ReignDisplay, stamp: Stamp) {
+internal fun EventReigns(display: ReignDisplay, stamp: Stamp, readOnly: Boolean = false) {
     if (display.countries.isEmpty()) return
     val hits = display.countries.mapNotNull { (world, index) ->
         index.lookup(stamp).takeIf { it.isNotEmpty() }?.let { world to it }
@@ -117,7 +119,7 @@ internal fun EventReigns(display: ReignDisplay, stamp: Stamp) {
         }
         val suffix = if (matches.all { it.certain }) "" else " · " + tr(R.string.reign_pending)
         val label = world.title.ifBlank { tr(R.string.ed_untitled) } + " · " + names.joinToString(" " + tr(R.string.reign_or) + " ") + suffix
-        ReignLink(label) { display.open(world.id) }
+        if (readOnly) ReignHint(label) else ReignLink(label) { display.open(world.id) }
     }
     if (!expanded && hits.size > 2) ReignLink(tr(R.string.reign_more, hits.size - 2)) { expanded = true }
 }
@@ -178,10 +180,8 @@ internal fun EventDetails(axis: Timeline, people: List<Oc>, id: String, edit: ((
         if (event == null) ReignHint(tr(R.string.red_span_stale_hint), true) else {
             ReignHint(stampText(axis.eras, event.stamp))
             val actors = remember(people, axis, event) {
-                val cast = people.filter { it.projectId == axis.projectId && it.id in event.actorIds }
-                val point = SliceAnchor(event.stamp, eventId = event.id.takeIf { DayIndex(axis).groups(event.stamp) != null })
-                val clock = SliceClock(axis, point)
-                TimelineMath.castThrough(cast, axis.chronological().filter { clock.includes(it.stamp, it.id) }).joinToString { it.name }
+                val days = DayIndex(axis)
+                days.actorLabels(event, people.associateBy { it.id }, days.sorted()).joinToString("、")
             }
             if (actors.isNotBlank()) Text(actors)
             if (event.action.isNotBlank()) Text(event.action)

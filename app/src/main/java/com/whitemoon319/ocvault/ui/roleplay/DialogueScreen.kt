@@ -78,12 +78,19 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
                 if (running != null && (running.sessionId != id || running.summarizing)) {
                     BackgroundGeneration(running, controller, Modifier.padding(horizontal = Spacing.listHorizontal))
                 }
-                if (changes?.changed == true) {
+                if (changes?.changed == true && (chat.session.anchor.eventId == null || changes.current?.accepts(chat.session) == true)) {
                     OcTextButtonEx(tr(if (changes.current != null) R.string.rp_diff else R.string.rp_diff_missing),
                         { details = true }, Modifier.fillMaxWidth())
                 }
                 val canPlay = chat.session.anchor.eventId == null || changes?.current?.accepts(chat.session) == true
-                if (!canPlay && changes != null) Hint(tr(R.string.point_chat_changed))
+                if (!canPlay && changes != null) {
+                    Hint(tr(if (changes.boundaryChanged) R.string.point_chat_changed else R.string.point_permissions))
+                    Actions {
+                        OcTextButtonEx(tr(if (changes.boundaryChanged) R.string.point_reselect else R.string.point_regrant),
+                            onRecast, enabled = running == null && !chat.readOnly)
+                        TextButton(tr(R.string.rp_details), { details = true })
+                    }
+                }
                 Conversation(chat, active, config, account?.userId, vm.dialogueDrafts, controller, Modifier.weight(1f), onStop = { running?.let(controller::stop) },
                     onPin = { excerpt = it }, reviewing = reviewing, onReview = { reviewing = it },
                     useTools = useTools, setTools = { toolsChoice = it }, store = vm.roleplay,
@@ -197,8 +204,8 @@ private fun Conversation(
     var rejected by remember(input) { mutableStateOf(false) }
     DisposableEffect(session.id) { onDispose { drafts.flush(session.id) } }
     // Provider changes, restarts and new snapshots require explicit confirmation again.
-    var confirmed by remember(session, config, account, useTools, useLookup) { mutableStateOf(false) }
-    var confirming by remember(session, config, account, chat.turns) { mutableStateOf(false) }
+    var confirmed by remember(session, config, account, useTools, useLookup, canPlay) { mutableStateOf(false) }
+    var confirming by remember(session, config, account, chat.turns, canPlay) { mutableStateOf(false) }
     val inserting = mine?.busy == true && mine.turnId == null
     fun submit() {
         if (canPlay && input.isNotBlank() && !chat.blocked && provider != null && !busy && onSend(input.trim())) {
@@ -242,7 +249,7 @@ private fun Conversation(
             }
         }
     }
-    if (confirming && provider != null) OcDialog(
+    if (confirming && canPlay && provider != null) OcDialog(
         onDismissRequest = { confirming = false }, title = { Text(tr(R.string.rp_confirm)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {

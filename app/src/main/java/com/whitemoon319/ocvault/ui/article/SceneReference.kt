@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -35,11 +36,18 @@ internal fun SceneReference(vm: VaultViewModel, axis: Timeline, scene: ChapterSc
     val worlds by vm.worlds.collectAsStateWithLifecycle()
     val tables by vm.countryReigns.collectAsStateWithLifecycle()
     val pid = axis.projectId
-    var before by remember(pid, scene.id, scene.eventId) { mutableStateOf(false) }
-    var trial by remember(pid, scene.id, scene.eventId) { mutableStateOf(false) }
+    var before by rememberSaveable(pid, scene.id, scene.eventId) { mutableStateOf(false) }
+    var trial by rememberSaveable(pid, scene.id, scene.eventId) { mutableStateOf(false) }
     val reading = remember(axis, scene, linked, people, relations, before) {
         SceneIndex(axis).reading(scene, linked, people, relations, before)
     }
+    val boundary = remember(axis, reading?.anchor) {
+        reading?.anchor?.copy(before = false)?.let {
+            it.stamp.toString() + "/" + SliceClock(axis, it).orderDigest()
+        }
+    }
+    var reviewed by rememberSaveable(pid, scene.id, scene.eventId) { mutableStateOf(boundary) }
+    val moved = reviewed != boundary
     var detail by remember(axis, scene.id) { mutableStateOf<String?>(null) }
     Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.md), verticalAlignment = Alignment.Top) {
         Column(Modifier.weight(1f).heightIn(max = 172.dp).verticalScroll(rememberScrollState()),
@@ -48,7 +56,10 @@ internal fun SceneReference(vm: VaultViewModel, axis: Timeline, scene: ChapterSc
                 style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             if (scene.note.isNotBlank()) Text(scene.note, style = MaterialTheme.typography.bodyMedium)
             scene.quote?.let { SceneQuote(vm, pid, it) }
-            if (reading == null) {
+            if (moved) {
+                ReignHint(tr(R.string.scene_boundary_changed), true)
+                TextButton(tr(R.string.point_view), { reviewed = boundary; trial = false })
+            } else if (reading == null) {
                 scene.eventId?.let { ReignHint(sceneLabels(axis)[it] ?: tr(R.string.plan_missing)) }
                 ReignHint(tr(R.string.scene_nodate))
             } else {

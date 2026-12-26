@@ -121,6 +121,14 @@ internal fun GroupScreen(vm: VaultViewModel, pid: String, eventId: String?, seed
     }
 }
 
+/** Stable author-only suffixes. Extend colliding prefixes until all members are identifiable. */
+internal fun memberSuffixes(ids: List<String>): Map<String, String> {
+    val distinct = ids.distinct()
+    var length = 6
+    while (distinct.map { it.take(length) }.toSet().size < distinct.size) length++
+    return distinct.associateWith { " · #" + it.take(length) }
+}
+
 @Composable
 private fun GroupCasting(vm: VaultViewModel, axis: Timeline, people: List<Oc>, event: TimelineEvent?,
     preset: GroupPreset, date: Stamp?, presets: List<GroupPreset>, initialBefore: Boolean, initialEvent: String?,
@@ -157,7 +165,9 @@ private fun GroupCasting(vm: VaultViewModel, axis: Timeline, people: List<Oc>, e
     var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val anchor = stamp?.let { SliceAnchor(it, before, eventPoint) }
-    if (choosing) MomentPicker(axis, anchor, { choosing = false }) { picked ->
+    val tables by vm.countryReigns.collectAsStateWithLifecycle()
+    val suffixes = remember(people, selected) { memberSuffixes(people.map { it.id } + selected) }
+    if (choosing) MomentPicker(axis, anchor, { choosing = false }, tables, worlds) { picked ->
         stamp = picked.stamp
         before = picked.before
         eventPoint = picked.eventId
@@ -245,10 +255,10 @@ private fun GroupCasting(vm: VaultViewModel, axis: Timeline, people: List<Oc>, e
         Hint(tr(R.string.gp_choose))
         if (people.isEmpty()) Hint(tr(R.string.rp_hub_no_oc))
         for (id in selected.filter { key -> people.none { it.id == key } }) {
-            TextButton(tr(R.string.reign_missing) + " ×", { selected = selected - id; if (play == id) play = null })
+            TextButton(tr(R.string.reign_missing) + suffixes[id].orEmpty() + " ×", { selected = selected - id; if (play == id) play = null })
         }
-        for (oc in people) {
-            GroupChoice(oc.id in selected, oc.name.ifBlank { tr(R.string.ed_untitled) }) {
+        for (oc in people) key(oc.id) {
+            GroupChoice(oc.id in selected, oc.name.ifBlank { tr(R.string.ed_untitled) } + suffixes[oc.id].orEmpty()) {
                 if (oc.id in selected) {
                     selected = selected - oc.id; late = late - oc.id
                     if (play == oc.id) play = null
@@ -263,7 +273,7 @@ private fun GroupCasting(vm: VaultViewModel, axis: Timeline, people: List<Oc>, e
             HorizontalDivider()
             val versions = pair?.get(id)
             val active = cast[id]
-            Text(people.find { it.id == id }?.name.orEmpty(), style = MaterialTheme.typography.titleMedium)
+            Text(people.find { it.id == id }?.name.orEmpty() + suffixes[id].orEmpty(), style = MaterialTheme.typography.titleMedium)
             if (versions != null) {
                 val left = versions.first
                 val right = versions.second
@@ -275,22 +285,30 @@ private fun GroupCasting(vm: VaultViewModel, axis: Timeline, people: List<Oc>, e
                     for ((label, snapshot, delta) in listOf(Triple(R.string.gp_before, left, old - new.toSet()),
                         Triple(R.string.gp_after, right, new - old.toSet()))) {
                         val side = if (eventPoint == null) tr(label) else pointSide(label == R.string.gp_before)
-                        Hint(side + " · " + (snapshot?.name ?: tr(R.string.gp_blocked)) + " " + (snapshot?.age ?: ""))
+                        Hint(side + " · " + (snapshot?.name ?: tr(R.string.gp_blocked)) + suffixes[id].orEmpty() + " " + (snapshot?.age ?: ""))
                         delta.forEach { DetailText(it) }
                     }
                 }
             }
             if (active == null) {
-                Hint(tr(if (anchor == null) R.string.rp_choose else if (pair == null) R.string.slice_loading else R.string.gp_blocked))
+                val conflict = remember(axis, clock, id) {
+                    clock != null && "name" in DayIndex(axis).disputedFields(clock::includes)[id].orEmpty()
+                }
+                Hint(tr(when {
+                    anchor == null -> R.string.rp_choose
+                    pair == null -> R.string.slice_loading
+                    conflict -> R.string.point_name_dispute
+                    else -> R.string.gp_blocked
+                }))
             } else {
-                Text(active.name + " · " + (active.age ?: "—"))
+                Text(active.name + suffixes[id].orEmpty() + " · " + (active.age ?: "—"))
                 GroupChoice(id == play, tr(R.string.gp_play)) { play = id.takeUnless { it == play }; late = late - id }
                 if (id != play) {
                     GroupChoice(id in late, tr(R.string.gp_late)) { late = if (id in late) late - id else late + id }
                     val chosen = grants[id].orEmpty()
                     sizes[id]?.let { size ->
                         Hint(tr(R.string.gp_length, size, RoleplayPrompt.MAX_SYSTEM))
-                        if (size > RoleplayPrompt.MAX_SYSTEM) Hint(tr(R.string.gp_long, active.name))
+                        if (size > RoleplayPrompt.MAX_SYSTEM) Hint(tr(R.string.gp_long, active.name + suffixes[id].orEmpty()))
                     }
                     var details by remember { mutableStateOf(false) }
                     TextButton(tr(R.string.gp_material, chosen.size), { details = !details })

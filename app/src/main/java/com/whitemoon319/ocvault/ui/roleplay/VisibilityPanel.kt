@@ -84,6 +84,9 @@ internal fun VisibilityDraft(vm: VaultViewModel, archive: CharacterArchive, cast
 internal fun LazyListScope.visibilityRows(archive: CharacterArchive, cast: Casting, state: VisibilityState) {
     val eras = archive.timeline.eras
     val clock = SliceClock(archive.timeline, cast.anchor)
+    val safe = cast.withoutDisputedFields(com.whitemoon319.ocvault.data.model.DayIndex(archive.timeline)
+        .disputedFields(clock::includes))
+    val eligible = safe?.restrict(archive.subject.playVisibility, clock)
     item("visibilityHint") {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             Hint(tr(R.string.rp_vis_intro))
@@ -108,9 +111,12 @@ internal fun LazyListScope.visibilityRows(archive: CharacterArchive, cast: Casti
         }.padding(vertical = Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             val status = when {
+                safe == null -> R.string.point_name_dispute
+                detail !in safe.options -> R.string.point_dispute
                 rule.hidden -> R.string.rp_vis_hidden
                 rule.partnerId != null && (rule.partnerId.isBlank() || partner == null) -> R.string.rp_vis_missing
                 !clock.active(rule.from, rule.until) -> R.string.rp_vis_inactive
+                detail !in eligible?.options.orEmpty() -> R.string.rp_vis_inactive
                 else -> R.string.rp_vis_active
             }
             DetailHeading(detail)

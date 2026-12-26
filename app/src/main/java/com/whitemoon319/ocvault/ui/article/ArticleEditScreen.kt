@@ -397,7 +397,7 @@ fun ArticleEditScreen(
                 OcTextButtonEx(tr(R.string.chapter_links), onClick = { showChapter = true })
             }
             a.scenes.singleOrNull { it.id == sceneId && timeline.projectId == a.projectId }?.let { pinned ->
-                key(pinned.id) { SceneReference(vm, timeline, pinned, a.linkedOcIds, { sceneId = null }, onHub) }
+                key(id, pinned.id, pinned.eventId) { SceneReference(vm, timeline, pinned, a.linkedOcIds, { sceneId = null }, onHub) }
             }
             /* ── 标题 ── */
             val titleStyle = MaterialTheme.typography.headlineSmall.copy(

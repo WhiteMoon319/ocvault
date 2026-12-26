@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.*
@@ -18,7 +19,31 @@ import com.whitemoon319.ocvault.ui.timeline.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal fun TimelineEvent.pointLabel() = title.ifBlank { action.take(32) } + " · #" + id.take(8)
+private fun TimelineEvent.displayTitle() = title.ifBlank { action.take(32) }
+internal fun TimelineEvent.pointLabel() = displayTitle() + " · #" + id.take(8)
+internal fun TimelineEvent.matchesPoint(filter: String): Boolean {
+    val query = filter.trim()
+    val number = query.removePrefix("#")
+    return query.isEmpty() || displayTitle().contains(query, true) || number.isNotEmpty() && id.contains(number, true)
+}
+
+// Even damaged imports with duplicate IDs must not produce duplicate Compose keys.
+private fun <T> List<T>.stableKeys(prefix: String, identity: (T) -> String): List<String> {
+    val counts = mutableMapOf<String, Int>()
+    return map { row ->
+        val name = identity(row)
+        val occurrence = counts.getOrDefault(name, 0)
+        counts[name] = occurrence + 1
+        "$prefix:$occurrence:$name"
+    }
+}
+
+internal fun Timeline.membersAt(point: SliceAnchor): List<TimelineEvent> {
+    val id = point.eventId ?: return emptyList()
+    val index = DayIndex(this)
+    val group = index.groups(point.stamp)?.singleOrNull { id in it } ?: return emptyList()
+    return group.mapNotNull(index::event)
+}
 
 @Composable
 internal fun pointSide(before: Boolean) = tr(if (before) R.string.point_before else R.string.point_after)
@@ -27,36 +52,58 @@ internal fun pointSide(before: Boolean) = tr(if (before) R.string.point_before e
 internal fun pointLabel(axis: Timeline, point: SliceAnchor): String {
     val day = stampText(axis.eras, point.stamp)
     val event = point.eventId ?: return day + " · " + tr(if (point.before) R.string.gp_before else R.string.gp_after)
+    val group = remember(axis, point) { axis.membersAt(point) }
+    if (group.size > 1) {
+        val side = tr(if (point.before) R.string.point_before_group else R.string.point_in_group)
+        return day + " · " + side + "\n" + group.joinToString("\n") { it.pointLabel() }
+    }
     return day + " · " + (axis.events.singleOrNull { it.id == event }?.pointLabel() ?: "#$event") + " · " + pointSide(point.before)
 }
 
 @Composable
-internal fun MomentPicker(axis: Timeline, initial: SliceAnchor?, dismiss: () -> Unit, pick: (SliceAnchor) -> Unit) = OpaqueTheme {
+internal fun MomentPicker(axis: Timeline, initial: SliceAnchor?, dismiss: () -> Unit,
+    tables: List<CountryReigns> = emptyList(), worlds: List<WorldEntry> = emptyList(), pick: (SliceAnchor) -> Unit) = OpaqueTheme {
     var filter by rememberSaveable { mutableStateOf("") }
     var date by rememberSaveable { mutableStateOf(false) }
     val index = remember(axis) { DayIndex(axis) }
     val dates = remember(axis) { BondIndex(axis) }
     val ordered = remember(index) { index.sorted() }
-    val events = remember(ordered, filter) { ordered.filter {
-        it.title.contains(filter.trim(), true) || it.id.contains(filter.trim(), true)
-    } }
+    val keys = remember(ordered) { ordered.stableKeys("event") { it.id } }
+    val events = remember(ordered, filter) { ordered.indices.filter { ordered[it].matchesPoint(filter) } }
+    val display = remember(axis, worlds, tables) {
+        val countries = worlds.filter { it.projectId == axis.projectId }.associateBy { it.id }
+        ReignDisplay(tables.filter { it.projectId == axis.projectId }.mapNotNull { table ->
+            countries[table.countryId]?.let { it to ReignIndex(table, axis.eras) }
+        }) { }
+    }
     OcDialog(onDismissRequest = dismiss, title = { Text(tr(R.string.point_pick)) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             TextField(filter, { filter = it }, Modifier.fillMaxWidth(), label = tr(R.string.point_filter), singleLine = true)
             LazyColumn(Modifier.heightIn(max = 360.dp)) {
-                items(events.size) { i ->
-                    val event = events[i]
+                if (events.isEmpty()) item("empty") {
+                    if (ordered.isEmpty()) ReignHint(tr(R.string.point_no_events))
+                    else {
+                        ReignHint(tr(R.string.search_empty_hint))
+                        TextButton(tr(R.string.point_reset), { filter = "" }, Modifier.testTag("moment-reset"))
+                    }
+                }
+                items(events.size, key = { keys[events[it]] }) { i ->
+                    val event = ordered[events[i]]
                     val day = event.stamp
                     val groups = index.groups(day)
-                    Text(event.pointLabel(), style = MaterialTheme.typography.titleSmall)
+                    val valid = dates.key(day) != null
                     ReignHint(stampText(axis.eras, day))
-                    if (groups == null) ReignHint(tr(R.string.point_unknown))
+                    if (valid) EventReigns(display, day, readOnly = true)
+                    Text(event.pointLabel(), style = MaterialTheme.typography.titleSmall)
+                    if (!valid) ReignHint(tr(R.string.point_bad_date), true)
+                    else if (day.day == 0) ReignHint(tr(R.string.point_invalid_date))
+                    else if (groups == null) ReignHint(tr(R.string.point_unknown))
                     else if (groups.any { event.id in it && it.size > 1 }) ReignHint(tr(R.string.point_together))
                     Actions {
                         for (before in listOf(true, false)) {
                             val label = if (groups != null) pointSide(before) else tr(if (before) R.string.gp_before else R.string.gp_after)
                             TextButton(label, { pick(SliceAnchor(day, before, event.id.takeIf { groups != null })) },
-                                enabled = dates.key(day) != null)
+                                modifier = Modifier.testTag("moment-${event.id}-$before"), enabled = valid)
                         }
                     }
                     HorizontalDivider()
@@ -96,6 +143,10 @@ internal fun CompareMoments(archive: CharacterArchive, tables: List<CountryReign
         }.value
     }
     val trace = result.second
+    val rowKeys = remember(trace) { trace?.rows.orEmpty().stableKeys("change") {
+        "${it.kind}:${it.slot ?: it.noteId ?: it.relationId ?: it.termId ?: it.events.singleOrNull()}:${it.countryId}"
+    } }
+    val staleKeys = remember(trace) { trace?.stale.orEmpty().stableKeys("stale") { it.id } }
     OcDialog(onDismissRequest = close, title = { Text(archive.subject.name + " · " + tr(R.string.point_compare)) },
         text = {
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -114,6 +165,7 @@ internal fun CompareMoments(archive: CharacterArchive, tables: List<CountryReign
                     }
                     HorizontalDivider()
                     if (!result.first) ReignHint(tr(R.string.slice_loading))
+                    else if (a == null || b == null) ReignHint(tr(R.string.point_no_events))
                     else if (trace == null) ReignHint(tr(R.string.point_lost), true)
                     else {
                         if (trace.left.incomplete || trace.right.incomplete) ReignHint(tr(R.string.slice_partial), true)
@@ -122,7 +174,7 @@ internal fun CompareMoments(archive: CharacterArchive, tables: List<CountryReign
                     }
                 }
                 if (trace != null) {
-                    items(trace.rows.size) { i ->
+                    items(trace.rows.size, key = { rowKeys[it] }) { i ->
                         val row = trace.rows[i]
                         val label = when (row.kind) {
                             TraceKind.Pending -> tr(R.string.point_pending)
@@ -138,6 +190,7 @@ internal fun CompareMoments(archive: CharacterArchive, tables: List<CountryReign
                         }
                         Text(if (row.kind == TraceKind.Office) "$label · ${row.label}" else label,
                             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        if (row.disputed) ReignHint(tr(R.string.point_dispute), true)
                         if (row.kind == TraceKind.Pending) Text(row.label)
                         else Text((row.from?.ifBlank { "∅" } ?: "∅") + " → " + (row.to?.ifBlank { "∅" } ?: "∅"))
                         row.date?.let { ReignHint(stampText(axis.eras, it)) }
@@ -154,7 +207,7 @@ internal fun CompareMoments(archive: CharacterArchive, tables: List<CountryReign
                         }
                         HorizontalDivider()
                     }
-                    items(trace.stale.size) { i ->
+                    items(trace.stale.size, key = { staleKeys[it] }) { i ->
                         val stale = trace.stale[i]
                         ReignHint(tr(R.string.point_check), true)
                         ReignLink(stale.fact.text) { note = stale.id }
@@ -162,7 +215,7 @@ internal fun CompareMoments(archive: CharacterArchive, tables: List<CountryReign
                 }
             }
         }, confirmButton = { TextButton(tr(R.string.label_close), close) })
-    if (choosing != 0) MomentPicker(axis, if (choosing == 1) a else b, { choosing = 0 }) {
+    if (choosing != 0) MomentPicker(axis, if (choosing == 1) a else b, { choosing = 0 }, tables, archive.worldData) {
         if (choosing == 1) first = it else last = it
         choosing = 0
     }
@@ -288,7 +341,8 @@ private fun MomentProfile(archive: CharacterArchive, original: CharacterArchive?
             }
             if (result is SliceResult.Ready) {
                 val slice = result.value
-                items(slice.known.size) { i -> Entry(knowledgeLabel(slice.known[i].mode), slice.known[i].text) }
+                val knownKeys = slice.known.stableKeys("known") { it.id }
+                items(slice.known.size, key = { knownKeys[it] }) { i -> Entry(knowledgeLabel(slice.known[i].mode), slice.known[i].text) }
                 profile(shown, slice, point.stamp) { detail = it }
             }
         }

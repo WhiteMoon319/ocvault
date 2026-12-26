@@ -151,20 +151,39 @@ internal fun CastingScreen(
     val saving = submission.saving || submission.created != null
     LaunchedEffect(submission.created) { submission.created?.let(onCreated) }
     var optionsChanged by rememberSaveable { mutableStateOf(false) }
-    val dirty = optionsChanged || draft.changedFrom(previous)
+    val originalPoint = remember { runCatching { decodeStamp(encoded) }.getOrNull()?.let { SliceAnchor(it, before, eventId) } }
+    var chosen by formValue { originalPoint }
+    val anchor = chosen
+    var choosing by rememberSaveable { mutableStateOf(false) }
+    val dirty = anchor != originalPoint || optionsChanged || draft.changedFrom(previous)
     SideEffect { onDirty(dirty) }
     val selections = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     var refreshed by rememberSaveable { mutableStateOf(false) }
     val dismiss = guardedExit(dirty, saving, close = onBack)
     androidx.activity.compose.BackHandler { dismiss() }
-    val anchor = remember { runCatching { decodeStamp(encoded) }.getOrNull()?.let { SliceAnchor(it, before, eventId) } }
     val read by remember { vm.characters.observe(project, oc) }.collectAsStateWithLifecycle(ArchiveRead.Loading)
     val archive = (read as? ArchiveRead.Ready)?.archive
     var initial by rememberSaveable { mutableStateOf<String?>(null) }
     var current by remember { mutableStateOf<Casting?>(null) }
     var resolved by remember { mutableStateOf<CharacterArchive?>(null) }
     var revision by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(archive) {
+    if (choosing && !saving && archive != null) {
+        val tables by vm.countryReigns.collectAsStateWithLifecycle()
+        MomentPicker(archive.timeline, anchor, { choosing = false }, tables, archive.worldData) { point ->
+            choosing = false
+            if (point != anchor) {
+                initial?.let { selections.removeState(it) }
+                chosen = point
+                refreshed = true
+                initial = null
+                revision = null
+                current = null
+                resolved = null
+                optionsChanged = false
+            }
+        }
+    }
+    LaunchedEffect(archive, anchor) {
         val next = withContext(Dispatchers.Default) {
             if (archive != null && anchor != null) {
                 val cast = archive.casting(anchor, rootId) ?: return@withContext null
@@ -178,9 +197,9 @@ internal fun CastingScreen(
         revision = next?.second
         resolved = archive
     }
-    val casting = remember(current, initial, revision, archive, previous) {
+    val casting = remember(current, initial, revision, archive, previous, anchor) {
         current?.takeIf { initial == revision && archive != null &&
-            (previous == null || previous.compareWith(it).current != null) }
+            (previous == null || previous.anchor != anchor || previous.compareWith(it).current != null) }
     }
     val loaded = resolved == archive
     Scaffold(contentWindowInsets = WindowInsets(0,0,0,0), containerColor = MaterialTheme.colorScheme.background,
@@ -202,14 +221,27 @@ internal fun CastingScreen(
                             Text(tr(R.string.rp_refresh_cast))
                         }
                     }
-                    else -> Text(tr(if (eventId != null) R.string.point_lost else R.string.rp_changed))
+                    else -> {
+                        val clock = if (anchor != null && archive != null) SliceClock(archive.timeline, anchor) else null
+                        val disputed = if (clock == null || archive == null) emptySet() else
+                            com.whitemoon319.ocvault.data.model.DayIndex(archive.timeline).disputedFields(clock::includes)[oc].orEmpty()
+                        Text(tr(when {
+                            "name" in disputed -> R.string.point_name_dispute
+                            anchor?.eventId != null && clock?.cutoff == null -> R.string.point_lost
+                            else -> R.string.point_permissions
+                        }))
+                    }
+                }
+                if (archive != null && loaded) {
+                    anchor?.let { Text(pointLabel(archive.timeline, it)) }
+                    TextButton(tr(R.string.point_pick), { choosing = true }, enabled = !saving)
                 }
                 listOf(draft.description.value, draft.scene.value, draft.supplement.value)
                     .filter(String::isNotBlank).forEach { androidx.compose.foundation.text.selection.SelectionContainer { Text(it) } }
             }
         } else selections.SaveableStateProvider(requireNotNull(initial)) {
             val heading = if (archive != null && anchor?.eventId != null) pointLabel(archive.timeline, anchor) else null
-            CastingForm(casting, body, loaded, previous, refreshed, draft, saving, submission.failed, heading, { optionsChanged = it }) { session ->
+            CastingForm(casting, body, loaded, previous, refreshed, draft, saving, submission.failed, heading, { choosing = true }, { optionsChanged = it }) { session ->
                 task.submit(session.id) { vm.roleplay.create(session, casting) }
             }
         }
@@ -220,7 +252,7 @@ internal fun CastingScreen(
 @Composable
 private fun CastingForm(
     casting: Casting, modifier: Modifier, ready: Boolean, previous: RoleplaySession?,
-    refreshed: Boolean, draft: CastingDraft, saving: Boolean, error: Boolean, heading: String?, changed: (Boolean) -> Unit,
+    refreshed: Boolean, draft: CastingDraft, saving: Boolean, error: Boolean, heading: String?, choose: () -> Unit, changed: (Boolean) -> Unit,
     create: (RoleplaySession) -> Unit,
 ) {
     var scene by draft.scene
@@ -263,7 +295,9 @@ private fun CastingForm(
                 verticalArrangement = Arrangement.spacedBy(Spacing.listItemVertical)) {
                 item {
                     SectionTitle(heading ?: moment(snapshot))
-                    if (previous != null && previous.orderDigest != casting.orderDigest) Hint(tr(R.string.point_chat_changed))
+                    TextButton(tr(R.string.point_pick), choose, enabled = ready && !saving)
+                    if (refreshed || previous != null && previous.orderDigest != casting.orderDigest)
+                        Hint(tr(R.string.point_confirm_grants))
                     if (casting.rootId != null) Hint(tr(R.string.hub_strict))
                     snapshot.persona.age?.let { Hint(tr(R.string.slice_age, it)) }
                     Spacer(Modifier.height(Spacing.sm))
