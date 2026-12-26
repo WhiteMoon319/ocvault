@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.data.db.BodyHeading
 import com.whitemoon319.ocvault.data.db.BodyVersion
 import com.whitemoon319.ocvault.data.model.Article
@@ -34,8 +35,19 @@ internal fun changedText(old: String, current: String): Pair<String, String> {
 }
 
 @Composable
+private fun versionLabel(slot: String, createdAt: Long, label: String): String {
+    val kind = when {
+        slot.startsWith("day:") -> tr(R.string.body_day)
+        slot.startsWith("before:") -> tr(R.string.body_pre)
+        else -> label
+    }
+    val time = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM).format(Date(createdAt))
+    return "$kind · $time · #${slot.substringAfter(':').take(10)}"
+}
+
+@Composable
 internal fun BodyVersionsDialog(vm: VaultViewModel, writer: VaultViewModel.ArticleWriter, article: Article,
-    close: () -> Unit, restored: (Article) -> Unit) {
+    close: () -> Unit, restored: (Article) -> Unit) = OpaqueTheme {
     val archive = vm.bodyArchive
     val scope = rememberCoroutineScope()
     val app = LocalContext.current.applicationContext
@@ -70,9 +82,7 @@ internal fun BodyVersionsDialog(vm: VaultViewModel, writer: VaultViewModel.Artic
             }
             items(headings.orEmpty(), key = { it.slot }) { heading ->
                 WorkDivider()
-                val title = heading.label.ifBlank { tr(if (heading.slot.startsWith("day:")) R.string.body_day else R.string.body_pre) }
-                val time = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(heading.createdAt))
-                ReignLink("$title · $time") { perform {
+                ReignLink(versionLabel(heading.slot, heading.createdAt, heading.label)) { perform {
                     val entry = archive.read(article, heading.slot)
                     if (entry == null || entry.createdAt != heading.createdAt) { failure(); refresh() } else selected = entry
                 } }
@@ -80,6 +90,7 @@ internal fun BodyVersionsDialog(vm: VaultViewModel, writer: VaultViewModel.Artic
         }
     }, confirmButton = { TextButton(tr(R.string.label_close), exit, enabled = !busy) })
     selected?.let { entry ->
+        val label = versionLabel(entry.slot, entry.createdAt, entry.label)
         val cancel = { if (!busy) selected = null }
         val same = article.body == entry.body
         val diff = remember(entry, article.body) { changedText(entry.body, article.body) }
@@ -95,6 +106,7 @@ internal fun BodyVersionsDialog(vm: VaultViewModel, writer: VaultViewModel.Artic
         OcDialog(onDismissRequest = cancel, title = { Text(tr(R.string.body_compare)) }, text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Text(label)
                 if (same) ReignHint(tr(R.string.body_same)) else {
                     TextButton(tr(R.string.body_replace), { confirm = R.string.body_replace_ask }, enabled = !busy)
                     ReignLink(tr(if (full) R.string.body_part else R.string.body_full)) { full = !full }
@@ -113,7 +125,8 @@ internal fun BodyVersionsDialog(vm: VaultViewModel, writer: VaultViewModel.Artic
         confirm?.let { question ->
             val dismiss = { confirm = null }
             val remove = question == R.string.body_delete_ask
-            OcDialog(onDismissRequest = dismiss, text = { Text(tr(question)) }, confirmButton = {
+            OcDialog(onDismissRequest = dismiss, title = { Text(article.title.ifBlank { tr(R.string.art_untitled) }) },
+                text = { Text(label + "\n" + tr(question), Modifier.verticalScroll(rememberScrollState())) }, confirmButton = {
                 TextButton(tr(if (remove) R.string.tl_delete else R.string.body_replace), {
                     dismiss()
                     if (remove) perform {

@@ -20,6 +20,10 @@ internal fun Article.restoredCopy(body: String, suffix: String) = Article(
     projectId = projectId, title = title + suffix, body = body, category = category,
 )
 
+// A single empty, private state row per article survives restarts and follows the same
+// owner/project boundaries and physical purge as the archive. Never store deleted text.
+private const val NO_LEGACY_BACKFILL = "state:no-legacy-backfill"
+
 /** All writes share the article transaction. An old preview can never replace a newer body. */
 internal class BodyArchive(private val db: AppDb, private val repo: VaultRepo) {
     private val dao get() = db.bodyVersions()
@@ -33,7 +37,9 @@ internal class BodyArchive(private val db: AppDb, private val repo: VaultRepo) {
         // body before losing its original day, without counting a metadata edit as writing.
         if (before != null && before.updatedAt > 0 && before.body.isNotEmpty() && before.projectId == saved.projectId) {
             val old = before.daily(uid, zone)
-            if (old.slot != today.slot && dao.list(uid, saved.id, saved.projectId).none { it.slot.startsWith("day:") })
+            if (old.slot != today.slot && dao.list(uid, saved.id, saved.projectId).none {
+                    it.slot.startsWith("day:") || it.slot == NO_LEGACY_BACKFILL
+                })
                 dao.put(old)
         }
         if (saved.body == before?.body) return
@@ -48,11 +54,11 @@ internal class BodyArchive(private val db: AppDb, private val repo: VaultRepo) {
     }
 
     suspend fun list(a: Article) = db.withTransaction {
-        if (current(a)) dao.list(uid, a.id, a.projectId) else null
+        if (current(a)) dao.list(uid, a.id, a.projectId).filterNot { it.slot == NO_LEGACY_BACKFILL } else null
     }
 
     suspend fun read(a: Article, slot: String) = db.withTransaction {
-        if (current(a)) dao.read(uid, a.id, a.projectId, slot) else null
+        if (slot != NO_LEGACY_BACKFILL && current(a)) dao.read(uid, a.id, a.projectId, slot) else null
     }
 
     suspend fun mark(a: Article, label: String): Boolean = db.withTransaction {
@@ -63,6 +69,9 @@ internal class BodyArchive(private val db: AppDb, private val repo: VaultRepo) {
 
     suspend fun remove(a: Article, version: BodyVersion): Boolean = db.withTransaction {
         if (read(a, version.slot) != version) return@withTransaction false
+        if (version.slot.startsWith("day:")) {
+            dao.put(BodyVersion(uid, a.id, a.projectId, NO_LEGACY_BACKFILL, 0L, "", ""))
+        }
         dao.remove(uid, a.id, a.projectId, version.slot)
         true
     }
