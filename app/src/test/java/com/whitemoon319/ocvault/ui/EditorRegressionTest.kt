@@ -9,6 +9,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class EditorRegressionTest {
+    @Test fun aLateResultCannotSwitchSameDayEventDrafts() {
+        val day = com.whitemoon319.ocvault.data.model.Stamp(year = 630, month = 8, day = 10)
+        val meet = AiController.EditorKey("a", day, "meet")
+        val letter = meet.copy(eventId = "letter")
+        val tasks = EditorTasks<AiController.EditorKey, AiController.StructureState>()
+        val pending = AiController.StructureState(meet, raw = "会盟", busy = true)
+        val other = AiController.StructureState(letter, raw = "收信")
+        tasks.put(meet, pending)
+        tasks.put(letter, other)
+        assertTrue(tasks.replace(meet, pending, pending.copy(busy = false, done = true)))
+        assertSame(other, tasks.states.value[letter])
+        assertEquals("会盟", tasks.states.value[meet]?.raw)
+        assertNull(tasks.states.value[meet.copy(at = null, eventId = null)])
+    }
+
     @Test fun outlinePointsToOriginalMixedLineEndings() {
         val source = "序言\r\n# 第一节\r正文\n第二章 归途\r\n### 结语"
         assertEquals(listOf("# 第一节", "第二章", "### 结语").map { source.indexOf(it) },
