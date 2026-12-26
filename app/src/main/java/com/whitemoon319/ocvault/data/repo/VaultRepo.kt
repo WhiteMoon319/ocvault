@@ -231,6 +231,26 @@ class VaultRepo(
             (project.work(next.workId) == null || conflicts.hasOpen(pid))) return false
         if (next.eventId != null && next.eventId != previous?.eventId &&
             (conflicts.hasOpen(timelineId(pid)) || loadTimeline(pid).events.none { it.id == next.eventId })) return false
+        if (next.scenes != previous?.scenes.orEmpty()) {
+            if (conflicts.hasOpen(pid) || next.scenes.any { it.id.isBlank() || it.title.isBlank() } ||
+                next.scenes.distinctBy { it.id }.size != next.scenes.size) return false
+            val before = previous?.scenes.orEmpty().associateBy { it.id }
+            var axis: SceneIndex? = null
+            for (scene in next.scenes) {
+                val old = before[scene.id]
+                val event = scene.eventId
+                if (event != null && event != old?.eventId) {
+                    val sources = axis ?: SceneIndex(editableTimeline(pid) ?: return false).also { axis = it }
+                    if (!sources.has(event)) return false
+                }
+                val who = scene.viewpointId
+                if (who != null && who != old?.viewpointId &&
+                    (conflicts.hasOpen(who) || getOc(who)?.projectId != pid)) return false
+                val quote = scene.quote
+                if (quote != null && quote != old?.quote &&
+                    authorQuotes(items, pid, quote).none { it.source == quote }) return false
+            }
+        }
         for (id in next.linkedOcIds - previous?.linkedOcIds.orEmpty().toSet()) {
             val oc = items.get(uid, id)?.takeIf { !it.deleted && it.kind == Kind.Oc.wire }?.let(::decodeOc)
             if (oc?.projectId != pid) return false

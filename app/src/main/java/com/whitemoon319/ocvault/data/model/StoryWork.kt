@@ -110,7 +110,8 @@ internal fun Article.pathIn(project: Project?): String =
 
 /** 事件改期时跟随。删除或尚未同步时保留 ID 与旧日期用于修复，不能误挂到同日另一件事。 */
 internal class ChapterTimeline(private val timeline: Timeline) {
-    private val events = timeline.events.groupBy { it.id }.values.mapNotNull { it.singleOrNull() }.associateBy { it.id }
+    private val scenes = SceneIndex(timeline)
+    private val events = timeline.events.filter { scenes.event(it.id) != null }.associateBy { it.id }
 
     fun event(article: Article): TimelineEvent? =
         if (article.projectId == timeline.projectId) events[article.eventId] else null
@@ -134,8 +135,10 @@ internal class ChapterTimeline(private val timeline: Timeline) {
         val result = events.keys.associateWith { mutableListOf<Article>() }
         // Walk the directory once so legacy and explicit links keep their relative order.
         for (article in own) {
-            if (article.eventId != null) result[article.eventId]?.add(article)
-            else byDate[article.stamp]?.forEach { result.getValue(it.id).add(article) }
+            val linked = article.scenes.mapNotNullTo(linkedSetOf()) { it.eventId }
+            if (article.eventId != null) linked += article.eventId
+            else byDate[article.stamp]?.mapTo(linked) { it.id }
+            for (id in linked) result[id]?.add(article)
         }
         return result
     }
