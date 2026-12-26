@@ -24,6 +24,7 @@ import com.whitemoon319.ocvault.data.model.TypeCatalog
 import com.whitemoon319.ocvault.data.model.TypePlan
 import com.whitemoon319.ocvault.data.model.BondIndex
 import com.whitemoon319.ocvault.data.model.DialogueLink
+import com.whitemoon319.ocvault.data.model.DialogueSource
 import com.whitemoon319.ocvault.data.model.addLink
 import com.whitemoon319.ocvault.data.model.withoutLink
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -639,9 +640,13 @@ class VaultRepo(
 
     private suspend fun liveQuoteTarget(r: Relation) = !conflicts.hasOpen(r.id) && livePair(r) && getRelation(r.id) == r
 
-    internal fun observeWritingQuotes(pid: String) = db.invalidationTracker.createFlow("oc_item", "oc_conflict").map {
-        db.withTransaction { if (liveProject(pid)) authorQuotes(items, pid) else emptyList() }
-    }.distinctUntilChanged().flowOn(Dispatchers.Default)
+    internal fun observeWritingQuotes(pid: String, source: DialogueSource? = null) =
+        db.invalidationTracker.createFlow("oc_item", "oc_conflict").map {
+            db.withTransaction {
+                if (!liveProject(pid)) emptyList() else authorQuotes(items, pid, source)
+                    .filter { source == null || it.source == source }
+            }
+        }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
     internal fun observeQuotes(request: QuoteRequest) = db.invalidationTracker.createFlow("oc_item", "oc_conflict").map {
         db.withTransaction {

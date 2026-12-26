@@ -620,7 +620,8 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     internal fun forgetArticleDraft(id: String) { unsavedArticles.remove(id) }
 
     internal val bodyArchive get() = repo.bodyArchive
-    internal fun writingQuotes(pid: String) = repo.observeWritingQuotes(pid)
+    internal fun writingQuotes(pid: String, source: com.whitemoon319.ocvault.data.model.DialogueSource? = null) =
+        repo.observeWritingQuotes(pid, source)
 
     private val articleWrites = kotlinx.coroutines.sync.Mutex()
 

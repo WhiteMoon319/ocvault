@@ -158,7 +158,7 @@ private fun QuoteText(q: FavoriteQuote) {
 
 @Composable
 internal fun SceneQuote(vm: VaultViewModel, pid: String, source: DialogueSource) {
-    val quotes by remember(vm, pid) { vm.writingQuotes(pid) }.collectAsStateWithLifecycle(initialValue = null)
+    val quotes by remember(vm, pid, source) { vm.writingQuotes(pid, source) }.collectAsStateWithLifecycle(initialValue = null)
     val match = quotes?.singleOrNull { it.source == source }
     if (match != null) QuoteText(match) else if (quotes != null) ReignHint(tr(R.string.scene_unavailable), true)
 }
@@ -167,9 +167,10 @@ internal fun SceneQuote(vm: VaultViewModel, pid: String, source: DialogueSource)
 private fun SceneQuotePicker(vm: VaultViewModel, pid: String, close: () -> Unit, select: (DialogueSource?) -> Unit) {
     val quotes by remember(vm, pid) { vm.writingQuotes(pid) }.collectAsStateWithLifecycle(initialValue = emptyList())
     var choice by remember { mutableStateOf<DialogueSource?>(null) }
-    val options = quotes.mapIndexed { i, q -> i.toString() to (q.title + " · " + q.speaker + " · #" + q.sequence) }
+    val lookup = quotes.associateBy { it.source.digest }
+    val options = lookup.map { (id, q) -> id to (q.title + " · " + q.speaker + " · #" + q.sequence) }
     WorkPicker(R.string.scene_quote, options, close, R.string.plan_clear, { select(null) },
-        details = quotes.mapIndexed { i, q -> i.toString() to q.text.take(96) }.toMap()) { choice = quotes[it.toInt()].source }
+        details = lookup.mapValues { it.value.text.take(96) }) { choice = lookup[it]?.source }
     choice?.let { source ->
         val q = quotes.singleOrNull { it.source == source }
         OcDialog(onDismissRequest = { choice = null }, title = { Text(tr(R.string.scene_check)) }, text = {
