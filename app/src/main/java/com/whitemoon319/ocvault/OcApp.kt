@@ -53,7 +53,9 @@ class OcApp : Application() {
         db = AppDb.get(this)
         repo = VaultRepo(db)
         // TokenStore 构造时会解密一次本地会话，几毫秒，放 onCreate 可以接受
-        auth = HttpAuthProvider(TokenStore(this))
+        auth = HttpAuthProvider(TokenStore(this), report = { problem ->
+            android.util.Log.w("OcSession", "${problem.step} (${problem.errorType})")
+        })
         com.whitemoon319.ocvault.data.net.OcApi.auth = auth
         sync = SyncEngine(this, repo, auth)
 

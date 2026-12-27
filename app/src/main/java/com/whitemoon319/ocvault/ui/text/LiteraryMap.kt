@@ -1516,6 +1516,16 @@ internal object LiteraryMap {
         R.string.work_keep_draft to R.string.work_keep_draft_lit,
         R.string.work_draft_saved to R.string.work_draft_saved_lit,
         R.string.work_draft_choice to R.string.work_draft_choice_lit,
+        R.string.session_unavailable to R.string.session_unavailable_lit,
+        R.string.session_invalid to R.string.session_invalid_lit,
+        R.string.session_unsaved to R.string.session_unsaved_lit,
+        R.string.session_clear_error to R.string.session_clear_error_lit,
+        R.string.session_reset_error to R.string.session_reset_error_lit,
+        R.string.session_retry to R.string.session_retry_lit,
+        R.string.session_reset to R.string.session_reset_lit,
+        R.string.session_confirm to R.string.session_confirm_lit,
+        R.string.session_server_revoked to R.string.session_server_revoked_lit,
+        R.string.session_server_unknown to R.string.session_server_unknown_lit,
     )
     /** 没有雅言版本时返回 0，调用方退回白话 */
     fun litOf(plainId: Int): Int = map[plainId] ?: 0

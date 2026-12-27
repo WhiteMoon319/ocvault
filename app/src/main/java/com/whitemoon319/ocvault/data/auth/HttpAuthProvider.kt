@@ -1,6 +1,7 @@
 package com.whitemoon319.ocvault.data.auth
 
 import com.whitemoon319.ocvault.data.net.ApiException
+import com.whitemoon319.ocvault.data.net.LoginResponse
 import com.whitemoon319.ocvault.data.net.MeResponse
 import com.whitemoon319.ocvault.data.net.OcApi
 import com.whitemoon319.ocvault.data.net.Renewal
@@ -28,15 +29,21 @@ internal interface LoginStore {
     fun load(): StoredLogin?
     fun save(login: StoredLogin)
     fun clear()
+    fun rebuild()
 }
 
 class HttpAuthProvider internal constructor(
-    private val store: LoginStore,
+    store: LoginStore,
     private val exchange: suspend (String, String) -> Renewal = OcApi::refresh,
     private val revoke: suspend (String, String) -> Unit = OcApi::logout,
+    private val authenticate: suspend (String, String) -> LoginResponse = OcApi::login,
+    report: (CredentialIssue) -> Unit = {},
 ) : AuthProvider {
     private val lock = Mutex()
-    private var saved = store.load()
+    private val storage = CredentialStorage(store, report)
+    internal val credentialIssue = storage.issue
+    private var saved = storage.initial()
+    private var generation = 0L
     private val state = MutableStateFlow(saved?.session)
     private var retryAfterNanos = 0L
     private val previous = mutableSetOf<String>()
@@ -44,19 +51,48 @@ class HttpAuthProvider internal constructor(
     override fun current() = state.value
 
     private fun publish(login: StoredLogin?) {
-        if (login == null) store.clear() else store.save(login)
+        try {
+            storage.write(login)
+        } catch (failure: CredentialFailure) {
+            replaceSession(null)
+            throw failure
+        }
         saved = login
         state.value = login?.session
     }
 
+    private fun replaceSession(login: StoredLogin?) {
+        generation++
+        previous.clear()
+        retryAfterNanos = 0L
+        saved = login
+        state.value = login?.session
+    }
+
+    internal suspend fun recover(shown: CredentialIssue, confirmed: Boolean = false): Boolean =
+        withContext(Dispatchers.IO) {
+            lock.withLock {
+                if (shown !== credentialIssue.value || (confirmed && !shown.canRebuild)) return@withLock false
+                try {
+                    replaceSession(storage.retry(shown, confirmed))
+                    true
+                } catch (_: CredentialFailure) { false }
+            }
+        }
+
     override suspend fun login(username: String, password: String): Result<Session> = runCatching {
         require(username.isNotBlank() && password.isNotBlank()) { "用户名和密码不能为空" }
-        val r = OcApi.login(username, password)
+        val request = lock.withLock {
+            credentialIssue.value?.let { throw CredentialFailure(it) }
+            ++generation
+        }
+        val r = authenticate(username, password)
         check(r.token.isNotBlank() && r.user.id.isNotBlank() && r.expiresAt > 0)
         val name = r.user.username.ifBlank { username.trim() }
         val s = Session(r.token, r.user.id, name, r.user.displayName.ifBlank { name }, millis(r.expiresAt))
         withContext(Dispatchers.IO) {
             lock.withLock {
+                if (request != generation) changed()
                 publish(StoredLogin(s))
                 previous.clear()
                 retryAfterNanos = 0L
@@ -92,7 +128,7 @@ class HttpAuthProvider internal constructor(
                 previous.add(s.token)
                 next
             } catch (e: Exception) {
-                if (e is CancellationException) throw e
+                if (e is CancellationException || e is CredentialFailure) throw e
                 if (e is ApiException && e.status == 401 && e.code == "invalid_session") {
                     publish(null)
                     previous.clear()
@@ -110,15 +146,20 @@ class HttpAuthProvider internal constructor(
 
     internal suspend fun logoutConfirmed(): Boolean = withContext(Dispatchers.IO) {
         lock.withLock {
+            generation++
+            credentialIssue.value?.let { throw CredentialFailure(it) }
             val login = saved ?: return@withLock true
-            publish(null)
+            // Try to revoke the server session even if the local clear failed.
+            val cleared = try { publish(null); true } catch (_: CredentialFailure) { false }
             previous.clear()
-            try {
+            val revoked = try {
                 revoke(login.credential, login.nonce)
                 true
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) { false }
+            if (!cleared) throw CredentialFailure(checkNotNull(credentialIssue.value), revoked)
+            revoked
         }
     }
     override suspend fun logout() { logoutConfirmed() }

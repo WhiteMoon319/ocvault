@@ -6,6 +6,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.whitemoon319.ocvault.OcApp
 import com.whitemoon319.ocvault.data.QuizBank
+import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.data.auth.CredentialFailure
+import com.whitemoon319.ocvault.data.auth.CredentialIssue
 import com.whitemoon319.ocvault.data.auth.Session
 import com.whitemoon319.ocvault.data.repo.SearchHit
 import com.whitemoon319.ocvault.data.repo.TrashItem
@@ -117,25 +120,43 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     private val _authBusy = MutableStateFlow(false)
     val authBusy: StateFlow<Boolean> = _authBusy.asStateFlow()
 
-    fun login(username: String, password: String, onDone: (Boolean) -> Unit = {}) {
+    internal val credentialIssue = auth.credentialIssue
+
+    private fun accountTask(task: suspend () -> Unit) {
         if (_authBusy.value) return
+        _authBusy.value = true
         scope.launch {
-            _authBusy.value = true
-            _authError.value = null
-            val r = auth.login(username, password)
-            r.onFailure { _authError.value = friendlyMessage(it) }
-            _authBusy.value = false
-            onDone(r.isSuccess)
-            if (r.isSuccess) refreshMe()
+            try {
+                task()
+            } finally {
+                _authBusy.value = false
+            }
         }
     }
 
-    fun logout() {
-        scope.launch {
-            val confirmed = auth.logoutConfirmed()
-            _me.value = null
-            _authError.value = if (confirmed) null else getApplication<Application>().getString(com.whitemoon319.ocvault.R.string.set_logout_unconfirmed)
+    fun login(username: String, password: String, onDone: (Boolean) -> Unit = {}) = accountTask {
+        _authError.value = null
+        val result = auth.login(username, password)
+        result.onFailure { if (it !is CredentialFailure) _authError.value = friendlyMessage(it) }
+        onDone(result.isSuccess)
+    }
+
+    internal fun retryCredentials(shown: CredentialIssue, confirmed: Boolean, signIn: () -> Unit) = accountTask {
+        _me.value = null
+        if (auth.recover(shown, confirmed)) {
+            _authError.value = null
+            if (session.value == null && confirmed) signIn()
         }
+    }
+
+    fun logout() = accountTask {
+        _me.value = null
+        val result = try {
+            if (auth.logoutConfirmed()) null else R.string.set_logout_unconfirmed
+        } catch (failure: CredentialFailure) {
+            if (failure.revoked == true) R.string.session_server_revoked else R.string.session_server_unknown
+        }
+        _authError.value = result?.let { getApplication<Application>().getString(it) }
     }
 
     /**
@@ -146,11 +167,12 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      * 设置页那一块显示成空即可，不能因为服务器抖一下就说人家登录失效。
      */
     fun refreshMe() {
+        val expected = session.value ?: return
         scope.launch {
             auth.me()
-                .onSuccess { _me.value = it }
+                .onSuccess { if (session.value?.userId == expected.userId) _me.value = it }
                 .onFailure { e ->
-                    if (e is ApiException && e.isUnauthorized) {
+                    if (e is ApiException && e.isUnauthorized && (session.value == null || session.value?.userId == expected.userId)) {
                         _me.value = null
                         /*
                          * 不要在这里硬编码文案。

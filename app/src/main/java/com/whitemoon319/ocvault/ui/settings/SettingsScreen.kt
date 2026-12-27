@@ -65,6 +65,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.whitemoon319.ocvault.data.auth.CredentialIssue
+import com.whitemoon319.ocvault.data.auth.CredentialStep
 import com.whitemoon319.ocvault.data.auth.Session
 import com.whitemoon319.ocvault.data.net.MeResponse
 import com.whitemoon319.ocvault.ui.VaultViewModel
@@ -208,6 +210,7 @@ fun SettingsScreen(
     val me by vm.me.collectAsStateWithLifecycle()
     val authError by vm.authError.collectAsStateWithLifecycle()
     val authBusy by vm.authBusy.collectAsStateWithLifecycle()
+    val issue by vm.credentialIssue.collectAsStateWithLifecycle()
     var showLogin by remember { mutableStateOf(false) }
     var showConflicts by remember { mutableStateOf(false) }
 
@@ -255,10 +258,15 @@ fun SettingsScreen(
                             SettingRow(title = tr(R.string.dav_account_note))
                         }
                     }
-                    AccountSection(
+                    val problem = issue
+                    if (problem != null) {
+                        CredentialRecovery(problem, authBusy, authError) { confirmed ->
+                            vm.retryCredentials(problem, confirmed) { showLogin = true }
+                        }
+                    } else AccountSection(
                         session = session,
                         me = me,
-                        error = authError,
+                        error = authError.takeUnless { showLogin },
                         onLoginClick = {
                             vm.clearAuthError()
                             showLogin = true
@@ -692,7 +700,8 @@ fun SettingsScreen(
         )
     }
 
-    if (showLogin) {
+    LaunchedEffect(issue) { if (issue != null) showLogin = false }
+    if (showLogin && issue == null) {
         LoginDialog(
             busy = authBusy,
             error = authError,
@@ -769,6 +778,45 @@ fun SettingsScreen(
 
 
 /** 账号区：未登录显示入口，已登录显示身份/余额/到期与登出。 */
+@Composable
+internal fun CredentialRecovery(
+    issue: CredentialIssue,
+    busy: Boolean,
+    notice: String?,
+    retry: (confirmed: Boolean) -> Unit,
+) {
+    var confirming by remember(issue) { mutableStateOf(false) }
+    val explanation = tr(when {
+        issue.step == CredentialStep.Clear -> R.string.session_clear_error
+        issue.step == CredentialStep.Rebuild -> R.string.session_reset_error
+        issue.unreadable -> R.string.session_invalid
+        issue.step == CredentialStep.Save -> R.string.session_unsaved
+        else -> R.string.session_unavailable
+    })
+    SettingsGroup {
+        SettingRow(
+            title = tr(R.string.session_retry),
+            description = listOfNotNull(explanation, notice).joinToString("\n"),
+            onClick = if (busy) null else ({ retry(false) }),
+        )
+        if (issue.canRebuild) {
+            ListItemDivider()
+            SettingRow(title = tr(R.string.session_reset), onClick = if (busy) null else ({ confirming = true }))
+        }
+    }
+    if (confirming) OpaqueTheme {
+        OcDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text(tr(R.string.session_reset)) },
+            text = { Text(tr(R.string.session_confirm)) },
+            confirmButton = {
+                TextButton(tr(R.string.session_reset), onClick = { confirming = false; retry(true) }, enabled = !busy)
+            },
+            dismissButton = { TextButton(tr(R.string.label_cancel), onClick = { confirming = false }) },
+        )
+    }
+}
+
 @Composable
 private fun AccountSection(
     session: Session?,

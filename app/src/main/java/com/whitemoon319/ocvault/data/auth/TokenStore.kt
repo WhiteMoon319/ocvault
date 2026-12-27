@@ -16,13 +16,16 @@ import androidx.security.crypto.MasterKey
  * 存的是整份会话而不只是 token —— 冷启动时要立刻知道「上次是谁」，
  * 不能先渲染成「未登录」再闪一下变成已登录。
  */
-internal class TokenStore(context: Context) : LoginStore {
+internal class TokenStore(private val context: Context) : LoginStore {
 
-    private val sp: SharedPreferences by lazy {
+    private var cached: SharedPreferences? = null
+    private val sp: SharedPreferences get() = cached ?: open().also { cached = it }
+
+    private fun open(): SharedPreferences {
         val key = MasterKey.Builder(context)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
             .build()
-        EncryptedSharedPreferences.create(
+        return EncryptedSharedPreferences.create(
             context,
             FILE,
             key,
@@ -44,16 +47,12 @@ internal class TokenStore(context: Context) : LoginStore {
         }.commit())
     }
 
-    /**
-     * 读回会话。
-     *
-     * 任何一步不对劲（字段缺失、解密失败、Keystore 被清）都当没有会话 ——
-     * 这里抛异常没有任何好处，只会让 App 启动就崩。
-     */
-    override fun load(): StoredLogin? = runCatching {
+    // Only a missing login means signed out. CredentialStorage handles decryption errors.
+    override fun load(): StoredLogin? {
+        cached = null
         val token = sp.getString(K_TOKEN, null) ?: return null
         if (token.isBlank()) return null
-        StoredLogin(Session(
+        return StoredLogin(Session(
             token = token,
             userId = sp.getString(K_UID, "").orEmpty(),
             username = sp.getString(K_NAME, "").orEmpty(),
@@ -61,10 +60,18 @@ internal class TokenStore(context: Context) : LoginStore {
             expiresAt = sp.getLong(K_EXP, 0L),
             mock = false,
         ), sp.getString("refresh", "").orEmpty(), sp.getString("nonce", "").orEmpty())
-    }.getOrNull()
+    }
+
+    // The shared master key also protects AI and WebDAV preferences. Never remove that key.
+    override fun rebuild() {
+        cached = null
+        check(context.deleteSharedPreferences(FILE))
+    }
 
     override fun clear() {
-        check(sp.edit().clear().commit())
+        // A failed clear can still have updated the in-process preferences. Write an encrypted
+        // signed-out marker to ensure that a retry commits a new value even on an empty cache.
+        check(sp.edit().clear().putString(K_TOKEN, "").commit())
     }
 
     private companion object {

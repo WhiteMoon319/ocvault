@@ -13,6 +13,7 @@ class RenewalTest {
         override fun load() = saved
         override fun save(login: StoredLogin) { saved = login }
         override fun clear() { saved = null }
+        override fun rebuild() = error("Unexpected credential reset")
     }
     private fun result() = Renewal("new", "42", now / 1000 + 14 * 86400, "ocr_next", now / 1000 + 90 * 86400)
 

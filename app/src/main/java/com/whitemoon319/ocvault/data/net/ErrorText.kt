@@ -21,6 +21,9 @@ import java.io.IOException
  * 与其为它发明一套错误码，不如让这句话本身就能读。
  */
 fun friendlyMessage(e: Throwable): String {
+    if (e is com.whitemoon319.ocvault.data.auth.CredentialFailure) {
+        return "本机登录信息暂不可用，请在设置的账号分区重试。离线档案仍可使用。"
+    }
     Log.w("OcError", "原始错误", e)
 
     /*

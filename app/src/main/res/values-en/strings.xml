@@ -3188,4 +3188,24 @@
     <string name="point_regrant_lit">Review access and recast</string>
     <string name="point_confirm_grants">Review this time and select the information you want to authorize again.</string>
     <string name="point_confirm_grants_lit">Review this time and select the information you want to authorize again.</string>
+    <string name="session_unavailable">Cannot read sign-in details on this device. Try again later or keep writing offline.</string>
+    <string name="session_unavailable_lit">Cannot read sign-in details on this device. Try again later or keep writing offline.</string>
+    <string name="session_invalid">Cannot decrypt the saved sign-in. Retry or keep working offline.</string>
+    <string name="session_invalid_lit">Cannot decrypt the saved sign-in. Retry or keep working offline.</string>
+    <string name="session_unsaved">Could not save your sign-in. Check free space and try again.</string>
+    <string name="session_unsaved_lit">Could not save your sign-in. Check free space and try again.</string>
+    <string name="session_clear_error">Could not remove the saved sign-in. Try again. You may still be signed in after a restart.</string>
+    <string name="session_clear_error_lit">Could not remove the saved sign-in. Try again. You may still be signed in after a restart.</string>
+    <string name="session_reset_error">Could not rebuild sign-in storage. Try again later or continue offline.</string>
+    <string name="session_reset_error_lit">Could not rebuild sign-in storage. Try again later or continue offline.</string>
+    <string name="session_retry">Retry</string>
+    <string name="session_retry_lit">Retry</string>
+    <string name="session_reset">Rebuild sign-in storage</string>
+    <string name="session_reset_lit">Rebuild sign-in storage</string>
+    <string name="session_confirm">Remove only the saved sign-in on this device and sign in again. Projects, unsynced edits, drafts, manuscript versions, AI and WebDAV settings stay here. The old server session may still be active.</string>
+    <string name="session_confirm_lit">Remove only the saved sign-in on this device and sign in again. Projects, unsynced edits, drafts, manuscript versions, AI and WebDAV settings stay here. The old server session may still be active.</string>
+    <string name="session_server_revoked">The server revoked this session.</string>
+    <string name="session_server_revoked_lit">The server revoked this session.</string>
+    <string name="session_server_unknown">Server sign-out is unconfirmed. Review signed-in devices in your account.</string>
+    <string name="session_server_unknown_lit">Server sign-out is unconfirmed. Review signed-in devices in your account.</string>
 </resources>

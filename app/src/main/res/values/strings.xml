@@ -3207,4 +3207,24 @@
     <string name="point_regrant_lit">核所许，另启新谈</string>
     <string name="point_confirm_grants">请按新时刻和当前资料重新勾选授权。</string>
     <string name="point_confirm_grants_lit">请据新时与现录重择所许。</string>
+    <string name="session_unavailable">暂时无法读取本机登录信息。稍后重试，或继续离线创作。</string>
+    <string name="session_unavailable_lit">此机名籍暂不可读。可稍后再试，或先离线执笔。</string>
+    <string name="session_invalid">本机登录信息解密失败。请重试，档案仍可离线使用。</string>
+    <string name="session_invalid_lit">此机名籍暂不可解。可再试，案中所录仍可离线查写。</string>
+    <string name="session_unsaved">本机未能保存登录信息。请检查可用空间，稍后重试。</string>
+    <string name="session_unsaved_lit">名籍未能存于此机。请查余量，稍后再试。</string>
+    <string name="session_clear_error">本机登录信息未能清除，请重试。重启后可能仍处于登录状态。</string>
+    <string name="session_clear_error_lit">此机名籍尚未清除，请再试。重启后或仍在籍。</string>
+    <string name="session_reset_error">未能重建登录凭据。可稍后重试，或继续离线使用。</string>
+    <string name="session_reset_error_lit">名籍凭据未能重建。可稍后再试，或先离线执笔。</string>
+    <string name="session_retry">重试</string>
+    <string name="session_retry_lit">再试</string>
+    <string name="session_reset">重建登录凭据</string>
+    <string name="session_reset_lit">重建名籍凭据</string>
+    <string name="session_confirm">仅移除这台设备上的旧登录凭据，然后重新登录。企划、未同步修改、正文版本、AI 和 WebDAV 设置都会保留。此操作无法保证云端旧会话已撤销。</string>
+    <string name="session_confirm_lit">仅清除此机旧凭据，再入名籍。企划、未送之改、旧稿、AI 与 WebDAV 设置皆保留。云端旧凭据或仍有效。</string>
+    <string name="session_server_revoked">服务器已撤销这次登录。</string>
+    <string name="session_server_revoked_lit">云端已销此番登录。</string>
+    <string name="session_server_unknown">服务器尚未确认撤销，请在账号管理中核对登录设备。</string>
+    <string name="session_server_unknown_lit">云端尚未确认销籍，请查登录所用设备。</string>
 </resources>
