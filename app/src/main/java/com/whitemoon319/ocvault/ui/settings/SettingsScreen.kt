@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.core.content.ContextCompat
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.BuildConfig
@@ -777,7 +778,7 @@ fun SettingsScreen(
 }
 
 
-/** 账号区：未登录显示入口，已登录显示身份/余额/到期与登出。 */
+/** 本地登录信息异常时保留离线入口。一次确认只对应当前这次错误。 */
 @Composable
 internal fun CredentialRecovery(
     issue: CredentialIssue,
@@ -795,13 +796,14 @@ internal fun CredentialRecovery(
     })
     SettingsGroup {
         SettingRow(
-            title = tr(R.string.session_retry),
+            title = tr(R.string.session_retry), modifier = Modifier.testTag("credential-retry"), enabled = !busy,
             description = listOfNotNull(explanation, notice).joinToString("\n"),
-            onClick = if (busy) null else ({ retry(false) }),
+            onClick = { retry(false) },
         )
         if (issue.canRebuild) {
             ListItemDivider()
-            SettingRow(title = tr(R.string.session_reset), onClick = if (busy) null else ({ confirming = true }))
+            SettingRow(title = tr(R.string.session_reset), modifier = Modifier.testTag("credential-reset"),
+                enabled = !busy, onClick = { confirming = true })
         }
     }
     if (confirming) OpaqueTheme {
@@ -810,9 +812,11 @@ internal fun CredentialRecovery(
             title = { Text(tr(R.string.session_reset)) },
             text = { Text(tr(R.string.session_confirm)) },
             confirmButton = {
-                TextButton(tr(R.string.session_reset), onClick = { confirming = false; retry(true) }, enabled = !busy)
+                TextButton(tr(R.string.session_reset), onClick = { confirming = false; retry(true) },
+                    modifier = Modifier.testTag("credential-confirm"), enabled = !busy)
             },
-            dismissButton = { TextButton(tr(R.string.label_cancel), onClick = { confirming = false }) },
+            dismissButton = { TextButton(tr(R.string.label_cancel), onClick = { confirming = false },
+                modifier = Modifier.testTag("credential-cancel")) },
         )
     }
 }

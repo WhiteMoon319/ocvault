@@ -183,4 +183,48 @@ class CredentialRecoveryTest {
         assertEquals("7", store.login!!.session.userId)
         assertTrue(runCatching { auth.access("late") }.isFailure)
     }
+
+    @Test fun interruptedResetAfterLogoutMustNotRestoreTheRevokedAccount() = runBlocking<Unit> {
+        val store = Store(saved).apply { clearError = broken(); resetError = IOException() }
+        var revoked = 0
+        val auth = HttpAuthProvider(store, revoke = { _, _ -> revoked++ })
+        val failure = runCatching { auth.logoutConfirmed() }.exceptionOrNull() as CredentialFailure
+        assertEquals(true, failure.revoked)
+        assertFalse(auth.recover(failure.issue))
+        assertFalse(auth.recover(auth.credentialIssue.value!!, true))
+        assertEquals(CredentialStep.Rebuild, auth.credentialIssue.value!!.step)
+        assertSame(saved, store.login)
+        store.clearError = null
+        assertTrue(auth.recover(auth.credentialIssue.value!!))
+        assertNull(auth.current())
+        assertNull(HttpAuthProvider(store).current())
+        assertEquals(1, store.resets)
+        assertEquals(1, revoked)
+    }
+
+    @Test fun interruptedResetAfterSaveNeverPublishesCachedUncommittedCredentials() = runBlocking<Unit> {
+        val store = Store(null).apply { saveError = broken(); resetError = IOException() }
+        val auth = HttpAuthProvider(store, authenticate = { _, _ -> response() })
+        assertTrue(auth.login("name", "pw").isFailure)
+        assertFalse(auth.recover(auth.credentialIssue.value!!))
+        assertFalse(auth.recover(auth.credentialIssue.value!!, true))
+        store.login = saved
+        assertTrue(auth.recover(auth.credentialIssue.value!!))
+        assertNull(auth.current())
+        assertNull(store.login)
+        assertEquals(1, store.resets)
+    }
+
+    @Test fun temporaryFailureDuringConfirmationCancelsRebuild() = runBlocking<Unit> {
+        val store = Store(saved).apply { loadError = broken() }
+        val auth = HttpAuthProvider(store)
+        assertFalse(auth.recover(auth.credentialIssue.value!!))
+        store.loadError = IOException("locked")
+        assertFalse(auth.recover(auth.credentialIssue.value!!, true))
+        assertFalse(auth.credentialIssue.value!!.canRebuild)
+        store.loadError = null
+        assertTrue(auth.recover(auth.credentialIssue.value!!))
+        assertEquals(saved.session, auth.current())
+        assertEquals(0, store.resets)
+    }
 }

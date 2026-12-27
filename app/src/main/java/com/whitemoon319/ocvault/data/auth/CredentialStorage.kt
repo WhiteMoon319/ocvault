@@ -33,6 +33,7 @@ internal class CredentialStorage(
     private val problem = MutableStateFlow<CredentialIssue?>(null)
     val issue = problem.asStateFlow()
     private var pendingSave: StoredLogin? = null
+    private var retryAfterReset = CredentialStep.Read
 
     private inline fun <T> attempt(step: CredentialStep, block: () -> T): T {
         try {
@@ -44,7 +45,7 @@ internal class CredentialStorage(
             throw e
         } catch (e: Exception) {
             val invalid = e.isDecryptionFailure()
-            val repeated = invalid && problem.value?.unreadable == true
+            val repeated = step != CredentialStep.Rebuild && invalid && problem.value?.unreadable == true
             val failure = CredentialIssue(step, invalid, repeated, e.javaClass.simpleName)
             problem.value = failure
             report(failure)
@@ -67,15 +68,20 @@ internal class CredentialStorage(
     /** Retry exactly the failed operation, never the HTTP request. Recheck even after consent. */
     fun retry(shown: CredentialIssue, confirmed: Boolean): StoredLogin? {
         check(shown === issue.value)
+        val operation = if (shown.step == CredentialStep.Rebuild) retryAfterReset else shown.step
         try {
-            return when (shown.step) {
-                CredentialStep.Read, CredentialStep.Rebuild -> attempt(CredentialStep.Read) { store.load() }
+            return when (operation) {
+                CredentialStep.Read -> attempt(CredentialStep.Read) { store.load() }
+                CredentialStep.Rebuild -> error("Cannot automatically repeat a reset")
                 CredentialStep.Save -> checkNotNull(pendingSave).also { write(it) }
                 CredentialStep.Clear -> { write(null); null }
             }
         } catch (failure: CredentialFailure) {
             if (!confirmed || !shown.canRebuild || !failure.issue.canRebuild) throw failure
         }
+        // A failed delete can leave a revoked token or an uncommitted replacement in the
+        // preferences cache. A retry after a failed write must never publish either value.
+        retryAfterReset = if (operation == CredentialStep.Read) CredentialStep.Read else CredentialStep.Clear
         pendingSave = null
         return attempt(CredentialStep.Rebuild) {
             store.rebuild()
