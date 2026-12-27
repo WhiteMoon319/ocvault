@@ -1,67 +1,63 @@
 package com.whitemoon319.ocvault.ui
-import com.whitemoon319.ocvault.data.model.TimelineEvent
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.whitemoon319.ocvault.OcApp
-import com.whitemoon319.ocvault.data.QuizBank
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.data.QuizBank
 import com.whitemoon319.ocvault.data.auth.CredentialFailure
 import com.whitemoon319.ocvault.data.auth.CredentialIssue
 import com.whitemoon319.ocvault.data.auth.Session
-import com.whitemoon319.ocvault.data.repo.SearchHit
-import com.whitemoon319.ocvault.data.repo.TrashItem
-import com.whitemoon319.ocvault.data.net.ApiException
-import com.whitemoon319.ocvault.data.net.MeResponse
-import com.whitemoon319.ocvault.data.net.friendlyMessage
 import com.whitemoon319.ocvault.data.db.ConflictPreview
-import com.whitemoon319.ocvault.data.repo.VaultRepo
-import com.whitemoon319.ocvault.data.model.Kind
-import com.whitemoon319.ocvault.data.model.CountryReigns
-import com.whitemoon319.ocvault.data.model.Article
-import com.whitemoon319.ocvault.data.model.applyDraft
 import com.whitemoon319.ocvault.data.model.AnswerLog
+import com.whitemoon319.ocvault.data.model.Article
+import com.whitemoon319.ocvault.data.model.CountryReigns
+import com.whitemoon319.ocvault.data.model.DialogueLink
+import com.whitemoon319.ocvault.data.model.Kind
 import com.whitemoon319.ocvault.data.model.Oc
-import com.whitemoon319.ocvault.data.roleplay.KnowledgeNote
-import com.whitemoon319.ocvault.data.roleplay.WorldPacket
-import com.whitemoon319.ocvault.data.model.WorldNote
 import com.whitemoon319.ocvault.data.model.PlayVisibility
-import com.whitemoon319.ocvault.data.roleplay.CharacterArchive
-import com.whitemoon319.ocvault.data.roleplay.SliceAnchor
 import com.whitemoon319.ocvault.data.model.Project
 import com.whitemoon319.ocvault.data.model.Question
 import com.whitemoon319.ocvault.data.model.Relation
-import com.whitemoon319.ocvault.data.model.DialogueLink
-import com.whitemoon319.ocvault.data.repo.QuoteRequest
-import com.whitemoon319.ocvault.data.repo.FavoriteQuote
-import com.whitemoon319.ocvault.data.model.TypePlan
-import com.whitemoon319.ocvault.data.model.initialRelationType
-import com.whitemoon319.ocvault.data.model.RelationView
-import com.whitemoon319.ocvault.data.model.activeRelationGraphViewId
-import com.whitemoon319.ocvault.data.model.defaultRelationGraphView
-import com.whitemoon319.ocvault.data.model.extractLegacyRelationViews
-import com.whitemoon319.ocvault.data.model.toNamedView
-import com.whitemoon319.ocvault.data.model.RelationGraphNamedView
-import com.whitemoon319.ocvault.data.model.DEFAULT_RELATION_GRAPH_VIEW_ID
 import com.whitemoon319.ocvault.data.model.RelationDirection
+import com.whitemoon319.ocvault.data.model.RelationGraphNamedView
 import com.whitemoon319.ocvault.data.model.RelationTypeStyle
+import com.whitemoon319.ocvault.data.model.RelationView
 import com.whitemoon319.ocvault.data.model.Settings
 import com.whitemoon319.ocvault.data.model.Stamp
-import com.whitemoon319.ocvault.data.model.Timeline
-import com.whitemoon319.ocvault.data.model.TimelineMath
-import com.whitemoon319.ocvault.data.model.Volume
 import com.whitemoon319.ocvault.data.model.StoryWork
-import com.whitemoon319.ocvault.data.model.withVolumes
-import com.whitemoon319.ocvault.data.model.withWork
-import com.whitemoon319.ocvault.data.model.editWork
-import com.whitemoon319.ocvault.data.model.work
+import com.whitemoon319.ocvault.data.model.Timeline
+import com.whitemoon319.ocvault.data.model.TimelineEvent
+import com.whitemoon319.ocvault.data.model.TimelineMath
+import com.whitemoon319.ocvault.data.model.TypePlan
+import com.whitemoon319.ocvault.data.model.Volume
 import com.whitemoon319.ocvault.data.model.WorldEntry
+import com.whitemoon319.ocvault.data.model.WorldNote
 import com.whitemoon319.ocvault.data.model.WritingLog
+import com.whitemoon319.ocvault.data.model.applyDraft
+import com.whitemoon319.ocvault.data.model.editWork
+import com.whitemoon319.ocvault.data.model.initialRelationType
 import com.whitemoon319.ocvault.data.model.newId
 import com.whitemoon319.ocvault.data.model.nowMs
 import com.whitemoon319.ocvault.data.model.todayKey
+import com.whitemoon319.ocvault.data.model.withVolumes
+import com.whitemoon319.ocvault.data.model.withWork
+import com.whitemoon319.ocvault.data.model.work
+import com.whitemoon319.ocvault.data.net.ApiException
+import com.whitemoon319.ocvault.data.net.MeResponse
+import com.whitemoon319.ocvault.data.net.friendlyMessage
+import com.whitemoon319.ocvault.data.repo.FavoriteQuote
+import com.whitemoon319.ocvault.data.repo.QuoteRequest
+import com.whitemoon319.ocvault.data.repo.SearchHit
+import com.whitemoon319.ocvault.data.repo.TrashItem
+import com.whitemoon319.ocvault.data.repo.VaultRepo
+import com.whitemoon319.ocvault.data.roleplay.CharacterArchive
+import com.whitemoon319.ocvault.data.roleplay.KnowledgeNote
+import com.whitemoon319.ocvault.data.roleplay.SliceAnchor
+import com.whitemoon319.ocvault.data.roleplay.WorldPacket
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -70,7 +66,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 
@@ -405,9 +400,11 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     internal val dialogueDrafts = com.whitemoon319.ocvault.ui.roleplay.DialogueDrafts.create(app as OcApp, scope)
     internal val dialogue = com.whitemoon319.ocvault.ui.roleplay.DialogueController(app as OcApp, scope, dialogueDrafts)
 
+    private val graph = RelationGraphEditor(repo, scope, settings, currentProjectId, ocs, relationViews, ::commitSettings)
+
     init {
         scope.launch {
-            _settings.value = migrateRelationGraphViews(repo.touchActiveDay())
+            _settings.value = graph.migrateRelationGraphViews(repo.touchActiveDay())
             // 直接观察持久化列表，避免把 StateFlow 的初始空列表误当作删除。
             var migrated = false
             repo.observeProjects().collect { available ->
@@ -453,7 +450,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             val synced = repo.loadSettings()
             // 同步期间不切走正在编辑的企划，也不覆盖等待写入的新设置。
             if (_settings.value === before) {
-                val cleaned = migrateRelationGraphViews(synced)
+                val cleaned = graph.migrateRelationGraphViews(synced)
                 _settings.value = if (_currentProjectId.value.isBlank()) cleaned
                 else cleaned.copy(currentProjectId = _currentProjectId.value)
             }
@@ -1049,239 +1046,32 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         commitSettings(next)
     }
 
-    /**
-     * 存关系图的节点位置。
-     *
-     * 传**归一化**的 `[rx, ry]`（0..1），不是像素 —— 理由见 `Settings.graphPos`。
-     * 写入是**按 id 合并**，不是整体替换；清空走 `clearGraphPositions()`。
-     *
-     * 没有做防抖：拖动只在**松手时**存一次（`onDragEnd`），一次手势一次写入，
-     * 频率和换一个字段值同级。如果哪天改成拖动过程中实时存，就必须加防抖 ——
-     * 否则一次拖动会打上百次数据库。
-     */
-    fun saveGraphPositions(pos: Map<String, List<Float>>) {
-        /*
-         * 合并，不替换。
-         *
-         * 交上来的 map 只含**当次画面里的节点**（可能是筛过类型 / 世界之后
-         * 的子集），而 `graphPos` 全局只有一张表。原来整体替换的后果是：
-         *   · 在企划 B 里拖一下 → 企划 A 的构图被一并抹掉，切回去就回默认图
-         *   · 筛着「宿敌」拖一下 → 同企划其他节点的位置也没了
-         * 节点 id 是 UUID、全局唯一，按 id 合并永远不会串企划。
-         *
-         * 合并的代价是条目会随删角色慢慢留下孤儿；几十个 String 而已，
-         * 不值得为它多一次写入。真嫌脏可以在删角色时顺手清，那是另一个改动。
-         */
-        val merged = _settings.value.graphPos + pos
-        /* 内容没变就不写：用户只是点了一下节点（没拖），不该产生一次数据库写入 + 一次同步 */
-        if (merged == _settings.value.graphPos) return
-        val next = _settings.value.copy(graphPos = merged)
-        commitSettings(next)
-    }
+    fun saveGraphPositions(pos: Map<String, List<Float>>) = graph.saveGraphPositions(pos)
+    fun clearGraphPositions() = graph.clearGraphPositions()
 
-    /**
-     * 清掉**当前企划**的构图（「重排」按钮走这条）。
-     *
-     * 不能清整张表，否则重排企划 A 会把企划 B 摆好的图一起毁掉 ——
-     * 这正是上一个版本的老毛病换了地方犯。
-     */
-    fun clearGraphPositions() {
-        val mine = ocs.value.map { it.id }.toSet()
-        val left = _settings.value.graphPos.filterKeys { it !in mine }
-        if (left == _settings.value.graphPos) return
-        val next = _settings.value.copy(graphPos = left)
-        commitSettings(next)
-    }
+    fun saveRelationGraphPositions(projectId: String, viewId: String, positions: Map<String, List<Float>>) =
+        graph.saveRelationGraphPositions(projectId, viewId, positions)
 
-    /* ═══════════ 关系图视图：默认视图在 Settings，专题图是独立记录 ═══════════ */
+    fun clearRelationGraphPositions(projectId: String, viewId: String, ocIds: Set<String>) =
+        graph.clearRelationGraphPositions(projectId, viewId, ocIds)
 
-    /** 当前企划上次使用的视图 id；视图记录被删或状态未到时回退默认。 */
-    private fun activeRelationGraphViewId(projectId: String): String {
-        val ids = relationViews.value.filter { it.projectId == projectId }.mapTo(HashSet()) { it.id }
-        return _settings.value.activeRelationGraphViewId(projectId, ids)
-    }
+    fun updateRelationGraphView(projectId: String, transform: (RelationGraphNamedView) -> RelationGraphNamedView) =
+        graph.updateRelationGraphView(projectId, transform)
 
-    /** 写回默认视图配置（同时维护旧 relationGraphViews 镜像与 active id）。 */
-    private fun saveDefaultRelationGraphView(
-        projectId: String,
-        view: RelationGraphNamedView,
-        activeViewId: String,
-    ) {
-        val current = _settings.value
-        val next = current.withDefaultGraphView(projectId, view, activeViewId)
-        if (next !== current) commitSettings(next)
-    }
+    fun createRelationGraphView(projectId: String, name: String): String? =
+        graph.createRelationGraphView(projectId, name)
 
-    /** 只切换 active，不改视图内容。 */
-    private fun setActiveRelationGraphView(projectId: String, viewId: String) {
-        saveDefaultRelationGraphView(projectId, _settings.value.defaultRelationGraphView(projectId), viewId)
-    }
+    fun duplicateRelationGraphView(projectId: String, viewId: String, name: String): String? =
+        graph.duplicateRelationGraphView(projectId, viewId, name)
 
-    private fun relationViewNameTaken(projectId: String, name: String, excludingId: String? = null): Boolean {
-        val normalized = name.trim()
-        return normalized.isNotEmpty() && relationViews.value.any {
-            it.projectId == projectId && it.id != excludingId &&
-                it.name.trim().equals(normalized, ignoreCase = true)
-        }
-    }
+    fun selectRelationGraphView(projectId: String, viewId: String) =
+        graph.selectRelationGraphView(projectId, viewId)
 
-    /** 保存当前活动视图的节点位置。记录走事务原子更新，默认视图仍写 Settings。 */
-    fun saveRelationGraphPositions(projectId: String, viewId: String, positions: Map<String, List<Float>>) {
-        if (projectId.isBlank()) return
-        if (currentProjectId.value != projectId || activeRelationGraphViewId(projectId) != viewId) return
-        val members = ocs.value.filter { it.projectId == projectId }.mapTo(hashSetOf()) { it.id }
-        val normalized = positions.mapNotNull { (id, value) ->
-            if (id.isBlank() || id !in members || value.size < 2 || !value[0].isFinite() || !value[1].isFinite()) null
-            else id to listOf(value[0].coerceIn(0f, 1f), value[1].coerceIn(0f, 1f))
-        }.toMap()
-        if (normalized.isEmpty()) return
-        if (viewId == DEFAULT_RELATION_GRAPH_VIEW_ID) {
-            val current = _settings.value
-            val next = current.saveDefaultPositions(projectId, members, normalized)
-            if (next !== current) commitSettings(next)
-        } else {
-            scope.launch {
-                repo.updateRelationView(viewId) { view -> view.editPositions(projectId, viewId) { it + normalized } }
-            }
-        }
-    }
+    fun renameRelationGraphView(projectId: String, viewId: String, name: String): Boolean =
+        graph.renameRelationGraphView(projectId, viewId, name)
 
-    /** 清掉当前活动视图里指定节点的位置，其他视图与节点不受影响。 */
-    fun clearRelationGraphPositions(projectId: String, viewId: String, ocIds: Set<String>) {
-        if (projectId.isBlank() || ocIds.isEmpty()) return
-        if (currentProjectId.value != projectId || activeRelationGraphViewId(projectId) != viewId) return
-        val ids = ocs.value.filter { it.projectId == projectId && it.id in ocIds }.mapTo(hashSetOf()) { it.id }
-        if (ids.isEmpty()) return
-        if (viewId == DEFAULT_RELATION_GRAPH_VIEW_ID) {
-            val current = _settings.value
-            val next = current.clearDefaultPositions(projectId, ids)
-            if (next !== current) commitSettings(next)
-        } else {
-            scope.launch {
-                repo.updateRelationView(viewId) { view -> view.editPositions(projectId, viewId) { it - ids } }
-            }
-        }
-    }
-
-    /** 更新当前活动视图的筛选（类型/世界/时刻）。视图记录走事务读改写，连续操作不互相覆盖。 */
-    fun updateRelationGraphView(
-        projectId: String,
-        transform: (RelationGraphNamedView) -> RelationGraphNamedView,
-    ) {
-        if (projectId.isBlank()) return
-        val active = activeRelationGraphViewId(projectId)
-        if (active == DEFAULT_RELATION_GRAPH_VIEW_ID) {
-            val current = _settings.value.defaultRelationGraphView(projectId)
-            val raw = transform(current)
-            val next = raw.copy(
-                id = DEFAULT_RELATION_GRAPH_VIEW_ID,
-                typeFilter = raw.typeFilter.distinct().filter { it.isNotBlank() },
-            )
-            if (next == current) return
-            saveDefaultRelationGraphView(projectId, next, DEFAULT_RELATION_GRAPH_VIEW_ID)
-        } else {
-            scope.launch {
-                repo.updateRelationView(active) { view ->
-                    val next = transform(view.toNamedView())
-                    view.copy(
-                        typeFilter = next.typeFilter.distinct().filter { it.isNotBlank() },
-                        worldId = next.worldId,
-                        atStamp = next.atStamp,
-                        graphPos = next.graphPos,
-                    )
-                }
-            }
-        }
-    }
-
-    /** 创建并切换到新的专题图。返回 null 表示名称无效或重复。 */
-    fun createRelationGraphView(projectId: String, name: String): String? {
-        val trimmed = name.trim()
-        if (projectId.isBlank() || trimmed.isBlank()) return null
-        if (relationViewNameTaken(projectId, trimmed)) return null
-        val view = RelationView(projectId = projectId, name = trimmed)
-        scope.launch {
-            repo.saveRelationView(view)
-            setActiveRelationGraphView(projectId, view.id)
-        }
-        return view.id
-    }
-
-    /**
-     * 复制当前视图（默认视图或任一条记录）：筛选、世界范围、时刻和布局全部继承，
-     * 关系数据不复制；副本保存后自动切换过去。
-     */
-    fun duplicateRelationGraphView(projectId: String, viewId: String, name: String): String? {
-        val trimmed = name.trim()
-        if (projectId.isBlank() || trimmed.isBlank()) return null
-        if (relationViewNameTaken(projectId, trimmed)) return null
-        val source = if (viewId == DEFAULT_RELATION_GRAPH_VIEW_ID) {
-            _settings.value.defaultRelationGraphView(projectId)
-        } else {
-            relationViews.value.firstOrNull { it.projectId == projectId && it.id == viewId }?.toNamedView() ?: return null
-        }
-        val copy = RelationView(
-            projectId = projectId,
-            name = trimmed,
-            typeFilter = source.typeFilter,
-            worldId = source.worldId,
-            atStamp = source.atStamp,
-            graphPos = source.graphPos,
-        )
-        scope.launch {
-            repo.saveRelationView(copy)
-            setActiveRelationGraphView(projectId, copy.id)
-        }
-        return copy.id
-    }
-
-    /** 切换当前企划的活动视图；不存在的记录 id 一律忽略。 */
-    fun selectRelationGraphView(projectId: String, viewId: String) {
-        if (projectId.isBlank()) return
-        val known = viewId == DEFAULT_RELATION_GRAPH_VIEW_ID ||
-            relationViews.value.any { it.projectId == projectId && it.id == viewId }
-        if (known) setActiveRelationGraphView(projectId, viewId)
-    }
-
-    /** 重命名专题图；名称必须非空且不与同企划其他专题图重复。 */
-    fun renameRelationGraphView(projectId: String, viewId: String, name: String): Boolean {
-        val trimmed = name.trim()
-        if (projectId.isBlank() || trimmed.isBlank() || viewId == DEFAULT_RELATION_GRAPH_VIEW_ID) return false
-        val view = relationViews.value.firstOrNull { it.projectId == projectId && it.id == viewId } ?: return false
-        if (relationViewNameTaken(projectId, trimmed, excludingId = viewId)) return false
-        if (view.name == trimmed) return true
-        scope.launch { repo.updateRelationView(viewId) { it.copy(name = trimmed) } }
-        return true
-    }
-
-    /** 删除专题图：只删视图配置（墓碑），不删任何 Relation；正在看的视图删后回默认。 */
-    fun deleteRelationGraphView(projectId: String, viewId: String): Boolean {
-        if (projectId.isBlank() || viewId == DEFAULT_RELATION_GRAPH_VIEW_ID) return false
-        val exists = relationViews.value.any { it.projectId == projectId && it.id == viewId }
-        if (!exists) return false
-        if (activeRelationGraphViewId(projectId) == viewId) {
-            setActiveRelationGraphView(projectId, DEFAULT_RELATION_GRAPH_VIEW_ID)
-        }
-        scope.launch { repo.delete(viewId) }
-        return true
-    }
-
-    /**
-     * 把 Settings 里遗留的命名视图迁成独立 RelationView 记录。
-     * 幂等：记录已存在（含墓碑）的 id 不再新建；没有命名视图时不动库。
-     */
-    private suspend fun migrateRelationGraphViews(settings: Settings): Settings {
-        val namedIds = settings.relationGraphViewSets.values
-            .flatMap { it.views }
-            .map { it.id }
-            .filter { it.isNotBlank() && it != DEFAULT_RELATION_GRAPH_VIEW_ID }
-        if (namedIds.isEmpty()) return settings
-        val existing = namedIds.filterTo(HashSet()) { repo.rawItem(it) != null }
-        val (next, records) = settings.extractLegacyRelationViews(existing)
-        records.forEach { repo.saveRelationView(it) }
-        if (next != settings) repo.saveSettings(next)
-        return next
-    }
+    fun deleteRelationGraphView(projectId: String, viewId: String): Boolean =
+        graph.deleteRelationGraphView(projectId, viewId)
 
     /* ═══════════════════ 关系类型 ═══════════════════ */
 
