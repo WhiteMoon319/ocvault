@@ -29,6 +29,14 @@
 
 数据库升级见 `AppDb.kt` 的 1 → 2、2 → 3 和 3 → 4 迁移，历史结构保存在 [Room 快照目录](../app/schemas/com.whitemoon319.ocvault.data.db.AppDb)。新增字段要考虑旧记录的默认值，并保留迁移路径。
 
+## 登录凭据恢复
+
+`HttpAuthProvider` 串行处理登录信息的读取、保存、清除与恢复。接口返回成功后，先加密保存，再发布新会话。重试只重做失败的本地操作。退出时会分别报告本机清除和服务器撤销的结果。若本地退出未完成，重启前应重试清除。
+
+持续出现解密失败时，账号区提供重建确认。确认绑定当前故障，执行前再次尝试原操作。已经恢复、错误变为暂时不可用或账号状态已变化时，不删除凭据。用户确认的重建只删除 `oc_secure_session`，保留共用主密钥、`oc_ai_secure` 和 `oc_sync_backend`。若共用主密钥本身持续不可用，无法保证重建成功，用户仍可离线使用档案。重建也无法撤销所有云端会话。
+
+回归入口为 `CredentialRecoveryTest`、`RenewalTest`、`CredentialArchiveTest`、`CredentialRecoveryUiTest` 与 `IsolatedSessionTest`。设备故障注入只使用隔离的测试凭据和临时档案。诊断只记录操作阶段和异常类型。
+
 ## 同步与并发
 
 `SyncEngine` 协调 OCService 和 WebDAV 两种传输，`SyncStore` 在数据库事务中确认本地状态、写入远端记录、保存游标和冲突。`MergePolicy` 负责可独立测试的合并判断。
