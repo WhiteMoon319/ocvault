@@ -22,7 +22,7 @@ internal fun Article.restoredCopy(body: String, suffix: String) = Article(
 
 // A single empty, private state row per article survives restarts and follows the same
 // owner/project boundaries and physical purge as the archive. Never store deleted text.
-private const val NO_LEGACY_BACKFILL = "state:no-legacy-backfill"
+internal const val NO_LEGACY_BACKFILL = "state:no-legacy-backfill"
 
 /** All writes share the article transaction. An old preview can never replace a newer body. */
 internal class BodyArchive(private val db: AppDb, private val repo: VaultRepo) {

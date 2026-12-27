@@ -1189,6 +1189,8 @@ class VaultRepo(
         return items.purgeTombstones(uid, cutoff)
     }
 
+    internal suspend fun writeUpgradeCopy(file: java.io.File) = db.writeUpgradeCopy(file)
+
     /**
      * 把整个档案导成一个 JSON 字符串。
      *

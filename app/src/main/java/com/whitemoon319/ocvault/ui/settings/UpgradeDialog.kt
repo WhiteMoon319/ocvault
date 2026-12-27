@@ -1,0 +1,117 @@
+package com.whitemoon319.ocvault.ui.settings
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.data.repo.*
+import com.whitemoon319.ocvault.ui.VaultViewModel
+import com.whitemoon319.ocvault.ui.design.*
+import com.whitemoon319.ocvault.ui.text.tr
+import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
+import com.whitemoon319.ocvault.ui.theme.Spacing
+import kotlinx.coroutines.*
+import java.io.File
+import java.text.DateFormat
+import java.time.LocalDate
+import java.util.Date
+
+// Keep the pickers outside lazy rows. A document result can return after those rows have left composition.
+@Composable
+internal fun rememberUpgradeDialog(vm: VaultViewModel): () -> Unit {
+    val ctx = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    var show by rememberSaveable { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<Int?>(null) }
+    var damaged by remember { mutableStateOf(emptyList<CopyBlock>()) }
+    var report by remember { mutableStateOf<CopyReport?>(null) }
+    fun perform(export: Boolean, run: suspend () -> CopyReport?) {
+        if (busy) return
+        busy = true
+        show = true
+        report = null
+        damaged = emptyList()
+        message = R.string.copy_working
+        scope.launch {
+            try {
+                report = withContext(Dispatchers.IO) { run() }
+                message = if (export) R.string.copy_saved else null
+            } catch (e: CancellationException) { throw e }
+            catch (e: DamagedCopy) { message = R.string.copy_damaged; damaged = e.blocks }
+            catch (_: Exception) { message = if (export) R.string.copy_write_fail else R.string.copy_read_fail }
+            finally { busy = false }
+        }
+    }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) perform(true) {
+            val file = File.createTempFile("oc-upgrade-", ".zip", ctx.cacheDir)
+            try {
+                vm.writeUpgradeCopy(file)
+                checkNotNull(ctx.contentResolver.openOutputStream(uri, "wt")).use { out ->
+                    file.inputStream().use { it.copyTo(out) }
+                }
+            } finally { file.delete() }
+            null
+        }
+    }
+    val read = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) perform(false) {
+            checkNotNull(ctx.contentResolver.openInputStream(uri)).use { rehearseUpgrade(ctx, it) }
+        }
+    }
+    if (show) UpgradeDialog(busy, message, damaged, report, { save.launch("ocvault-upgrade-${LocalDate.now()}.zip") },
+        { read.launch(arrayOf("*/*")) }, { if (!busy) { show = false; report = null; damaged = emptyList(); message = null } })
+    return { show = true }
+}
+
+@Composable
+private fun blockTitle(block: CopyBlock) = tr(when (block) {
+    CopyBlock.Items -> R.string.copy_items
+    CopyBlock.Bodies -> R.string.copy_bodies
+    CopyBlock.Versions -> R.string.copy_versions
+    CopyBlock.Conflicts -> R.string.copy_conflicts
+    CopyBlock.Bases -> R.string.copy_bases
+    CopyBlock.Progress -> R.string.copy_progress
+})
+
+@Composable
+internal fun UpgradeDialog(busy: Boolean, message: Int?, damaged: List<CopyBlock>, report: CopyReport?,
+    save: () -> Unit, read: () -> Unit, close: () -> Unit) = OpaqueTheme {
+    OcDialog(onDismissRequest = close, title = { Text(tr(R.string.copy_title)) }, text = {
+        key(message, report) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                if (message != null) Text(tr(message), Modifier.testTag("copy-message"))
+                for (block in damaged) Text(blockTitle(block), color = MaterialTheme.colorScheme.error)
+                if (report != null) CopyDetails(report)
+                Text(tr(R.string.copy_boundary), style = MaterialTheme.typography.bodySmall)
+                Text(tr(R.string.copy_scope), style = MaterialTheme.typography.bodySmall)
+                TextButton(tr(R.string.copy_read), read, Modifier.testTag("copy-read"), enabled = !busy)
+                TextButton(tr(R.string.copy_save), save, Modifier.testTag("copy-save"), enabled = !busy)
+            }
+        }
+    }, confirmButton = { TextButton(tr(R.string.label_close), close, enabled = !busy) })
+}
+
+@Composable
+private fun CopyDetails(r: CopyReport) {
+    Text(if (r.problemCount == 0) tr(R.string.copy_success) else tr(R.string.copy_problems, r.problemCount),
+        Modifier.testTag("copy-result"), style = MaterialTheme.typography.titleSmall)
+    if (r.problems.isNotEmpty()) Text(r.problems.joinToString(" · "), color = MaterialTheme.colorScheme.error)
+    Text(DateFormat.getDateTimeInstance().format(Date(r.created)))
+    Text(tr(R.string.copy_totals, r.projects, r.people, r.orders, r.revisions, r.sessions, r.attachments))
+    Text(tr(R.string.copy_status, r.dirty, r.conflicts, r.since?.toString() ?: "—"))
+    for ((block, count) in r.counts) Text(blockTitle(block) + " · $count", style = MaterialTheme.typography.bodySmall)
+    Text(tr(R.string.copy_samples), style = MaterialTheme.typography.titleSmall)
+    for (s in r.samples) Text(tr(R.string.copy_sample, s.person, s.event.ifBlank { "—" }, s.experiences, s.relations, s.known))
+}

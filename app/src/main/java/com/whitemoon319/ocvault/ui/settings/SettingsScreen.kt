@@ -186,6 +186,7 @@ fun SettingsScreen(
      * 弹窗反而打断。但要**说出来**——写失败却不吭声，用户会以为备份好了。
      */
     val unreadable by vm.unreadable.collectAsStateWithLifecycle()
+    val upgrade = rememberUpgradeDialog(vm)
     val exportScope = rememberCoroutineScope()
     var exportNote by remember { mutableStateOf<Int?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(
@@ -598,6 +599,8 @@ fun SettingsScreen(
                             description = tr(R.string.trash_empty_hint),
                             onClick = onOpenTrash,
                         )
+                        ListItemDivider()
+                        SettingRow(title = tr(R.string.copy_title), description = tr(R.string.copy_hint), onClick = upgrade)
                         ListItemDivider()
                         SettingRow(
                             title = tr(R.string.set_export),
