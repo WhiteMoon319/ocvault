@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.*
 import com.whitemoon319.ocvault.data.repo.DateReviewSource
+import com.whitemoon319.ocvault.ui.TimelineEditor
 import com.whitemoon319.ocvault.ui.design.*
 import com.whitemoon319.ocvault.ui.roleplay.formDigest
 import com.whitemoon319.ocvault.ui.roleplay.formValue
@@ -33,83 +34,137 @@ private data class Checked<out T>(val result: T?)
 
 @Composable
 internal fun DateReviewDialog(
-    source: DateReviewSource, axis: Timeline, id: String, people: List<Oc>, worlds: List<WorldEntry>, close: () -> Unit,
+    source: DateReviewSource, axis: Timeline, id: String, people: List<Oc>, worlds: List<WorldEntry>,
+    editor: TimelineEditor? = null, undoId: String? = null, close: () -> Unit,
 ) = OpaqueTheme {
     val read by remember(source, axis.projectId) {
         source.observe(axis.projectId).map { Checked(it) }.catch { emit(Checked(null)) }
     }.collectAsStateWithLifecycle(initialValue = null)
     val digest = remember(axis) { formDigest(revisionJson.encodeToString(Timeline.serializer(), axis)) }
-    val opened = rememberSaveable { digest }
+    var opened by rememberSaveable { mutableStateOf(digest) }
+    val draft = formValue<Stamp?> { null }
+    val title = tr(if (undoId == null) R.string.rev_try else R.string.rev_undo)
     val sources = read?.result
     val event = remember(axis, id) { SceneIndex(axis).event(id) }
     when {
-        read == null -> ReignDialog(tr(R.string.rev_try), close) { ReignHint(tr(R.string.rev_reading)) }
-        opened != digest || event == null || sources == null || sources.axis != axis ->
-            ReignDialog(tr(R.string.rev_try), close) { ReignHint(tr(R.string.rev_stale), true) }
+        read == null -> ReignDialog(title, close) { ReignHint(tr(R.string.rev_reading)) }
+        opened != digest || event == null || sources == null || sources.axis != axis -> ReignDialog(title, close) {
+            ReignHint(tr(R.string.rev_stale), true)
+            if (sources != null) {
+                val latest = SceneIndex(sources.axis).event(id)
+                if (latest != null) {
+                    ReignHint(tr(R.string.rev_now, stampText(sources.axis.eras, latest.stamp)))
+                    draft.value?.let { DatePair(sources.axis, latest.stamp, it) }
+                    if (editor != null) TextButton(tr(R.string.rev_recheck), {
+                        opened = formDigest(revisionJson.encodeToString(Timeline.serializer(), sources.axis))
+                        if (sources.axis != axis) editor.refreshDate(axis)
+                    }, Modifier.testTag("review-recheck"))
+                }
+            }
+        }
         BondIndex(axis.eras, emptyList()).resolvedStamp(event.stamp)?.reignRange(axis.eras) == null ->
-            ReignDialog(tr(R.string.rev_try), close) { ReignHint(tr(R.string.point_invalid_date), true) }
-        else -> DateTrial(sources, event, people, worlds, close)
+            ReignDialog(title, close) { ReignHint(tr(R.string.point_invalid_date), true) }
+        else -> DateTrial(sources, event, people, worlds, editor, undoId, draft, close)
     }
 }
 
 @Composable
 internal fun DateTrial(
-    sources: DateSources, event: TimelineEvent, people: List<Oc>, worlds: List<WorldEntry>, close: () -> Unit,
+    sources: DateSources, event: TimelineEvent, people: List<Oc>, worlds: List<WorldEntry>,
+    editor: TimelineEditor? = null, undoId: String? = null, draft: MutableState<Stamp?> = formValue { null }, close: () -> Unit,
 ) {
     val axis = sources.axis
+    var confirming by remember { mutableStateOf<DateChange?>(null) }
+    val pending = confirming
+    if (pending != null && editor != null) {
+        DateConfirmation(editor, pending, sources, { confirming = null }, close)
+        return
+    }
     val names = remember(axis.projectId, people, worlds) {
         people.filter { it.projectId == axis.projectId }.associate { it.id to it.name } +
             worlds.filter { it.projectId == axis.projectId }.associate { it.id to it.title }
     }
-    var proposed by formValue<Stamp> { event.stamp }
+    val proposed = draft.value ?: event.stamp
     var inspecting by rememberSaveable { mutableStateOf<String?>(null) }
     val target = proposed.trialTarget(axis.eras, event.stamp)
-    val checked = if (target != null) key(sources, event.id, target) {
+    val undo = undoId != null
+    val checked = if (target != null || undoId != null) key(sources, event.id, target, undoId) {
         produceState<Checked<DateReview>?>(null) {
-            value = withContext(Dispatchers.Default) { Checked(sources.previewDate(event.id, target)) }
-        }.value
+            value = withContext(Dispatchers.Default) {
+                Checked(if (undoId != null) sources.previewUndo(undoId)?.takeIf { it.original.id == event.id }
+                    else target?.let { sources.previewDate(event.id, it) })
+            }
+        }
     } else null
-    val detailed = checked?.result
-    OcDialog(onDismissRequest = close, title = { Text(tr(R.string.rev_try)) }, text = {
+    // The MIUI X overlay is hosted in a separate composition. Observe the result in
+    // both slots, even if the computation completes while the overlay is attaching.
+    OcDialog(onDismissRequest = close, title = { Text(tr(if (undo) R.string.rev_undo else R.string.rev_try)) }, text = {
+        val current = checked?.value
+        val detailed = current?.result
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 470.dp).testTag("review-list"), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             item("date") {
-                Text(event.pointLabel(), style = MaterialTheme.typography.titleSmall)
-                ReignHint(stampText(axis.eras, event.stamp))
-                StampField(tr(R.string.rev_choose), proposed, axis.eras, trialFrom = event.stamp) { if (it != null) proposed = it }
-                ReignHint(tr(R.string.rev_explain))
-                if (sources.incomplete) ReignHint(tr(R.string.rev_partial), true)
-                if (target != null) {
-                    if (checked == null) ReignHint(tr(R.string.rev_reading))
-                    else if (detailed == null) ReignHint(tr(R.string.rev_stale), true)
+                Text(event.pointLabel(), style = MaterialTheme.typography.titleSmall,
+                    modifier = if (detailed != null) Modifier.testTag("review-ready") else Modifier)
+                if (detailed?.impacts?.any { it.effect == DateEffect.Blocked } == true) {
+                    ReignHint(tr(R.string.rev_blocked), true)
+                }
+                if (undo) {
+                    if (detailed != null) DatePair(axis, event.stamp, detailed.proposed)
+                    else ReignHint(tr(R.string.rev_now, stampText(axis.eras, event.stamp)))
+                    ReignHint(tr(R.string.rev_undo_body))
+                } else {
+                    ReignHint(stampText(axis.eras, event.stamp))
+                    StampField(tr(R.string.rev_choose), proposed, axis.eras, trialFrom = event.stamp) {
+                        if (it != null) draft.value = it
+                    }
+                    ReignHint(tr(R.string.rev_explain))
+                }
+                if (sources.incomplete || detailed?.incomplete == true) ReignHint(tr(R.string.rev_partial), true)
+                if (target != null || undo) {
+                    if (current == null) ReignHint(tr(R.string.rev_reading))
+                    else if (detailed == null) ReignHint(tr(if (undo) R.string.rev_replaced else R.string.rev_stale), true)
                     else if (detailed.impacts.isEmpty() && !detailed.incomplete) ReignHint(tr(R.string.rev_empty))
                 }
             }
             for ((effect, entries) in detailed?.impacts.orEmpty().groupBy { it.effect }) {
                 item(effect.name) {
-                    val label = tr(when (effect) {
-                        DateEffect.Blocked -> R.string.rev_blocked
-                        DateEffect.Review -> R.string.rev_review
-                        DateEffect.Follows -> R.string.rev_follows
-                        DateEffect.Fixed -> R.string.rev_fixed
-                    })
+                    val label = effectName(effect)
                     Text("$label · ${entries.size}", Modifier.testTag("review-${effect.name}"), style = MaterialTheme.typography.titleSmall,
                         color = if (effect == DateEffect.Blocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                 }
                 items(entries) { row ->
                     val who = row.people.joinToString(" ↔ ") { names[it]?.ifBlank { null } ?: "#${it.take(8)}" }
-                    val line = listOf(linkName(row.type), who, row.title, "#${row.id.take(8)}")
+                    val type = if (row.type == LinkType.DayGroups && effect == DateEffect.Blocked)
+                        tr(R.string.rev_orders_block) else linkName(row.type)
+                    val line = listOf(type, who, row.title, "#${row.id.take(8)}")
                         .filter { it.isNotBlank() }.joinToString(" · ")
                     if (row.sourceEvent == null) Text(line, style = MaterialTheme.typography.bodyMedium)
                     else ReignLink(line) { inspecting = row.sourceEvent }
                 }
             }
         }
-    }, confirmButton = { TextButton(tr(R.string.label_close), close, Modifier.testTag("review-close")) })
+    }, dismissButton = { TextButton(tr(R.string.label_close), close, Modifier.testTag("review-close")) },
+        confirmButton = {
+            val detailed = checked?.value?.result
+            if (editor != null && detailed?.allowed == true) {
+                TextButton(tr(if (undo) R.string.rev_undo else R.string.rev_next), {
+                    confirming = DateChange(sources, detailed)
+                }, Modifier.testTag("review-next"))
+            }
+        })
     inspecting?.let { id -> EventDetails(axis, people.filter { it.projectId == axis.projectId }, id) { inspecting = null } }
 }
 
 @Composable
-private fun linkName(kind: LinkType) = tr(when (kind) {
+internal fun effectName(effect: DateEffect) = tr(when (effect) {
+    DateEffect.Blocked -> R.string.rev_blocked
+    DateEffect.Review -> R.string.rev_review
+    DateEffect.Follows -> R.string.rev_follows
+    DateEffect.Fixed -> R.string.rev_fixed
+})
+
+@Composable
+internal fun linkName(kind: LinkType) = tr(when (kind) {
     LinkType.Order -> R.string.rev_bounds
     LinkType.Cause -> R.string.rev_cause
     LinkType.DayGroups -> R.string.rev_groups

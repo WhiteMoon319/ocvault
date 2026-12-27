@@ -1,6 +1,8 @@
 package com.whitemoon319.ocvault.ui
 import com.whitemoon319.ocvault.data.repo.VaultRepo
 import com.whitemoon319.ocvault.data.repo.EraChange
+import com.whitemoon319.ocvault.data.model.DateChange
+import com.whitemoon319.ocvault.data.model.DateResult
 import com.whitemoon319.ocvault.data.model.DayOrderChange
 import com.whitemoon319.ocvault.data.model.OrderResult
 import com.whitemoon319.ocvault.data.model.PendingEdit
@@ -82,6 +84,34 @@ class TimelineEditor internal constructor(
                 true
             }
         }
+
+    internal fun saveDate(change: DateChange,
+        result: (DateResult) -> Unit) = scope.launch {
+        timelineWrites.withLock {
+            val current = _timeline.value
+            if (current != change.shown.axis) return@withLock result(DateResult.Stale)
+            val outcome = try {
+                val (status, latest) = repo.saveDateChange(change)
+                if (latest != null && _timeline.value === current) _timeline.value = latest
+                status
+            } catch (error: android.database.sqlite.SQLiteException) {
+                DateResult.Storage
+            }
+            result(outcome)
+        }
+    }
+
+    internal fun refreshDate(shown: Timeline) = scope.launch {
+        timelineWrites.withLock {
+            if (_timeline.value != shown) return@withLock
+            val latest = try {
+                repo.loadTimeline(shown.projectId)
+            } catch (error: android.database.sqlite.SQLiteException) {
+                return@withLock
+            }
+            if (_timeline.value == shown) _timeline.value = latest
+        }
+    }
 
     internal fun saveDayOrder(change: DayOrderChange, result: (OrderResult) -> Unit) = scope.launch {
         timelineWrites.withLock {

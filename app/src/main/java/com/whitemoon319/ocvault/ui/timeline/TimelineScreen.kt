@@ -123,8 +123,18 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
     val dialogs = com.whitemoon319.ocvault.ui.article.writingDialogs(timeline.projectId)
     var editing by dialogs.event
     var trying by rememberSaveable(timeline.projectId) { mutableStateOf<String?>(null) }
-    trying?.let { id -> androidx.compose.runtime.key(timeline.projectId, id) {
-        DateReviewDialog(vm.dateReviews, timeline, id, ocs, worlds) { trying = null }
+    var history by rememberSaveable(timeline.projectId) { mutableStateOf(false) }
+    var undoId by rememberSaveable(timeline.projectId) { mutableStateOf<String?>(null) }
+    if (history) DateHistoryDialog(timeline, { history = false }) { record ->
+        history = false
+        undoId = record.id
+        trying = record.eventId
+    }
+    trying?.let { id -> androidx.compose.runtime.key(timeline.projectId, id, undoId) {
+        DateReviewDialog(vm.dateReviews, timeline, id, ocs, worlds, vm.timelineEditor, undoId) {
+            trying = null
+            undoId = null
+        }
     } }
     var dayEvent by rememberSaveable(timeline.projectId) { mutableStateOf<String?>(null) }
     dayEvent?.let { id -> androidx.compose.runtime.key(timeline.projectId, id) {
@@ -213,7 +223,7 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
             )
         },
     ) { pad ->
-        if (events.isEmpty() && unresolved.isEmpty()) {
+        if (events.isEmpty() && unresolved.isEmpty() && timeline.dateRevisions.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(pad).padding(32.dp), contentAlignment = Alignment.Center) {
                 Text(
                     tr(R.string.tl_empty),
@@ -259,6 +269,9 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
                 ),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
+                if (timeline.dateRevisions.isNotEmpty()) item("date-revisions") {
+                    TextButton(tr(R.string.rev_log) + " · ${timeline.dateRevisions.size}", { history = true })
+                }
                 items(unresolved, key = { "lost:" + com.whitemoon319.ocvault.ui.roleplay.encodeStamp(it) }) { day ->
                     Column {
                         ReignHint(tr(R.string.point_unresolved) + " · " + stampText(timeline.eras, day), true)
