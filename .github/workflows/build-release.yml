@@ -58,8 +58,12 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
 
       - name: 从 tag 推导版本号
+        env:
+          REF: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
-          REF="${{ github.event.inputs.tag || github.ref_name }}"
+          [[ "$REF" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
+          git show-ref --verify "refs/tags/$REF"
+          test "$(git rev-parse HEAD)" = "$(git rev-parse "$REF^{commit}")"
           VERSION="${REF#v}"
           echo "VERSION=$VERSION" >> $GITHUB_ENV
           echo "TAG=$REF" >> $GITHUB_ENV
@@ -206,28 +210,60 @@ jobs:
           fi
           echo "--- notes.md ---"; cat notes.md
 
-      - name: 创建 GitHub Release
+      - name: 从正式签名安装包生成更新清单
+        if: steps.gate.outputs.buildable == 'true'
         run: |
-          # 重发同一 tag 时先删旧的（保留 tag 本身），保证产物与说明是最新的
-          gh release delete "$TAG" --yes 2>/dev/null || true
-
-          FILES=""
-          if [ "${{ steps.gate.outputs.buildable }}" = "true" ]; then
-            FILES="out/chisu-$VERSION.apk out/mapping-$VERSION.zip"
+          if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] && [[ -f tools/release_manifest.py ]]; then
+            python3 tools/release_manifest.py "$ANDROID_HOME/build-tools/36.0.0" \
+              "out/chisu-$VERSION.apk" "$VERSION" "$VERSION_CODE" notes.md
           fi
 
-          PRERELEASE=""
-          case "$VERSION" in
-            *alpha*|*beta*|*rc*) PRERELEASE="--prerelease" ;;
-          esac
-
-          # shellcheck disable=SC2086
-          gh release create "$TAG" $FILES \
-            --title "尺素寸心 v$VERSION" \
-            --notes-file notes.md \
-            $PRERELEASE
+      - name: 创建 GitHub Release
+        run: |
+          files=()
+          flags=()
+          if [[ "${{ steps.gate.outputs.buildable }}" == true ]]; then
+            files+=("out/chisu-$VERSION.apk" "out/mapping-$VERSION.zip")
+          fi
+          if [[ -f out/update.json ]]; then
+            files+=(out/update.json)
+          else
+            flags+=(--latest=false)
+          fi
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            flags+=(--prerelease)
+          fi
+          # gh 先创建草稿，上传完附件再发布。重跑时复用已发布且完全一致的清单。
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [[ -f out/update.json ]]; then
+              gh release download "$TAG" -p update.json -p "chisu-$VERSION.apk" -D published
+              cmp out/update.json published/update.json
+              cmp "out/chisu-$VERSION.apk" "published/chisu-$VERSION.apk"
+            else
+              echo '::error::已存在同标签发布，保留原发布及附件'
+              exit 1
+            fi
+          else
+            gh release create "$TAG" "${files[@]}" --verify-tag --title "尺素寸心 v$VERSION" \
+              --notes-file notes.md "${flags[@]}"
+          fi
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 通知 OCService 从公开发布核对并同步
+        if: steps.gate.outputs.buildable == 'true'
+        run: |
+          [[ -f out/update.json ]] || exit 0
+          # 无上传凭据。只提示版本码，服务端独立向固定仓库取回并核对清单和 APK。
+          for attempt in 1 2 3 4; do
+            if curl -fsS --max-time 150 "https://creat.whitemoon319.top/oc/updates/latest?published=$VERSION_CODE" -o mirrored.json && \
+              python3 -c 'import json,sys; sys.exit(json.load(open("mirrored.json")) != json.load(open("out/update.json")))'; then
+              exit 0
+            fi
+            sleep 35
+          done
+          echo '::error::正式发布已创建，镜像尚未核对成功，请检查 OCService 后重试同步'
+          exit 1
 
       - uses: actions/upload-artifact@v4
         if: always()

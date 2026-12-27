@@ -644,6 +644,8 @@ fun SettingsScreen(
                             "${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）",
                         )
                         ListItemDivider()
+                        UpdateRows()
+                        ListItemDivider()
                         InfoRow(tr(R.string.set_build), BuildConfig.BUILD_TYPE)
                         ListItemDivider()
                         InfoRow(tr(R.string.set_package), BuildConfig.APPLICATION_ID)

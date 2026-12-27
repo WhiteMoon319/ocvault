@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.ui.VaultApp
+import com.whitemoon319.ocvault.ui.settings.UpdateHost
 import com.whitemoon319.ocvault.ui.appearance.Backdrop
 import com.whitemoon319.ocvault.ui.theme.design.Design
 import com.whitemoon319.ocvault.ui.text.LocalLiterary
@@ -142,7 +143,7 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.fillMaxSize().imePadding(),
                             color = MaterialTheme.colorScheme.background,
                         ) {
-                            VaultApp(parallax = parallax)
+                            UpdateHost { VaultApp(parallax = parallax) }
                         }
                     }
                 }
