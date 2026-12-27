@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import com.whitemoon319.ocvault.data.model.trialTarget
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -72,8 +74,10 @@ internal fun StampField(
      * 表现就是「时间删不掉」。与其让人改完白改，不如点不动，并说清为什么。
      */
     enabled: Boolean = true,
+    trialFrom: Stamp? = null,
     onPick: (Stamp?) -> Unit,
 ) {
+    val trial = trialFrom != null
     var open by rememberSaveable { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().padding(vertical = Spacing.xs),
@@ -94,8 +98,8 @@ internal fun StampField(
          */
         OcTextButtonEx(if (stamp == null) tr(R.string.stamp_unset) else stampText(eras, stamp), onClick = { open = true },
             enabled = enabled,
-            modifier = Modifier.weight(1f, fill = false),)
-        if (enabled && stamp != null) {
+            modifier = Modifier.weight(1f, fill = false).then(if (trial) Modifier.testTag("review-date") else Modifier),)
+        if (enabled && !trial && stamp != null) {
             IconButton(onClick = { onPick(null) }, modifier = Modifier.size(36.dp)) {
                 Icon(
                     Icons.Outlined.Close,
@@ -125,6 +129,7 @@ internal fun StampField(
             eras = eras,
             onDismiss = { open = false },
             onConfirm = { onPick(it); open = false },
+            trialFrom = trialFrom,
         )
     }
 }
@@ -145,6 +150,7 @@ internal fun StampDialog(
      * 分成两个入口等于逼他先判断自己属于哪一类。
      */
     suggestions: List<TimelineEvent> = emptyList(),
+    trialFrom: Stamp? = null,
     /**
      * 传了就多一个「清除」按钮；`null` 表示「这个时间本来就没有」，没什么可清。
      *
@@ -154,6 +160,7 @@ internal fun StampDialog(
      */
     onClear: (() -> Unit)? = null,
 ) {
+    val trial = trialFrom != null
     var eraId by rememberSaveable {
         mutableStateOf(initial?.eraId?.ifBlank { null } ?: eras.firstOrNull()?.id.orEmpty())
     }
@@ -177,8 +184,9 @@ internal fun StampDialog(
                  * 已有的时刻。同一时刻有多条事件时只留一个 —— 挑的是「哪一刻」，
                  * 不是「哪件事」。
                  */
-                val marks = remember(suggestions, eras) {
-                    suggestions.filter { validMoment(eras, it.stamp) }
+                val marks = remember(suggestions, eras, trialFrom) {
+                    suggestions.filter { validMoment(eras, it.stamp) &&
+                        (trialFrom == null || it.stamp.trialTarget(eras, trialFrom) != null) }
                         .distinctBy { TimelineMath.orderKey(eras, it.stamp) }
                 }
                 if (marks.isNotEmpty()) {
@@ -243,7 +251,7 @@ internal fun StampDialog(
                             onValueChange = { day = it.filter(Char::isDigit).take(2) },
                             label = tr(R.string.tl_day),
                             singleLine = true,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).then(if (trial) Modifier.testTag("review-day") else Modifier),
                         )
                     }
                 }
@@ -255,9 +263,11 @@ internal fun StampDialog(
             }
         },
         confirmButton = {
-            TextButton(tr(R.string.tl_save), onClick = { onConfirm(stamp) },
+            TextButton(tr(if (trial) R.string.point_preview else R.string.tl_save), onClick = { onConfirm(stamp) },
                 /* 年都不填就没有时间点可言 —— 与其存一个 0 年，不如不让保存 */
-                enabled = validStampInput(year, month, day, eras, eraId),)
+                modifier = if (trial) Modifier.testTag("review-preview") else Modifier,
+                enabled = validStampInput(year, month, day, eras, eraId) &&
+                    (trialFrom == null || stamp.trialTarget(eras, trialFrom) != null),)
         },
         dismissButton = { TextButton(tr(R.string.tl_cancel), onClick = onDismiss) },
     )

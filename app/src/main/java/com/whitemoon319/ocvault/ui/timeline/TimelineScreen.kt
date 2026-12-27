@@ -122,6 +122,10 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
     }
     val dialogs = com.whitemoon319.ocvault.ui.article.writingDialogs(timeline.projectId)
     var editing by dialogs.event
+    var trying by rememberSaveable(timeline.projectId) { mutableStateOf<String?>(null) }
+    trying?.let { id -> androidx.compose.runtime.key(timeline.projectId, id) {
+        DateReviewDialog(vm.dateReviews, timeline, id, ocs, worlds) { trying = null }
+    } }
     var dayEvent by rememberSaveable(timeline.projectId) { mutableStateOf<String?>(null) }
     dayEvent?.let { id -> androidx.compose.runtime.key(timeline.projectId, id) {
         DayOrderDialog(vm, timeline, id, ocs, { dayEvent = null }) { source ->
@@ -283,6 +287,7 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
                             ocById = ocById,
                             worldById = worldById,
                             onPoint = { dayEvent = block.event.id },
+                            onTrial = { trying = block.event.id },
                             onEdit = { editing = block.event to false },
                         )
 
@@ -313,6 +318,7 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
                                         ocById = ocById,
                                         worldById = worldById,
                                         onPoint = { dayEvent = ev.id },
+                                        onTrial = { trying = ev.id },
                                         onEdit = { editing = ev to false },
                                     )
                                 }
@@ -387,6 +393,7 @@ private fun EventCard(
     ocById: Map<String, Oc>,
     worldById: Map<String, WorldEntry>,
     onPoint: () -> Unit,
+    onTrial: () -> Unit,
     onEdit: () -> Unit,
 ) {
     /*
@@ -564,6 +571,7 @@ private fun EventCard(
                     event.overrides.keys.toList() + articles.flatMap { it.linkedWorldIds }, onHub)
                 Actions {
                     TextButton(tr(R.string.point_title), onClick = onPoint)
+                    TextButton(tr(R.string.rev_try), onClick = onTrial)
                     TextButton(tr(R.string.chapter_write_event), onClick = { onWrite(event) })
                     val pair = event.actorIds.distinct().filter { it in ocById }
                     if (project != null && pair.size == 2) TextButton(tr(R.string.bond_log), {

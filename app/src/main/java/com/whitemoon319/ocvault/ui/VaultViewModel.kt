@@ -89,6 +89,7 @@ import kotlinx.coroutines.sync.withLock
 class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     private val repo = (app as OcApp).repo
+    internal val dateReviews = com.whitemoon319.ocvault.data.repo.DateReviewSource((app as OcApp).db, repo.uid)
     internal val characters = com.whitemoon319.ocvault.data.roleplay.CharacterSource((app as OcApp).db, repo.uid)
     internal suspend fun changeKnowledge(old: KnowledgeNote?, next: KnowledgeNote?) =
         repo.changeKnowledge(old, next)
