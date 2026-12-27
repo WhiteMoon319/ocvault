@@ -1,5 +1,6 @@
 package com.whitemoon319.ocvault.ui.timeline
 
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -79,7 +80,12 @@ internal fun StampField(
 ) {
     val trial = trialFrom != null
     var open by rememberSaveable { mutableStateOf(false) }
-    Row(
+    if (trial) {
+        TextButton(label, { open = true }, Modifier.testTag("review-date"), enabled = enabled)
+        if (stamp != null && stamp != trialFrom) {
+            Text(stampText(eras, stamp), style = MaterialTheme.typography.titleSmall)
+        }
+    } else Row(
         Modifier.fillMaxWidth().padding(vertical = Spacing.xs),
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
@@ -98,9 +104,9 @@ internal fun StampField(
          */
         OcTextButtonEx(if (stamp == null) tr(R.string.stamp_unset) else stampText(eras, stamp), onClick = { open = true },
             enabled = enabled,
-            modifier = Modifier.weight(1f, fill = false).then(if (trial) Modifier.testTag("review-date") else Modifier),)
-        if (enabled && !trial && stamp != null) {
-            IconButton(onClick = { onPick(null) }, modifier = Modifier.size(36.dp)) {
+            modifier = Modifier.weight(1f, fill = false))
+        if (enabled && stamp != null) {
+            IconButton(onClick = { onPick(null) }, modifier = Modifier.size(48.dp)) {
                 Icon(
                     Icons.Outlined.Close,
                     contentDescription = tr(R.string.stamp_clear),
@@ -175,11 +181,14 @@ internal fun StampDialog(
         day = day.toIntOrNull()?.coerceIn(0, 31) ?: 0,
     )
 
+    val valid = validStampInput(year, month, day, eras, eraId)
+    val ready = valid && (trialFrom == null || stamp.trialTarget(eras, trialFrom) != null)
     OcDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stampText(eras, stamp)) },
+        title = { Text(tr(if (trial) R.string.rev_choose else R.string.stamp_edit)) },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                 /*
                  * 已有的时刻。同一时刻有多条事件时只留一个 —— 挑的是「哪一刻」，
                  * 不是「哪件事」。
@@ -231,7 +240,8 @@ internal fun StampDialog(
                 }
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val columns = if (maxWidth < 264.dp * LocalDensity.current.fontScale) 1 else 3
-                    FlowRow(maxItemsInEachRow = columns, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    FlowRow(maxItemsInEachRow = columns, horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                         TextField(
                             value = year,
                             onValueChange = { year = it.filter(Char::isDigit) },
@@ -255,19 +265,16 @@ internal fun StampDialog(
                         )
                     }
                 }
-                Text(
-                    tr(R.string.tl_era_start_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                if (trial && !ready) ReignHint(tr(R.string.rev_full_date), !valid || stamp != trialFrom)
+                if (valid) Text(stampText(eras, stamp), style = MaterialTheme.typography.titleSmall)
+                if (!trial) ReignHint(tr(R.string.stamp_precision), !valid && year.isNotEmpty())
             }
         },
         confirmButton = {
             TextButton(tr(if (trial) R.string.point_preview else R.string.tl_save), onClick = { onConfirm(stamp) },
                 /* 年都不填就没有时间点可言 —— 与其存一个 0 年，不如不让保存 */
                 modifier = if (trial) Modifier.testTag("review-preview") else Modifier,
-                enabled = validStampInput(year, month, day, eras, eraId) &&
-                    (trialFrom == null || stamp.trialTarget(eras, trialFrom) != null),)
+                enabled = ready)
         },
         dismissButton = { TextButton(tr(R.string.tl_cancel), onClick = onDismiss) },
     )

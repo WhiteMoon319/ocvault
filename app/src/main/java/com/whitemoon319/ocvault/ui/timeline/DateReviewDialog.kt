@@ -113,7 +113,7 @@ internal fun DateTrial(
                     else ReignHint(tr(R.string.rev_now, stampText(axis.eras, event.stamp)))
                     ReignHint(tr(R.string.rev_undo_body))
                 } else {
-                    ReignHint(stampText(axis.eras, event.stamp))
+                    ReignHint(tr(R.string.rev_now, stampText(axis.eras, event.stamp)))
                     StampField(tr(R.string.rev_choose), proposed, axis.eras, trialFrom = event.stamp) {
                         if (it != null) draft.value = it
                     }

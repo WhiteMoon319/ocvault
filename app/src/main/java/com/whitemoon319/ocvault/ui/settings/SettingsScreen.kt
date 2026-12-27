@@ -1,5 +1,14 @@
 package com.whitemoon319.ocvault.ui.settings
 
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -729,10 +738,14 @@ fun SettingsScreen(
      */
     val pendingTarget by vm.sync.pendingTarget.collectAsStateWithLifecycle()
     pendingTarget?.let { target ->
-        OcDialog(
+        OpaqueTheme { OcDialog(
             onDismissRequest = vm.sync::dismissTarget,
             title = { Text(tr(R.string.sync_target_title)) },
-            text = { Text(tr(R.string.sync_target_detail) + "\n" + target) },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    Text(tr(R.string.sync_target_detail) + "\n" + target)
+                }
+            },
             confirmButton = {
                 TextButton(tr(R.string.label_sync), onClick = {
                     vm.sync.dismissTarget()
@@ -740,14 +753,14 @@ fun SettingsScreen(
                 })
             },
             dismissButton = { TextButton(tr(R.string.label_cancel), onClick = vm.sync::dismissTarget) },
-        )
+        ) }
     }
-    if (designPickerOpen) {
+    if (designPickerOpen) OpaqueTheme {
         OcDialog(
             onDismissRequest = { designPickerOpen = false },
             title = { Text(tr(R.string.set_design_pick)) },
             text = {
-                Column {
+                Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()).selectableGroup()) {
                     DesignOptionRow(
                         label = tr(R.string.set_design_material3),
                         selected = design == DesignLanguage.Material3,
@@ -815,7 +828,11 @@ internal fun CredentialRecovery(
         OcDialog(
             onDismissRequest = { confirming = false },
             title = { Text(tr(R.string.session_reset)) },
-            text = { Text(tr(R.string.session_confirm)) },
+            text = {
+                Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    Text(tr(R.string.session_confirm))
+                }
+            },
             confirmButton = {
                 TextButton(tr(R.string.session_reset), onClick = { confirming = false; retry(true) },
                     modifier = Modifier.testTag("credential-confirm"), enabled = !busy)
@@ -890,7 +907,7 @@ private fun AccountSection(
  * 后端的 message，不自编一套错误文案。
  */
 @Composable
-private fun LoginDialog(
+internal fun LoginDialog(
     busy: Boolean,
     error: String?,
     onDismiss: () -> Unit,
@@ -907,10 +924,17 @@ private fun LoginDialog(
             onDismissRequest = { if (!busy) onDismiss() },
             title = { Text(tr(R.string.set_sign_in)) },
             text = {
+                val scroll = rememberScrollState()
+                LaunchedEffect(error) { if (!error.isNullOrBlank()) scroll.scrollTo(0) }
                 Column(
-                    modifier = Modifier.imePadding(),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 440.dp).imePadding()
+                        .verticalScroll(scroll),
                     verticalArrangement = Arrangement.spacedBy(Spacing.md),
                 ) {
+                    if (!error.isNullOrBlank()) {
+                        Text(error, Modifier.testTag("login-error").semantics { liveRegion = LiveRegionMode.Polite },
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
                     TextField(
                         value = username,
                         onValueChange = { username = it },
@@ -934,13 +958,6 @@ private fun LoginDialog(
                         ),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    if (!error.isNullOrBlank()) {
-                        Text(
-                            error,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
                     Text(
                         tr(R.string.set_login_note),
                         style = MaterialTheme.typography.labelSmall,
@@ -994,7 +1011,8 @@ private fun DesignOptionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .selectable(selected, role = Role.RadioButton, onClick = onClick)
+            .heightIn(min = 48.dp)
             .padding(vertical = Spacing.tight),
         verticalAlignment = Alignment.CenterVertically,
     ) {

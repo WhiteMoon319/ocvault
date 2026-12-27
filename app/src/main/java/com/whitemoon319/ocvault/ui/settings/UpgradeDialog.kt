@@ -1,5 +1,9 @@
 package com.whitemoon319.ocvault.ui.settings
 
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalLocale
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -69,8 +73,21 @@ internal fun rememberUpgradeDialog(vm: VaultViewModel): () -> Unit {
             checkNotNull(ctx.contentResolver.openInputStream(uri)).use { rehearseUpgrade(ctx, it) }
         }
     }
-    if (show) UpgradeDialog(busy, message, damaged, report, { save.launch("ocvault-upgrade-${LocalDate.now()}.zip") },
-        { read.launch(arrayOf("*/*")) }, { if (!busy) { show = false; report = null; damaged = emptyList(); message = null } })
+    fun selectDocument(launch: () -> Unit) {
+        try {
+            launch()
+            return
+        } catch (error: RuntimeException) {
+            if (error !is android.content.ActivityNotFoundException && error !is SecurityException) throw error
+        }
+        report = null
+        damaged = emptyList()
+        message = R.string.copy_no_picker
+    }
+    if (show) UpgradeDialog(busy, message, damaged, report,
+        { selectDocument { save.launch("ocvault-upgrade-${LocalDate.now()}.zip") } },
+        { selectDocument { read.launch(arrayOf("*/*")) } },
+        { show = false; report = null; damaged = emptyList(); message = null })
     return { show = true }
 }
 
@@ -87,16 +104,21 @@ private fun blockTitle(block: CopyBlock) = tr(when (block) {
 @Composable
 internal fun UpgradeDialog(busy: Boolean, message: Int?, damaged: List<CopyBlock>, report: CopyReport?,
     save: () -> Unit, read: () -> Unit, close: () -> Unit) = OpaqueTheme {
-    OcDialog(onDismissRequest = close, title = { Text(tr(R.string.copy_title)) }, text = {
+    OcDialog(onDismissRequest = { if (!busy) close() }, title = { Text(tr(R.string.copy_title)) }, text = {
         key(message, report) {
             Column(Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                if (message != null) Text(tr(message), Modifier.testTag("copy-message"))
+                if (message != null) {
+                    val failed = !busy && message != R.string.copy_saved
+                    Text(tr(message), Modifier.testTag("copy-message").semantics { liveRegion = LiveRegionMode.Polite },
+                        color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                }
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 for (block in damaged) Text(blockTitle(block), color = MaterialTheme.colorScheme.error)
                 if (report != null) CopyDetails(report)
                 Text(tr(R.string.copy_boundary), style = MaterialTheme.typography.bodySmall)
-                Text(tr(R.string.copy_scope), style = MaterialTheme.typography.bodySmall)
                 TextButton(tr(R.string.copy_read), read, Modifier.testTag("copy-read"), enabled = !busy)
+                Text(tr(R.string.copy_scope), style = MaterialTheme.typography.bodySmall)
                 TextButton(tr(R.string.copy_save), save, Modifier.testTag("copy-save"), enabled = !busy)
             }
         }
@@ -106,9 +128,12 @@ internal fun UpgradeDialog(busy: Boolean, message: Int?, damaged: List<CopyBlock
 @Composable
 private fun CopyDetails(r: CopyReport) {
     Text(if (r.problemCount == 0) tr(R.string.copy_success) else tr(R.string.copy_problems, r.problemCount),
-        Modifier.testTag("copy-result"), style = MaterialTheme.typography.titleSmall)
+        Modifier.testTag("copy-result").semantics { liveRegion = LiveRegionMode.Polite },
+        style = MaterialTheme.typography.titleSmall)
     if (r.problems.isNotEmpty()) Text(r.problems.joinToString(" · "), color = MaterialTheme.colorScheme.error)
-    Text(DateFormat.getDateTimeInstance().format(Date(r.created)))
+    val locale = LocalLocale.current.platformLocale
+    val time = remember(locale) { DateFormat.getDateTimeInstance(DateFormat.DEFAULT, DateFormat.DEFAULT, locale) }
+    Text(time.format(Date(r.created)))
     Text(tr(R.string.copy_totals, r.projects, r.people, r.orders, r.revisions, r.sessions, r.attachments))
     Text(tr(R.string.copy_status, r.dirty, r.conflicts, r.since?.toString() ?: "—"))
     for ((block, count) in r.counts) Text(blockTitle(block) + " · $count", style = MaterialTheme.typography.bodySmall)

@@ -1,5 +1,10 @@
 package com.whitemoon319.ocvault.ui.timeline
 
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,7 +29,8 @@ internal fun DateHistoryDialog(axis: Timeline, close: () -> Unit, preview: (Date
     val index = remember(axis) { SceneIndex(axis) }
     val records = remember(axis) { axis.dateRevisions.asReversed() }
     val latest = remember(records) { records.filter { it.undoneAt == null }.distinctBy { it.eventId }.map { it.id }.toSet() }
-    val time = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
+    val locale = LocalLocale.current.platformLocale
+    val time = remember(locale) { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, locale) }
     var expanded by rememberSaveable { mutableStateOf<String?>(null) }
     OcDialog(onDismissRequest = close, title = { Text(tr(R.string.rev_log)) }, text = {
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 470.dp).testTag("revision-list"),
@@ -78,13 +84,18 @@ internal fun DateConfirmation(editor: TimelineEditor, change: DateChange, live: 
     var failure by remember { mutableStateOf<DateResult?>(null) }
     val stale = live != change.shown || failure == DateResult.Stale
     OcDialog(onDismissRequest = { if (!saving) back() }, title = { Text(label) }, text = {
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            item {
-                when {
-                    stale -> ReignHint(tr(R.string.rev_check_changed), true)
-                    failure == DateResult.Storage -> ReignHint(tr(R.string.rev_write_error), true)
-                    failure == DateResult.TooLarge -> ReignHint(tr(R.string.rev_size), true)
-                }
+        val warning = when {
+            stale -> R.string.rev_check_changed
+            failure == DateResult.Storage -> R.string.rev_write_error
+            failure == DateResult.TooLarge -> R.string.rev_size
+            else -> null
+        }
+        val scroll = rememberLazyListState()
+        LaunchedEffect(warning) { if (warning != null) scroll.scrollToItem(0) }
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp).testTag("review-summary"), state = scroll,
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+            if (warning != null) item {
+                Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { ReignHint(tr(warning), true) }
             }
             item {
                 Text(report.original.title.ifBlank { "#${report.original.id.take(8)}" }, style = MaterialTheme.typography.titleSmall)
@@ -106,6 +117,7 @@ internal fun DateConfirmation(editor: TimelineEditor, change: DateChange, live: 
     }, confirmButton = {
         if (!stale) TextButton(if (saving) tr(R.string.rev_processing) else label, {
             if (!saving) {
+                failure = null
                 saving = true
                 editor.saveDate(change) { result ->
                     saving = false

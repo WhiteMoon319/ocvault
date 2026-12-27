@@ -1,5 +1,7 @@
 package com.whitemoon319.ocvault.ui.timeline
 
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import com.whitemoon319.ocvault.data.roleplay.actorLabels
 
 import androidx.compose.foundation.clickable
@@ -26,8 +28,10 @@ import com.whitemoon319.ocvault.ui.VaultViewModel
 
 @Composable
 internal fun ReignLink(label: String, click: () -> Unit) {
-    Text(label, Modifier.fillMaxWidth().clickable(onClick = click).padding(vertical = Spacing.snug),
-        color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+    Box(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = click)
+        .heightIn(min = 48.dp).padding(vertical = Spacing.snug), contentAlignment = Alignment.CenterStart) {
+        Text(label, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+    }
 }
 
 @Composable
@@ -176,29 +180,32 @@ internal fun EventDetails(axis: Timeline, people: List<Oc>, id: String, edit: ((
     var target by rememberSaveable(id) { mutableStateOf(id) }
     val index = remember(axis) { SceneIndex(axis) }
     val event = index.event(target)
-    ReignDialog(event?.title?.ifBlank { null } ?: tr(R.string.ed_untitled), dismiss) {
-        if (event == null) ReignHint(tr(R.string.red_span_stale_hint), true) else {
-            ReignHint(stampText(axis.eras, event.stamp))
-            val actors = remember(people, axis, event) {
-                val days = DayIndex(axis)
-                days.actorLabels(event, people.associateBy { it.id }, days.sorted()).joinToString("、")
+    key(target) {
+        ReignDialog(tr(R.string.point_detail), dismiss) {
+            if (event == null) ReignHint(tr(R.string.red_span_stale_hint), true) else {
+                Text(event.title.ifBlank { tr(R.string.ed_untitled) }, style = MaterialTheme.typography.titleSmall)
+                ReignHint(stampText(axis.eras, event.stamp))
+                val actors = remember(people, axis, event) {
+                    val days = DayIndex(axis)
+                    days.actorLabels(event, people.associateBy { it.id }, days.sorted()).joinToString("、")
+                }
+                if (actors.isNotBlank()) Text(actors)
+                if (event.action.isNotBlank()) Text(event.action)
+                if (event.note.isNotBlank()) Text(event.note)
+                val causes = event.causeIds.distinct()
+                val effects = remember(axis, event) { axis.chronological().filter { event.id in it.causeIds } }
+                if (causes.isNotEmpty()) Text(tr(R.string.tl_event_cause))
+                for (cause in causes) {
+                    val origin = index.event(cause)
+                    if (origin == null) ReignHint(tr(R.string.point_check) + " #" + cause.take(8), true)
+                    else ReignLink(origin.pointLabel()) { target = origin.id }
+                }
+                if (effects.isNotEmpty()) Text(tr(R.string.point_effect))
+                for (effect in effects) ReignLink(effect.pointLabel()) { target = effect.id }
+                if (target != id) TextButton(tr(R.string.label_back), { target = id })
+                if (edit != null) TextButton(tr(R.string.point_record), { edit(event) })
+                remember(axis, event) { DurationIndex(axis).period(event) }?.let { PeriodSummary(axis.eras, it) }
             }
-            if (actors.isNotBlank()) Text(actors)
-            if (event.action.isNotBlank()) Text(event.action)
-            if (event.note.isNotBlank()) Text(event.note)
-            val causes = event.causeIds.distinct()
-            val effects = remember(axis, event) { axis.chronological().filter { event.id in it.causeIds } }
-            if (causes.isNotEmpty()) Text(tr(R.string.tl_event_cause))
-            for (cause in causes) {
-                val origin = index.event(cause)
-                if (origin == null) ReignHint(tr(R.string.point_check) + " #" + cause.take(8), true)
-                else ReignLink(origin.pointLabel()) { target = origin.id }
-            }
-            if (effects.isNotEmpty()) Text(tr(R.string.point_effect))
-            for (effect in effects) ReignLink(effect.pointLabel()) { target = effect.id }
-            if (target != id) TextButton(tr(R.string.label_back), { target = id })
-            if (edit != null) TextButton(tr(R.string.point_record), { edit(event) })
-            remember(axis, event) { DurationIndex(axis).period(event) }?.let { PeriodSummary(axis.eras, it) }
         }
     }
 }

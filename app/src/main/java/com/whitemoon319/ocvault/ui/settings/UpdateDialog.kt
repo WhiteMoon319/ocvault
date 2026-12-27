@@ -1,5 +1,9 @@
 package com.whitemoon319.ocvault.ui.settings
 
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -42,18 +46,30 @@ internal fun UpdateHost(content: @Composable () -> Unit) {
 @Composable
 internal fun UpdateRows() {
     val model = LocalUpdates.current
-    val uris = LocalUriHandler.current
-    var unavailable by remember { mutableStateOf(false) }
-    fun visit(link: String) { unavailable = runCatching { uris.openUri(link) }.isFailure }
     SettingRow(tr(R.string.up_check), Modifier.testTag("update-check"), description = tr(R.string.up_public),
         onClick = { model.checkNow() })
     ListItemDivider()
     SettingRow(tr(R.string.up_auto), Modifier.testTag("update-auto"), description = tr(R.string.up_daily),
         toggled = model.automatic, onClick = model::toggle, trailing = { Switch(model.automatic, null) })
     ListItemDivider()
-    SettingRow(tr(R.string.up_log), onClick = { visit("$HOME/releases") })
+    ReleaseLink(tr(R.string.up_log), "$HOME/releases")
     ListItemDivider()
-    SettingRow(tr(R.string.up_home), description = if (unavailable) HOME else null, onClick = { visit(HOME) })
+    ReleaseLink(tr(R.string.up_home), HOME)
+}
+
+@Composable
+internal fun ReleaseLink(label: String, url: String) {
+    val uris = LocalUriHandler.current
+    var unavailable by remember(url) { mutableStateOf(false) }
+    SettingRow(label, onClick = { unavailable = runCatching { uris.openUri(url) }.isFailure })
+    if (unavailable) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg).padding(bottom = Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Spacing.tight)) {
+            Text(tr(R.string.up_no_browser), Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            SelectionContainer { Text(url, style = MaterialTheme.typography.bodyMedium) }
+        }
+    }
 }
 
 @Composable
@@ -85,11 +101,13 @@ internal fun UpdateDialog(s: UpdateState, compatible: Boolean, check: () -> Unit
         else -> R.string.up_available
     }
     OcDialog(onDismissRequest = close, title = { Text(tr(title)) }, text = {
-        key(s.step) {
+        key(s.step, s.error) {
             Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                if (s.error != null) Text(failure(s.error),
+                    Modifier.testTag("update-error").semantics { liveRegion = LiveRegionMode.Polite },
+                    color = MaterialTheme.colorScheme.error)
                 Text(tr(R.string.up_installed, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE))
-                if (s.error != null) Text(failure(s.error), Modifier.testTag("update-error"), color = MaterialTheme.colorScheme.error)
                 if (r != null) {
                     val mib = String.format(LocalLocale.current.platformLocale, "%.2f", r.size / 1048576.0)
                     Text("v${r.versionName} (${r.versionCode}) · $mib MiB", style = MaterialTheme.typography.titleSmall)
@@ -104,8 +122,8 @@ internal fun UpdateDialog(s: UpdateState, compatible: Boolean, check: () -> Unit
                         UpdateStep.Ready -> Text(tr(R.string.up_system))
                         else -> {
                             if (!compatible) Text(tr(R.string.up_debug))
-                            TextButton(tr(R.string.up_skip), skip, Modifier.testTag("update-skip"))
                             Text(r.notes, Modifier.testTag("update-notes"), style = MaterialTheme.typography.bodyMedium)
+                            TextButton(tr(R.string.up_skip), skip, Modifier.testTag("update-skip"))
                         }
                     }
                 } else if (active) LinearProgressIndicator(Modifier.fillMaxWidth())

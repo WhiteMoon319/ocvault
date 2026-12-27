@@ -3221,16 +3221,16 @@
     <string name="session_retry_lit">再试</string>
     <string name="session_reset">重建登录凭据</string>
     <string name="session_reset_lit">重建名籍凭据</string>
-    <string name="session_confirm">仅移除这台设备上的旧登录凭据，然后重新登录。企划、未同步修改、正文版本、AI 和 WebDAV 设置都会保留。此操作无法保证云端旧会话已撤销。</string>
-    <string name="session_confirm_lit">仅清除此机旧凭据，再入名籍。企划、未送之改、旧稿、AI 与 WebDAV 设置皆保留。云端旧凭据或仍有效。</string>
+    <string name="session_confirm">仅清除本机登录凭据，需重新登录。云端旧会话可能仍有效。企划、未同步修改、草稿、正文版本、AI 和 WebDAV 设置都会保留。</string>
+    <string name="session_confirm_lit">仅清除此机旧凭据，须再入名籍。云端旧会话或仍有效。企划、未送之改、草稿、正文各版、AI 与 WebDAV 设置皆留。</string>
     <string name="session_server_revoked">服务器已撤销这次登录。</string>
     <string name="session_server_revoked_lit">云端已销此番登录。</string>
     <string name="session_server_unknown">服务器尚未确认撤销，请在账号管理中核对登录设备。</string>
     <string name="session_server_unknown_lit">云端尚未确认销籍，请查登录所用设备。</string>
     <string name="rev_try">试改日期</string>
     <string name="rev_try_lit">试移此日</string>
-    <string name="rev_choose">改到</string>
-    <string name="rev_choose_lit">拟移至</string>
+    <string name="rev_choose">选择新日期</string>
+    <string name="rev_choose_lit">另择新期</string>
     <string name="rev_explain">选择另一个完整日期，预览影响。确认改期前不会写入。</string>
     <string name="rev_explain_lit">另择年月日，先览所涉。未定新期，原录如故。</string>
     <string name="rev_stale">时间轴已变化，或有冲突尚未处理。请核对原事件后重新打开。</string>
@@ -3439,4 +3439,14 @@
     <string name="up_permission_lit">未获安装之准。可至系统准许此来源，回此再点安装，亦可稍候。</string>
     <string name="up_installer">无法打开系统安装器，请稍后重试。</string>
     <string name="up_installer_lit">系统安装器未启，请稍后再试。</string>
+    <string name="stamp_edit">选择日期</string>
+    <string name="stamp_edit_lit">择日</string>
+    <string name="stamp_precision">请填写年份。月份为 1 至 12，日期为 1 至 31。不确定时可留空日，或留空月和日。</string>
+    <string name="stamp_precision_lit">先书年。月自一至十二，日自一至三十一。日未详可阙，月日皆未详亦可阙。</string>
+    <string name="rev_full_date">请填完整的年月日，并选择与原来不同的一天。</string>
+    <string name="rev_full_date_lit">请具书年月日，另择一日。</string>
+    <string name="up_no_browser">无法打开链接。长按可复制地址。</string>
+    <string name="up_no_browser_lit">此处未能启阅，长按可抄录网址。</string>
+    <string name="copy_no_picker">无法打开文件选择器。请检查系统文件管理器是否已启用。</string>
+    <string name="copy_no_picker_lit">未能启用选档窗口，请查系统文件管理器是否可用。</string>
 </resources>

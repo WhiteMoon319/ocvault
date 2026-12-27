@@ -1632,6 +1632,11 @@ internal object LiteraryMap {
         R.string.up_storage to R.string.up_storage_lit,
         R.string.up_permission to R.string.up_permission_lit,
         R.string.up_installer to R.string.up_installer_lit,
+        R.string.stamp_edit to R.string.stamp_edit_lit,
+        R.string.stamp_precision to R.string.stamp_precision_lit,
+        R.string.rev_full_date to R.string.rev_full_date_lit,
+        R.string.up_no_browser to R.string.up_no_browser_lit,
+        R.string.copy_no_picker to R.string.copy_no_picker_lit,
     )
     /** 没有雅言版本时返回 0，调用方退回白话 */
     fun litOf(plainId: Int): Int = map[plainId] ?: 0
