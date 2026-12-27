@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.unit.dp
@@ -24,6 +25,7 @@ import com.whitemoon319.ocvault.data.repo.*
 import com.whitemoon319.ocvault.data.update.*
 import com.whitemoon319.ocvault.ui.design.LocalMiuixUi
 import com.whitemoon319.ocvault.ui.theme.OcTheme
+import com.whitemoon319.ocvault.ui.theme.design.DesignLanguage
 import com.whitemoon319.ocvault.ui.timeline.*
 import org.junit.Assert.*
 import org.junit.Rule
@@ -191,5 +193,35 @@ class DialogLayoutTest {
         }
         compose.onNodeWithText("#1").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).performClick()
         compose.runOnIdle { assertTrue(visited) }
+    }
+
+    @Test fun designPickerExposesOneSelectedOptionAndDismissesWithoutSwitching() {
+        var dismissed = false
+        compose.setContent {
+            OcTheme { CompositionLocalProvider(LocalMiuixUi provides false, LocalLiterary provides false) {
+                DesignPicker(DesignLanguage.Material3, { error("unexpected selection") }) { dismissed = true }
+            } }
+        }
+        compose.onAllNodes(isSelectable()).assertCountEquals(2)
+        compose.onNode(isSelected()).assertHeightIsAtLeast(48.dp)
+        compose.onNode(hasText(context.getString(R.string.label_close)) and hasClickAction()).performClick()
+        compose.runOnIdle { assertTrue(dismissed) }
+    }
+
+    @Test fun tappingTheIndicatorSelectsTheWholeDesignRowOnce() {
+        val choices = mutableListOf<DesignLanguage>()
+        var dismissed = 0
+        compose.setContent {
+            OcTheme { CompositionLocalProvider(LocalMiuixUi provides false, LocalLiterary provides false) {
+                DesignPicker(DesignLanguage.Material3, { choices += it }) { dismissed++ }
+            } }
+        }
+        compose.onNode(isNotSelected()).performScrollTo().assertIsDisplayed().performTouchInput {
+            click(Offset(12.dp.toPx(), center.y))
+        }
+        compose.runOnIdle {
+            assertEquals(listOf(DesignLanguage.Miuix), choices)
+            assertEquals(1, dismissed)
+        }
     }
 }
