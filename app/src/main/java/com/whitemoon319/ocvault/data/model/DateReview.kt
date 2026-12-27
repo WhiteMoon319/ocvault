@@ -26,7 +26,7 @@ internal data class DateSources(
 internal enum class DateEffect { Blocked, Review, Follows, Fixed }
 internal enum class LinkType {
     Order, Cause, DayGroups, Duration, Relation, Start, End, Phase, Dialogue,
-    Chapter, Scene, Work, Plan, Override, Knowledge, Office, Reign, WorldRule, Opening, SameDay,
+    Chapter, Scene, Work, Plan, Override, Disputed, Knowledge, Office, Reign, WorldRule, Opening, SameDay,
 }
 internal data class DateImpact(
     val effect: DateEffect, val type: LinkType, val id: String, val title: String = "",
@@ -36,17 +36,28 @@ internal data class DateReview(
     val original: TimelineEvent, val proposed: Stamp, val impacts: List<DateImpact>, val incomplete: Boolean,
 )
 
+/** The picker and preview accept exactly the same dates, including dates in a different era. */
+internal fun Stamp.trialTarget(eras: List<Era>, original: Stamp): Stamp? {
+    if (day == 0) return null
+    val dates = BondIndex(eras, emptyList())
+    val old = dates.resolvedStamp(original)?.reignRange(eras) ?: return null
+    val next = dates.resolvedStamp(this) ?: return null
+    val range = next.reignRange(eras) ?: return null
+    return next.takeUnless { range == old }
+}
+
 /** Author-only trial. Use the same date resolvers as the editors. Do not persist the trial timeline. */
 internal fun DateSources.previewDate(id: String, proposed: Stamp): DateReview? {
     val original = SceneIndex(axis).event(id) ?: return null
     val pid = axis.projectId
     val prior = BondIndex(axis)
-    val target = prior.resolvedStamp(proposed) ?: return null
+    val target = proposed.trialTarget(axis.eras, original.stamp) ?: return null
     val newRange = target.reignRange(axis.eras) ?: return null
-    val oldRange = prior.resolvedStamp(original.stamp)?.reignRange(axis.eras) ?: return null
-    if (pid.isBlank() || target.day == 0 || oldRange == newRange) return null
+    val oldRange = original.stamp.reignRange(axis.eras) ?: return null
+    if (pid.isBlank()) return null
     val trial = axis.copy(events = axis.events.map { if (it.id == id) it.copy(stamp = target) else it })
     val scenes = SceneIndex(trial)
+    val moved = scenes.event(id) ?: return null
     val days = DayIndex(axis)
     val bonds = BondIndex(trial)
     val periods = DurationIndex(trial)
@@ -72,7 +83,24 @@ internal fun DateSources.previewDate(id: String, proposed: Stamp): DateReview? {
     }
     // Moving one member invalidates a stored partition. Never infer the new position from IDs.
     val group = days.rank(id)
-    val affectedDays = (days.sameDay(original.stamp) + days.sameDay(target)).mapTo(mutableSetOf()) { it.id }
+    val oldDay = days.sameDay(original.stamp)
+    val newDay = days.sameDay(target)
+    val affectedDays = (oldDay + newDay).mapTo(mutableSetOf()) { it.id }
+    // Losing the order can expose conflicting edits made by two *other* events. Compare
+    // just these days, before later writes to the same field could hide the ambiguity.
+    val trialDays = DayIndex(trial)
+    fun checkWrites(day: Stamp) {
+        val key = prior.key(day)
+        fun conflicts(index: DayIndex) = index.disputedFields { stamp, _ -> prior.key(stamp) == key }
+        val after = conflicts(trialDays)
+        if (after.isEmpty()) return
+        val before = conflicts(days)
+        for ((person, fields) in after) if (!before[person].orEmpty().containsAll(fields)) {
+            result += DateImpact(review, LinkType.Disputed, person, people = listOf(person))
+        }
+    }
+    if (oldDay.size > 2 && group != null) checkWrites(original.stamp)
+    if (newDay.isNotEmpty()) checkWrites(target)
     if (days.records(original.stamp).isNotEmpty() || days.records(target).isNotEmpty()) {
         event(review, LinkType.DayGroups, original)
     }
@@ -86,7 +114,7 @@ internal fun DateSources.previewDate(id: String, proposed: Stamp): DateReview? {
             }
             for (key in e.overrides.keys) result += DateImpact(follows, LinkType.Override, key, people = listOf(key))
         } else {
-            if (id in e.causeIds) cause(scenes.event(id)!!, e, e)
+            if (id in e.causeIds) cause(moved, e, e)
             if (prior.key(e.stamp) == prior.key(original.stamp)) {
                 val rank = days.rank(e.id)
                 val reversed = group != null && rank != null && (group < rank && newRange.from > oldRange.from ||

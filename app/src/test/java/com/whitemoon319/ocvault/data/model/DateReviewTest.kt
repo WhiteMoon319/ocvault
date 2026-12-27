@@ -102,7 +102,121 @@ class DateReviewTest {
         assertEquals(listOf(EvidenceLink("n", "a", "meet")), input.knowledge)
         assertNull(readDateSources("p", rows, setOf(t.id)))
         assertTrue(readDateSources("p", rows, setOf(a.id))!!.incomplete)
+        val removed = rows - a + a.copy(deleted = true)
+        val partial = readDateSources("p", removed, setOf(a.id))!!
+        assertTrue(partial.incomplete)
+        assertTrue(partial.chapters.isEmpty())
+        assertFalse(readDateSources("p", removed, setOf(wrong.id))!!.incomplete)
         assertTrue(readDateSources("p", rows + a.copy(id = "wrong"), emptySet())!!.incomplete)
         assertTrue(readDateSources("p", rows + a.copy(payload = "bad"), emptySet())!!.incomplete)
+    }
+
+    @Test fun targetMustBeARealDistinctDayInOneUnambiguousEra() {
+        val eras = axis.eras + Era("local", "承明", 630)
+        assertEquals(twelve, twelve.copy(eraId = "").trialTarget(eras, ten))
+        assertNull(Stamp("local", 1, 8, 10).trialTarget(eras, ten))
+        assertNull(twelve.trialTarget(eras + eras.first(), ten))
+        assertNull(twelve.trialTarget(eras, ten.copy(eraId = "missing")))
+        for (date in listOf(twelve.copy(month = 0), twelve.copy(month = 13), twelve.copy(day = 32),
+            twelve.copy(day = 0), twelve.copy(year = 0), twelve.copy(year = Long.MAX_VALUE))) {
+            assertNull(date.trialTarget(eras, ten))
+        }
+    }
+
+    @Test fun flagsNewAmbiguityOnBothDaysWithoutFlaggingIdenticalWrites() {
+        val one = TimelineEvent("a", ten, overrides = mapOf("person" to mapOf("role" to "A")))
+        val two = one.copy(id = "b", overrides = mapOf("person" to mapOf("role" to "B")))
+        val old = axis.copy(events = listOf(meet, one, two),
+            dayOrders = listOf(DayOrder(ten, listOf(listOf("a"), listOf("b"), listOf("meet")))))
+        assertTrue(trial(old).has(LinkType.Disputed, DateEffect.Review, "person"))
+        val next = old.copy(events = listOf(meet, one.copy(stamp = twelve), two.copy(stamp = twelve)),
+            dayOrders = listOf(DayOrder(twelve, listOf(listOf("a"), listOf("b")))))
+        assertTrue(trial(next).has(LinkType.Disputed, DateEffect.Review, "person"))
+        val same = axis.copy(events = listOf(meet, meet.copy(id = "second", stamp = twelve)))
+        assertFalse(trial(same).impacts.any { it.type == LinkType.Disputed })
+        assertFalse(trial(next.copy(dayOrders = emptyList())).impacts.any { it.type == LinkType.Disputed })
+    }
+
+    @Test fun groupMatesAreNotRankedAgainstEachOtherAndOpeningKeepsItsAnchor() {
+        val day = DayIndex(axis).preview(ten, listOf(listOf("meet", "letter")))!!
+        val anchor = SliceAnchor(ten, before = true, eventId = "letter")
+        val rooms = listOf(OpeningLink("room", "p", anchor), OpeningLink("all", "p", SliceAnchor(ten), eventId = "meet"),
+            OpeningLink("unrelated", "p", SliceAnchor(ten)), OpeningLink("other", "q", anchor))
+        val preview = DateSources(day, openings = rooms).previewDate(meet.id, twelve)!!
+        assertFalse(preview.impacts.any { it.effect == DateEffect.Blocked })
+        assertTrue(preview.has(LinkType.DayGroups, DateEffect.Review, "meet"))
+        assertTrue(preview.has(LinkType.SameDay, DateEffect.Fixed, "letter"))
+        assertEquals(setOf("room", "all"), preview.impacts.filter { it.type == LinkType.Opening }.map { it.id }.toSet())
+        assertEquals(ten, rooms.first().anchor.stamp)
+    }
+
+    @Test fun followsPlanAndPhaseButPreservesHistoricalEvidenceAndChecksWorldIntervals() {
+        val rule = WorldNote("rule", "p", "root", "root", NoteKind.Rule, "盟约", text = "旧条款",
+            eventId = meet.id, until = twelve)
+        val link = WorldNote("link", "p", "root", "root", NoteKind.Link, "记事", target = TargetKind.Event, targetId = meet.id)
+        val work = StoryWork("work", "会盟记", eventIds = listOf(meet.id), plans = listOf(WorkPlan("plan", "使团", eventId = meet.id)))
+        val phase = RelationPhase("stage", "结盟", eventId = meet.id)
+        val bond = Relation("bond", "p", "a", "b", phases = listOf(phase))
+        val change = BondIndex(axis).history(bond).target(ChangeSlot(ChangeKind.Phase, phase.id), BondIndex(axis))!!
+        val related = bond.addLink(change, "b", DialogueSource(true, "room", "line", "digest"))!!
+        val reign = ReignPeriod("承明", ten, "reign", sourceId = meet.id)
+        val result = DateSources(axis, works = listOf(work), worldNotes = listOf(rule, link), relations = listOf(related),
+            reigns = listOf(CountryReigns("p", "root", periods = listOf(reign)))).previewDate(meet.id, twelve)!!
+        assertTrue(result.has(LinkType.WorldRule, DateEffect.Blocked, "rule"))
+        assertTrue(result.has(LinkType.WorldRule, DateEffect.Review, "link"))
+        assertTrue(result.has(LinkType.Reign, DateEffect.Review, "reign"))
+        assertTrue(result.has(LinkType.Work, DateEffect.Follows, "work"))
+        assertTrue(result.has(LinkType.Plan, DateEffect.Follows, "plan"))
+        assertTrue(result.has(LinkType.Phase, DateEffect.Follows, "stage"))
+        assertTrue(result.has(LinkType.Dialogue, DateEffect.Review, "bond"))
+        assertEquals(ten, related.dialogueLinks.single().date)
+        assertEquals(ten, reign.start)
+    }
+
+    @Test fun detectsAnEndMovedBeforeAnotherStartAndADanglingCause() {
+        val start = letter.copy(stamp = ten.copy(day = 9), duration = EventDuration(endEventId = meet.id))
+        val trial = DateSources(axis.copy(events = listOf(meet.copy(causeIds = listOf("absent")), start)))
+            .previewDate(meet.id, ten.copy(day = 8))!!
+        assertTrue(trial.has(LinkType.Duration, DateEffect.Blocked, "letter"))
+        assertTrue(trial.has(LinkType.Cause, DateEffect.Blocked, "absent"))
+    }
+
+    @Test fun movingOneMemberOnlyReversesStrictlyEarlierOrLaterGroups() {
+        var partitions = 0
+        var moves = 0
+        for (n in 1..5) {
+            val events = List(n) { TimelineEvent("item${n - it}", ten) }
+            val ranks = IntArray(n)
+            fun checkPartition(index: Int) {
+                if (index < n) {
+                    for (rank in 0 until n) {
+                        ranks[index] = rank
+                        checkPartition(index + 1)
+                    }
+                    return
+                }
+                val groups = (0..ranks.max()).map { r -> events.indices.filter { ranks[it] == r }.map { events[it].id } }
+                if (groups.any { it.isEmpty() }) return
+                partitions++
+                for (rows in listOf(events, events.reversed())) {
+                    val input = DateSources(Timeline("p", events = rows, dayOrders = listOf(DayOrder(ten, groups))))
+                    for (i in events.indices) for (later in listOf(false, true)) {
+                        val next = if (later) twelve else ten.copy(day = 8)
+                        val result = input.previewDate(events[i].id, next)!!
+                        val blocked = events.indices.filter { if (later) ranks[it] > ranks[i] else ranks[it] < ranks[i] }
+                        val remaining = events.indices.filter { it != i && it !in blocked }
+                        assertEquals(blocked.map { events[it].id }.toSet(),
+                            result.impacts.filter { it.effect == DateEffect.Blocked }.map { it.id }.toSet())
+                        assertEquals(remaining.map { events[it].id }.toSet(),
+                            result.impacts.filter { it.effect == DateEffect.Fixed }.map { it.id }.toSet())
+                        assertEquals(ten, input.axis.events.single { it.id == events[i].id }.stamp)
+                        moves++
+                    }
+                }
+            }
+            checkPartition(0)
+        }
+        assertEquals(633, partitions)
+        assertEquals(12204, moves)
     }
 }
