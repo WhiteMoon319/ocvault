@@ -58,6 +58,11 @@ internal fun readDateSources(pid: String, rows: List<ItemEntity>, conflicts: Set
     val timeline = active[Kind.Timeline.wire]?.singleOrNull { it.id == "timeline-$pid" }?.let {
         runCatching { json.decodeFromString<Timeline>(it.payload) }.getOrNull()
     }?.takeIf { it.projectId == pid && it.eras.isNotEmpty() } ?: return null
+    val versions = mutableMapOf<String, DateVersion>()
+    fun track(row: ItemEntity) {
+        versions[row.id] = DateVersion(row.rev, row.serverSeq, row.clientUpdatedAt, row.updatedAt)
+    }
+    rows.filter { it.id == pid || it.id == "timeline-$pid" }.forEach(::track)
     var incomplete = false
     // The SQL filter is approximate. Reject mismatched IDs and never show rows from another project.
     fun <T : Any> read(kind: Kind, decode: (String) -> T, owner: (T) -> String, id: (T) -> String) =
@@ -69,7 +74,7 @@ internal fun readDateSources(pid: String, rows: List<ItemEntity>, conflicts: Set
                     incomplete = true
                     null
                 }
-                else -> value
+                else -> value.also { track(row) }
             }
         }
     val openings = listOf(Kind.RoleplaySession, Kind.GroupRoom).flatMap { kind ->
@@ -82,5 +87,5 @@ internal fun readDateSources(pid: String, rows: List<ItemEntity>, conflicts: Set
         reigns = read(Kind.CountryReigns, { json.decodeFromString<CountryReigns>(it) }, CountryReigns::projectId, CountryReigns::id),
         knowledge = notes.mapNotNull { n -> n.fact.eventId?.let { EvidenceLink(n.id, n.ocId, it) } },
         worldNotes = read(Kind.WorldNote, { json.decodeFromString<WorldNote>(it).copy(image = null, text = "") }, WorldNote::projectId, WorldNote::id),
-        openings = openings, incomplete = incomplete)
+        openings = openings, incomplete = incomplete, versions = versions)
 }

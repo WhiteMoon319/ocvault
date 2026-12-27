@@ -210,6 +210,16 @@ class DateReviewTest {
                         assertEquals(remaining.map { events[it].id }.toSet(),
                             result.impacts.filter { it.effect == DateEffect.Fixed }.map { it.id }.toSet())
                         assertEquals(ten, input.axis.events.single { it.id == events[i].id }.stamp)
+                        val saved = DateChange(input, result).apply(input, 101)
+                        if (blocked.isNotEmpty()) assertNull(saved) else {
+                            val live = DateSources(requireNotNull(saved))
+                            val entry = saved.dateRevisions.single()
+                            assertEquals(input.axis.dayOrders, entry.removedOrders)
+                            assertTrue(saved.dayOrders.isEmpty())
+                            val restored = DateChange(live, live.previewUndo(entry.id)!!).apply(live, 102)!!
+                            assertEquals(input.axis.dayOrders, restored.dayOrders)
+                            assertEquals(rows.map { if (it.id == events[i].id) it.copy(updatedAt = 102) else it }, restored.events)
+                        }
                         moves++
                     }
                 }

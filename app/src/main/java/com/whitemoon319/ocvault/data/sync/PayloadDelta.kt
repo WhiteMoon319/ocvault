@@ -121,7 +121,7 @@ object PayloadDelta {
         // A historical anchor may predate an entire list. Numeric keys in ordinary
         // maps are valid, so infer array shape only for known collection fields.
         val shaped = if (root is JsonObject) {
-            val missing = listOf("sections", "phases", "types", "dialogueLinks").filter { field ->
+            val missing = listOf("sections", "phases", "types", "dialogueLinks", "eras", "events", "pendingEvents").filter { field ->
                 field !in root && map.keys.any { it.startsWith("/$field/") }
             }
             val fields = root.toMutableMap()
@@ -332,6 +332,13 @@ object PayloadDelta {
     private fun splitPath(path: String): List<String> =
         path.split('/').filter { it.isNotEmpty() }
 
+    // A template can predate the very first revision, partition or inner group. Declare
+    // only these schema paths. A numeric character ID in an overrides map is still a key.
+    private val timelineList = Regex(
+        "/dateRevisions|/dateRevisions/[0-9]+/references|" +
+            "/(?:dayOrders|dateRevisions/[0-9]+/removedOrders)(?:/[0-9]+/groups(?:/[0-9]+)?)?"
+    )
+
     /**
      * 沿路径编辑一个节点，返回新节点。
      *
@@ -343,12 +350,21 @@ object PayloadDelta {
         parts: List<String>,
         value: JsonElement?,
         delete: Boolean,
+        path: String? = "",
     ): JsonElement {
         if (parts.isEmpty()) return if (delete) node else (value ?: node)
 
         val head = parts.first()
         val rest = parts.drop(1)
 
+        // Array growth in resizeArray seeds {} placeholders even for groups of IDs.
+        if (path != null && !delete && isEmptyObject(node) && timelineList.matches(path)) {
+            return edit(JsonArray(emptyList()), parts, value, false, path)
+        }
+        val childPath = when {
+            path == null || path.isEmpty() && head != "dayOrders" && head != "dateRevisions" -> null
+            else -> "$path/$head"
+        }
         return when (node) {
             is JsonObject -> {
                 val map = node.toMutableMap()
@@ -356,7 +372,7 @@ object PayloadDelta {
                     if (delete) map.remove(head) else value?.let { map[head] = it }
                 } else {
                     val child = map[head] ?: JsonObject(emptyMap())
-                    map[head] = edit(child, rest, value, delete)
+                    map[head] = edit(child, rest, value, delete, childPath)
                 }
                 JsonObject(map)
             }
@@ -372,7 +388,7 @@ object PayloadDelta {
                         value?.let { list[idx] = it }
                     }
                 } else {
-                    list[idx] = edit(list[idx], rest, value, delete)
+                    list[idx] = edit(list[idx], rest, value, delete, childPath)
                 }
                 JsonArray(list)
             }

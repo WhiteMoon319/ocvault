@@ -39,6 +39,8 @@ import com.whitemoon319.ocvault.data.model.ReignIndex
 import com.whitemoon319.ocvault.data.model.reignsId
 import com.whitemoon319.ocvault.data.model.Settings
 import com.whitemoon319.ocvault.data.model.Timeline
+import com.whitemoon319.ocvault.data.model.DateChange
+import com.whitemoon319.ocvault.data.model.DateResult
 import com.whitemoon319.ocvault.data.model.TimelineEvent
 import com.whitemoon319.ocvault.data.model.replaceWorkEvent
 import com.whitemoon319.ocvault.data.model.withSource
@@ -1029,6 +1031,18 @@ class VaultRepo(
         writes.forEach { it() }
         saveTimeline(nextAxis)
         nextAxis
+    }
+
+    /** Re-read both the timeline and its references inside the same transaction as the write. */
+    internal suspend fun saveDateChange(change: DateChange): Pair<DateResult, Timeline?> = db.withTransaction {
+        val pid = change.shown.axis.projectId
+        val live = DateReviewSource(db, uid).current(pid)
+        val next = live?.let { change.apply(it) } ?: return@withTransaction DateResult.Stale to live?.axis
+        val payload = json.encodeToString(Timeline.serializer(), next)
+        // Leave room for the SQLite cursor row and sync envelope. Never truncate an older revision.
+        if (payload.toByteArray().size > 1536 * 1024) return@withTransaction DateResult.TooLarge to null
+        if (!write(timelineId(pid), Kind.Timeline, payload)) return@withTransaction DateResult.Stale to null
+        DateResult.Saved to next
     }
 
     internal suspend fun saveDayOrder(change: DayOrderChange, onConflict: () -> Unit = {}): Timeline? = db.withTransaction {

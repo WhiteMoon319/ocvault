@@ -21,6 +21,7 @@ internal data class DateSources(
     val worldNotes: List<WorldNote> = emptyList(),
     val openings: List<OpeningLink> = emptyList(),
     val incomplete: Boolean = false,
+    val versions: Map<String, DateVersion> = emptyMap(),
 )
 
 internal enum class DateEffect { Blocked, Review, Follows, Fixed }
@@ -30,10 +31,11 @@ internal enum class LinkType {
 }
 internal data class DateImpact(
     val effect: DateEffect, val type: LinkType, val id: String, val title: String = "",
-    val people: List<String> = emptyList(), val sourceEvent: String? = null,
+    val people: List<String> = emptyList(), val sourceEvent: String? = null, val owner: String? = null,
 )
 internal data class DateReview(
     val original: TimelineEvent, val proposed: Stamp, val impacts: List<DateImpact>, val incomplete: Boolean,
+    val orders: List<DayOrder>, val undoId: String?,
 )
 
 /** The picker and preview accept exactly the same dates, including dates in a different era. */
@@ -49,16 +51,24 @@ internal fun Stamp.trialTarget(eras: List<Era>, original: Stamp): Stamp? {
 /** Author-only trial. Use the same date resolvers as the editors. Do not persist the trial timeline. */
 internal fun DateSources.previewDate(id: String, proposed: Stamp): DateReview? {
     val original = SceneIndex(axis).event(id) ?: return null
+    val target = proposed.trialTarget(axis.eras, original.stamp) ?: return null
+    return reviewMove(original, target, null)
+}
+
+/** An undo can restore a formerly imprecise date. Its checks use the restored partition. */
+internal fun DateSources.reviewMove(original: TimelineEvent, target: Stamp, undo: DateRevision?): DateReview? {
+    val id = original.id
     val pid = axis.projectId
     val prior = BondIndex(axis)
-    val target = proposed.trialTarget(axis.eras, original.stamp) ?: return null
     val newRange = target.reignRange(axis.eras) ?: return null
     val oldRange = original.stamp.reignRange(axis.eras) ?: return null
-    if (pid.isBlank()) return null
-    val trial = axis.copy(events = axis.events.map { if (it.id == id) it.copy(stamp = target) else it })
+    if (pid.isBlank() || newRange == oldRange) return null
+    val days = DayIndex(axis)
+    val orders = axis.ordersForMove(days, original.stamp, target, undo)
+    val trial = axis.copy(events = axis.events.map { if (it.id == id) it.copy(stamp = target) else it },
+        dayOrders = orders ?: axis.dayOrders)
     val scenes = SceneIndex(trial)
     val moved = scenes.event(id) ?: return null
-    val days = DayIndex(axis)
     val bonds = BondIndex(trial)
     val periods = DurationIndex(trial)
     val result = mutableListOf<DateImpact>()
@@ -101,7 +111,9 @@ internal fun DateSources.previewDate(id: String, proposed: Stamp): DateReview? {
     }
     if (oldDay.size > 2 && group != null) checkWrites(original.stamp)
     if (newDay.isNotEmpty()) checkWrites(target)
-    if (days.records(original.stamp).isNotEmpty() || days.records(target).isNotEmpty()) {
+    if (orders == null || undo?.removedOrders?.any { trialDays.groups(it.day) != it.groups } == true) {
+        event(blocked, LinkType.DayGroups, original)
+    } else if (orders != axis.dayOrders) {
         event(review, LinkType.DayGroups, original)
     }
     for (e in trial.events) {
@@ -132,12 +144,12 @@ internal fun DateSources.previewDate(id: String, proposed: Stamp): DateReview? {
         else if (a.eventId == null && prior.key(a.stamp) == prior.key(original.stamp))
             result += DateImpact(fixed, LinkType.Chapter, a.id, a.title)
         for (s in a.scenes.filter { it.eventId == id })
-            result += DateImpact(follows, LinkType.Scene, s.id, "${a.title} · ${s.title}")
+            result += DateImpact(follows, LinkType.Scene, s.id, "${a.title} · ${s.title}", owner = a.id)
     }
     for (work in works) {
         if (id in work.eventIds) result += DateImpact(follows, LinkType.Work, work.id, work.title)
         for (plan in work.plans.filter { it.eventId == id })
-            result += DateImpact(follows, LinkType.Plan, plan.id, "${work.title} · ${plan.title}")
+            result += DateImpact(follows, LinkType.Plan, plan.id, "${work.title} · ${plan.title}", owner = work.id)
     }
     for (r in relations.filter { it.projectId == pid }) {
         val linked = r.hasBoundary(id)
@@ -151,12 +163,12 @@ internal fun DateSources.previewDate(id: String, proposed: Stamp): DateReview? {
         if (r.startEventId == id) result += DateImpact(follows, LinkType.Start, r.id, r.type, pair)
         if (r.endEventId == id) result += DateImpact(follows, LinkType.End, r.id, r.type, pair)
         for (phase in r.phases.filter { it.eventId == id })
-            result += DateImpact(follows, LinkType.Phase, phase.id, phase.name, pair)
+            result += DateImpact(follows, LinkType.Phase, phase.id, phase.name, pair, owner = r.id)
         if (r.dialogueLinks.any { it.eventId == id })
             result += DateImpact(review, LinkType.Dialogue, r.id, r.type, pair)
     }
     for (table in reigns.filter { it.projectId == pid }) for (p in table.periods.filter { it.sourceId == id }) {
-        result += DateImpact(review, if (p.office) LinkType.Office else LinkType.Reign, p.id, p.name, listOf(table.countryId))
+        result += DateImpact(review, if (p.office) LinkType.Office else LinkType.Reign, p.id, p.name, listOf(table.countryId), owner = table.id)
     }
     for (n in knowledge.filter { it.event == id })
         result += DateImpact(review, LinkType.Knowledge, n.id, people = listOf(n.person))
@@ -173,5 +185,7 @@ internal fun DateSources.previewDate(id: String, proposed: Stamp): DateReview? {
         if (chat.eventId == id || chat.anchor.eventId in affectedDays)
             result += DateImpact(fixed, LinkType.Opening, chat.id, chat.title)
     }
-    return DateReview(original, target, result.distinct().sortedBy { it.effect }, incomplete)
+    // Missing identifiers cannot be recorded or synchronized as a reliable source.
+    val missing = result.any { it.id.isBlank() || it.owner?.isBlank() == true }
+    return DateReview(original, target, result.distinct().sortedBy { it.effect }, incomplete || missing, trial.dayOrders, undo?.id)
 }
