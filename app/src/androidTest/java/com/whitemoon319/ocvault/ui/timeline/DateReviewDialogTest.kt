@@ -66,6 +66,27 @@ class DateReviewDialogTest {
         assertEquals("原文", data.chapters.single().body)
     }
 
+    @Test fun lostSourceEndsTheCheckAndClearsThePreviousReport() {
+        val shown = mutableStateOf(true)
+        val data = mutableStateOf(DateSources(axis))
+        compose.setContent {
+            OcTheme { CompositionLocalProvider(LocalMiuixUi provides false, LocalLiterary provides false) {
+                if (shown.value) DateTrial(data.value, meet, emptyList(), emptyList()) { shown.value = false }
+            } }
+        }
+        compose.onNodeWithTag("review-date").performClick()
+        compose.onNodeWithTag("review-day").performTextReplacement("12")
+        compose.onNodeWithTag("review-preview").performClick()
+        waitFor(hasTestTag("review-Blocked"))
+        compose.runOnIdle { data.value = DateSources(axis.copy(events = listOf(letter))) }
+        waitFor(hasText(context.getString(R.string.rev_stale)))
+        compose.onNodeWithTag("review-Blocked").assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.rev_reading)).assertDoesNotExist()
+        compose.onNodeWithText(context.getString(R.string.rev_empty)).assertDoesNotExist()
+        compose.onNodeWithTag("review-close").performClick()
+        compose.onNodeWithTag("review-list").assertDoesNotExist()
+    }
+
     @Test fun changedRoomSnapshotClosesAnOpenPickerAndRejectsTheOldPreview() {
         val db = Room.inMemoryDatabaseBuilder(context, AppDb::class.java).build()
         val repo = VaultRepo(db, "preview")

@@ -27,18 +27,20 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 private val revisionJson = Json { encodeDefaults = true }
-private data class ReviewRead(val sources: DateSources?)
+
+// No result yet means loading. A completed check with no value means the input is stale.
+private data class Checked<out T>(val result: T?)
 
 @Composable
 internal fun DateReviewDialog(
     source: DateReviewSource, axis: Timeline, id: String, people: List<Oc>, worlds: List<WorldEntry>, close: () -> Unit,
 ) = OpaqueTheme {
     val read by remember(source, axis.projectId) {
-        source.observe(axis.projectId).map { ReviewRead(it) }.catch { emit(ReviewRead(null)) }
+        source.observe(axis.projectId).map { Checked(it) }.catch { emit(Checked(null)) }
     }.collectAsStateWithLifecycle(initialValue = null)
     val digest = remember(axis) { formDigest(revisionJson.encodeToString(Timeline.serializer(), axis)) }
     val opened = rememberSaveable { digest }
-    val sources = read?.sources
+    val sources = read?.result
     val event = remember(axis, id) { SceneIndex(axis).event(id) }
     when {
         read == null -> ReignDialog(tr(R.string.rev_try), close) { ReignHint(tr(R.string.rev_reading)) }
@@ -62,11 +64,12 @@ internal fun DateTrial(
     var proposed by formValue<Stamp> { event.stamp }
     var inspecting by rememberSaveable { mutableStateOf<String?>(null) }
     val target = proposed.trialTarget(axis.eras, event.stamp)
-    val detailed = if (target != null) key(sources, target) {
-        produceState<DateReview?>(null) {
-            value = withContext(Dispatchers.Default) { sources.previewDate(event.id, target) }
+    val checked = if (target != null) key(sources, event.id, target) {
+        produceState<Checked<DateReview>?>(null) {
+            value = withContext(Dispatchers.Default) { Checked(sources.previewDate(event.id, target)) }
         }.value
     } else null
+    val detailed = checked?.result
     OcDialog(onDismissRequest = close, title = { Text(tr(R.string.rev_try)) }, text = {
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 470.dp).testTag("review-list"), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             item("date") {
@@ -75,8 +78,11 @@ internal fun DateTrial(
                 StampField(tr(R.string.rev_choose), proposed, axis.eras, trialFrom = event.stamp) { if (it != null) proposed = it }
                 ReignHint(tr(R.string.rev_explain))
                 if (sources.incomplete) ReignHint(tr(R.string.rev_partial), true)
-                if (target != null && detailed == null) ReignHint(tr(R.string.rev_reading))
-                if (detailed != null && detailed.impacts.isEmpty() && !sources.incomplete) ReignHint(tr(R.string.rev_empty))
+                if (target != null) {
+                    if (checked == null) ReignHint(tr(R.string.rev_reading))
+                    else if (detailed == null) ReignHint(tr(R.string.rev_stale), true)
+                    else if (detailed.impacts.isEmpty() && !detailed.incomplete) ReignHint(tr(R.string.rev_empty))
+                }
             }
             for ((effect, entries) in detailed?.impacts.orEmpty().groupBy { it.effect }) {
                 item(effect.name) {
