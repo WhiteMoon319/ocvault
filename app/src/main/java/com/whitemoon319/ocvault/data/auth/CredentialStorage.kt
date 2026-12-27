@@ -45,7 +45,9 @@ internal class CredentialStorage(
             throw e
         } catch (e: Exception) {
             val invalid = e.isDecryptionFailure()
-            val repeated = step != CredentialStep.Rebuild && invalid && problem.value?.unreadable == true
+            // A failed rebuild starts a fresh sequence of attempts at the original operation.
+            val previous = problem.value
+            val repeated = invalid && step != CredentialStep.Rebuild && previous?.step == step && previous.unreadable
             val failure = CredentialIssue(step, invalid, repeated, e.javaClass.simpleName)
             problem.value = failure
             report(failure)

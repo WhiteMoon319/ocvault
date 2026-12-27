@@ -215,6 +215,29 @@ class CredentialRecoveryTest {
         assertEquals(1, store.resets)
     }
 
+    @Test fun failedRebuildDoesNotCountAsAReadFailureForTheNextConfirmation() = runBlocking<Unit> {
+        val store = Store(saved).apply { loadError = broken(); resetError = broken() }
+        val auth = HttpAuthProvider(store)
+        assertFalse(auth.recover(auth.credentialIssue.value!!))
+        assertFalse(auth.recover(auth.credentialIssue.value!!, true))
+        val reset = auth.credentialIssue.value!!
+        assertEquals(CredentialStep.Rebuild, reset.step)
+        assertFalse(reset.canRebuild)
+        assertFalse(auth.recover(reset))
+        val firstRead = auth.credentialIssue.value!!
+        assertEquals(CredentialStep.Read, firstRead.step)
+        assertFalse(firstRead.canRebuild)
+        assertFalse(auth.recover(firstRead, true))
+        assertFalse(auth.recover(firstRead))
+        assertTrue(auth.credentialIssue.value!!.canRebuild)
+        assertFalse(auth.recover(reset, true))
+        assertEquals(1, store.resets)
+        store.loadError = null
+        assertTrue(auth.recover(auth.credentialIssue.value!!, true))
+        assertEquals(saved.session, auth.current())
+        assertEquals(1, store.resets)
+    }
+
     @Test fun temporaryFailureDuringConfirmationCancelsRebuild() = runBlocking<Unit> {
         val store = Store(saved).apply { loadError = broken() }
         val auth = HttpAuthProvider(store)
