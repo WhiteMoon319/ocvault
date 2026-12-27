@@ -37,18 +37,20 @@ cd ocvault
 | 应用启动、导航、企划切换 | `OcApp.kt`、`MainActivity.kt`、`ui/VaultApp.kt`、`ui/VaultViewModel.kt` |
 | 角色、世界、关系 | `ui/profile/`、`ui/world/`、`ui/relation/`。角色编辑的顶栏与时刻选择分别在 `OcEditorBar.kt` 和 `OcMomentSelector.kt` |
 | 文章与离页保存 | `ui/article/ArticleEditScreen.kt`、`BodyHistory.kt`、`ArticleAiDialog.kt`、`ArticleInfoDialog.kt`、`ArticleCharacterDialogs.kt`，共用保存逻辑见 `ui/SaveOnExit.kt` |
-| 时间轴 | `ui/timeline/` 负责交互，`ui/TimelineEditor.kt` 串行读写，`data/model/TimelineMath.kt` 计算时刻与覆盖 |
+| 时间轴 | `data/model/Timeline.kt` 保存事件和纪元定义，`TimelineMath.kt` 计算时刻与覆盖。页面在 `ui/timeline/TimelineScreen.kt`，事件卡、纪元编辑和日期显示分见 `EventCard.kt`、`EraDialog.kt`、`StampText.kt`。`ui/TimelineEditor.kt` 串行读写 |
+| 设置 | `ui/settings/SettingsScreen.kt` 持有弹窗和文件选择器状态。账号与登录见 `AccountSettings.kt`，配色入口与设计选择见 `AppearanceSettings.kt` |
+| 关系图与写作模型 | `data/model/RelationGraphViews.kt` 定义关系图视图，`ui/RelationGraphEditor.kt` 处理布局、选择与旧视图迁移。文章和日字数见 `data/model/WritingModels.kt` |
 | AI 与题库 | `ui/AiController.kt` 管理任务，`data/ai/` 处理模型配置、提示词和调用，`data/QuizBank.kt` 提供本地题目 |
 | 角色切片与全资料检查 | `data/roleplay/` 负责只读聚合、时刻解析、认知和挑刺分批，`ui/roleplay/` 负责页面和检查任务。详见[维护说明](CHARACTER.md) |
-| 持久化 | `data/db/`、`data/repo/VaultRepo.kt`、`VersionHistory.kt`、`ArticleOrder.kt` |
-| 同步与冲突 | `ui/SyncController.kt` → `data/sync/SyncEngine.kt` → `data/repo/SyncStore.kt`。传输实现见 `data/sync/SyncBackend.kt` 和 `data/webdav/` |
+| 持久化 | `data/repo/VaultRepo.kt` 保留读写入口。`VaultReader.kt` 统一解码和报告坏行，`VaultSearch.kt` 负责搜索，`TrashListing.kt` 组装回收站列表。另见 `data/db/`、`VersionHistory.kt`、`ArticleOrder.kt` |
+| 同步与冲突 | `ui/SyncController.kt` → `data/sync/SyncEngine.kt` → `data/repo/SyncStore.kt`。冲突双方复核、合并与保留两份见 `data/repo/ConflictStore.kt`。传输实现见 `data/sync/SyncBackend.kt` 和 `data/webdav/` |
 | 图片、崩溃记录、提醒 | `data/PhotoDecoder.kt`、`AvatarStore.kt`、`GalleryStore.kt`、`CrashReporter.kt`、`notify/Reminder.kt` |
 | 双主题与文案 | `ui/design/`、`ui/theme/`、`ui/text/LiteraryMap.kt`，详见[界面规范](UI.md) |
 
 ## 文案与语言
 
 1. 在 `app/src/main/res/values/strings.xml` 与 `values-en/strings.xml` 添加同名资源，保持格式化参数一致。
-2. 需要区分文风时补上 `X_lit`，并在 `LiteraryMap.kt` 注册对应关系。没有独立雅言文案时，`tr()` 回退到基础文案。
+2. 需要区分文风时补上 `X_lit`，在 `ui/text/Literary*Terms.kt` 的对应功能表内添加 `put(R.string.X, R.string.X_lit)`。新增分表时，在 `LiteraryMap.kt` 调用一次对应的 `register…Terms()`。没有独立雅言文案时，`tr()` 回退到基础文案。
 3. 在组合阶段使用 `tr(R.string.X)`。点击回调或协程需要文字时，先在组合阶段取值，或传递资源 ID 给界面解析。
 4. 预设字段名、内置题目、关系类型等会写入档案。改动前检查已有数据的匹配与同步逻辑。
 

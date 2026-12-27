@@ -367,22 +367,28 @@ tasks.register("verifyI18n") {
             }
         }
 
-        val mapFile = File(srcRoot, "com/whitemoon319/ocvault/ui/text/LiteraryMap.kt")
-        if (mapFile.isFile) {
-            val mapped = Regex("""R\.string\.(\w+)\s+to\s+R\.string\.\w+_lit""")
-                .findAll(mapFile.readText())
-                .map { it.groupValues[1] }
-                .toSet()
-            val need = zh.keys
-                .filter { it.endsWith("_lit") }
-                .map { it.removeSuffix("_lit") }
-                .filter { zh.containsKey(it) }
-                .toSet()
-            val notMapped = (need - mapped).sorted()
-            if (notMapped.isNotEmpty()) {
-                errors += "LiteraryMap 漏登记 ${notMapped.size} 条：${notMapped.take(12)}"
+        val textDir = File(srcRoot, "com/whitemoon319/ocvault/ui/text")
+        val registry = File(textDir, "LiteraryMap.kt").readText()
+        val tables = textDir.listFiles().orEmpty().filter { it.name.startsWith("Literary") && it.name.endsWith("Terms.kt") }
+        val registration = Regex("""register(\w+)Terms\(\)""")
+        val calls = registration.findAll(registry).map { it.groupValues[1] }.toList()
+        val groups = tables.map { it.name.removePrefix("Literary").removeSuffix("Terms.kt") }
+        if (calls.sorted() != groups.sorted()) errors += "LiteraryMap 注册的分表与文件不一致"
+
+        val pair = Regex("""put\(R\.string\.(\w+),\s*R\.string\.(\w+)\)""")
+        val mapped = mutableSetOf<String>()
+        tables.forEach { file ->
+            pair.findAll(file.readText()).forEach { match ->
+                val (plain, literary) = match.destructured
+                if (!mapped.add(plain)) errors += "重复登记雅言文案 $plain"
+                if (literary != "${plain}_lit" || plain !in zh || literary !in zh) {
+                    errors += "雅言文案映射有误 $plain → $literary"
+                }
             }
         }
+        val need = zh.keys.filter { it.endsWith("_lit") }.map { it.removeSuffix("_lit") }.toSet()
+        val notMapped = (need - mapped).sorted()
+        if (notMapped.isNotEmpty()) errors += "LiteraryMap 漏登记 ${notMapped.size} 条：${notMapped.take(12)}"
 
         if (errors.isNotEmpty()) {
             throw GradleException(

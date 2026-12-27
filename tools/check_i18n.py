@@ -64,23 +64,23 @@ print('MISSING keys referenced in code:', len(missing))
 for k, v in sorted(missing.items()):
     print('    ', k, sorted(v))
 
-LM = os.path.join(ROOT, 'java/com/whitemoon319/ocvault/ui/text/LiteraryMap.kt')
-if os.path.exists(LM):
-    t = open(LM, encoding='utf-8').read()
-    print('LiteraryMap entries:', len(re.findall(r'R\.string\.', t)))
-
-    # ── 漏登记检查（和 build.gradle.kts 里 verifyI18n 的同一条判据）──
-    #
-    # 代码里 `tr(R.string.x)` 取了 x、x 又有 _lit 版本，就必须在 LiteraryMap
-    # 里登记 `x to x_lit`；漏了的话雅言模式下这句永远是白话。
-    #
-    # 这一段原来没有：脚本只数了 map 里有几条，不看登记了哪些 key。
-    # 结果是本地一片绿、CI 挂掉（art_ai_bulk 漏登记那次就是这么来的）。
-    pairs = set(re.findall(
-        r'R\.string\.([A-Za-z0-9_]+)\s+to\s+R\.string\.([A-Za-z0-9_]+)', t))
-    registered = {a for a, b in pairs}
-    unfiled = sorted(k for k in refs if (k + '_lit') in zh and k not in registered)
-    print('LiteraryMap 漏登记:', unfiled or 'none')
+folder = os.path.join(ROOT, 'java/com/whitemoon319/ocvault/ui/text')
+registry = open(os.path.join(folder, 'LiteraryMap.kt'), encoding='utf-8').read()
+tables = sorted(glob.glob(os.path.join(folder, 'Literary*Terms.kt')))
+groups = [os.path.basename(path)[len('Literary'):-len('Terms.kt')] for path in tables]
+calls = re.findall(r'register(\w+)Terms\(\)', registry)
+pairs = []
+for table in tables:
+    with open(table, encoding='utf-8') as f:
+        pairs.extend(re.findall(r'put\(R\.string\.(\w+),\s*R\.string\.(\w+)\)', f.read()))
+counts = collections.Counter(k for k, _ in pairs)
+unfiled = sorted({k[:-4] for k in zh if k.endswith('_lit')} - counts.keys())
+wrong = [(k, v) for k, v in pairs if v != k + '_lit' or k not in zh or v not in zh]
+repeated = sorted(k for k in counts if counts[k] > 1)
+print('LiteraryMap tables:', len(tables), 'pairs:', len(pairs))
+print('LiteraryMap 漏登记:', unfiled or 'none')
+if sorted(groups) != sorted(calls) or unfiled or wrong or repeated:
+    raise SystemExit(f'雅言映射错误：文件 {groups}, 注册 {calls}, 错配 {wrong}, 重复 {repeated}')
 
 litkept = len([k for k in zh if k.endswith('_lit')])
 print('zh _lit keys:', litkept)

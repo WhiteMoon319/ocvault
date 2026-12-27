@@ -200,11 +200,17 @@ item {
 ## 文案与无障碍
 
 - **写清动作。** 标题指明对象，按钮说明将发生什么。问「放弃未保存的修改？」时，配「继续编辑」与「放弃修改」。雅言可调整措辞，数量、否定、时间边界、授权与费用必须同样明确。切换文风时保留角色名、正文和作者输入。
-- **按显示时的偏好取词。** 在[中文资源](../app/src/main/res/values/strings.xml)和[英文资源](../app/src/main/res/values-en/strings.xml)添加同名键，保持 `%1$s`、`%2$d` 等参数的位置编号与类型。需要雅言时两侧补 `X_lit`，在 [LiteraryMap](../app/src/main/java/com/whitemoon319/ocvault/ui/text/LiteraryMap.kt) 注册。`tr(R.string.X, …)` 接收基础键，缺少映射时回退到基础文案。回调和协程可传资源 ID 与参数，在组合阶段调用 `tr()`。默认开启雅言，详见 [Words.kt](../app/src/main/java/com/whitemoon319/ocvault/ui/text/Words.kt)。
+- **按显示时的偏好取词。** 在[中文资源](../app/src/main/res/values/strings.xml)和[英文资源](../app/src/main/res/values-en/strings.xml)添加同名键，保持 `%1$s`、`%2$d` 等参数的位置编号与类型。需要雅言时两侧补 `X_lit`，在 [文风分表](../app/src/main/java/com/whitemoon319/ocvault/ui/text/)中按功能登记。新增分表时同步更新 [LiteraryMap](../app/src/main/java/com/whitemoon319/ocvault/ui/text/LiteraryMap.kt)。`tr(R.string.X, …)` 接收基础键，缺少映射时回退到基础文案。回调和协程可传资源 ID 与参数，在组合阶段调用 `tr()`。默认开启雅言，详见 [Words.kt](../app/src/main/java/com/whitemoon319/ocvault/ui/text/Words.kt)。
 - **为图标描述动作。** 独立图标的 `contentDescription` 说明点击效果。例如随状态切换为「收藏发言」或「取消收藏」。已有同义文字的装饰图标传 `null`。返回箭头用 `Icons.AutoMirrored`。
 - **让动作可点。** 新增独立控件建议预留至少 48 × 48 dp 的点击区域，紧凑标签要查实际命中范围和相邻控件是否重叠。整行授权用 `toggleable` 和 `Role.Checkbox`，保留一个读屏焦点。点文字与点复选框都只切换一次。筛选需暴露 `selected`，错误、选中、方向和进度都应有文字或语义提示。
 
 ## 验收
+
+### 弹窗与放大字号
+
+[DialogLayoutTest](../app/src/androidTest/java/com/whitemoon319/ocvault/ui/settings/DialogLayoutTest.kt) 覆盖长纪元名和事件名、登录失败、重建凭据、升级报告、更新说明、外部链接失败、引用点击区与设计选择。长名称放在可滚动正文中，保留完整名称和固定操作。验证文字是否显示完整时，检查实际行尾、行宽和高度，再滚到表单末项操作。语义树仍能找到被裁切的文本。
+
+同时复核 320 × 480 dp、1.6 倍字号和常规窗口。Material 弹窗使用独立窗口，仿真时需同步设置系统字体倍率。设计选择每行只提供一个可选节点，点圆点与点文字的效果相同。
 
 ### 开发自查
 
