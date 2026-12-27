@@ -111,6 +111,14 @@ python3 tools/verify.py
 
 工作流只读取当前标签对应的非空稿件。缺少稿件或只有空白时，按 [cliff.toml](../cliff.toml) 自动生成相邻标签间的更新说明，失败再回退到 Git 日志。正式版紧跟 RC 时，这个区间通常只包含最后几处调整，应提前写好整个版本的说明。
 
+### 正式更新清单与镜像
+
+仅完整的 `v主.次.补丁` 标签生成 `update.json`。发布时 [release_manifest.py](../tools/release_manifest.py) 用 SDK 的 `apksigner verify --print-certs` 和 `aapt2 dump badging` 检查包名、唯一正式签名、调试标记、版本名与版本码。正式证书固定为 v2.8.0 成品的 SHA-256。若计划轮换签名，先评估已安装版本的升级路径和 Android 签名谱系，再同步修改客户端、清单工具和镜像。不要临时改用调试证书。
+
+清单随同一个 GitHub Release 公开，包含 `schema=1`、`channel=stable`、`packageName`、`versionName`、`versionCode`、`certificate`、`sha256`、字节数 `size` 和原始说明 `notes`。APK 上限 128 MiB，说明最多 32000 字节，整个清单最多 65536 字节。历史标签缺少生成工具时不进入新分发渠道，预发布和 dev 不生成正式清单。已公开的附件不会自动删除重发。
+
+发布后工作流访问 `GET /oc/updates/latest?published=<版本码>`，镜像从固定仓库取回公开资产。工作流要对照完整清单才能报告镜像成功。如果镜像落后，先核对 GitHub 发布状态、资产摘要、服务端出站网络与缓存目录。修复后可重复访问这个地址并对照 `update.json`，无需重发 APK。客户端在镜像不可用时检查 GitHub Releases，下载备用源固定到原标签与摘要。校验不通过时停止。开发调试包和正式版的包名不同，调试包没有覆盖正式版的入口。
+
 ## 版本规则
 
 `versionCode` 默认来自 `git rev-list --count HEAD`。浅克隆、历史改写或不同分支可能改变计数。发布前与上一版成品比较，确保可升级。
