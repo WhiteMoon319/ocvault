@@ -387,6 +387,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         const val SEARCH_DEBOUNCE_MS = 250L
     }
 
+    internal val projectLines = com.whitemoon319.ocvault.ui.time.ProjectLineController(app as OcApp, scope, currentProjectId)
     val timelineEditor = TimelineEditor(repo, scope, _timeline)
     val sync = SyncController(app as OcApp, scope, currentProjectId, _timeline, timelineEditor, ::reloadSyncedSettings)
     val ai = AiController(app as OcApp, scope, currentProjectId, timeline, ocs, answers)
