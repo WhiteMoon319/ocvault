@@ -1,17 +1,11 @@
 package com.whitemoon319.ocvault.ui.timeline
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -24,16 +18,13 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
@@ -46,6 +37,16 @@ import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.TimelineEvent
 import com.whitemoon319.ocvault.data.model.atEvent
 import com.whitemoon319.ocvault.ui.VaultViewModel
+import com.whitemoon319.ocvault.BuildConfig
+import com.whitemoon319.ocvault.data.model.Timeline
+import com.whitemoon319.ocvault.data.time.nextStamp
+import com.whitemoon319.ocvault.ui.time.ForkDialog
+import com.whitemoon319.ocvault.ui.time.label
+import com.whitemoon319.ocvault.ui.time.StudioDialog
+import com.whitemoon319.ocvault.ui.time.LineHeader
+import com.whitemoon319.ocvault.ui.time.LineNotices
+import com.whitemoon319.ocvault.ui.time.LineState
+import com.whitemoon319.ocvault.ui.time.LoadingLines
 import com.whitemoon319.ocvault.ui.article.NewChapterDialog
 import com.whitemoon319.ocvault.ui.article.writingDialogs
 import com.whitemoon319.ocvault.ui.design.Card
@@ -70,18 +71,62 @@ import com.whitemoon319.ocvault.ui.theme.Spacing
  */
 @Composable
 fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArticle: (String) -> Unit = {}) {
-    val timeline by vm.timeline.collectAsStateWithLifecycle()
+    val main by vm.timeline.collectAsStateWithLifecycle()
+    val state by vm.projectLines.state.collectAsStateWithLifecycle()
+    val project by vm.currentProjectId.collectAsStateWithLifecycle()
+    if (project.isBlank() || project != main.projectId) return
+    if (BuildConfig.MULTI_TIMELINE && (state.project != project || state.book == null)) {
+        LoadingLines(vm.projectLines, state)
+        return
+    }
+    // The branch picker switches to the main line before opening the fork dialog.
+    // Keep its event across that change, while other editors stay scoped to one line.
+    val forkEvent = rememberSaveable(project) { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.key(project, state.book?.selected) {
+        TimelineContent(vm, main, state, forkEvent, onHub, onOpenArticle)
+    }
+}
+
+@Composable
+private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState,
+    forkEvent: androidx.compose.runtime.MutableState<String?>,
+    onHub: (String) -> Unit, onOpenArticle: (String) -> Unit) {
+    val book = state.book
+    val active = book?.active
+    val timeline = remember(main, active) { active?.axis(main) ?: main }
+    val cut = !active?.clips.isNullOrEmpty()
+    val branch = active?.takeIf { it.base != null }
+    var studioEvent by rememberSaveable { mutableStateOf<String?>(null) }
+    val destination by vm.projectLines.destination.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(destination, active?.id) {
+        val at = destination ?: return@LaunchedEffect
+        if (active?.id == at.line && at.event in timeline.events) studioEvent = at.event.id
+        vm.projectLines.arrived(at)
+    }
+    val studioHere: ((TimelineEvent) -> Unit)? = if (book == null) null else ({ studioEvent = it.id })
+    if (book != null && studioEvent != null) StudioDialog(vm, book, main, focus = studioEvent) { studioEvent = null }
+    val owner = if (branch == null) main.projectId else "line/${main.projectId}/${branch.id}"
+    var fork by forkEvent
+    val forkHere: ((TimelineEvent) -> Unit)? = if (book != null && branch == null && !cut) ({ fork = it.id }) else null
+    if (book != null) {
+        LineNotices(vm.projectLines, state)
+        main.events.firstOrNull { branch == null && it.id == fork }?.let { event ->
+            ForkDialog(vm.projectLines, book, main, event, state.busy) { fork = null }
+        }
+    }
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val worlds by vm.worlds.collectAsStateWithLifecycle()
     val articles by vm.articles.collectAsStateWithLifecycle()
     val project by vm.currentProject.collectAsStateWithLifecycle()
     val hubIndex = com.whitemoon319.ocvault.ui.world.rememberBacklinks(vm)
-    val articlesByEvent = remember(articles, timeline) { ChapterTimeline(timeline).byEvent(articles) }
-    var writing by writingDialogs(timeline.projectId).seed
+    val articlesByEvent = remember(articles, timeline, branch) {
+        if (branch == null) ChapterTimeline(timeline).byEvent(articles) else emptyMap()
+    }
+    var writing by writingDialogs(owner).seed
     val writeHere: (TimelineEvent) -> Unit = { event ->
         writing = Article(projectId = timeline.projectId).atEvent(event)
     }
-    val dialogs = com.whitemoon319.ocvault.ui.article.writingDialogs(timeline.projectId)
+    val dialogs = com.whitemoon319.ocvault.ui.article.writingDialogs(owner)
     var editing by dialogs.event
     var trying by rememberSaveable(timeline.projectId) { mutableStateOf<String?>(null) }
     var history by rememberSaveable(timeline.projectId) { mutableStateOf(false) }
@@ -110,21 +155,11 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
     var showEras by remember(timeline.projectId) { mutableStateOf(false) }
     var chooseCountries by remember(timeline.projectId) { mutableStateOf(false) }
     val tables by vm.countryReigns.collectAsStateWithLifecycle()
-    val display = rememberReignDisplay(vm, timeline, worlds, chooseCountries, { chooseCountries = false }) {
+    val display = if (branch != null) ReignDisplay(emptyList()) {}
+    else rememberReignDisplay(vm, timeline, worlds, chooseCountries, { chooseCountries = false }) {
         editing = it to false
     }
-    /*
-     * 双指缩放。
-     *
-     * 宏观和微观是同一份内容的两端视图：缩到 0.55 看得到整个纪元的骨架，
-     * 放到 1 以上读得清每一行。所以不做「两种模式切换」，做连续缩放。
-     *
-     * 只认**两指**（下面 pointerInput 里判 pressed.size >= 2）：单指仍然交给
-     * LazyColumn 滚动。用现成的 transformable 会把单指拖拽一并吃掉，
-     * 那样列表就滚不动了。
-     */
-    var scale by remember { mutableFloatStateOf(1f) }
-
+    val zoom = rememberTimelineZoom(rememberLazyListState())
     val ocById = remember(ocs) { ocs.associateBy { it.id } }
     val worldById = remember(worlds) { worlds.associateBy { it.id } }
     val dayIndex = remember(timeline) { DayIndex(timeline) }
@@ -161,21 +196,121 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
     }
     var expandedGroups by remember { mutableStateOf(emptySet<String>()) }
 
-    Scaffold(
+    val rows: LazyListScope.() -> Unit = {
+        if (timeline.dateRevisions.isNotEmpty()) item("date-revisions") {
+            TextButton(tr(R.string.rev_log) + " · ${timeline.dateRevisions.size}", { history = true })
+        }
+        if (!cut && branch == null) items(unresolved, key = { "lost:" + com.whitemoon319.ocvault.ui.roleplay.encodeStamp(it) }) { day ->
+            Column {
+                ReignHint(tr(R.string.point_unresolved) + " · " + stampText(timeline.eras, day), true)
+                TextButton(tr(R.string.point_remove), {
+                    clearing = com.whitemoon319.ocvault.data.model.DayOrderChange(timeline, day, null)
+                })
+            }
+        }
+        if (periods.isNotEmpty() || onDate != null) item {
+            Column {
+                StampField(tr(R.string.period_filter), onDate, timeline.eras) { onDate = it }
+                if (matches != null && Progress.Active !in matches.values) ReignHint(tr(R.string.period_none))
+            }
+        }
+        items(blocks, key = { it.key }) { block ->
+            ScaledEvent(zoom) {
+                when (block) {
+                    is Block.Single -> EventCard(
+                        event = block.event, index = dayIndex, display = display, period = periods[block.event.id],
+                        progress = matches?.get(block.event.id),
+                        prev = block.prev,
+                        events = events,
+                        eras = timeline.eras,
+                        articles = articlesByEvent[block.event.id].orEmpty(),
+                        project = project, onWrite = writeHere,
+                        onOpenArticle = onOpenArticle, onHub = onHub, hubIndex = hubIndex,
+                        ocById = ocById,
+                        worldById = worldById,
+                        onPoint = { dayEvent = block.event.id },
+                        onTrial = { trying = block.event.id },
+                        onFork = forkHere, onStudio = studioHere, branch = branch != null || cut,
+                        onEdit = if (cut || branch != null && block.event !in branch.added) null
+                            else ({ editing = block.event to false }),
+                    )
+
+                    is Block.Group -> {
+                        val open = block.key in expandedGroups
+                        GroupCard(
+                            name = block.name,
+                            count = block.items.size,
+                            expanded = open,
+                            onToggle = {
+                                expandedGroups = if (open) {
+                                    expandedGroups - block.key
+                                } else {
+                                    expandedGroups + block.key
+                                }
+                            },
+                        )
+                        if (open) {
+                            block.items.forEachIndexed { j, ev ->
+                                EventCard(
+                                    event = ev, index = dayIndex, display = display, period = periods[ev.id],
+                                    prev = if (j == 0) block.prev else block.items[j - 1],
+                                    events = events,
+                                    eras = timeline.eras,
+                                    articles = articlesByEvent[ev.id].orEmpty(),
+                                    project = project, onWrite = writeHere,
+                                    onOpenArticle = onOpenArticle, onHub = onHub, hubIndex = hubIndex,
+                                    ocById = ocById,
+                                    worldById = worldById,
+                                    onPoint = { dayEvent = ev.id },
+                                    onTrial = { trying = ev.id },
+                                    onFork = forkHere, onStudio = studioHere, branch = branch != null || cut,
+                                    onEdit = if (cut || branch != null && ev !in branch.added) null
+                                        else ({ editing = ev to false }),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    val leaf = com.whitemoon319.ocvault.ui.folio.LocalLeaf.current
+    if (leaf != null) {
+        com.whitemoon319.ocvault.ui.folio.Chronicle(leaf, main, state, zoom, events, cut,
+            create = { editing = TimelineEvent(stamp = branch?.nextStamp() ?: Stamp(eraId = timeline.eras.firstOrNull()?.id.orEmpty(), year = 1)) to true },
+            fromMain = if (book != null && branch != null && book.main.clips.isEmpty() && !state.busy) ({ event ->
+                vm.projectLines.run(book, done = { fork = event.id }) { it.select(book, book.main.id) }
+            }) else null, options = {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (branch == null && !cut) {
+                        TextButton(tr(R.string.tl_eras), { showEras = true }, Modifier.testTag("timeline-eras"))
+                        TextButton(tr(R.string.reign_display), { chooseCountries = true })
+                        TextButton(tr(R.string.plan_pending), { pendingDesk = true })
+                    }
+                    if (book != null && branch != null) {
+                        com.whitemoon319.ocvault.ui.time.StudioEntry(vm, com.whitemoon319.ocvault.ui.time.Desk.Scene)
+                    }
+                }
+            }, rows = rows)
+    } else Scaffold(
         topBar = {
             OcTopAppBar(
                 title = tr(R.string.tab_timeline),
+                subtitle = active?.label(),
                 actions = {
-                    IconButton(onClick = { pendingDesk = true }, enabled = timeline.projectId.isNotBlank()) {
-                        Icon(Icons.Outlined.Schedule, contentDescription = tr(R.string.plan_pending))
+                    if (branch == null && !cut) {
+                        IconButton(onClick = { pendingDesk = true }, enabled = timeline.projectId.isNotBlank()) {
+                            Icon(Icons.Outlined.Schedule, contentDescription = tr(R.string.plan_pending))
+                        }
+                        TextButton(tr(R.string.reign_display), { chooseCountries = true })
+                        IconButton(onClick = { showEras = true }) {
+                            Icon(Icons.Outlined.DateRange, contentDescription = tr(R.string.tl_eras))
+                        }
                     }
-                    TextButton(tr(R.string.reign_display), { chooseCountries = true })
-                    IconButton(onClick = { showEras = true }) {
-                        Icon(Icons.Outlined.DateRange, contentDescription = tr(R.string.tl_eras))
-                    }
-                    IconButton(onClick = {
+                    if (!cut) IconButton(onClick = {
                         editing = TimelineEvent(
-                            stamp = Stamp(eraId = timeline.eras.firstOrNull()?.id.orEmpty(), year = 1)
+                            stamp = branch?.nextStamp() ?: Stamp(eraId = timeline.eras.firstOrNull()?.id.orEmpty(), year = 1)
                         ) to true
                     }) {
                         Icon(Icons.Outlined.Add, contentDescription = tr(R.string.tl_add))
@@ -184,7 +319,7 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
             )
         },
     ) { pad ->
-        if (events.isEmpty() && unresolved.isEmpty() && timeline.dateRevisions.isEmpty()) {
+        if (book == null && events.isEmpty() && unresolved.isEmpty() && timeline.dateRevisions.isEmpty()) {
             Box(Modifier.fillMaxSize().padding(pad).padding(32.dp), contentAlignment = Alignment.Center) {
                 Text(
                     tr(R.string.tl_empty),
@@ -193,114 +328,13 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
                 )
             }
         } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(pad)
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            while (true) {
-                                val e = awaitPointerEvent()
-                                if (e.changes.all { !it.pressed }) break
-                                val pressed = e.changes.filter { it.pressed }
-                                if (pressed.size < 2) continue
-                                val a = pressed[0]
-                                val b = pressed[1]
-                                val before = (a.previousPosition - b.previousPosition).getDistance()
-                                val now = (a.position - b.position).getDistance()
-                                if (before > 1f && now > 1f) {
-                                    scale = (scale * (now / before)).coerceIn(0.55f, 2.2f)
-                                }
-                                /* 两指时把手势吃掉，别让它同时滚列表 */
-                                e.changes.forEach { it.consume() }
-                            }
-                        }
-                    }
-                    .graphicsLayer(
-                        scaleX = scale,
-                        scaleY = scale,
-                        transformOrigin = TransformOrigin(0f, 0f),
-                    ),
-            ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    start = Spacing.listHorizontal, end = Spacing.listHorizontal, top = Spacing.sm,
-                    bottom = 32.dp + com.whitemoon319.ocvault.ui.components.LocalFloatingBarInset.current,
-                ),
-                verticalArrangement = Arrangement.spacedBy(Spacing.md),
-            ) {
-                if (timeline.dateRevisions.isNotEmpty()) item("date-revisions") {
-                    TextButton(tr(R.string.rev_log) + " · ${timeline.dateRevisions.size}", { history = true })
-                }
-                items(unresolved, key = { "lost:" + com.whitemoon319.ocvault.ui.roleplay.encodeStamp(it) }) { day ->
-                    Column {
-                        ReignHint(tr(R.string.point_unresolved) + " · " + stampText(timeline.eras, day), true)
-                        TextButton(tr(R.string.point_remove), {
-                            clearing = com.whitemoon319.ocvault.data.model.DayOrderChange(timeline, day, null)
-                        })
-                    }
-                }
-                if (periods.isNotEmpty() || onDate != null) item {
-                    Column {
-                        StampField(tr(R.string.period_filter), onDate, timeline.eras) { onDate = it }
-                        if (matches != null && Progress.Active !in matches.values) ReignHint(tr(R.string.period_none))
-                    }
-                }
-                items(blocks, key = { it.key }) { block ->
-                    when (block) {
-                        is Block.Single -> EventCard(
-                            event = block.event, index = dayIndex, display = display, period = periods[block.event.id],
-                            progress = matches?.get(block.event.id),
-                            prev = block.prev,
-                            events = events,
-                            eras = timeline.eras,
-                            articles = articlesByEvent[block.event.id].orEmpty(),
-                            project = project, onWrite = writeHere,
-                            onOpenArticle = onOpenArticle, onHub = onHub, hubIndex = hubIndex,
-                            ocById = ocById,
-                            worldById = worldById,
-                            onPoint = { dayEvent = block.event.id },
-                            onTrial = { trying = block.event.id },
-                            onEdit = { editing = block.event to false },
-                        )
-
-                        is Block.Group -> {
-                            val open = block.name in expandedGroups
-                            GroupCard(
-                                name = block.name,
-                                count = block.items.size,
-                                expanded = open,
-                                onToggle = {
-                                    expandedGroups = if (open) {
-                                        expandedGroups - block.name
-                                    } else {
-                                        expandedGroups + block.name
-                                    }
-                                },
-                            )
-                            if (open) {
-                                block.items.forEachIndexed { j, ev ->
-                                    EventCard(
-                                        event = ev, index = dayIndex, display = display, period = periods[ev.id],
-                                        prev = if (j == 0) block.prev else block.items[j - 1],
-                                        events = events,
-                                        eras = timeline.eras,
-                                        articles = articlesByEvent[ev.id].orEmpty(),
-                                        project = project, onWrite = writeHere,
-                                        onOpenArticle = onOpenArticle, onHub = onHub, hubIndex = hubIndex,
-                                        ocById = ocById,
-                                        worldById = worldById,
-                                        onPoint = { dayEvent = ev.id },
-                                        onTrial = { trying = ev.id },
-                                        onEdit = { editing = ev to false },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            LazyColumn(Modifier.fillMaxSize().padding(pad).testTag("timeline-events").timelinePinch(zoom),
+                state = zoom.list,
+                contentPadding = PaddingValues(start = Spacing.listHorizontal, end = Spacing.listHorizontal,
+                    top = Spacing.sm, bottom = 32.dp + com.whitemoon319.ocvault.ui.components.LocalFloatingBarInset.current),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                if (book != null) item { LineHeader(vm, state, book, main) }
+                rows()
             }
         }
     }
@@ -318,6 +352,10 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
         val relations by vm.relations.collectAsStateWithLifecycle()
         fun persist(next: TimelineEvent?) {
             if (dialogs.saving.value) return
+            if (branch != null) {
+                vm.projectLines.run(book, { editing = null }) { it.event(book, ev.takeUnless { creating }, next) }
+                return
+            }
             dialogs.saving.value = true
             vm.timelineEditor.saveWorkEvent(timeline, ev.takeUnless { creating }, next, null, relations, tables) { ok ->
                 dialogs.saving.value = false
@@ -325,14 +363,15 @@ fun TimelineScreen(vm: VaultViewModel, onHub: (String) -> Unit = {}, onOpenArtic
             }
         }
         TimelineEditDialog(
-            pendingEvents = timeline.pendingEvents, tables = tables, relations = relations.filter { it.projectId == timeline.projectId },
+            pendingEvents = timeline.pendingEvents, tables = if (branch == null) tables else emptyList(),
+            relations = relations.filter { branch == null && it.projectId == timeline.projectId },
             initial = ev,
             eras = timeline.eras,
             ocs = ocs,
             events = timeline.events,
             worlds = worlds,
             onDismiss = { editing = null },
-            saving = dialogs.saving.value,
+            saving = dialogs.saving.value || state.busy,
             onSave = ::persist,
             onDelete = if (creating) null else { { persist(null) } },
         )

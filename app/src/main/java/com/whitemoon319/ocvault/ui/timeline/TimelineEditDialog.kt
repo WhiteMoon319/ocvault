@@ -46,6 +46,7 @@ import com.whitemoon319.ocvault.data.model.Relation
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.whitemoon319.ocvault.R
@@ -232,7 +233,7 @@ internal fun TimelineEditDialog(
                     onValueChange = { title = it },
                     label = tr(R.string.tl_event_title),
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("timeline-title"),
                 )
                 /*
                  * ── 谁干了什么 ────────────────────────────────────────

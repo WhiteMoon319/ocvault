@@ -1,22 +1,19 @@
 package com.whitemoon319.ocvault.ui.timeline
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import com.whitemoon319.ocvault.ui.folio.Glyph
+import com.whitemoon319.ocvault.ui.folio.Mark
+import com.whitemoon319.ocvault.ui.folio.panel
+import com.whitemoon319.ocvault.ui.design.OcDropdownMenu
+import com.whitemoon319.ocvault.ui.design.OcDropdownMenuItem
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -33,10 +30,8 @@ import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.WorldSection
 import com.whitemoon319.ocvault.data.model.pathIn
 import com.whitemoon319.ocvault.data.roleplay.actorLabels
-import com.whitemoon319.ocvault.ui.design.Actions
 import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import com.whitemoon319.ocvault.ui.design.Text
-import com.whitemoon319.ocvault.ui.design.TextButton
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.theme.Spacing
 
@@ -60,7 +55,10 @@ internal fun EventCard(
     worldById: Map<String, WorldEntry>,
     onPoint: () -> Unit,
     onTrial: () -> Unit,
-    onEdit: () -> Unit,
+    onEdit: (() -> Unit)?,
+    onFork: ((TimelineEvent) -> Unit)? = null,
+    onStudio: ((TimelineEvent) -> Unit)? = null,
+    branch: Boolean = false,
 ) {
     /*
      * 这一刻相对「它之前」的变化。
@@ -81,33 +79,18 @@ internal fun EventCard(
     val line = MaterialTheme.colorScheme.outlineVariant
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min)
-            .clickable { onEdit() },
-    ) {
-        /*
-         * 轴上的一段：竖线 + 节点。
-         *
-         * 每张卡各画自己那一段，相邻卡片的线段首尾相接 —— 比在页面级画一条
-         * 定高的长线省事，也不会因为列表项高度不同而断掉。
-         */
-        Canvas(Modifier.width(26.dp).fillMaxHeight()) {
-            val cx = size.width / 2f
-            drawLine(
-                color = line,
-                start = Offset(cx, 0f),
-                end = Offset(cx, size.height),
-                strokeWidth = 2f * density,
-            )
-            drawCircle(color = ink, radius = 5f * density, center = Offset(cx, 14f * density))
-        }
-        Column(
-            Modifier
-                .weight(1f)
-                .padding(start = Spacing.xs, top = 2.dp, bottom = Spacing.snug),
-        ) {
+    val sampleDate = project?.id?.startsWith("folio-demo-") == true && event.note.isNotBlank()
+    var menu by remember(event.id) { mutableStateOf(false) }
+    // Use the measured height. IntrinsicSize.Min can clip the last action after wrapping.
+    Box(Modifier.testTag("event-${event.id}").fillMaxWidth().drawBehind {
+        val x = 11.dp.toPx()
+        drawLine(line, Offset(x, 0f), Offset(x, size.height), 1.3.dp.toPx())
+        val center = Offset(x, 19.dp.toPx())
+        drawCircle(ink, 4.5.dp.toPx(), center)
+        if (onEdit == null) drawCircle(dim, 2.4.dp.toPx(), center)
+    }.then(if (onEdit == null) Modifier else Modifier.clickable(onClick = onEdit))) {
+        Column(Modifier.fillMaxWidth().padding(start = 26.dp, bottom = 10.dp).panel()
+            .padding(horizontal = 10.dp, vertical = 10.dp)) {
             if (gap != null && gap > 0) {
                 Text(
                     tr(R.string.tl_gap, gap),
@@ -117,11 +100,13 @@ internal fun EventCard(
                 Spacer(Modifier.height(2.dp))
             }
             Text(
-                stampText(eras, event.stamp),
+                if (sampleDate) event.note else stampText(eras, event.stamp),
                 style = MaterialTheme.typography.labelMedium,
                 color = ink,
             )
-            EventReigns(display, event.stamp)
+            if (branch) Text(tr(if (onEdit == null) R.string.folio_inherited else R.string.lines_added),
+                style = MaterialTheme.typography.labelSmall, color = dim)
+            else EventReigns(display, event.stamp)
             if (progress != null) Text(tr(when (progress) {
                 Progress.Active -> R.string.period_match
                 Progress.Uncertain -> R.string.period_uncertain
@@ -218,7 +203,7 @@ internal fun EventCard(
                     color = dim,
                 )
             }
-            if (event.note.isNotBlank()) {
+            if (!sampleDate && event.note.isNotBlank()) {
                 Spacer(Modifier.height(3.dp))
                 Text(
                     event.note,
@@ -232,21 +217,43 @@ internal fun EventCard(
              * 不放正文摘要 —— 时间轴是「看全局」的地方，把正文塞进来会让每张
              * 事件卡拉成三屏，一眼扫不出这条线上发生过什么。
              */
-            Column(Modifier.padding(top = Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                com.whitemoon319.ocvault.ui.world.BacklinkRows(hubIndex, event.id, event.stamp,
-                    event.overrides.keys.toList() + articles.flatMap { it.linkedWorldIds }, onHub)
-                Actions {
-                    TextButton(tr(R.string.point_title), onClick = onPoint)
-                    TextButton(tr(R.string.rev_try), onClick = onTrial)
-                    TextButton(tr(R.string.chapter_write_event), onClick = { onWrite(event) })
-                    val pair = event.actorIds.distinct().filter { it in ocById }
-                    if (project != null && pair.size == 2) TextButton(tr(R.string.bond_log), {
-                        onHub(com.whitemoon319.ocvault.ui.relation.pairRoute(project.id, pair[0], pair[1], event.stamp))
-                    })
-                    if (project != null) TextButton(tr(R.string.gp_new), {
-                        onHub(com.whitemoon319.ocvault.ui.roleplay.groupRoute(project.id, event.id,
-                            date = event.stamp, point = event.id.takeIf { index.groups(event.stamp) != null }))
-                    })
+            if (!branch) com.whitemoon319.ocvault.ui.world.BacklinkRows(hubIndex, event.id, event.stamp,
+                event.overrides.keys.toList() + articles.flatMap { it.linkedWorldIds }, onHub)
+            if (!branch || onStudio != null) {
+                val controls = LocalTimelineControls.current ?: LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides controls) {
+                    FlowRow(Modifier.fillMaxWidth().padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        @Composable fun action(label: Int, tag: String, glyph: Glyph, click: () -> Unit) {
+                            Row(Modifier.testTag(tag).clickable(onClick = click).heightIn(min = 42.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Mark(glyph, 15.dp, dim)
+                                Text(tr(label), Modifier.padding(start = 4.dp), dim, style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                        if (!branch) {
+                            action(R.string.point_title, "point-${event.id}", Glyph.Time, onPoint)
+                            if (onFork != null) action(R.string.leaf_fork, "fork-${event.id}", Glyph.Branch) { onFork(event) }
+                            Box {
+                                action(R.string.leaf_event, "event-menu-${event.id}", Glyph.Tools) { menu = true }
+                                OcDropdownMenu(menu, { menu = false }) {
+                                    @Composable fun option(label: Int, execute: () -> Unit) {
+                                        OcDropdownMenuItem(text = { Text(tr(label)) }, onClick = { menu = false; execute() })
+                                    }
+                                    option(R.string.chapter_write_event) { onWrite(event) }
+                                    option(R.string.rev_try, onTrial)
+                                    if (onStudio != null) option(R.string.mt_home) { onStudio(event) }
+                                    val pair = event.actorIds.distinct().filter { it in ocById }
+                                    if (project != null && pair.size == 2) option(R.string.bond_log) {
+                                        onHub(com.whitemoon319.ocvault.ui.relation.pairRoute(project.id, pair[0], pair[1], event.stamp))
+                                    }
+                                    if (project != null) option(R.string.gp_new) {
+                                        onHub(com.whitemoon319.ocvault.ui.roleplay.groupRoute(project.id, event.id,
+                                            date = event.stamp, point = event.id.takeIf { index.groups(event.stamp) != null }))
+                                    }
+                                }
+                            }
+                        } else if (onStudio != null) action(R.string.mt_home, "studio-${event.id}", Glyph.Branch) { onStudio(event) }
+                    }
                 }
             }
             if (articles.isNotEmpty()) {
