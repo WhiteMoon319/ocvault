@@ -39,6 +39,7 @@ class PeerRelayRoomTest {
                 val repo = VaultRepo(db)
                 if (prepare) {
                     repo.saveProject(Project(id = pid, name = "两岸"))
+                    for (id in listOf("host", "west", "east")) repo.saveOc(Oc(id, pid, id))
                     repo.saveTimeline(axis)
                     if (side == "west") {
                         val start = store.load(pid)

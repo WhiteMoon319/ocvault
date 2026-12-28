@@ -12,54 +12,55 @@ import com.whitemoon319.ocvault.ui.text.tr
 @Composable internal fun LinkPanel(c: DeskContext) {
     val b = c.book
     val links = c.studio.links.filter { it.from.line == b.selected || it.to.line == b.selected }
-    if (links.isNotEmpty()) Section(tr(R.string.mt_linked))
+    var edit by remember { mutableStateOf<String?>(null) }
+    val modified = links.find { it.id == edit }
+    if (modified != null || edit == "") {
+        key(edit) { MeetingEditor(c,modified) { edit = null } }
+        return
+    }
+    TextButton(tr(R.string.mt_connect), { edit = "" })
     for (item in links) key(item.id) {
-        val from = b.line(item.from.line)
-        val to = b.line(item.to.line)
-        Text(tr(if (item.projection) R.string.mt_image else R.string.mt_meet) + " · " + item.caption)
-        Small(from.label() + " · " + item.from.event.title + " → " + to.label() + " · " + item.to.event.title)
-        if (!item.from.current(b, c.main) || !item.to.current(b, c.main)) Small(tr(R.string.mt_changed))
-        if (item.viewers.isNotEmpty()) {
-            var viewer by remember { mutableStateOf<String?>(null) }
-            Small(tr(R.string.mt_preview))
-            Names(c, setOfNotNull(viewer), "view") { viewer = it }
-            if (viewer != null) Text(item.visible(b, c.main, viewer) ?: tr(R.string.mt_hidden))
+        val fresh = item.isCurrent(b,c.main)
+        Section(tr(if (item.projection) R.string.mt_image else R.string.mt_meet) + " · " + item.caption)
+        for (point in listOf(item.from,item.to)) {
+            val track = b.line(point.line)
+            val label = track.label() + " · " + point.event.caption(track.axis(c.main))
+            TextButton(label, { c.vm.projectLines.locate(b,point,c.leave) }, enabled = fresh)
         }
-    }
-    val second = b.lines.firstOrNull { it != c.line } ?: return Small(tr(R.string.mt_first))
-    var target by remember { mutableStateOf(second.id) }
-    var image by remember { mutableStateOf(false) }
-    val other = b.line(target)
-    var event by remember { mutableStateOf(c.event) }
-    var end by remember(other) { mutableStateOf(other.axis(c.main).chronological().lastOrNull()) }
-    var title by remember(links.size) { mutableStateOf("") }
-    var left by remember(links.size) { mutableStateOf("") }
-    var right by remember(links.size) { mutableStateOf("") }
-    var viewers by remember(links.size, image) { mutableStateOf(emptySet<String>()) }
-    Actions {
-        Pick(tr(R.string.mt_meet), !image) { image = false }
-        Pick(tr(R.string.mt_image), image, "project-image") { image = true }
-    }
-    if (image) Small(tr(R.string.mt_readonly))
-    Section(c.line.label())
-    EventPicks(c.line, c.main, event, "link-from") { event = it }
-    Section(tr(R.string.mt_target))
-    Lines(b, target, "link-to", b.selected) { target = it }
-    EventPicks(other, c.main, end, "link-event") { end = it }
-    Input(title, tr(R.string.mt_public), "meeting") { title = it }
-    if (!image) {
-        Input(left, c.line.label() + " · " + tr(R.string.mt_private), "left") { left = it }
-        Input(right, other.label() + " · " + tr(R.string.mt_private), "right") { right = it }
-    }
-    if (c.names.isNotEmpty()) {
-        Small(tr(R.string.mt_viewers))
-        Names(c, viewers, "viewer") { viewers = viewers.flip(it) }
-    }
-    val a = event
-    val z = end
-    Apply(R.string.mt_connect, "connect", !c.busy && a != null && z != null && title.isNotBlank()) {
-        if (a != null && z != null) c.commit { b.join(c.main, Focus(b.selected, a), Focus(target, z), image, title,
-            if (image) "" else left, if (image) "" else right, viewers) }
+        if (!fresh) Small(tr(R.string.mt_changed))
+        if (item.projection) {
+            item.image?.let { snapshot ->
+                if (snapshot.identity.isNotBlank()) Text(snapshot.identity)
+                for (e in snapshot.range) Small(e.title)
+                snapshot.expires?.let { Small(tr(R.string.mt_until_event) + " · " + it.title) }
+            }
+            val who = b.localNames(c.main,b.line(item.to.line),item.to.event,c.live).filterKeys { it in item.viewers }
+            Small(if (who.isEmpty()) tr(R.string.mt_author_only) else tr(R.string.mt_viewers) + " · " + who.values.joinToString())
+            if (fresh && item.to.line == b.selected && who.isNotEmpty()) {
+                var viewer by remember(item) { mutableStateOf<String?>(null) }
+                var event by remember(item) { mutableStateOf(item.to.event) }
+                Names(c.copyNames(who),setOfNotNull(viewer),"view") { viewer = it }
+                val id = viewer
+                if (id != null) {
+                    EventPicks(c.line,c.main,event,"acquired") { event = it }
+                    val point = Focus(b.selected,event)
+                    val shown = item.shownAt(b,c.main,point,id)
+                    if (shown == null) Small(tr(R.string.mt_hidden))
+                    else if (item.image?.learned?.get(id) == event) Small(tr(R.string.mt_seen_image))
+                    else Apply(R.string.mt_learn_image,"learn-${item.id}",!c.busy) { c.commit { b.learnImage(c.main,item,id,point) } }
+                }
+            }
+        } else {
+            Small(if (b.selected == item.from.line) item.left else item.right)
+        }
+        var deleting by remember(item) { mutableStateOf(false) }
+        Actions {
+            TextButton(tr(R.string.mt_edit_link), { edit = item.id })
+            if (!deleting) TextButton(tr(R.string.label_delete), { deleting = true }) else {
+                TextButton(tr(R.string.label_cancel), { deleting = false })
+                Apply(R.string.mt_remove_link,"unlink-${item.id}",!c.busy) { c.commit { b.reviseLink(c.main,item,null) } }
+            }
+        }
     }
 }
 
@@ -69,9 +70,11 @@ import com.whitemoon319.ocvault.ui.text.tr
     val axis = line.axis(c.main)
     Small(tr(R.string.mt_cut_hint))
     var ids by remember(line.clips) { mutableStateOf(setOfNotNull(c.focus?.takeIf { id -> c.events.any { it.id == id } })) }
-    val knowledge by produceState<Map<String, List<String>>?>(null, b, c.main) {
+    var attempt by remember { mutableIntStateOf(0) }
+    val knowledge by key(b,c.main,attempt) { produceState<Map<String, List<String>>?>(null, b, c.main, attempt) {
         value = c.vm.projectLines.knowledge(b)
-    }
+    } }
+    if (knowledge == null) TextButton(tr(R.string.mt_clip_retry), { attempt++ })
     Actions {
         for ((index, event) in c.events.withIndex()) Pick("${index + 1} · " + event.caption(axis), event.id in ids,
             "cut-${event.id}") { ids = ids.flip(event.id) }
@@ -85,27 +88,75 @@ import com.whitemoon319.ocvault.ui.text.tr
         Small(references.joinToString(" / ").ifBlank { tr(R.string.mt_no_refs) })
         val possible = remember(b, ids, c.main) { runCatching { b.clip(c.main, ids, emptyList()) }.isSuccess }
         if (!possible) Small(tr(R.string.mt_attach))
-        Apply(R.string.mt_remove, "cut-now", !c.busy && knowledge != null && possible) {
-            c.commit { b.clip(c.main, ids, references) }
-        }
+        TextButton(tr(R.string.mt_clip_count, ids.size), {
+            val chosen = ids
+            c.vm.projectLines.run(b) { store ->
+                if (store.knowledge(b) != knowledge) throw TrialConflict()
+                store.applyChange(b, c.main, b.clip(c.main, chosen, references))
+            }
+        }, androidx.compose.ui.Modifier.testTag("cut-now"), enabled = !c.busy && knowledge != null && possible)
     }
     if (line.clips.isNotEmpty()) Section(tr(R.string.mt_tray))
     for (piece in line.clips) key(piece.id) {
         for (e in piece.events) Text(e.caption(axis))
         if (piece.references.isNotEmpty()) Small(piece.references.joinToString(" / "))
         val moved = c.studio.transfers["${line.id}/${piece.id}"]
-        Apply(R.string.mt_restore, "restore-${piece.id}", !c.busy) { c.commit { b.restorePiece(c.main, piece) } }
+        val stale = piece.events.any { it !in line.raw(c.main).events }
         if (moved != null) {
-            Small(tr(R.string.mt_moved) + " · " + b.line(moved).label())
+            val target = b.line(moved)
+            Small(tr(R.string.mt_cut_target) + " · " + target.label())
+            Small(tr(R.string.mt_remove_placed, piece.followed.size))
+            for (event in piece.placed.ifEmpty { piece.events }) Small("− " + event.caption(target.axis(c.main)))
+        }
+        if (stale) {
+            Small(tr(R.string.mt_clip_repair))
+            var name by remember { mutableStateOf("") }
+            Input(name,tr(R.string.trial_fork_name),"rescue-name") { name = it }
+            Apply(R.string.mt_repair_save,"rescue-piece", !c.busy && b.accepts(name)) {
+                c.commit(true) { b.recoverChanged(c.main,piece,name) }
+            }
         } else {
-            val options = b.lines.filter { it != b.main && it != line }
-            if (options.isNotEmpty()) {
-                Small(tr(R.string.mt_attach))
-                var target by remember { mutableStateOf(options.first().id) }
-                Actions { for (other in options) Pick(other.label(), target == other.id) { target = other.id } }
+            var review by remember(b,piece) { mutableStateOf(false) }
+            val proposal = remember(b,c.main,piece) { runCatching { b.restorePiece(c.main,piece) }.getOrNull() }
+            if (proposal == null) Small(tr(R.string.mt_clip_invalid))
+            else if (!review) TextButton(tr(R.string.mt_restore), { review = true })
+            else Actions {
+                TextButton(tr(R.string.label_cancel), { review = false })
+                Apply(R.string.mt_restore,"restore-${piece.id}",!c.busy) { c.commit { proposal } }
+            }
+        }
+        val options = b.lines.filter { it != b.main && it != line }
+        if (moved == null && options.isNotEmpty()) {
+            var target by remember(b) { mutableStateOf(options.first().id) }
+            Actions { for (other in options) Pick(other.label(), target == other.id) { target = other.id } }
+            var move by remember { mutableStateOf(false) }
+            var retime by remember(target) { mutableStateOf(false) }
+            var follow by remember(target,move) { mutableStateOf(false) }
+            val dates = remember(target,retime) { mutableStateMapOf<String, com.whitemoon319.ocvault.data.model.Stamp>() }
+            Actions {
+                Pick(tr(R.string.mt_copy),!move) { move = false }
+                if (!stale) Pick(tr(R.string.mt_move),move) { move = true }
+                Pick(tr(R.string.mt_retime),retime) { retime = !retime }
+            }
+            if (move) { Small(tr(R.string.mt_clip_keep)); Pick(tr(R.string.mt_clip_follow),follow) { follow = !follow } }
+            if (retime) for (e in piece.events) key(e.id) {
+                com.whitemoon319.ocvault.ui.timeline.StampField(e.caption(axis),dates[e.id] ?: e.stamp,b.line(target).axis(c.main).eras) {
+                    if (it == null) dates.remove(e.id) else dates[e.id] = it
+                }
+            }
+            var review by remember(b,move,target,retime,dates.toMap(),follow) { mutableStateOf<ProjectLines?>(null) }
+            var invalid by remember(b,move,target,retime,dates.toMap(),follow) { mutableStateOf(false) }
+            TextButton(tr(R.string.mt_clip_preview), {
+                review = runCatching { b.attach(piece,target,move,dates.toMap(),follow) }.getOrNull()
+                invalid = review == null
+            })
+            if (invalid) Small(tr(R.string.mt_clip_invalid))
+            review?.let { next ->
+                Section(line.label() + " → " + next.active.label())
+                for (e in next.active.added.takeLast(piece.events.size)) Small(e.title + " · " + com.whitemoon319.ocvault.ui.timeline.stampText(next.active.axis(c.main).eras,e.stamp))
                 Actions {
-                    TextButton(tr(R.string.mt_copy), { c.commit(true) { b.attach(piece, target, false) } })
-                    TextButton(tr(R.string.mt_move), { c.commit(true) { b.attach(piece, target, true) } })
+                    TextButton(tr(R.string.label_cancel), { review = null })
+                    Apply(if (move) R.string.mt_move else R.string.mt_copy,"attach-piece",!c.busy) { c.commit(true) { next } }
                 }
             }
         }
@@ -126,7 +177,8 @@ import com.whitemoon319.ocvault.ui.text.tr
     if (items.isNotEmpty()) {
         Section(tr(R.string.mt_scenes))
         ReadingPanel(c.vm, b, c.busy, selected)
-        var reader by remember { mutableStateOf(false) }
+        if (items.map { it.at.line }.distinct().size > 1) Small(tr(R.string.mt_mixed))
+        var reader by remember(selected) { mutableStateOf(false) }
         Pick(tr(R.string.mt_reader), reader) { reader = !reader }
         for ((i, scene) in items.withIndex()) {
             val line = b.line(scene.at.line)
@@ -136,13 +188,15 @@ import com.whitemoon319.ocvault.ui.text.tr
                 continue
             }
             Text("${i + 1} · " + scene.title)
-            if (scene.viewpoint != null && (!reader || scene.revealed)) {
-                val names = remember(line, c.main, c.live, scene.at) { line.namesAt(c.main, scene.at.event, c.live) }
+            if (reader && scene.observedAs.isNotBlank() && (!scene.revealed || scene.revealChapter != null)) Small(scene.observedAs)
+            if (scene.viewpoint != null && (!reader || scene.revealed && scene.revealChapter == null)) {
+                val names = remember(line, c.main, c.live, scene.at) { b.localNames(c.main,line, scene.at.event, c.live) }
                 Small(names[scene.viewpoint] ?: tr(R.string.mt_missing))
             }
             if (!reader) {
                 Small(line.label() + " · " + scene.at.event.caption(line.axis(c.main)))
                 if (!fresh) Small(tr(R.string.mt_changed))
+                key(scene.id) { SceneCorrection(c,scene,chapters.filter { it.workId == article.workId }) }
                 Actions {
                     if (fresh) TextButton(tr(R.string.mt_jump), { c.vm.projectLines.locate(b, scene.at, c.leave) },
                         androidx.compose.ui.Modifier.testTag("jump-${scene.id}"))
@@ -167,7 +221,7 @@ import com.whitemoon319.ocvault.ui.text.tr
     } }
     Input(name, tr(R.string.mt_scene_name), "scene-name") { name = it }
     val available = remember(c.line, c.main, c.live, event) {
-        event?.let { c.line.namesAt(c.main, it, c.live) }.orEmpty()
+        event?.let { b.localNames(c.main,c.line, it, c.live) }.orEmpty()
     }
     if (available.isNotEmpty() || who != null) {
         Small(tr(R.string.mt_narrator))
@@ -181,5 +235,38 @@ import com.whitemoon319.ocvault.ui.text.tr
     val e = event
     Apply(R.string.mt_bind, "bind", !c.busy && name.isNotBlank() && e != null && (who == null || who in available)) {
         if (e != null) c.commit { b.bind(c.main, Focus(b.selected, e), article, name, who, public, original) }
+    }
+}
+
+@Composable private fun SceneCorrection(c: DeskContext, scene: LineScene, chapters: List<Article>) {
+    var open by remember(scene) { mutableStateOf(false) }
+    if (!open) return TextButton(tr(R.string.mt_edit_link), { open = true })
+    var name by remember { mutableStateOf(scene.title) }
+    var point by remember { mutableStateOf(scene.at) }
+    var alias by remember { mutableStateOf(scene.observedAs) }
+    var reveal by remember { mutableStateOf(scene.revealed) }
+    var chapter by remember { mutableStateOf(scene.revealChapter) }
+    var viewpoint by remember { mutableStateOf(scene.viewpoint) }
+    Input(name,tr(R.string.mt_scene_name),"edit-scene") { name = it }
+    EventPicks(c.line,c.main,point.event,"scene-relink") { point = Focus(c.book.selected,it); viewpoint=null; reveal=false;chapter=null }
+    val people = c.book.localNames(c.main,c.book.line(point.line),point.event,c.live)
+    Names(c.copyNames(people),setOfNotNull(viewpoint),"viewpoint") { viewpoint = it.takeUnless { it==viewpoint }; reveal = false;chapter=null }
+    Input(alias,tr(R.string.mt_alias),"scene-alias") { if (it.length <= 100) alias=it }
+    if (viewpoint != null) Pick(tr(R.string.mt_reveal),reveal) { reveal = !reveal }
+    if (reveal) {
+        Small(tr(R.string.mt_reveal_chapter))
+        Actions { for (row in chapters) Pick(row.title,chapter == row.id) { chapter = row.id.takeUnless { it == chapter } } }
+    }
+    val next = scene.copy(title=name.trim(),at=point,observedAs=alias,viewpoint=viewpoint,revealed=reveal,
+        revealChapter=chapter.takeIf { reveal },original=scene.original?.takeIf { it in chapters.single { a -> a.id == scene.article }.scenes })
+    var removing by remember { mutableStateOf(false) }
+    Actions {
+        TextButton(tr(R.string.label_cancel), { open = false })
+        Apply(R.string.mt_save_link,"update-scene",!c.busy && name.isNotBlank() && next.at.current(c.book,c.main) && (viewpoint == null || viewpoint in people)) {
+            c.commit { c.book.reviseScene(c.main,scene,next) }
+        }
+        if (!removing) TextButton(tr(R.string.label_delete), { removing=true }) else Apply(R.string.mt_remove_scene,"remove-scene",!c.busy) {
+            c.commit { c.book.reviseScene(c.main,scene,null) }
+        }
     }
 }

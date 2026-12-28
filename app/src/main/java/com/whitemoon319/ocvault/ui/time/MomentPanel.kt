@@ -39,7 +39,8 @@ internal enum class Shelf(val title: Int) {
 }
 
 /** Keep the existing editors on the original records. A clipped main line also needs a filtered view. */
-@Composable internal fun showHistoryIfActive(vm: VaultViewModel, initial: Shelf, back: (() -> Unit)? = null): Boolean {
+@Composable internal fun showHistoryIfActive(vm: VaultViewModel, initial: Shelf, back: (() -> Unit)? = null,
+    home: (() -> Unit)? = null, search: () -> Unit = {}, settings: () -> Unit = {}): Boolean {
     if (!BuildConfig.MULTI_TIMELINE) return false
     val controller = vm.projectLines
     val state by controller.state.collectAsStateWithLifecycle()
@@ -56,9 +57,13 @@ internal enum class Shelf(val title: Int) {
     if (source && book.active == book.main) return false
     LineNotices(controller, state)
     key(pid, book.selected, initial) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
+        Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
             .padding(top = 16.dp, bottom = LocalFloatingBarInset.current + 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (home != null) {
+                val active by vm.currentProject.collectAsStateWithLifecycle()
+                com.whitemoon319.ocvault.ui.folio.LeafTop(active, home, search, settings)
+            }
             if (back != null) TextButton(tr(R.string.label_close), back)
             Section(book.active.label() + " · " + tr(R.string.mt_at))
             Small(tr(R.string.mt_reading))
@@ -68,7 +73,8 @@ internal enum class Shelf(val title: Int) {
                 }, enabled = !state.busy)
             } else {
                 Small(tr(R.string.mt_main_only))
-                TextButton(tr(R.string.mt_original), { source = true })
+                if (home == null) TextButton(tr(R.string.mt_original), { source = true })
+                else StudioEntry(vm, Desk.Cut)
             }
             MomentPanel(vm, book, main, initial)
         }

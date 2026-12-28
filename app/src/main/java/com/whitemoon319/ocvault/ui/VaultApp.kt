@@ -321,7 +321,16 @@ fun VaultApp(
             else nav.navigate(path) { launchSingleTop = true }
         }, { fullSection = name })
         androidx.compose.runtime.key(current.id) {
-            when (name) {
+            val shelf = when (name) {
+                "profile" -> com.whitemoon319.ocvault.ui.time.Shelf.Cast
+                "world" -> com.whitemoon319.ocvault.ui.time.Shelf.Worlds
+                "relation" -> com.whitemoon319.ocvault.ui.time.Shelf.Bonds
+                else -> null
+            }
+            val showingHistory = shelf != null && com.whitemoon319.ocvault.ui.time.showHistoryIfActive(vm, shelf,
+                    home = { actions.navigate("projects") }, search = { actions.navigate("search") },
+                    settings = { actions.navigate("settings") })
+            if (!showingHistory) when (name) {
                 "profile" -> CastPage(actions, current)
                 "world" -> AtlasPage(actions, current)
                 "relation" -> Connections(actions, current)
@@ -335,7 +344,11 @@ fun VaultApp(
     if (com.whitemoon319.ocvault.BuildConfig.MULTI_TIMELINE) {
         val destination by vm.projectLines.destination.collectAsStateWithLifecycle()
         LaunchedEffect(destination) {
-            if (destination != null && route != "timeline") onTabClick("timeline")
+            if (destination != null && route != "timeline") {
+                // Keep the source editor and selection on the back stack.
+                opened = true
+                nav.navigate("timeline") { launchSingleTop = true }
+            }
         }
     }
 

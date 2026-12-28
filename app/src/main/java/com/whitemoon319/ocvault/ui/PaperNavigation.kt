@@ -42,7 +42,8 @@ internal fun PaperNavigation(active: String, rail: Boolean, select: (String) -> 
         ) {
             Mark(symbols[TABS.indexOf(tab)], 22.dp, ink)
             Text(tr(tab.labelRes), color = ink, style = MaterialTheme.typography.labelMedium,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
     if (rail) {

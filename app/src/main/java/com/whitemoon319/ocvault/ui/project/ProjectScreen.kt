@@ -73,7 +73,9 @@ fun ProjectScreen(
     val articles by vm.allArticles.collectAsStateWithLifecycle()
     val lastBook = current
     val recent = remember(lastBook?.id, articles) {
-        articles.asSequence().filter { it.projectId == lastBook?.id }.maxByOrNull { it.updatedAt }
+        val owned = articles.filter { it.projectId == lastBook?.id }
+        val last = lastBook?.let { vm.lastArticle(it.id) }
+        owned.find { it.id == last } ?: owned.maxByOrNull { it.updatedAt }
     }
     Library(
         projects = projects, active = current, recent = recent, lastBook = lastBook,

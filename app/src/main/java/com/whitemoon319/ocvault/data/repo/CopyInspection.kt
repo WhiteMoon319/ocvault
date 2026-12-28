@@ -4,6 +4,7 @@ import com.whitemoon319.ocvault.data.db.AppDb
 import com.whitemoon319.ocvault.data.model.*
 import com.whitemoon319.ocvault.data.roleplay.*
 import com.whitemoon319.ocvault.data.time.timePacket
+import com.whitemoon319.ocvault.data.time.readBook
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
@@ -47,7 +48,7 @@ internal suspend fun AppDb.inspectCopy(created: Long, counts: Map<CopyBlock, Int
     }
     read(Kind.Project) { id, raw -> require(json.decodeFromString<Project>(raw).id == id); projects += id }
     read(Kind.TimeTrack) { id, raw ->
-        val book = com.whitemoon319.ocvault.data.time.TimeTrack.read(id, raw)
+        val book = items().readBook(uid,id,raw)
         require(book.projectId in projects && id !in conflicts)
         val packet = timePacket(uid, book)
         recoverable[book.projectId] = CopyProject(book.projectId, packet.title)

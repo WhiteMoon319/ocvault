@@ -22,6 +22,7 @@ data class SyncPushRequest(
     val ops: List<SyncOp>,
     val protocol: Int = 1,
     val timeTrackFormat: Int = 0,
+    val timeBlockFormat: Int = 0,
 )
 
 /** 服务端对单条 op 的裁决 */

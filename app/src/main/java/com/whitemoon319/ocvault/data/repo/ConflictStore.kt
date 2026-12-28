@@ -1,6 +1,8 @@
 package com.whitemoon319.ocvault.data.repo
 
 import androidx.room.withTransaction
+import com.whitemoon319.ocvault.data.time.*
+import kotlinx.serialization.encodeToString
 import com.whitemoon319.ocvault.data.db.AppDb
 import com.whitemoon319.ocvault.data.db.ConflictEntity
 import com.whitemoon319.ocvault.data.db.ItemEntity
@@ -39,6 +41,15 @@ internal class ConflictStore(
         deleted = conflict.serverDeleted, dirty = false, updatedAt = nowMs(),
     )
 
+    private suspend fun archive(c: ConflictEntity) {
+        for ((side,payload) in listOf("local" to c.localPayload,"server" to c.serverPayload)) {
+            if (if (side == "local") c.localDeleted else c.serverDeleted) continue
+            val book = try { items.readBook(uid,c.itemId,payload) }
+                catch (_: IllegalArgumentException) { continue }
+            RevisionLog(items,uid,book.projectId).append(book,null,side)
+        }
+    }
+
     /** 冲突处置：留本地版本（覆盖服务端）或留服务端版本（丢弃本地改动） */
     suspend fun resolveConflict(conflict: ConflictEntity, keepLocal: Boolean, localRev: Int?): Boolean = db.withTransaction {
         val prev = currentConflictRow(conflict, localRev) ?: return@withTransaction false
@@ -48,8 +59,11 @@ internal class ConflictStore(
             prev.copy(rev = conflict.serverRev, serverSeq = conflict.serverSeq, dirty = true, updatedAt = nowMs())
         } else prev.acceptServer(conflict)
         if (next.kind == Kind.TimeTrack.wire && runCatching {
-                com.whitemoon319.ocvault.data.time.TimeTrack.validate(next.id, next.payload, next.deleted)
+                items.checkBook(uid,next.id, next.payload, next.deleted)
             }.isFailure) return@withTransaction false
+        if (next.kind == Kind.Project.wire && next.deleted && !prev.deleted)
+            items.setLocalDeleted("$uid/project-lines/${next.id}", true, next.clientUpdatedAt)
+        if (next.kind == Kind.TimeTrack.wire) archive(conflict)
         items.upsert(next)
         conflicts.markResolved(conflict.id)
         true
@@ -68,6 +82,28 @@ internal class ConflictStore(
      */
     suspend fun resolveConflictWith(conflict: ConflictEntity, payload: String, localRev: Int?): Boolean = db.withTransaction {
         val prev = currentConflictRow(conflict, localRev) ?: return@withTransaction false
+        if (conflict.kind == Kind.TimeTrack.wire && !conflict.localDeleted && !conflict.serverDeleted) {
+            val merged = try {
+                val pick = trialJson.decodeFromString<TrackSelection>(payload)
+                val local = items.readBook(uid,prev.id,prev.payload)
+                val server = items.readBook(uid,prev.id,conflict.serverPayload)
+                val result = local.resolveRange(server,pick)
+                val pid = result.projectId
+                val axis = (db.readMainline(uid,pid) as? MainlineRead.Ready)?.axis ?: return@withTransaction false
+                val live = HistoryFacts.read(axis,items.archiveCandidates(uid,pid,HistoryFacts.kinds),conflicts.openIds().toSet())
+                result.checkBodies(axis,live.people,result.studio.acts)
+                db.timePacket(uid,result)
+                result
+            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+              catch (_: Exception) { return@withTransaction false }
+            archive(conflict)
+            val head = items.stageBook(uid,merged,true)
+            val ts = nowMs()
+            items.upsert(prev.copy(rev=conflict.serverRev,serverSeq=conflict.serverSeq,payload=trialJson.encodeToString(head),
+                dirty=true,updatedAt=ts,clientUpdatedAt=ts))
+            conflicts.markResolved(conflict.id)
+            return@withTransaction true
+        }
         if (!ConflictMerge.allowsFieldMerge(conflict.kind) || conflict.localDeleted || conflict.serverDeleted)
             return@withTransaction false
         items.upsert(

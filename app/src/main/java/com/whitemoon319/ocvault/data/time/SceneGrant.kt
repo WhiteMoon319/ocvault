@@ -57,6 +57,6 @@ internal fun TimePacket.checkScene(main: Timeline, at: Focus, names: Map<String,
     val read = readMainline(Treaty.owner, book.projectId, rows, emptySet()) as? MainlineRead.Ready ?: throw TrialConflict()
     if (!read.matches(main) || book.selected != at.line || !at.current(book, main)) throw TrialConflict()
     val people = if (book.active == book.main) HistoryFacts.read(main, rows, emptySet()).people else emptyList()
-    val actual = book.active.namesAt(main, at.event, people)
+    val actual = book.localNames(main, book.active, at.event, people)
     if (names.any { (id, name) -> actual[id] != name }) throw TrialConflict()
 }

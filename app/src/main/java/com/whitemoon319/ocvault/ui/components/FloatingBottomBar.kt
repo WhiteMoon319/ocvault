@@ -27,6 +27,7 @@ package com.whitemoon319.ocvault.ui.components
 
 // Adapted from Kyant0/AndroidLiquidGlass — https://github.com/Kyant0/AndroidLiquidGlass (Apache 2.0).
 
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.spring
@@ -407,7 +408,9 @@ fun IosLiquidGlassNavigationBar(
                     )
                 }
                 Text(
-                    text = item.label,
+                    text = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f &&
+                        item.label.length == 4 && item.label.all { it.code in 0x4e00..0x9fff }) item.label.take(2) else item.label,
+                    modifier = Modifier.clearAndSetSemantics { contentDescription = item.label },
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Normal,
                     maxLines = 1,

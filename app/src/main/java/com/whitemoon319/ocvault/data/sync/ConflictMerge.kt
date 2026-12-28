@@ -33,7 +33,7 @@ import kotlinx.serialization.json.contentOrNull
 object ConflictMerge {
     // 认知正文、来源摘要和时间区间必须整体选择。
     fun allowsFieldMerge(kind: String): Boolean =
-        kind != Kind.TimeTrack.wire && kind != Kind.WorldFile.wire && kind != Kind.WorldPart.wire &&
+        kind != Kind.TimeBlock.wire && kind != Kind.TimeTrack.wire && kind != Kind.WorldFile.wire && kind != Kind.WorldPart.wire &&
             kind != Kind.WorldNote.wire && kind != Kind.Knowledge.wire && kind != Kind.RoleplaySession.wire && kind != Kind.RoleplayTurn.wire &&
             kind != Kind.GroupRoom.wire && kind != Kind.GroupLine.wire &&
             /* 关系图视图是同一张图的布局/筛选偏好：整条取一边，不逐字段拼 */

@@ -203,3 +203,12 @@ internal fun StoryWork.applyDraft(base: StoryWork, draft: StoryWork): StoryWork?
         clues = entries(base.clues, draft.clues, clues) { it.id } ?: return null,
     )
 }
+
+/** Book order is scoped to a work and then a volume. Keep orphaned works visible at the end. */
+internal fun Project.writingOrder(all: List<Article>): List<Article> {
+    val groups = all.filter { it.projectId == id }.groupBy { it.workId }
+    return (works.map { it.id } + listOf(null) + groups.keys).distinct().flatMap { work ->
+        val chapters = groups[work].orEmpty()
+        chapters.inManuscriptOrder(directory(work, chapters))
+    }
+}

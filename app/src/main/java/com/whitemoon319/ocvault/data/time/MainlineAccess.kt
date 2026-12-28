@@ -31,7 +31,7 @@ internal suspend fun AppDb.mainAccess(uid: String, pid: String, people: Collecti
             if (!book.usesOriginalCast(people)) return@withTransaction MainAccess.ReadOnly
             if (people.isNotEmpty() && book.studio.acts.isNotEmpty()) {
                 val main = readMainline(uid, pid) as? MainlineRead.Ready ?: return@withTransaction MainAccess.ReadOnly
-                if (book.studio.acts.any { it.at != null && !book.suspended(it.at) && !it.at.current(book, main.axis) })
+                if (book.staleActs(main.axis).isNotEmpty())
                     return@withTransaction MainAccess.ReadOnly
             }
             MainAccess.Tracked

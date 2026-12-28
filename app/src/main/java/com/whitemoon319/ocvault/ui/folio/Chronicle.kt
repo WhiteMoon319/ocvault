@@ -61,9 +61,10 @@ import com.whitemoon319.ocvault.ui.timeline.stampText
                 }
                 if (book.lines.size > 1) BranchMap(book, main)
                 if (book.lines.size > 1) {
-                    val labels = book.lines.map { it.label() }
-                    val index = book.lines.indexOf(book.active)
-                    val select: (Int) -> Unit = { i -> if (!state.busy && i != index) a.vm.projectLines.run(book) { it.select(book, book.lines[i].id) } }
+                    val visible = book.lines.filter { !it.local.archived || it.id == book.selected }
+                    val labels = visible.map { it.label() }
+                    val index = visible.indexOf(book.active)
+                    val select: (Int) -> Unit = { i -> if (!state.busy && i != index) a.vm.projectLines.run(book) { it.select(book, visible[i].id) } }
                     if (labels.size <= 3) Tabs(labels, index, select) else {
                         val scroll = rememberScrollState()
                         val width = with(androidx.compose.ui.platform.LocalDensity.current) { 118.dp.roundToPx() }

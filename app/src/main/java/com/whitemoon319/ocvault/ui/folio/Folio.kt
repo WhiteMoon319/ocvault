@@ -81,19 +81,19 @@ private val headings = listOf(R.string.folio_people, R.string.folio_places, R.st
 }
 
 @Composable internal fun Tool(icon: Glyph, label: String, click: () -> Unit) {
-    Box(Modifier.size(46.dp).semantics { contentDescription = label }.clickable(role = Role.Button, onClick = click),
+    Box(Modifier.size(48.dp).semantics { contentDescription = label }.clickable(role = Role.Button, onClick = click),
         contentAlignment = Alignment.Center) { Mark(icon) }
 }
 
 @Composable internal fun Link(label: String, glyph: Glyph? = null, color: Color = bookInk, click: () -> Unit) {
-    Row(Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClick = click), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.widthIn(min = 48.dp, max = 264.dp).heightIn(min = 48.dp).clickable(role = Role.Button, onClick = click), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f, false), color, style = face.labelLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
         if (glyph != null) Mark(glyph, 17.dp, color)
     }
 }
 
 @Composable internal fun Section(label: String, right: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f).padding(end = 8.dp), ink, style = face.titleMedium, fontSize = 19.sp)
         right()
     }
@@ -162,7 +162,7 @@ private val headings = listOf(R.string.folio_people, R.string.folio_places, R.st
 @Composable internal fun LeafTop(project: Project?, home: (() -> Unit)?, search: () -> Unit, settings: () -> Unit, zoom: TimelineZoom? = null) {
     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 7.dp).heightIn(min = 63.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).heightIn(min = 46.dp).then(if (home != null) Modifier.clickable(onClick = home) else Modifier),
+        Row(Modifier.weight(1f).heightIn(min = 48.dp).then(if (home != null) Modifier.clickable(onClick = home) else Modifier),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Mark(Glyph.Leaf, 22.dp, bookInk)
             Text(project?.name?.ifBlank { tr(R.string.proj_unnamed) } ?: tr(R.string.tab_projects),
@@ -215,7 +215,7 @@ private val headings = listOf(R.string.folio_people, R.string.folio_places, R.st
                                     Text(if (LocalLiterary.current) "$title　$count" else count, Modifier.padding(top = 6.dp), style = face.bodySmall, color = muted, letterSpacing = .55.sp)
                                 }
                                 if (add != null) Row(Modifier.widthIn(max = 138.dp).clip(actionShape).then(if (modern) Modifier.background(tone) else Modifier.border(1.dp, tone.copy(.65f)))
-                                    .heightIn(min = 46.dp).testTag("add-$index").clickable(onClick = create).padding(horizontal = 11.dp),
+                                    .heightIn(min = 48.dp).testTag("add-$index").clickable(onClick = create).padding(horizontal = 11.dp),
                                     verticalAlignment = Alignment.CenterVertically) {
                                     val foreground = if (modern) sheetColors.onPrimary else tone
                                     Mark(Glyph.Add, 17.dp, foreground)
@@ -235,7 +235,7 @@ private val headings = listOf(R.string.folio_people, R.string.folio_places, R.st
                                     horizontalArrangement = Arrangement.spacedBy(19.dp)) {
                                     shortcuts()
                                     Row(Modifier.testTag("manage-$index").clickable(onClick = actions.manage)
-                                        .heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        .heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text(manageTitle, color = bookInk, style = face.labelLarge)
                                         Mark(Glyph.Go, 15.dp, bookInk)
                                     }

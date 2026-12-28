@@ -1,6 +1,7 @@
 package com.whitemoon319.ocvault.ui
 
 import android.app.Application
+import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.whitemoon319.ocvault.OcApp
@@ -469,6 +470,11 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     private var projectRequest = 0L
     private val reading = app.getSharedPreferences("oc_reading", android.content.Context.MODE_PRIVATE)
+    internal fun lastArticle(pid: String) = reading.getString("article:${repo.uid}:$pid", null)
+    internal fun rememberArticle(article: Article) {
+        if (article.projectId == currentProjectId.value && !article.projectId.startsWith("folio-demo-"))
+            reading.edit { putString("article:${repo.uid}:${article.projectId}", article.id) }
+    }
     internal val personalBookId get() = reading.getString("last:${repo.uid}", null)
 
     fun openInProject(id: String, onReady: () -> Unit) = scope.launch {
@@ -478,7 +484,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             if (request != projectRequest) return@launch
             val last = if (id.startsWith("folio-demo-")) _currentProjectId.value else id
             if (last.isNotBlank() && !last.startsWith("folio-demo-")) {
-                reading.edit().putString("last:${repo.uid}", last).apply()
+                reading.edit { putString("last:${repo.uid}", last) }
             }
             _timeline.value = loaded
             _currentProjectId.value = id

@@ -168,8 +168,8 @@ internal val Binding.paint get() = when(this) {
 
 @Composable internal fun WritingPage(a: LeafActions, p: Project) {
     val articles by a.vm.articles.collectAsStateWithLifecycle()
-    val rows = remember(articles, p.id) { articles.filter { it.projectId == p.id }.sortedBy { it.order } }
-    val recent = rows.maxByOrNull { it.updatedAt }
+    val rows = remember(articles, p) { p.writingOrder(articles) }
+    val recent = rows.find { it.id == a.vm.lastArticle(p.id) } ?: rows.maxByOrNull { it.updatedAt }
     var saving by remember { mutableStateOf(false) }
     val failed = com.whitemoon319.ocvault.ui.article.saveFailure()
     var newWork by rememberSaveable(p.id) { mutableStateOf(false) }

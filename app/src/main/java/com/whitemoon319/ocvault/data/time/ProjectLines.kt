@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 
 /** A branch keeps its inherited prefix separate from the events written after the cut.
  * The main line always uses the regular Timeline. Its entry holds only ending drafts. */
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
 internal data class ProjectLine(
     val history: HistoryRef,
@@ -17,13 +18,23 @@ internal data class ProjectLine(
     val independent: Boolean = false,
     val clips: List<CutPiece> = emptyList(),
     val revisions: List<String> = emptyList(),
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val local: LineEdits = LineEdits(),
 ) {
     val id get() = if (round == null) history.trackId else history.runId
     val ending get() = versions.lastOrNull()?.value
-    fun axis(main: Timeline): Timeline = raw(main).excluding(clips.flatMap { it.events }.map { it.id }.toSet())
+    fun axis(main: Timeline): Timeline {
+        val original = raw(main)
+        if (clips.isEmpty()) return original
+        val frozen = clips.flatMap { it.events }.associateBy { it.id }
+        return original.excluding(original.events.filter { frozen[it.id] == it }.mapTo(hashSetOf()) { it.id })
+    }
     fun raw(main: Timeline): Timeline {
         require(main.projectId == history.projectId)
-        return base?.past?.let { it.copy(events = it.events + added) } ?: main
+        val past = base?.past ?: return main
+        val inherited = if (local.replacements.isEmpty()) past.events else past.events.map { local.replacements[it.id] ?: it }
+        return past.copy(events = inherited + added, pendingEvents = local.pending ?: past.pendingEvents,
+            dayOrders = local.days ?: past.dayOrders)
     }
 
     fun withEvent(original: TimelineEvent?, event: TimelineEvent?): ProjectLine {
@@ -34,17 +45,25 @@ internal data class ProjectLine(
         if (original != null) require(original in added)
         val changed = requireNotNull(all.replaceWorkEvent(original, event))
         val future = changed.events.drop(prefix.events.size)
-        require(changed.events.take(prefix.events.size) == prefix.events)
+        require(changed.events.take(prefix.events.size) == all.events.take(prefix.events.size))
         val keys = changed.events.associate { it.id to requireNotNull(TimelineMath.orderKey(prefix.eras, it.stamp)) }
         val cutKey = requireNotNull(TimelineMath.orderKey(prefix.eras, fork.cut.stamp))
         for (row in future) {
             val key = keys.getValue(row.id)
-            // No invented intra-day order. An empty boundary date can be used for the first new event.
-            require((independent || key >= cutKey) && changed.events.none { it.id != row.id && keys[it.id] == key })
-            require(row.causeIds.all { cause -> keys[cause]?.let { it < key } == true })
+            require(independent || key >= cutKey)
+            val day = DayIndex(changed)
+            if (changed.events.any { it.id != row.id && keys[it.id] == key }) {
+                require(day.rank(row.id) != null)
+                val previous = prefix.events.filter { keys[it.id] == key }
+                require(previous.all { requireNotNull(day.rank(it.id)) < requireNotNull(day.rank(row.id)) })
+            }
+            require(row.causeIds.all { cause -> keys[cause]?.let { it < key || it == key &&
+                requireNotNull(day.rank(cause)) < requireNotNull(day.rank(row.id)) } == true })
             require(row.duration?.endEventId?.let(keys::containsKey) != false)
         }
-        return copy(added = future)
+        val orders = if (original != null && event == null && local.days != null)
+            all.excluding(setOf(original.id)).dayOrders else local.days
+        return copy(added = future,local=local.copy(days=orders))
     }
 }
 
@@ -117,7 +136,7 @@ internal data class ProjectLines(val lines: List<ProjectLine>, val selected: Str
         val names = mutableSetOf<String>()
         val rounds = mutableSetOf<Pair<String, Int>>()
         val parents = mutableMapOf<HistoryRef, ProjectLine>()
-        require(!main.independent && main.round == null)
+        require(!main.independent && main.round == null && main.local == LineEdits())
         for (line in lines) {
             require(ids.add(line.id) && line.history.projectId == pid && line.id != "#index")
             require(rounds.add(line.history.trackId to (line.round?.number ?: 1)))
@@ -131,6 +150,8 @@ internal data class ProjectLines(val lines: List<ProjectLine>, val selected: Str
                 require(!line.independent && line.round.number > (parent.round?.number ?: 1) && line.base?.cut?.history == parent.history)
                 require(!line.round.exited || line.round.looping)
                 require(line.round.trigger.id.isNotBlank() && line.round.exitRule.length <= 300)
+                require(line.round.kept.distinctBy { it.person to it.key }.size == line.round.kept.size)
+                require(line.round.kept.all { it.person.isNotBlank() && it.event.isNotBlank() && it.key in setOf("role","name","subtitle") })
                 require(line.round.memories.all { (who, text) -> who.isNotBlank() && text.validStoryText() && text.length <= 2000 })
             }
             val removed = line.clips.flatMap { it.events }.map { it.id }
@@ -140,7 +161,16 @@ internal data class ProjectLines(val lines: List<ProjectLine>, val selected: Str
                 // Parents always precede children. A self-reference or a cycle cannot be reconstructed.
                 if (base.cut.history !in parents) lines.invalidParent(line)
                 require(base.past.projectId == pid)
-                base.facts?.checked(pid)
+                line.localFacts()?.checked(pid)
+                require(line.local.replacements.all { (id,e) -> id==e.id && base.past.events.any { it.id == id && it.stamp == e.stamp } })
+                line.local.pending?.let { draft ->
+                    val used = (base.past.events + line.added).mapTo(hashSetOf()) { it.id }
+                    require(draft.all { it.id.isNotBlank() && used.add(it.id) })
+                }
+                line.local.days?.let { days ->
+                    val order = DayIndex(line.raw(base.past))
+                    require(days.all { order.groups(it.day) == it.groups })
+                }
                 if (line.independent) require(base.cut.history == root && base.past.events.isEmpty() && base.people.isEmpty())
                 if (line.round == null) require(line.name.validBranchName() && names.add(line.name.lowercase()))
                 else require(line.name == lines.first { it.id == line.history.trackId }.name)

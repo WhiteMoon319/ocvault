@@ -87,8 +87,13 @@ class WebDavTransport internal constructor(
                 parseRecord(it)?.takeIf { record -> record.id == op.id && record.kind == op.kind }
                     ?: throw DavException(409, "远端记录损坏或不匹配，已停止写入")
             }
-            val tracked = op.kind == Kind.TimeTrack.wire
-            if (tracked) {
+            val block = op.kind == Kind.TimeBlock.wire
+            val tracked = op.kind == Kind.TimeTrack.wire || block
+            if (block) {
+                require(!op.deleted)
+                com.whitemoon319.ocvault.data.time.TrackPart.read(op.id,op.payload.toString())
+                if (existing != null) require(!existing.deleted && existing.payload == op.payload)
+            } else if (tracked) {
                 TimeTrack.validate(op.id, op.payload.toString(), op.deleted)
                 if (existing != null) TimeTrack.validate(existing.id, existing.payload.toString(), existing.deleted)
             }
@@ -149,7 +154,8 @@ class WebDavTransport internal constructor(
                     val fresh = client.get(path)?.let { parseRecord(it) }
                     if (tracked) {
                         if (fresh == null || fresh.id != op.id || fresh.kind != op.kind) throw e
-                        TimeTrack.validate(fresh.id, fresh.payload.toString(), fresh.deleted)
+                        if (block) require(!fresh.deleted && fresh.payload == op.payload)
+                        else TimeTrack.validate(fresh.id, fresh.payload.toString(), fresh.deleted)
                     }
                     results.add(
                         SyncOpResult(

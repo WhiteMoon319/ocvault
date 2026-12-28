@@ -75,6 +75,7 @@ import com.whitemoon319.ocvault.data.model.ChapterTimeline
 import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.data.roleplay.SliceAnchor
 import com.whitemoon319.ocvault.data.roleplay.worldsAt
+import com.whitemoon319.ocvault.data.model.writingOrder
 import com.whitemoon319.ocvault.data.model.pathIn
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.text.tr
@@ -341,8 +342,9 @@ fun ArticleEditScreen(
     var tools by rememberSaveable(id) { mutableStateOf(false) }
     val simple = !tools
     val preview = simple && reading
-    val chapterNumber = ordinal(remember(allArticles, id) {
-        (allArticles.sortedBy { it.order }.indexOfFirst { it.id == id } + 1).coerceAtLeast(1)
+    LaunchedEffect(a.id) { vm.rememberArticle(a) }
+    val chapterNumber = ordinal(remember(allArticles, id, project) {
+        (project?.writingOrder(allArticles).orEmpty().indexOfFirst { it.id == id } + 1).coerceAtLeast(1)
     })
     val bodyWords = remember(a.body) { a.wordCount }
     Scaffold(
@@ -580,9 +582,9 @@ fun ArticleEditScreen(
 
                 if (simple) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                     Rule()
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(tr(R.string.art_words_n, bodyWords), Modifier.weight(1f), muted, style = face.bodySmall)
+                        Text(tr(R.string.art_words_n, bodyWords), Modifier.widthIn(max = 160.dp), muted, style = face.bodySmall)
                         Link(tr(R.string.folio_reference)) { showCast = true }
                         Link(tr(if (preview) R.string.folio_edit else R.string.folio_preview_short)) { reading = !reading }
                         Link(tr(R.string.folio_back), Glyph.Go, click = onBack)

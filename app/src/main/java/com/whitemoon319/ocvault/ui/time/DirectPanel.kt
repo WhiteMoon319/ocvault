@@ -29,7 +29,7 @@ import kotlinx.coroutines.*
     EventPicks(c.line, c.main, event, "direct-event") { event = it }
     val at = event ?: return
     val frame = remember(b) { b.studio.replay(b) }
-    val people = remember(b, c.main, at, c.live) { c.line.namesAt(c.main, at, c.live).filterKeys { id ->
+    val people = remember(b, c.main, at, c.live) { b.localNames(c.main,c.line, at, c.live).filterKeys { id ->
         val body = BodyRef(c.line.history, id)
         frame.location(body) == body.history && frame[body].controller != null
     } }
@@ -51,7 +51,7 @@ import kotlinx.coroutines.*
         Text(chat.name + " · " + turn.reply)
     }
     if (!remember(b, c.main) { chat.available(b, c.main) } ||
-        c.line.namesAt(c.main, chat.at.event, c.live)[chat.body.id] != chat.name)
+        b.localNames(c.main,c.line, chat.at.event, c.live)[chat.body.id] != chat.name)
         return Small(tr(R.string.mt_direct_gone))
     val config by AiConfig.state.collectAsStateWithLifecycle()
     val session by c.vm.session.collectAsStateWithLifecycle()

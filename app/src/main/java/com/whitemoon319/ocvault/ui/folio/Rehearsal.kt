@@ -41,7 +41,7 @@ internal class Rehearsal {
     val selected = chapters.find { it.id == draft.source }
     var modal by remember { mutableStateOf("") }
     val close = { modal = "" }
-    if (modal.isNotEmpty()) OcDialog(onDismissRequest = close,
+    if (modal.isNotEmpty()) com.whitemoon319.ocvault.ui.theme.OpaqueTheme { OcDialog(onDismissRequest = close,
         title = { Text(tr(when(modal) {
             "speaker" -> R.string.folio_scene
             "source" -> R.string.folio_choose
@@ -61,6 +61,7 @@ internal class Rehearsal {
                 }
             }
         }, confirmButton = { TextButton(tr(R.string.label_close), close) })
+    }
     Folio(a, 5, tr(R.string.folio_local), shortcuts = {
         Link(tr(R.string.rp_hub_play)) { a.navigate("ai-pick/Play") }
         Link(tr(R.string.gp_title)) { a.navigate(com.whitemoon319.ocvault.ui.roleplay.groupRoute(project.id)) }

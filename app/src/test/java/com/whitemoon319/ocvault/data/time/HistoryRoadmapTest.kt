@@ -151,4 +151,38 @@ class HistoryRoadmapTest {
         assertFalse(bytes.inputStream().matchesReadingCopy(bytes.copyOf(bytes.size - 1)))
         assertFalse(bytes.inputStream().matchesReadingCopy(bytes.copyOf(bytes.size + 1)))
     }
+    @Test fun threeWayFieldsKeepTheChildAndRecordRejectedChanges() {
+        val child = book.fork(outage,"甲")
+        val old = child.active.axis(axis).events.single { it.id==outage.id }
+        val draft = child.reviseInherited(old,old.copy(title="子线治疗"))
+        val incoming = outage.copy(title="父线伤病",action="点灯",overrides=mapOf("tower" to mapOf("title" to "新灯")))
+        val fresh = read(axis.copy(events=listOf(start,incoming,end)))
+        val review = requireNotNull(draft.reviewParent(fresh))
+        assertEquals(3,review.fields().size)
+        val picked = draft.decideParent(review,setOf(ParentField(outage.id,"action")))
+        val result = picked.active.axis(axis).events.single { it.id==outage.id }
+        assertEquals("子线治疗",result.title)
+        assertEquals("点灯",result.action)
+        assertEquals(old.overrides,result.overrides)
+        assertNull(picked.reviewParent(fresh))
+        assertEquals(incoming, picked.active.base!!.past.events.single { it.id==outage.id })
+    }
+
+    @Test fun rangeReplaysSuffixAndRejectsAnImpossibleHandover() {
+        val parallel = book.parallel(axis,"海上")
+        val ticks = parallel.lines.associate { it.id to 1L }
+        val start = parallel.advance(ticks)
+        val a = BodyRef(parallel.main.history,"a")
+        val b = BodyRef(parallel.active.history,"b")
+        val here = start.perform(Move.Share,a,b).advance(ticks).perform(Move.Return,a,b)
+        val there = start.perform(Move.Wound,b,note="伤").advance(ticks)
+        assertTrue(runCatching { here.resolveRange(there,TrackSelection(1,1,emptySet())) }.isFailure)
+        val full = here.resolveRange(there,TrackSelection(1,2,emptySet()))
+        assertEquals(listOf("伤"),full.studio.replay(full)[b].wounds)
+        val alive = full.perform(Move.Death,b).perform(Move.Revive,b)
+        assertNull(alive.studio.replay(alive)[b].controller)
+        val settled = alive.perform(Move.Reclaim,b)
+        assertEquals(b.nativeMind,settled.studio.replay(settled)[b].controller)
+        assertTrue(runCatching { settled.perform(Move.Reclaim,b) }.isFailure)
+    }
 }

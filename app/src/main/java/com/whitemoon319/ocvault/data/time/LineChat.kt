@@ -22,8 +22,8 @@ internal data class LineChat(val at: Focus, val node: Int, val room: GroupRoom,
         require(GroupThread(room, lines).ready && identities.values.all { it.origin.history.projectId == book.projectId })
     }
     fun validNow(book: ProjectLines, main: Timeline): Boolean {
-        if (!at.current(book, main) || at.line != book.selected) return false
-        if (book.studio.acts.any { it.at != null && !book.suspended(it.at) && !it.at.current(book, main) }) return false
+        if (node != book.studio.end || !at.current(book, main) || at.line != book.selected) return false
+        if (book.staleActs(main).isNotEmpty()) return false
         if (castChanges != book.castChanges(at.line, room.ids)) return false
         val frame = book.studio.replay(book)
         return identities.all { (id, mind) ->
@@ -70,7 +70,7 @@ internal fun ProjectLines.openChat(mainAxis: Timeline, at: Focus, names: Map<Str
 }
 
 internal fun ProjectLines.updateChat(chat: LineChat, next: LineChat): ProjectLines {
-    require(chat in studio.chats && chat.at.line == selected && chat.copy(grants = next.grants, lines = next.lines) == next)
+    require(chat.node == studio.end && chat in studio.chats && chat.at.line == selected && chat.copy(grants = next.grants, lines = next.lines) == next)
     require(next.lines.take(chat.lines.size) == chat.lines)
     return copy(studio = studio.copy(chats = studio.chats.map { if (it == chat) next else it })).checked(projectId)
 }

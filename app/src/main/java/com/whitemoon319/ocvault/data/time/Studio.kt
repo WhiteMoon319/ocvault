@@ -8,21 +8,36 @@ internal data class Focus(val line: String, val event: TimelineEvent) {
     fun current(book: ProjectLines, main: Timeline) = book.line(line).axis(main).events.any { it == event }
 }
 
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
-internal data class Node(val ticks: Map<String, Long>, val events: List<Focus> = emptyList())
+internal data class Node(val ticks: Map<String, Long>, val events: List<Focus> = emptyList(),
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val label: String = "")
 
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
 internal data class Encounter(val id: String, val from: Focus, val to: Focus, val projection: Boolean,
-    val caption: String, val left: String = "", val right: String = "", val viewers: Set<String> = emptySet()) {
+    val caption: String, val left: String = "", val right: String = "", val viewers: Set<String> = emptySet(),
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val image: Projection? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val sourceEffect: Consequence? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val targetEffect: Consequence? = null) {
     fun visible(book: ProjectLines, main: Timeline, who: String?): String? {
         if (who == null) return caption
-        return caption.takeIf { who in viewers && from.current(book, main) && to.current(book, main) }
+        return caption.takeIf { who in viewers && isCurrent(book, main) }
     }
 }
 
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
 internal data class LineScene(val id: String, val article: String, val at: Focus, val title: String,
-    val viewpoint: String?, val revealed: Boolean, val original: ChapterScene? = null)
+    val viewpoint: String?, val revealed: Boolean, val original: ChapterScene? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val revealChapter: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val observedAs: String = "")
 
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
@@ -35,12 +50,15 @@ internal data class Studio(val nodes: List<Node> = emptyList(), val acts: List<T
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val direct: List<DirectScene> = emptyList(),
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val causes: List<StoryCause> = emptyList()) {
+    val causes: List<StoryCause> = emptyList(),
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val retired: Set<String> = emptySet()) {
     val end get() = nodes.size
     fun tick(id: String, index: Int = end): Long? = if (index == 0) 0 else nodes[index - 1].ticks[id]
     fun validate(book: ProjectLines) {
         require(revisions.toSet().size == revisions.size)
         val labels = book.lines.map { it.id }.toSet()
+        require(retired.none { it in labels || it.isBlank() })
         val ids = mutableSetOf<String>()
         val laneNames = mutableSetOf<Pair<HistoryRef, String>>()
         for (lane in lanes) {
@@ -52,6 +70,7 @@ internal data class Studio(val nodes: List<Node> = emptyList(), val acts: List<T
         fun checkRef(ref: Focus) { require(ref.line in labels && ref.event.id.isNotBlank()) }
         val last = mutableMapOf<String, Long>()
         for (node in nodes) {
+            require(node.label.length <= 80 && node.label.none(Char::isISOControl))
             for ((id, n) in node.ticks) {
                 require(id in labels && n >= (last[id] ?: 0))
                 last[id] = n
@@ -62,7 +81,13 @@ internal data class Studio(val nodes: List<Node> = emptyList(), val acts: List<T
         links.forEach {
             checkRef(it.from); checkRef(it.to)
             require(ids.add(it.id) && it.caption.validStoryText() && it.from.line != it.to.line)
-            require(!it.projection || it.left.isEmpty() && it.right.isEmpty())
+            require(!it.projection || it.left.isEmpty() && it.right.isEmpty() && it.sourceEffect == null && it.targetEffect == null)
+            require(it.projection || it.image == null)
+            it.image?.let { image ->
+                require(it.viewers.containsAll(image.learned.keys) && image.parent != it.id)
+                require(image.range.isEmpty() || image.range.last() == it.from.event)
+            }
+            it.sourceEffect?.check(); it.targetEffect?.check()
         }
         val pairs = mutableSetOf<Pair<Pair<String, String>, Pair<String, String>>>()
         for (cause in causes) {
@@ -76,6 +101,13 @@ internal data class Studio(val nodes: List<Node> = emptyList(), val acts: List<T
         acts.forEach { action ->
             require(ids.add(action.id))
             action.at?.let(::checkRef)
+            action.arrival?.let { visit ->
+                checkRef(visit.point)
+                require(action.move == Move.Travel && action.at != null && action.at != visit.point &&
+                    book.line(visit.point.line).history == action.destination && visit.publicName.validStoryText() &&
+                    visit.publicName.length <= 100 && (visit.age == null || visit.age >= 0) &&
+                    listOf(visit.socialRole,visit.relation,visit.ability).all { it.length <= 500 })
+            }
             book.byHistory(action.body.history)
             action.other?.let { book.byHistory(it.history) }
         }
@@ -85,7 +117,9 @@ internal data class Studio(val nodes: List<Node> = emptyList(), val acts: List<T
         for ((key, target) in transfers) {
             val source = book.line(key.substringBefore('/'))
             val piece = source.clips.single { it.id == key.substringAfter('/') }
-            require(target != source.id && book.line(target).added.containsAll(piece.events))
+            val placed = piece.placed.ifEmpty { piece.events }
+            require(placed.map { it.id } == piece.events.map { it.id })
+            require(target != source.id && book.line(target).added.containsAll(placed))
         }
     }
 
@@ -102,7 +136,7 @@ internal fun ProjectLines.suspended(at: Focus) = line(at.line).clips.any { piece
     piece.events.any { it.id == at.event.id }
 }
 
-internal fun ProjectLines.advance(deltas: Map<String, Long?>, anchors: List<Focus> = emptyList()): ProjectLines {
+internal fun ProjectLines.advance(deltas: Map<String, Long?>, anchors: List<Focus> = emptyList(), label: String = ""): ProjectLines {
     require(anchors.all { it.line in deltas && deltas[it.line] != null })
     val ticks = mutableMapOf<String, Long>()
     for ((id, delta) in deltas) {
@@ -113,7 +147,7 @@ internal fun ProjectLines.advance(deltas: Map<String, Long?>, anchors: List<Focu
         ticks[id] = Math.addExact(last, delta)
     }
     require(ticks.isNotEmpty() || deltas.isNotEmpty())
-    return copy(studio = studio.copy(nodes = studio.nodes + Node(ticks, anchors))).checked(projectId)
+    return copy(studio = studio.copy(nodes = studio.nodes + Node(ticks, anchors, label.trim()))).checked(projectId)
 }
 
 internal fun ProjectLines.join(mainAxis: Timeline, left: Focus, right: Focus, projection: Boolean,
@@ -155,7 +189,7 @@ internal fun ProjectLines.references(mainAxis: Timeline, events: Set<String>, ar
         edge.phases.any { it.eventId in events }) add(edge.type)
     for (table in active.base?.facts?.reigns.orEmpty()) for (period in table.periods)
         if (period.sourceId in events) add(period.name)
-    for (act in studio.acts) if (act.at?.let(::matches) == true) {
+    for (act in studio.acts) if (act.at?.let(::matches) == true || act.arrival?.point?.let(::matches) == true) {
         add(act.body.id)
         act.other?.let { add(it.id) }
         if (act.note.isNotBlank()) add(act.note)

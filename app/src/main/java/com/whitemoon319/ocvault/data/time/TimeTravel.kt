@@ -4,13 +4,16 @@ import com.whitemoon319.ocvault.data.model.newId
 import kotlinx.serialization.Serializable
 
 @Serializable
-internal enum class Move { Travel, Borrow, Share, Handover, Swap, Return, Wound, Death, Act, Depart, Settle }
+internal enum class Move { Travel, Borrow, Share, Handover, Swap, Return, Wound, Death, Act, Depart, Settle, Revive, Reclaim }
 
 /** A single persisted operation contains both sides, even for an exchange of two minds. */
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
 internal data class TimeAct(val id: String, val node: Int, val move: Move, val body: BodyRef,
     val other: BodyRef? = null, val destination: HistoryRef? = null, val note: String = "",
-    val witnesses: Boolean = false, val at: Focus? = null)
+    val witnesses: Boolean = false, val at: Focus? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val arrival: Arrival? = null)
 
 internal data class Deed(val action: TimeAct, val controller: MindRef?, val heard: Set<MindRef>)
 
@@ -46,7 +49,7 @@ internal class CastFrame(private val book: ProjectLines) {
         if (b != null) { require(a != b); aligned(location(b)) }
         val first = this[a]
         val second = b?.let { this[it] }
-        require(first.alive || act.move == Move.Settle)
+        require(first.alive || act.move == Move.Settle || act.move == Move.Revive)
         act.at?.let { require(it.line == book.byHistory(location(a)).id) }
         val speaker = first.controller
         fun put(body: BodyRef, value: BodyState) { states[body] = value.copy(revision = value.revision + 1) }
@@ -54,9 +57,16 @@ internal class CastFrame(private val book: ProjectLines) {
             Move.Travel -> {
                 val dest = requireNotNull(act.destination)
                 aligned(dest)
-                require(speaker != null && location(a) != dest)
-                away[a] = dest
-                put(a, first)
+                require(speaker != null)
+                if (location(a) == dest) {
+                    require(act.arrival != null && act.at != null && act.at != act.arrival.point && dest == a.history)
+                    val visitor = act.bodyAtDestination(book)
+                    require(visitor != a && visitor !in states)
+                    put(visitor, BodyState(MindRef(speaker.origin,act.id),wounds=first.wounds))
+                } else {
+                    away[a] = dest
+                    put(a, first)
+                }
             }
             Move.Borrow, Move.Share -> {
                 require(b != null && second != null && second.alive && speaker == a.nativeMind &&
@@ -84,6 +94,15 @@ internal class CastFrame(private val book: ProjectLines) {
                 put(b, second.copy(controller = speaker))
             }
             Move.Wound -> { require(act.note.validStoryText()); put(a, first.copy(wounds = first.wounds + act.note)) }
+            Move.Revive -> {
+                require(!first.alive && first.controller == null && first.observers.isEmpty())
+                put(a,first.copy(alive=true))
+            }
+            Move.Reclaim -> {
+                require(speaker == null && first.observers.isEmpty() && a.nativeMind in detached)
+                detached.remove(a.nativeMind)
+                put(a,first.copy(controller=a.nativeMind))
+            }
             Move.Death -> {
                 detached.addAll(first.observers + listOfNotNull(speaker))
                 sleeping.removeAll(detached)
@@ -117,13 +136,13 @@ internal fun Studio.replay(book: ProjectLines, through: Int = end): CastFrame {
     for (operation in acts) {
         require(operation.node >= previous && operation.node <= end)
         previous = operation.node
-        if (operation.node <= through && operation.at?.let(book::suspended) != true) frame.apply(operation)
+        if (operation.node <= through && operation.at?.let(book::suspended) != true && operation.arrival?.point?.let(book::suspended) != true) frame.apply(operation)
     }
     return frame
 }
 
 internal fun ProjectLines.perform(move: Move, body: BodyRef, second: BodyRef? = null,
-    destination: HistoryRef? = null, note: String = "", observers: Boolean = false, at: Focus? = null): ProjectLines {
-    val act = TimeAct(newId(), studio.end, move, body, second, destination, note.trim(), observers, at)
+    destination: HistoryRef? = null, note: String = "", observers: Boolean = false, at: Focus? = null, arrival: Arrival? = null): ProjectLines {
+    val act = TimeAct(newId(), studio.end, move, body, second, destination, note.trim(), observers, at, arrival)
     return copy(studio = studio.copy(acts = studio.acts + act)).checked(projectId)
 }

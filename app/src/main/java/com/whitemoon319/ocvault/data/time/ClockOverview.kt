@@ -40,8 +40,8 @@ internal fun TimePacket.overview(main: Timeline, node: Int): ClockOverview {
                     ClockEdgeKind.Bond, bond.typeList.joinToString(" / "))
             })
     }
-    val valid = studio.acts.none { it.node <= node && it.at != null && !it.at.current(book, main) }
+    val valid = book.staleActs(main).none { it.node <= node }
     return ClockOverview(rows, if (valid) studio.replay(book, node) else null,
-        studio.links.filter { it.from in reached && it.to in reached },
+        studio.links.filter { it.from in reached && it.to in reached && it.isCurrent(book,main) && it.image?.expires?.let { end -> Focus(it.to.line,end) !in reached } != false },
         studio.causes.filter { it.from in reached && it.to in reached && it.current(book, main) }.map { it.from to it.to })
 }

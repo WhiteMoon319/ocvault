@@ -105,7 +105,7 @@ private fun ConflictBlock(
 ) {
     val c = preview.snapshot
     if (c.kind == "timeTrack") {
-        com.whitemoon319.ocvault.ui.time.TrackConflict(c, { onKeepLocal(preview) }, { onKeepServer(preview) })
+        com.whitemoon319.ocvault.ui.time.TrackConflict(c, { onKeepLocal(preview) }, { onKeepServer(preview) }) { onMerge(preview,it) }
         return
     }
     val rows = remember(c) { PayloadDiff.diff(c.localPayload, c.serverPayload) }

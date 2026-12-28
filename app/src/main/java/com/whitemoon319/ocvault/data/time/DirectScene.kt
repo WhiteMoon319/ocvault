@@ -20,7 +20,7 @@ import kotlinx.serialization.Serializable
     fun available(book: ProjectLines, main: Timeline): Boolean {
         if (node != book.studio.end || this !in book.studio.direct || at.line != book.selected || !at.current(book, main) ||
             changes != book.castChanges(at.line, setOf(body.id))) return false
-        if (book.studio.acts.any { it.at != null && !book.suspended(it.at) && !it.at.current(book, main) }) return false
+        if (book.staleActs(main).isNotEmpty()) return false
         val frame = book.studio.replay(book)
         return frame.location(body) == body.history && frame[body].controller == mind
     }

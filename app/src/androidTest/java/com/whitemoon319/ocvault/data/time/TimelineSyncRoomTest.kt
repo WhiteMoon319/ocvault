@@ -113,6 +113,10 @@ class TimelineSyncRoomTest {
             val b = create(east)
             val repo = VaultRepo(west)
             val peer = VaultRepo(east)
+            for (person in listOf("host", "one", "two")) {
+                repo.saveOc(Oc(person, pid, person))
+                peer.saveOc(Oc(person, pid, person))
+            }
             val initial = a.load(pid)
             val ready = initial.advance(mapOf(initial.selected to 1L))
             val common = a.enroll(a.applyChange(initial, axis, ready))
@@ -210,6 +214,9 @@ class TimelineSyncRoomTest {
                 assertEquals(book, store.load(pid))
                 assertEquals(current, repo.loadTimeline(pid))
                 // Simulate acknowledged deletion and 35 days of retention in the test database only.
+                val scope = "$uid/project-lines/$pid"
+                val privateRows = db.items().exportIds(scope)
+                assertTrue(privateRows.containsAll(listOf("#undo","#cursor")) && privateRows.any { it.startsWith("#snapshot:") })
                 repo.deleteProject(pid)
                 assertTrue(runCatching { store.install(packet, null) }.exceptionOrNull() is TrialConflict)
                 val old = nowMs() - 35L * 86_400_000
@@ -218,13 +225,12 @@ class TimelineSyncRoomTest {
                     assertTrue(row.deleted)
                     db.items().upsert(row.copy(dirty = false, updatedAt = old))
                 }
-                val scope = "$uid/project-lines/$pid"
-                for (key in listOf("#cursor", "#undo")) {
+                for (key in privateRows) {
                     val row = requireNotNull(db.items().get(scope, key))
                     assertTrue(row.deleted && !row.dirty)
                     db.items().upsert(row.copy(updatedAt = old))
                 }
-                assertEquals(6, repo.purgeOldTombstones())
+                assertEquals(4 + privateRows.size, repo.purgeOldTombstones())
                 assertFalse(db.items().hasRows(scope))
                 assertNull(db.items().get(uid, pid))
                 assertTrue(runCatching { recoverProject(ctx, partial.toByteArray().inputStream(), report, pid) }.isFailure)
@@ -356,6 +362,7 @@ class TimelineSyncRoomTest {
             val writer = VaultRepo(west)
             val reader = VaultRepo(east)
             val peer = ProjectLineStore(east, uid)
+            for (person in listOf("one", "two")) writer.saveOc(Oc(person, pid, person))
             val child = store.enroll(store.fork(store.load(pid), axis, event, false, "北岸"))
             val base = writer.rawItem(id)!!.asRemote(1)
             val a = BodyRef(child.main.history, "one")
@@ -461,5 +468,40 @@ class TimelineSyncRoomTest {
             network.data[path] = synced
             assertTrue(sync(west))
         } }
+    }
+    @Test fun historyRestoresAnIndependentDraftAcrossReopenAndHonorsPause() = runBlocking<Unit> {
+        inVault { db ->
+            val store = create(db)
+            val branch = store.fork(store.load(pid),axis,event,false,"镜海")
+            val prior = store.write(branch,ending)
+            val latest = store.write(prior,ending.copy(text="启航"))
+            val log = store.history(latest)
+            val record = log.single { it.expected == TimeTrack.stamp(latest) }
+            store.protect(latest,true)
+            val reopened = ProjectLineStore(db,uid)
+            assertEquals(prior,reopened.version(latest,record))
+            assertTrue(runCatching { reopened.write(latest,ending) }.isFailure)
+            assertTrue(reopened.exportPacket(latest).book == latest)
+            reopened.protect(latest,false)
+            val repaired = reopened.repair(latest,record,prior.selected,"修复")
+            assertEquals(ending,repaired.active.ending)
+            assertEquals("启航",repaired.line(prior.selected).ending!!.text)
+            assertTrue(runCatching { reopened.repair(latest,record,prior.selected,"过期") }.isFailure)
+        }
+    }
+    @Test fun standaloneUsesOnlyLegacyRowsAndDoesNotReplaceTheSource() = runBlocking<Unit> {
+        inVault { db ->
+            val store = create(db)
+            val fork = store.fork(store.load(pid),axis,event,false,"南行")
+            val draft = store.event(fork,null,TimelineEvent(title="过江",stamp=Stamp(year=19)))
+            val packet = store.exportPacket(draft)
+            val copy = store.saveSingle(packet,"南行单线")
+            assertNotEquals(pid,copy)
+            assertNull(db.items().get(uid,TimeTrack.key(copy)))
+            assertFalse(db.items().hasRows("$uid/project-lines/$copy"))
+            assertEquals(listOf("出海","过江"),VaultRepo(db).loadTimeline(copy).events.map { it.title })
+            assertEquals(packet,store.exportPacket(draft))
+            assertEquals(listOf(event),VaultRepo(db).loadTimeline(pid).events)
+        }
     }
 }

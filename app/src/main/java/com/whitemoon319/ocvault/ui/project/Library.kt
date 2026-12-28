@@ -112,13 +112,14 @@ internal fun Library(
     var revealed by rememberSaveable { mutableStateOf(false) }
     var credits by remember { mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
-    if (credits) OcDialog(onDismissRequest = { credits = false }, title = { Text(tr(R.string.paper_credit)) },
+    if (credits) com.whitemoon319.ocvault.ui.theme.OpaqueTheme { OcDialog(onDismissRequest = { credits = false }, title = { Text(tr(R.string.paper_credit)) },
         text = {
             val notes = remember { context.assets.open("folio.txt").bufferedReader().use { it.readText() } }
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 notes.split("\n\n").forEach { Text(it, style = face.bodySmall) }
             }
         }, confirmButton = { TextButton(tr(R.string.label_close), { credits = false }) })
+    }
     LazyVerticalGrid(
         columns = GridCells.Adaptive((112 * scale.coerceIn(1f, 1.7f)).dp),
         modifier = Modifier.fillMaxSize().navigationBarsPadding().testTag("library"),

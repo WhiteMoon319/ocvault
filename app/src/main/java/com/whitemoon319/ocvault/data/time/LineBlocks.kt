@@ -51,7 +51,7 @@ internal class LineBlocks(private val dao: ItemDao, private val scope: String) {
         dao.removeLocal(scope, id)
     }
     suspend fun put(id: String, kind: String, text: String) {
-        require(id == "#index" || !id.startsWith('#'))
+        require(id.startsWith("#snapshot:") || id == "#index" || !id.startsWith('#'))
         val bytes = text.encodeToByteArray(throwOnInvalidSequence = true)
         if (bytes.size > TimeArchive.limit) throw TrialFull()
         val header = if (bytes.size > TrialArchive.limit) Manifest(bytes.size, digest(bytes)) else null

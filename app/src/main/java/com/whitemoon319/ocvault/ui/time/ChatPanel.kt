@@ -28,7 +28,7 @@ import kotlinx.coroutines.*
     EventPicks(c.line, c.main, at, "chat-event") { at = it }
     Input(title, tr(R.string.mt_room), "room-name") { if (it.length <= 80) title = it }
     val frame = remember(b) { b.studio.replay(b) }
-    val present = remember(c.line, c.main, c.live, at) { at?.let { c.line.namesAt(c.main, it, c.live) }.orEmpty() }
+    val present = remember(c.line, c.main, c.live, at) { at?.let { b.localNames(c.main,c.line, it, c.live) }.orEmpty() }
     val eligible = present.filterKeys { id ->
         val body = BodyRef(c.line.history, id)
         frame[body].controller != null && frame.location(body) == body.history
@@ -47,7 +47,7 @@ import kotlinx.coroutines.*
     val room = chat.room
     Section(room.title + " · " + chat.at.event.caption(c.line.axis(c.main)))
     for (line in chat.lines) Text(line.label(room) + " · " + line.text)
-    val available = remember(c.line, c.main, c.live, chat.at) { c.line.namesAt(c.main, chat.at.event, c.live) }
+    val available = remember(c.line, c.main, c.live, chat.at) { b.localNames(c.main,c.line, chat.at.event, c.live) }
     if (!chat.validNow(b, c.main) || !available.keys.containsAll(room.ids)) return Small(tr(R.string.mt_expired))
     var who by remember { mutableStateOf(room.members.first().ocId) }
     Actions { for (id in room.ids) Pick(room.displayName(id), id == who, "speaker-$id") { who = id } }
@@ -57,12 +57,15 @@ import kotlinx.coroutines.*
             c.commit { b.updateChat(chat, changed) }
         })
     }
-    var text by remember(who, chat.lines.size) { mutableStateOf("") }
-    Input(text, tr(R.string.mt_say), "speech") { if (it.length <= 2000) text = it }
+    val drafts = remember(room.id) { mutableStateMapOf<String,String>() }
+    val text = drafts[who].orEmpty()
+    Input(text, tr(R.string.mt_say), "speech") { if (it.length <= 2000) drafts[who] = it }
     Apply(R.string.mt_save, "speak", !c.busy && text.isNotBlank()) {
         val speaker = who
         val line = text
-        c.commit { b.say(c.main, chat, speaker, line) }
+        c.vm.projectLines.run(b, { if (drafts[speaker] == line) drafts.remove(speaker) }) {
+            it.applyChange(b, c.main, b.say(c.main, chat, speaker, line))
+        }
     }
     val config by AiConfig.state.collectAsStateWithLifecycle()
     var preview by remember(who, b, c.main, config) { mutableStateOf(false) }
@@ -113,7 +116,7 @@ import kotlinx.coroutines.*
                     val state = RoleplayClient.send(c.vm.getApplication<OcApp>(), expected, null, newId(), fresh) { output.append(it) }
                     check(state == TurnState.Complete && output.isNotBlank() && output.length <= 2000)
                     check(c.vm.projectLines.packet(b) == current && c.vm.currentProjectId.value == b.projectId)
-                    if (text.isEmpty() && speaker == who) text = output.toString()
+                    if (drafts[speaker].isNullOrEmpty() && speaker == who) drafts[speaker] = output.toString()
                 } catch (cancel: CancellationException) { throw cancel }
                 catch (_: Exception) { failed = true }
                 finally { grant = null; waiting = false }

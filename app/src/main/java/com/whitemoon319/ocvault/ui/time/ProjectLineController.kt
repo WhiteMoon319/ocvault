@@ -8,7 +8,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 internal data class LineState(val project: String = "", val book: ProjectLines? = null,
-    val busy: Boolean = false, val problem: Int = 0, val storage: LineStorage = LineStorage.Local)
+    val busy: Boolean = false, val problem: Int = 0, val storage: LineStorage = LineStorage.Local, val editingPaused: Boolean = false)
 
 /** Activity lifetime like the regular TimelineEditor, shared by the shelf, profiles and timeline. */
 internal class ProjectLineController(private val app: OcApp, private val scope: CoroutineScope,
@@ -17,6 +17,16 @@ internal class ProjectLineController(private val app: OcApp, private val scope: 
     private val mutable = MutableStateFlow(LineState())
     val state = mutable.asStateFlow()
     private var generation = 0L
+    private val roundDrafts = mutableMapOf<Pair<String,String>,RoundDraft>()
+    var pendingRound: RoundDraft? = null
+    fun roundDraft(book: ProjectLines) = roundDrafts[book.projectId to book.selected]
+    fun keepRound(book: ProjectLines, value: RoundDraft?) {
+        val key = book.projectId to book.selected
+        if (value == null) roundDrafts.remove(key) else roundDrafts[key] = value
+    }
+    private val checkpoint = MutableStateFlow<Int?>(null)
+    val point = checkpoint.asStateFlow()
+    fun viewPoint(index: Int?) { checkpoint.value = index }
     private val pending = MutableStateFlow<Focus?>(null)
     val destination = pending.asStateFlow()
 
@@ -41,7 +51,7 @@ internal class ProjectLineController(private val app: OcApp, private val scope: 
                     val start = state.first { !it.busy }
                     if (start.project != pid) return@collect
                     val refreshed = try {
-                        withContext(Dispatchers.IO) { start.copy(book = store.load(pid), storage = store.storage(pid)) }
+                        withContext(Dispatchers.IO) { start.copy(book = store.load(pid), storage = store.storage(pid), editingPaused = store.editingPaused(pid)) }
                     } catch (cancel: CancellationException) { throw cancel }
                     catch (_: Exception) { start.copy(problem = R.string.lines_changed) }
                     if (project.value == pid) mutable.compareAndSet(start, refreshed)
@@ -51,7 +61,9 @@ internal class ProjectLineController(private val app: OcApp, private val scope: 
     }
 
     private fun load(pid: String) {
+        pendingRound = null
         generation++
+        checkpoint.value = null
         pending.value = null
         moment.value = null
         mutable.value = LineState(pid)
@@ -74,7 +86,7 @@ internal class ProjectLineController(private val app: OcApp, private val scope: 
         scope.launch {
             val next = try {
                 val book = withContext(Dispatchers.Default) { work() }
-                LineState(start.project, book, storage = store.storage(start.project))
+                LineState(start.project, book, storage = store.storage(start.project), editingPaused = store.editingPaused(start.project))
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (e: Exception) {
@@ -86,6 +98,7 @@ internal class ProjectLineController(private val app: OcApp, private val scope: 
                 })
             }
             if (generation == token && project.value == start.project) {
+                if (next.book?.studio?.end != start.book?.studio?.end) checkpoint.value = null
                 mutable.value = next
                 if (next.problem == 0) done()
             }
@@ -100,8 +113,12 @@ internal class ProjectLineController(private val app: OcApp, private val scope: 
         withContext(Dispatchers.Default) { store.facts(book, axis) }
     suspend fun review(book: ProjectLines, axis: com.whitemoon319.ocvault.data.model.Timeline) =
         withContext(Dispatchers.Default) { store.review(book, axis) }
+    suspend fun history(book: ProjectLines) = store.history(book)
+    suspend fun version(book: ProjectLines, entry: RevisionEntry) = store.version(book,entry)
     suspend fun undoPreview(book: ProjectLines) = withContext(Dispatchers.Default) { store.undoPreview(book) }
+    suspend fun exportPacket(book: ProjectLines) = store.exportPacket(book)
     suspend fun packet(book: ProjectLines) = store.packet(book)
+    suspend fun saveSingle(packet: TimePacket, name: String) = store.saveSingle(packet,name)
     suspend fun importNew(packet: TimePacket) {
         require(BuildConfig.MULTI_TIMELINE)
         store.install(packet, null)

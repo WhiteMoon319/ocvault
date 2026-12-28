@@ -1,7 +1,10 @@
 package com.whitemoon319.ocvault.ui.time
 
 import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.data.model.TimelineMath
+import com.whitemoon319.ocvault.data.model.chronological
 import com.whitemoon319.ocvault.data.time.*
 import com.whitemoon319.ocvault.ui.design.*
 import com.whitemoon319.ocvault.ui.text.tr
@@ -24,24 +27,28 @@ internal val moves = mapOf(
     Move.Handover to R.string.mt_handover, Move.Swap to R.string.mt_swap, Move.Return to R.string.mt_return,
     Move.Wound to R.string.mt_wound, Move.Death to R.string.mt_death, Move.Act to R.string.mt_act,
     Move.Depart to R.string.mt_depart, Move.Settle to R.string.mt_settle,
+    Move.Revive to R.string.mt_revive, Move.Reclaim to R.string.mt_return_body,
 )
 
 @Composable internal fun CastPanel(c: DeskContext) {
-    if (c.names.isEmpty()) return Small(tr(R.string.mt_people))
     val b = c.book
     val s = b.studio
     val names = b.lines.associate { it.history to it.label() }
-    fun label(body: BodyRef) = names[body.history].orEmpty() + " · " + (c.names[body.id] ?: body.id)
+    val peopleByLine = b.lines.associate { it.history to it.castBase(c.live).associate { person -> person.id to person.name } }
+    fun label(body: BodyRef) = names[body.history].orEmpty() + " · " + (peopleByLine[body.history]?.get(body.id) ?: body.id)
     fun people(minds: Set<MindRef>) = minds.joinToString(" / ") { label(it.origin) }
-    var point by remember(s.end) { mutableIntStateOf(s.end) }
+    val shared by c.vm.projectLines.point.collectAsStateWithLifecycle()
+    val point = (shared ?: s.end).coerceIn(0,s.end)
     Small(tr(R.string.mt_bind_hint))
-    Points(s, point) { point = it }
+    Points(s, point) { c.vm.projectLines.viewPoint(it) }
     val frame = remember(b, point) { s.replay(b, point) }
     var source by remember { mutableStateOf(b.selected) }
-    var who by remember(c.names) { mutableStateOf(c.names.keys.first()) }
+    val sourceNames = remember(b,c.main,c.live,source,point) { b.roster(c.main,c.live,source,point) }
+    var who by remember(sourceNames,source) { mutableStateOf(sourceNames.keys.firstOrNull().orEmpty()) }
     Section(tr(R.string.mt_source))
     Lines(b, source, "source") { source = it }
-    Names(c, setOf(who), "body") { who = it }
+    if (who !in sourceNames) return Small(tr(R.string.mt_missing_body))
+    Names(c.copyNames(sourceNames), setOf(who), "body") { who = it }
     val a = BodyRef(b.line(source).history, who)
     val state = frame[a]
     Section(tr(R.string.mt_body) + " · " + label(a))
@@ -55,30 +62,72 @@ internal val moves = mapOf(
     if (frame.resting(a).isNotEmpty()) Small(tr(R.string.mt_sleep) + " · " + people(frame.resting(a)))
     if (frame.free(a.nativeMind)) Small(tr(R.string.mt_detached))
     if (state.wounds.isNotEmpty()) Text(tr(R.string.mt_wounds) + " · " + state.wounds.joinToString())
-    val history = frame.record.filter { it.action.body == a || it.action.other == a || it.controller?.origin == a || a.nativeMind in it.heard }
+    val elapsed = remember(b,a,point) { b.elapsed(a,point) }
+    Small(tr(R.string.mt_elapsed))
+    Small(tr(R.string.mt_body_events) + " · " + (elapsed.body?.let { tr(R.string.mt_hours,it) } ?: "?") +
+        " / " + tr(R.string.mt_cast_events) + " · " + (elapsed.mind?.let { tr(R.string.mt_hours,it) } ?: "?"))
+    var personal by remember { mutableStateOf(false) }
+    Actions {
+        Pick(tr(R.string.mt_body_events), !personal) { personal=false }
+        Pick(tr(R.string.mt_cast_events), personal) { personal=true }
+    }
+    val history = frame.record.filter { deed -> if (personal) deed.controller?.origin == a || a.nativeMind in deed.heard ||
+        deed.action.body == a && deed.action.move in setOf(Move.Swap,Move.Return,Move.Settle)
+        else deed.action.body == a || deed.action.other == a || deed.action.guestId == a.id }
     if (history.isNotEmpty()) Section(tr(R.string.mt_changes))
     for ((op, controller, heard) in history) {
         Small(listOfNotNull(tr(R.string.mt_node, op.node), tr(moves.getValue(op.move)), label(op.body),
             op.other?.let(::label), op.destination?.let { names[it] }, op.note.takeIf { it.isNotBlank() }).joinToString(" · "))
         if (heard.isNotEmpty() && controller != null) Small(tr(R.string.mt_controls) + " · " + label(controller.origin) +
             " / " + tr(R.string.mt_heard) + " · " + people(heard))
-        if (op.at?.current(b, c.main) == false) Small(tr(R.string.mt_changed))
+        op.arrival?.let { v ->
+            Text(v.publicName + " · " + tr(R.string.mt_age) + " · " + (v.age?.toString() ?: "?"))
+            Small(listOf(v.socialRole,v.relation,v.ability).filter(String::isNotBlank).joinToString(" · "))
+        }
+        for (ref in listOfNotNull(op.at,op.arrival?.point)) {
+            if (ref.current(b,c.main)) TextButton(b.line(ref.line).label() + " · " + ref.event.title,
+                { c.vm.projectLines.locate(b,ref,c.leave) }) else Small(tr(R.string.mt_changed))
+        }
     }
     if (point != s.end) return
+    val stale = b.staleActs(c.main)
+    if (stale.isNotEmpty()) {
+        Small(tr(R.string.mt_old_link))
+        for (old in stale) {
+            val from = listOfNotNull(old.at,old.arrival?.point).first { !it.current(b,c.main) }
+            val event = b.line(from.line).axis(c.main).events.singleOrNull { it.id == from.event.id }
+            Small(from.event.title + " → " + (event?.title ?: tr(R.string.mt_missing)))
+            if (event != null) Apply(R.string.mt_relink, "relink-${old.id}", !c.busy) {
+                c.commit { b.copy(studio = s.copy(acts = s.acts.map { when {
+                    it != old -> it
+                    from == old.at -> it.copy(at = from.copy(event=event))
+                    else -> it.copy(arrival = it.arrival?.copy(point = from.copy(event=event)))
+                } })) }
+            }
+        }
+        return
+    }
     if (s.end == 0) return Small(tr(R.string.mt_clock_first))
     Section(tr(R.string.mt_moves))
     var move by remember { mutableStateOf(Move.Travel) }
-    Actions { for ((m, title) in moves) Pick(tr(title), move == m, "move-$m") { move = m } }
+    for (group in listOf(true,false)) {
+        Small(tr(if (group) R.string.mt_travel_group else R.string.mt_other_group))
+        Actions { for ((m, title) in moves) if ((m in setOf(Move.Travel,Move.Borrow,Move.Share,Move.Handover,Move.Swap,Move.Return)) == group)
+            Pick(tr(title), move == m, "move-$m") { move = m } }
+    }
+    if (move == Move.Revive || !state.alive) Small(tr(R.string.mt_vacant_after))
     val pair = move in setOf(Move.Borrow, Move.Share, Move.Return, Move.Swap, Move.Settle)
     var target by remember { mutableStateOf(b.lines.firstOrNull { it.id != source }?.id ?: source) }
-    var other by remember(c.names) { mutableStateOf(c.names.keys.firstOrNull { it != who } ?: who) }
+    val targetNames = remember(b,c.main,c.live,target,point) { b.roster(c.main,c.live,target,point) }
+    var other by remember(targetNames,target,who) { mutableStateOf(targetNames.keys.firstOrNull { it != who } ?: targetNames.keys.firstOrNull().orEmpty()) }
     if (pair || move == Move.Travel) {
         Section(tr(R.string.mt_target))
         Lines(b, target, "target") { target = it }
     }
     if (pair) {
         Section(tr(R.string.mt_host))
-        Names(c, setOf(other), "host") { other = it }
+        if (other !in targetNames) return Small(tr(R.string.mt_missing_body))
+        Names(c.copyNames(targetNames), setOf(other), "host") { other = it }
     }
     var note by remember(move, s.acts.size) { mutableStateOf("") }
     var hear by remember(move) { mutableStateOf(false) }
@@ -90,12 +139,58 @@ internal val moves = mapOf(
     var attach by remember(a, move) { mutableStateOf(false) }
     val anchor = c.event?.takeIf { frame.location(a) == c.line.history }
     if (anchor != null) Pick(tr(R.string.mt_attach_event) + " · " + anchor.caption(c.line.axis(c.main)), attach) { attach = !attach }
-    val at = if (anchor != null && attach) Focus(b.selected, anchor) else null
-    val allowed = remember(b, a, host, dest, move, at) {
-        runCatching { s.replay(b).apply(TimeAct("check", point, move, a, host, dest, "·", at = at)) }.isSuccess
+    var at = if (anchor != null && attach) Focus(b.selected, anchor) else null
+    var visit: Arrival? = null
+    if (move == Move.Travel) {
+        val origin = b.byHistory(frame.location(a))
+        val to = b.line(target)
+        var start by remember(a,origin) { mutableStateOf(anchor ?: origin.axis(c.main).chronological().lastOrNull()) }
+        var finish by remember(a,to) { mutableStateOf(to.axis(c.main).chronological().firstOrNull()) }
+        Small(tr(R.string.mt_visitor_tip))
+        Section(tr(R.string.mt_launch)); EventPicks(origin,c.main,start,"launch") { start = it }
+        Section(tr(R.string.mt_land)); EventPicks(to,c.main,finish,"land") { finish = it }
+        if (start == null || finish == null) return Small(tr(R.string.mt_no_event))
+        at = Focus(origin.id,requireNotNull(start))
+        val person = b.line(source).castBase(c.live).find { it.id == who }
+        val age = person?.let { TimelineMath.ageAt(origin.axis(c.main).eras,it.birth,it.death,requireNotNull(start).stamp) }
+        var alias by remember(a) { mutableStateOf(sourceNames[who].orEmpty()) }
+        var role by remember(a) { mutableStateOf("") }
+        var relation by remember(a) { mutableStateOf("") }
+        var ability by remember(a) { mutableStateOf("") }
+        var owner by remember(a) { mutableStateOf(Belongs.Body) }
+        Input(alias,tr(R.string.mt_guest),"guest") { if (it.length<=100) alias=it }
+        Input(role,tr(R.string.mt_guest_role),"guest-role") { if (it.length<=500) role=it }
+        Input(relation,tr(R.string.mt_owned_relation),"guest-relation") { if (it.length<=500) relation=it }
+        Input(ability,tr(R.string.mt_owned_ability),"guest-ability") { if (it.length<=500) ability=it }
+        Actions { for (value in Belongs.entries) Pick(tr(when (value) {
+            Belongs.Body -> R.string.mt_body_owner
+            Belongs.Mind -> R.string.mt_mind_owner
+            Belongs.Identity -> R.string.mt_social_owner
+            Belongs.Together -> R.string.mt_together_owner
+        }),owner==value) { owner=value } }
+        visit = Arrival(Focus(to.id,requireNotNull(finish)),alias.trim(),age,role,relation,ability,owner)
+    }
+    val allowed = remember(b, a, host, dest, move, at, visit) {
+        runCatching { s.replay(b).apply(TimeAct("check", point, move, a, host, dest, "·", at = at,arrival=visit)) }.isSuccess
     }
     if (!allowed) Small(tr(if (move == Move.Return && (!state.alive || state.controller != null)) R.string.mt_no_return else R.string.mt_blocked))
-    Apply(R.string.mt_record, "perform", !c.busy && allowed && (!needsText || note.isNotBlank())) {
-        c.commit { b.perform(move, a, host, dest, note, hear, at) }
+    var reviewed by remember(b,a,host,move,dest,note,hear,at,visit) { mutableStateOf(false) }
+    if (!reviewed) {
+        Apply(R.string.mt_review_move,"review-move", !c.busy && allowed && visit?.publicName?.isBlank()!=true && (!needsText || note.isNotBlank())) { reviewed = true }
+        return
+    }
+    val after = remember(b,a,host,move,dest,note,hear,at,visit) { s.replay(b).apply {
+        apply(TimeAct("preview",point,move,a,host,dest,note,hear,at,visit))
+    } }
+    for (body in listOfNotNull(a,host)) {
+        val prior = frame[body].controller?.origin?.let(::label) ?: tr(R.string.mt_vacant)
+        val next = after[body].controller?.origin?.let(::label) ?: tr(R.string.mt_vacant)
+        Text(label(body)); Small(tr(R.string.mt_controls) + " · " + prior + " → " + next)
+    }
+    TextButton(tr(R.string.mt_hold_edit), { reviewed = false })
+    Apply(R.string.mt_record, "perform", !c.busy && allowed && visit?.publicName?.isBlank()!=true && (!needsText || note.isNotBlank())) {
+        c.commit { b.perform(move, a, host, dest, note, hear, at,visit) }
     }
 }
+
+internal fun DeskContext.copyNames(values: Map<String,String>) = DeskContext(vm, book, main, live, values, articles, relations, focus, busy, leave)

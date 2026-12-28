@@ -109,9 +109,35 @@ import kotlinx.coroutines.CancellationException
                 if (before != after) Text((before?.name ?: "—") + " → " + (after?.name ?: "—"))
             }
         }
-        Small(tr(if (change.safe) R.string.mt_parent_hint else R.string.mt_parent_blocked))
-        if (change.safe) Apply(R.string.mt_parent_update, "adopt-parent", !busy) {
-            controller.run(book, { show = false }) { it.refresh(book, main, change) }
+        val rows = remember(change) { change.fields() }
+        if (rows.isNotEmpty()) {
+            var take by remember(change) { mutableStateOf(rows.filter { it.base == it.child && it.later.isEmpty() }.map { it.field }.toSet()) }
+            Small(tr(R.string.mt_three_values))
+            for (row in rows) {
+                val field = row.field
+                val title = change.changed.first { it.first.id == field.event }.first.title
+                val name = when {
+                    field.target != null -> "${field.target} · ${field.key}"
+                    field.key == "action" -> tr(R.string.mt_act)
+                    field.key == "note" -> tr(R.string.mt_note)
+                    else -> tr(R.string.plan_title)
+                }
+                Section("$title · $name")
+                Text(listOf(row.base,row.child,row.parent).joinToString(" → ") { it ?: "—" })
+                for (event in row.later) Small(event.title + " · " + event.overrides[field.target]?.get(field.key))
+                Pick(tr(R.string.mt_take_parent),field in take) { take = if (field in take) take - field else take + field }
+            }
+            val allowed = remember(book,change,take) { runCatching { book.decideParent(change,take) }.isSuccess }
+            if (!allowed) Small(tr(R.string.mt_parent_blocked))
+            Apply(R.string.mt_parent_update,"adopt-parent",!busy && allowed) {
+                val chosen = take
+                controller.run(book,{ show=false }) { it.chooseParent(book,main,change,chosen) }
+            }
+        } else {
+            Small(tr(if (change.safe) R.string.mt_parent_hint else R.string.mt_parent_blocked))
+            if (change.safe) Apply(R.string.mt_parent_update, "adopt-parent", !busy) {
+                controller.run(book, { show = false }) { it.refresh(book, main, change) }
+            }
         }
     }
 }
@@ -130,14 +156,20 @@ import kotlinx.coroutines.CancellationException
         catch (_: Exception) { preview = null }
     }
     Section(tr(R.string.mt_storage))
+    Pick(tr(R.string.mt_protect),state.editingPaused,"local-protect") {
+        if (ready) controller.run(book) { it.protect(book,!state.editingPaused) }
+    }
+    RevisionPanel(controller,book,ready && status != LineStorage.Conflict,state.editingPaused)
+    if (state.editingPaused) return
     Small(tr(when (status) {
         LineStorage.Local -> R.string.mt_storage_local
+        LineStorage.Restored -> R.string.mt_restored_offline
         LineStorage.Pending -> R.string.mt_storage_pending
         LineStorage.Synced -> R.string.mt_storage_synced
         LineStorage.Conflict -> R.string.mt_storage_conflict
         LineStorage.Separate -> R.string.mt_storage_separate
     }))
-    if (status == LineStorage.Local || status == LineStorage.Separate) {
+    if (status in setOf(LineStorage.Local, LineStorage.Separate, LineStorage.Restored)) {
         if (!confirm) TextButton(tr(R.string.mt_enroll), { confirm = true }, enabled = ready)
         else {
             Small(tr(R.string.mt_enroll_hint))
@@ -157,6 +189,49 @@ import kotlinx.coroutines.CancellationException
             Actions {
                 TextButton(tr(R.string.trial_cancel), { reverting = false })
                 Apply(R.string.mt_undo, "time-undo", ready) { controller.run(book) { it.undo(book, before) } }
+            }
+        }
+    }
+}
+
+@Composable private fun RevisionPanel(controller: ProjectLineController, book: ProjectLines, ready: Boolean, editingPaused: Boolean) {
+    var show by remember(book) { mutableStateOf(false) }
+    TextButton(tr(R.string.mt_log), { show = true }, enabled=ready)
+    if (!show) return
+    var history by remember(book) { mutableStateOf(emptyList<RevisionEntry>()) }
+    var entry by remember(book) { mutableStateOf<RevisionEntry?>(null) }
+    var prior by remember(entry) { mutableStateOf<ProjectLines?>(null) }
+    var failed by remember(entry) { mutableStateOf(false) }
+    LaunchedEffect(book,entry) {
+        try {
+            history = controller.history(book)
+            entry?.let { prior = controller.version(book,it) }
+        } catch (cancel: CancellationException) { throw cancel }
+          catch (_: Exception) { failed = true }
+    }
+    LineDialog(tr(R.string.mt_log), { show = false }) {
+        Small(tr(R.string.mt_log_note))
+        if (failed) Small(tr(R.string.mt_slice_error))
+        for (record in history) {
+            val side = when (record.side) {
+                "local" -> tr(R.string.mt_candidate_here)
+                "server" -> tr(R.string.mt_candidate_there)
+                else -> record.lines.joinToString().take(70)
+            }
+            val stamp = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(record.at))
+            Pick("$stamp · ${record.id.take(8)} · $side",record == entry,"revision-${record.id}") { entry = record }
+            if (record == entry) prior?.let { old ->
+                var line by remember(record) { mutableStateOf(old.selected) }
+                var name by remember(record) { mutableStateOf("") }
+                for (row in old.lines) Pick(row.label(),row.id == line,"repair-${row.id}") { line = row.id }
+                val draft = old.line(line)
+                draft.ending?.let { Text(it.text.take(240)) }
+                draft.added.takeLast(5).forEach { Small(it.title) }
+                Small(tr(R.string.mt_candidate_counts,old.lines.size,old.studio.end,old.studio.acts.size,old.studio.scenes.size))
+                Input(name,tr(R.string.mt_repair_as),"repair-name") { name = it }
+                Apply(R.string.mt_repair_copy,"repair-branch",ready && !editingPaused && book.accepts(name)) {
+                    controller.run(book,{ show=false }) { it.repair(book,record,line,name) }
+                }
             }
         }
     }

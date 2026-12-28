@@ -1,6 +1,7 @@
 package com.whitemoon319.ocvault.ui.time
 
 import androidx.compose.runtime.*
+import kotlinx.serialization.encodeToString
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.db.ConflictEntity
 import com.whitemoon319.ocvault.data.time.*
@@ -10,11 +11,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** A compressed book cannot be compared field by field. Keep the decision tied to both exact payloads. */
-@Composable internal fun TrackConflict(conflict: ConflictEntity, local: () -> Unit, remote: () -> Unit) {
+@Composable internal fun TrackConflict(conflict: ConflictEntity, local: () -> Unit, remote: () -> Unit, merge: (String) -> Unit = {}) {
     var sides by remember(conflict) { mutableStateOf<Pair<ProjectLines?, ProjectLines?>?>(null) }
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as? com.whitemoon319.ocvault.OcApp
     LaunchedEffect(conflict) {
         sides = withContext(Dispatchers.Default) {
-            fun decode(text: String) = runCatching { TimeTrack.read(conflict.itemId, text) }.getOrNull()
+            suspend fun decode(text: String) = runCatching {
+                if (app == null) TimeTrack.read(conflict.itemId,text) else app.db.items().readBook(app.repo.uid,conflict.itemId,text)
+            }.getOrNull()
             decode(conflict.localPayload) to decode(conflict.serverPayload)
         }
     }
@@ -30,6 +34,26 @@ import kotlinx.coroutines.withContext
     Section(tr(R.string.mt_candidate_there))
     if (conflict.serverDeleted) Small(tr(R.string.conf_deleted_remote))
     if (there != null) Candidate(there, here) else if (!conflict.serverDeleted) Small(tr(R.string.mt_slice_error))
+    Small(tr(R.string.mt_both_saved))
+    if (here != null && there != null && !conflict.localDeleted && !conflict.serverDeleted) {
+        var first by remember(conflict) { mutableStateOf(if (here.studio.end == 0) "0" else "1") }
+        var last by remember(conflict) { mutableStateOf(here.studio.end.toString()) }
+        var chosen by remember(conflict) { mutableStateOf(emptySet<String>()) }
+        Small(tr(R.string.mt_range_hint))
+        for (line in there.lines.filter { remoteLine -> here.lines.any { it.id == remoteLine.id && it != remoteLine } }) {
+            Pick(line.label(),line.id in chosen,"merge-${line.id}") {
+                chosen = if (line.id in chosen) chosen - line.id else chosen + line.id
+            }
+        }
+        Input(first,tr(R.string.mt_range_start),"merge-from") { first = it }
+        Input(last,tr(R.string.mt_range_end),"merge-to") { last = it }
+        val pick = TrackSelection(first.toIntOrNull() ?: -1,last.toIntOrNull() ?: -1,chosen)
+        val combined = remember(here,there,pick) { runCatching { here.resolveRange(there,pick) }.getOrNull() }
+        if (combined == null) Small(tr(R.string.mt_range_invalid)) else {
+            Candidate(combined,here)
+            TextButton(tr(R.string.mt_range_apply), { merge(trialJson.encodeToString(pick)) })
+        }
+    }
     Actions {
         TextButton(tr(R.string.conf_keep_local), local, enabled = here != null || conflict.localDeleted)
         TextButton(tr(R.string.conf_keep_server), remote, enabled = there != null || conflict.serverDeleted)

@@ -1,6 +1,7 @@
 package com.whitemoon319.ocvault.ui.time
 
 import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.time.*
 import com.whitemoon319.ocvault.ui.design.*
@@ -9,10 +10,11 @@ import kotlinx.coroutines.*
 
 @Composable internal fun OverviewPanel(c: DeskContext) {
     val b = c.book
-    var node by remember(b.studio.end) { mutableIntStateOf(b.studio.end) }
+    val shared by c.vm.projectLines.point.collectAsStateWithLifecycle()
+    val node = (shared ?: b.studio.end).coerceIn(0,b.studio.end)
     var query by remember { mutableStateOf("") }
     Small(tr(R.string.mt_overview_hint))
-    Points(c.studio, node) { node = it }
+    Points(c.studio, node) { c.vm.projectLines.viewPoint(it) }
     Input(query, tr(R.string.mt_slice_find), "overview-search") { query = it }
     key(b, c.main, c.live, c.relations, node) {
         var result by remember { mutableStateOf<ClockOverview?>(null) }
@@ -41,6 +43,33 @@ import kotlinx.coroutines.*
     var graph by remember { mutableStateOf(false) }
     Pick(tr(R.string.mt_graph), graph, "clock-graph") { graph = !graph }
     if (graph) ClockGraphPanel(c, result, query)
+    val cast = result.rows.flatMap { it.cast.entries }.associate { it.toPair() }
+    var chosen by remember { mutableStateOf<String?>(null) }
+    if (cast.isNotEmpty()) {
+        Section(tr(R.string.mt_pair_cast))
+        Actions {
+            for ((id,name) in cast) if (name.contains(query,true)) Pick(name,chosen == id,"compare-$id") {
+                chosen = if (chosen == id) null else id
+            }
+        }
+        val id = chosen
+        if (id != null && id in cast) for (row in result.rows) {
+            val line = b.line(row.line)
+            Section(line.label() + " · " + (row.cast[id] ?: unknown))
+            if (id !in row.cast) continue
+            val ref = BodyRef(line.history,id)
+            if (frame != null) {
+                val state = frame[ref]
+                Small(tr(R.string.mt_controls) + " · " + (state.controller?.origin?.let(::identify) ?: tr(R.string.mt_vacant)))
+                if (!state.alive) Small(tr(R.string.mt_death))
+                if (state.wounds.isNotEmpty()) Small(tr(R.string.mt_wounds) + " · " + state.wounds.joinToString())
+                if (frame.present(ref).isNotEmpty()) Small(tr(R.string.mt_watch) + " · " + frame.present(ref).joinToString { identify(it.origin) })
+            }
+            line.round?.memories?.get(id)?.let { Small(tr(R.string.mt_memory) + " · " + it) }
+            for ((i,edge) in row.relations.withIndex()) if (edge.source.key == id || edge.target.key == id) Small(row.bonds[i])
+            if (row.places.isNotEmpty()) Small(row.places.joinToString(" · "))
+        }
+    }
     fun hit(value: String) = value.contains(query, ignoreCase = true)
     fun locate(focus: Focus) = c.vm.projectLines.locate(b, focus, c.leave)
     for (row in result.rows) key(row.line) {

@@ -94,11 +94,16 @@ internal fun ProjectLines.resolveAt(mainAxis: Timeline, anchor: TimeAnchor, live
     val axis = active.axis(mainAxis)
     val clock = SliceClock(axis, SliceAnchor(anchor.stamp, anchor.before, anchor.occurrenceId))
     require(clock.cutoff != null)
-    val source = if (active == main) requireNotNull(live).checked(projectId) else active.base?.facts
+    val source = if (active == main) requireNotNull(live).checked(projectId) else active.localFacts()
         ?: HistoryFacts(emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
     val frozen = source.through(axis, anchor)
     val events = axis.chronological().filter { clock.includes(it.stamp, it.id) }
-    val cast = TimelineMath.castThrough(frozen.people.filter { clock.active(it.birth, it.death) }, events)
+    val visitors = visits(active.id,mainAxis,events).map { op ->
+        val snapshot = requireNotNull(op.arrival)
+        Oc(op.guestId,projectId,snapshot.publicName,role=snapshot.socialRole,createdAt=0,updatedAt=0)
+    }
+    val present = frozen.people.filter { clock.active(it.birth, it.death) }
+    val cast = active.castAt(present,events) + visitors
     val ids = cast.mapTo(hashSetOf()) { it.id }
     val index = BondIndex(axis)
     val bonds = frozen.relations.filter { it.fromId in ids && it.toId in ids }.mapNotNull { index.history(it).at(clock) }
@@ -118,7 +123,7 @@ internal fun ProjectLines.resolveAt(mainAxis: Timeline, anchor: TimeAnchor, live
     val chapters = frozen.chapters.mapTo(linkedSetOf()) { it.id }
     studio.scenes.asSequence().filter { it.at.line == selected && visible[it.at.event.id] == it.at.event }
         .mapTo(chapters) { it.article }
-    return LocalHistory(anchor, events, facts, chapters, origins)
+    return LocalHistory(anchor, events, withConsequences(mainAxis, events, facts), chapters, origins)
 }
 
 internal fun ProjectLines.anchorAt(mainAxis: Timeline, event: TimelineEvent?, before: Boolean): TimeAnchor? {
@@ -142,6 +147,19 @@ internal fun ProjectLine.namesAt(main: Timeline, event: TimelineEvent, live: Lis
     val at = axis.cutAt(event, false) ?: return emptyMap()
     val clock = SliceClock(axis, SliceAnchor(at.stamp, false, at.occurrenceId))
     val people = castBase(live).filter { clock.active(it.birth, it.death) }
-    return TimelineMath.castThrough(people, axis.chronological().filter { clock.includes(it.stamp, it.id) })
+    return castAt(people, axis.chronological().filter { clock.includes(it.stamp, it.id) })
         .associate { it.id to it.name.ifBlank { it.id.take(8) } }
+}
+
+private fun ProjectLine.castAt(present: List<Oc>, events: List<TimelineEvent>): List<Oc> {
+    val kept = round?.kept.orEmpty()
+    return if (kept.isEmpty()) TimelineMath.castThrough(present,events) else {
+        val prefix = requireNotNull(base).past.events.mapTo(hashSetOf()) { it.id }
+        val (past,future) = events.partition { it.id in prefix }
+        val inherited = TimelineMath.castThrough(present,past)
+        val carried = if (future.isEmpty() && past.size < prefix.size) inherited else inherited.map { person ->
+            TimelineMath.applyOverrides(person,kept.filter { it.person == person.id }.associate { it.key to it.value })
+        }
+        TimelineMath.castThrough(carried,future)
+    }
 }

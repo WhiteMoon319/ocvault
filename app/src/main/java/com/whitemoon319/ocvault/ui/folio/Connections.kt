@@ -36,7 +36,7 @@ import com.whitemoon319.ocvault.ui.theme.LocalReduceMotion
             .sortedBy { edge -> rank[if (edge.fromId == current?.id) edge.toId else edge.fromId] ?: Int.MAX_VALUE }
     val failed = com.whitemoon319.ocvault.ui.article.saveFailure()
     val missing = tr(R.string.proj_unnamed)
-    if (pick) OcDialog(onDismissRequest = { pick = false }, title = {
+    if (pick) com.whitemoon319.ocvault.ui.theme.OpaqueTheme { OcDialog(onDismissRequest = { pick = false }, title = {
         Text(tr(if (first.isEmpty()) R.string.folio_from else R.string.folio_to))
     }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -50,6 +50,7 @@ import com.whitemoon319.ocvault.ui.theme.LocalReduceMotion
             }
         }
     }, confirmButton = { TextButton(tr(R.string.label_cancel), { pick = false }) })
+    }
     Folio(a, 2, tr(R.string.folio_amount_bonds, ties.size), if (people.size < 2) R.string.folio_add_person else R.string.folio_add_bond, {
         if (people.size < 2) a.vm.createOc { a.navigate("oc/$it") } else { first = ""; pick = true }
     }, shortcuts = {

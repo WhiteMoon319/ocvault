@@ -16,10 +16,10 @@ internal data class TimeTrack(val id: String, val projectId: String, val format:
     val size: Int, val digest: String, val data: String) {
     companion object {
         private const val MAX_BASE64 = 768 * 1024
-        private fun hash(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
+        internal fun hash(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }
         fun key(pid: String) = "time-" + hash(pid.encodeToByteArray()).take(56)
-        private fun bytes(book: ProjectLines) = trialJson.encodeToString(book.copy(selected = book.main.id)).encodeToByteArray()
+        internal fun bytes(book: ProjectLines) = trialJson.encodeToString(book.copy(selected = book.main.id)).encodeToByteArray()
         fun stamp(book: ProjectLines) = hash(bytes(book))
         fun pack(book: ProjectLines): TimeTrack {
             val pid = book.projectId
@@ -34,7 +34,10 @@ internal data class TimeTrack(val id: String, val projectId: String, val format:
         }
         fun read(id: String, raw: String): ProjectLines = trialJson.decodeFromString<TimeTrack>(raw).unpack(id)
         fun validate(id: String, raw: String, deleted: Boolean) {
-            if (deleted && raw == "{}") require(id.matches(Regex("time-[0-9a-f]{56}"))) else read(id, raw)
+            if (deleted && raw == "{}") require(id.matches(Regex("time-[0-9a-f]{56}"))) else {
+                val head = trialJson.decodeFromString<TimeTrack>(raw)
+                if (head.format == 2) head.parts(id) else head.unpack(id)
+            }
         }
     }
 

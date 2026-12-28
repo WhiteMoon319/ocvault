@@ -1,6 +1,8 @@
 package com.whitemoon319.ocvault.ui.time
 
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.*
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.*
@@ -10,15 +12,19 @@ import com.whitemoon319.ocvault.ui.text.tr
 
 @Composable internal fun Points(studio: Studio, point: Int, change: (Int) -> Unit) {
     Actions {
-        for (i in 0..studio.end) Pick(tr(R.string.mt_node, i), point == i, "node-$i") { change(i) }
+        for (i in 0..studio.end) {
+            val name = studio.nodes.getOrNull(i - 1)?.label.orEmpty()
+            Pick(listOf(tr(R.string.mt_node, i), name).filter { it.isNotBlank() }.joinToString(" · "), point == i, "node-$i") { change(i) }
+        }
     }
 }
 
 @Composable internal fun ClockPanel(c: DeskContext) {
     val b = c.book
     val s = b.studio
-    var point by remember(s.end) { mutableIntStateOf(s.end) }
-    Points(s, point) { point = it }
+    val shared by c.vm.projectLines.point.collectAsStateWithLifecycle()
+    val point = (shared ?: s.end).coerceIn(0,s.end)
+    Points(s, point) { c.vm.projectLines.viewPoint(it) }
     val node = s.nodes.getOrNull(point - 1)
     for (l in b.lines) {
         val tick = s.tick(l.id, point)
@@ -33,7 +39,13 @@ import com.whitemoon319.ocvault.ui.text.tr
             if (pin != null && pin.current(b, c.main)) c.vm.projectLines.locate(b, pin, c.leave) else c.select(l.id)
         })
     }
+    if (point != s.end) {
+        TextButton(tr(R.string.mt_node, s.end), { c.vm.projectLines.viewPoint(null) })
+        return
+    }
+    var nodeName by rememberSaveable(s.end) { mutableStateOf("") }
     Section(tr(R.string.mt_node, s.end + 1))
+    Input(nodeName, tr(R.string.mt_checkpoint_name), "node-name") { if (it.length <= 80 && it.none(Char::isISOControl)) nodeName = it }
     Small(tr(R.string.mt_increments))
     val latest = b.latest()
     var includeOlder by remember { mutableStateOf(false) }
@@ -49,13 +61,24 @@ import com.whitemoon319.ocvault.ui.text.tr
         Input(hours[l.id].orEmpty(), l.label(), "delta-${l.id}") {
             if (it.length <= 10 && it.all(Char::isDigit)) hours[l.id] = it
         }
+        val from = s.nodes.asReversed().firstNotNullOfOrNull { it.ticks[l.id] } ?: 0L
+        val after = hours[l.id]?.toLongOrNull()?.let { tr(R.string.mt_hours, from + it) } ?: tr(R.string.mt_not_set)
+        Small(tr(R.string.mt_hours, from) + " → " + after)
+        Actions {
+            Pick(tr(R.string.mt_pause), hours[l.id] == "0") { hours[l.id] = "0" }
+            Pick(tr(R.string.mt_unpin), hours[l.id].isNullOrEmpty()) { hours[l.id] = ""; pins.remove(l.id) }
+        }
         if (pin && !hours[l.id].isNullOrEmpty()) EventPicks(l, c.main, pins[l.id], "pin-${l.id}") {
             if (pins[l.id] == it) pins.remove(l.id) else pins[l.id] = it
         }
     }
     val deltas = hours.mapValues { it.value.toLongOrNull() }
-    val anchors = pins.filterKeys { deltas[it] != null }.map { Focus(it.key, it.value) }
-    Apply(R.string.mt_advance, "advance", !c.busy) { c.commit { b.advance(deltas, anchors) } }
+    val anchors = if (!pin) emptyList() else pins.filterKeys { deltas[it] != null }.map { Focus(it.key, it.value) }
+    val next = remember(b,c.main,deltas,anchors,nodeName) { runCatching {
+        b.advance(deltas, anchors, nodeName).also { b.checkPins(c.main,it.studio.nodes.takeLast(1)) }
+    }.getOrNull() }
+    if (next == null) Small(tr(R.string.mt_wrong_order))
+    Apply(R.string.mt_advance, "advance", !c.busy && next != null) { if (next != null) c.commit { next } }
     Section(tr(R.string.mt_parallel))
     Small(tr(R.string.mt_parallel_hint))
     var name by remember { mutableStateOf("") }
@@ -71,6 +94,7 @@ import com.whitemoon319.ocvault.ui.text.tr
     l.round?.let { round ->
         Section(tr(R.string.mt_round, round.number) + " · " + round.trigger.title)
         for ((who, memory) in round.memories) Text((c.names[who] ?: who) + " · " + memory)
+        for (field in round.kept) Small((c.names[field.person] ?: field.person) + " · " + field.label() + " · " + field.value)
         if (round.exitRule.isNotEmpty()) Small(round.exitRule)
         Actions {
             TextButton(tr(R.string.mt_old), { c.select(round.parent) })
@@ -114,14 +138,62 @@ import com.whitemoon319.ocvault.ui.text.tr
     Small(if (past == null) tr(R.string.mt_invalid) else tr(R.string.mt_review, past.events.size))
     val selected = memory.mapValues { it.value.trim() }
     Small(tr(R.string.mt_kept, selected.size))
-    val draft = RoundDraft(start, trigger, before, selected, loop, if (loop) rule else "")
+    val crossings = remember(b) { b.crossingsHere() }
+    val decisions = remember(b, start, trigger, before) { mutableStateMapOf<BodyRef,CrossingChoice>() }
+    if (crossings.isNotEmpty()) {
+        Section(tr(R.string.mt_carry_check))
+        for (x in crossings) {
+            Text(c.bodyName(x.guest) + " → " + c.bodyName(x.host))
+            if (x.injury.isNotEmpty()) Small(tr(R.string.mt_wounds) + " · " + x.injury.joinToString())
+            if (!x.canReturn) Small(tr(R.string.mt_no_return))
+            Actions {
+                for (choice in CrossingChoice.entries) {
+                    if (choice == CrossingChoice.Return && !x.canReturn || choice == CrossingChoice.Follow && !x.canFollow ||
+                        choice == CrossingChoice.Depart && x.travelled) continue
+                    Pick(choice.label(), decisions[x.host] == choice) { decisions[x.host] = choice }
+                }
+            }
+        }
+    }
+    val choices = remember(l,c.main,start,trigger,before) { l.carryOptions(c.main,start,trigger,before).filter { it.person in c.names } }
+    var kept by remember(choices) { mutableStateOf(emptyList<CarriedField>()) }
+    if (choices.isNotEmpty()) Section(tr(R.string.mt_carry_fields))
+    for (field in choices) {
+        val old = past?.chronological()?.asReversed()?.firstNotNullOfOrNull { it.overrides[field.person]?.get(field.key) }
+        Pick("${c.names[field.person]} · ${field.label()} · ${old ?: tr(R.string.mt_default_field)} → ${field.value}",field in kept) {
+            kept = if (field in kept) kept - field else kept + field
+        }
+    }
+    val draft = RoundDraft(start, trigger, before, selected, loop, if (loop) rule else "", decisions.toMap(),kept)
+    val saved = c.vm.projectLines.roundDraft(b)
+    var savedNow by remember(draft) { mutableStateOf(false) }
+    TextButton(tr(if (savedNow) R.string.mt_draft_kept else R.string.mt_keep_draft), {
+        c.vm.projectLines.keepRound(b,draft)
+        savedNow = true
+    })
+    if (!savedNow && saved != null && saved.start in c.events && saved.trigger in c.events) {
+        TextButton(tr(R.string.mt_load_draft), {
+            start=saved.start; trigger=saved.trigger; before=saved.before; loop=saved.looping; rule=saved.rule
+            memory.clear(); memory.putAll(saved.memories)
+            c.vm.projectLines.pendingRound = saved
+            savedNow = true
+        })
+    }
+    LaunchedEffect(start,trigger,before,savedNow) {
+        val restored = c.vm.projectLines.pendingRound
+        if (restored != null && restored.start==start && restored.trigger==trigger && restored.before==before) {
+            decisions.clear(); decisions.putAll(restored.decisions.filterKeys { id -> crossings.any { it.host==id } })
+            kept = restored.kept.intersect(choices.toSet()).toList()
+            c.vm.projectLines.pendingRound = null
+        }
+    }
     key(b, c.main, draft) {
         var reviewing by remember { mutableStateOf(false) }
         var preview by remember { mutableStateOf<RoundPreview?>(null) }
         var problem by remember { mutableIntStateOf(0) }
         if (!reviewing) {
             if (problem != 0) Small(tr(problem))
-            Apply(R.string.mt_reset_check, "preview-round", !c.busy && past != null && selected.values.none { it.isBlank() } &&
+            Apply(R.string.mt_reset_check, "preview-round", !c.busy && decisions.size == crossings.size && past != null && selected.values.none { it.isBlank() } &&
                 c.names.keys.containsAll(selected.keys) && (!loop || rule.isNotBlank())) { reviewing = true }
         } else {
             LaunchedEffect(Unit) {
@@ -137,15 +209,38 @@ import com.whitemoon319.ocvault.ui.text.tr
             val shown = preview
             if (shown == null) LinearProgressIndicator() else {
                 Section(l.label() + " · " + trigger.caption(axis) + " → " + start.caption(axis))
-                Small(tr(R.string.mt_reset_border, shown.crossing))
+                val nextNumber = b.lines.count { it.history.trackId == l.history.trackId } + 1
+                Text(tr(R.string.mt_round, nextNumber) + " · " + tr(if (before) R.string.mt_before else R.string.mt_after))
+                Small(tr(R.string.mt_review_actions))
+                for (field in shown.draft.kept) Text(shown.participants.getValue(field.person) + " · " + field.label() + " · " + field.value)
+                if (selected.isEmpty()) Small(tr(R.string.mt_review_none))
+                for (x in crossings) Text(c.bodyName(x.guest) + " · " + shown.draft.decisions.getValue(x.host).label())
                 for ((id, text) in shown.draft.memories) Text(shown.participants.getValue(id) + " · " + text)
                 Actions {
-                    TextButton(tr(R.string.label_cancel), { preview = null; reviewing = false })
-                    Apply(R.string.mt_start, "start-round", !c.busy) {
-                        c.vm.projectLines.run(b, c.leave) { it.commitRound(shown) }
-                    }
+                    TextButton(tr(R.string.mt_hold_edit), { preview = null; reviewing = false })
+                    TextButton(tr(R.string.mt_new_number, nextNumber), {
+                        c.vm.projectLines.run(b, { c.vm.projectLines.keepRound(b,null); c.leave() }) { it.commitRound(shown) }
+                    },enabled = !c.busy)
                 }
             }
         }
     }
 }
+
+@Composable internal fun CrossingChoice.label() = tr(when (this) {
+    CrossingChoice.Return -> R.string.mt_return
+    CrossingChoice.Stay -> R.string.mt_held
+    CrossingChoice.Depart -> R.string.mt_depart
+    CrossingChoice.Follow -> R.string.mt_follow
+})
+
+@Composable internal fun DeskContext.bodyName(body: BodyRef): String {
+    val line = book.byHistory(body.history)
+    return line.label() + " · " + (line.castBase(live).find { it.id == body.id }?.name ?: body.id)
+}
+
+@Composable private fun CarriedField.label() = tr(when (key) {
+    "role" -> R.string.mt_carry_role
+    "name" -> R.string.mt_carry_name
+    else -> R.string.mt_carry_title
+})

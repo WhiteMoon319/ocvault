@@ -54,7 +54,7 @@ internal val discardBytes = object : OutputStream() {
 
 private fun CopyBlock.ownerAllowed(owner: String, kind: String, dirty: String): Boolean {
     if (this == CopyBlock.Conflicts || owner == VaultRepo.LOCAL_UID) return true
-    return this == CopyBlock.Items && dirty == "0" && kind in setOf("timeIndex", "timeTrack", "timeUndo", "timeCursor", "timeChunk") &&
+    return this == CopyBlock.Items && dirty == "0" && kind in setOf("timeIndex", "timeTrack", "timeUndo", "timeCursor", "timeChunk", "timeRevision", "timeSnapshot", "timeProtection") &&
         owner.matches(Regex("${VaultRepo.LOCAL_UID}/project-lines/[A-Za-z0-9_-]{1,64}"))
 }
 

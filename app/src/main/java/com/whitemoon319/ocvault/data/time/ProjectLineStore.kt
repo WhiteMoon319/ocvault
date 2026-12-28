@@ -15,7 +15,7 @@ internal data class LineIndex(val ids: List<String>, val selected: String, val s
 @Serializable
 internal data class LineUndo(val before: TimeTrack, val selected: String, val expected: String)
 
-internal enum class LineStorage { Local, Pending, Synced, Conflict, Separate }
+internal enum class LineStorage { Local, Restored, Pending, Synced, Conflict, Separate }
 
 /** Existing local books remain local until the author opts in. An enrolled project has one
  * authoritative timeTrack record. Its cursor and last undo are private to this installation. */
@@ -26,15 +26,16 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
     // Reuse only the last verified payload for this store. Compare bytes, not timestamps or revisions,
     // because a local dirty write can keep both. All accesses are serialized by the Room transaction.
     private var cache: Pair<String, ProjectLines>? = null
-    private fun unpack(row: ItemEntity, pid: String): ProjectLines {
+    private suspend fun unpack(row: ItemEntity, pid: String): ProjectLines {
+        if (trialJson.decodeFromString<TimeTrack>(row.payload).format == 2) return dao.readBook(uid,row.id,row.payload)
         val prior = cache
         if (prior != null && prior.second.projectId == pid && prior.first == row.payload) return prior.second
         return TimeTrack.read(row.id, row.payload).also { cache = row.payload to it }
     }
 
-    private suspend fun current(pid: String): ProjectLines {
+    private suspend fun current(pid: String, exportLocal: Boolean = false): ProjectLines {
         val project = dao.get(uid, pid)
-        if (project == null || project.deleted || project.kind != Kind.Project.wire || db.conflicts().hasOpen(pid))
+        if (project == null || project.deleted || project.kind != Kind.Project.wire || !exportLocal && db.conflicts().hasOpen(pid))
             throw TrialConflict()
         val scope = owner(pid)
         val row = dao.get(scope, "#index") ?: run {
@@ -45,7 +46,8 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
                 val cursor = dao.get(scope, "#cursor")?.payload
                 return if (book.lines.any { it.id == cursor }) book.at(requireNotNull(cursor)) else book
             }
-            check(dao.exportIds(scope).all { it == "#cursor" || it == "#undo" })
+            check(dao.exportIds(scope).all { it == "#cursor" || it == "#undo" || it == "#protected" ||
+                it.startsWith("#revision:") || it.startsWith("#snapshot:") || it.startsWith("#part:#snapshot:") })
             return ProjectLines.initial(pid)
         }
         check(!row.deleted && !row.dirty && row.kind == "timeIndex")
@@ -65,10 +67,15 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
 
     suspend fun facts(shown: ProjectLines, mainAxis: Timeline) = db.withTransaction {
         if (current(shown.projectId) != shown) throw TrialConflict()
-        if (shown.active != shown.main) return@withTransaction shown.active.base?.facts
+        if (shown.active != shown.main) return@withTransaction shown.active.localFacts()
         val read = db.readMainline(uid, shown.projectId) as? MainlineRead.Ready ?: throw TrialConflict()
         if (!read.matches(mainAxis)) throw TrialConflict()
         liveFacts(read.axis)
+    }
+
+    suspend fun exportLocal(pid: String) = db.withTransaction {
+        if (dao.get(owner(pid), "#index") == null) throw TrialConflict()
+        current(pid, exportLocal = true)
     }
 
     suspend fun load(pid: String) = db.withTransaction { current(pid) }
@@ -80,49 +87,82 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
             db.conflicts().hasOpen(id) || row.deleted || row.kind != Kind.TimeTrack.wire -> LineStorage.Conflict
             dao.get(owner(pid), "#index") != null -> LineStorage.Separate
             row.dirty -> LineStorage.Pending
+            row.rev == 0 -> LineStorage.Restored
             else -> LineStorage.Synced
         }
     }
 
-    private suspend fun saveHead(next: ProjectLines) {
+    private suspend fun saveHead(next: ProjectLines, enroll: Boolean = false) {
         val key = TimeTrack.key(next.projectId)
         val old = dao.get(uid, key)
         if (db.conflicts().hasOpen(key) || old?.deleted == true || old != null && old.kind != Kind.TimeTrack.wire)
             throw TrialConflict()
-        val payload = trialJson.encodeToString(TimeTrack.pack(next))
-        if (old?.payload == payload) return
+        val detached = old != null && old.rev == 0 && !old.dirty
+        val payload = trialJson.encodeToString(dao.stageBook(uid,next,enroll || !detached))
+        if (old?.payload == payload && !(detached && enroll)) return
         if (old != null) SyncStore(db, uid).rememberBeforeEdit(old)
         val ts = nowMs()
         dao.upsert(ItemEntity(uid, key, Kind.TimeTrack.wire, rev = old?.rev ?: 0, serverSeq = old?.serverSeq ?: 0,
-            payload = payload, updatedAt = ts, clientUpdatedAt = ts))
+            payload = payload, updatedAt = ts, clientUpdatedAt = ts, dirty = enroll || !detached))
     }
 
     private suspend fun cursor(book: ProjectLines) = dao.upsert(ItemEntity(owner(book.projectId), "#cursor",
         "timeCursor", payload = book.selected, dirty = false))
 
+    suspend fun editingPaused(pid: String) = dao.get(owner(pid),"#protected")?.deleted == false
+
+    suspend fun protect(book: ProjectLines, enabled: Boolean) = db.withTransaction {
+        val pid = book.projectId
+        if (current(pid) != book) throw TrialConflict()
+        if (enabled) dao.upsert(ItemEntity(owner(pid),"#protected","timeProtection",payload="1",dirty=false))
+        else dao.removeLocal(owner(pid),"#protected")
+        book
+    }
+
     suspend fun enroll(shown: ProjectLines) = db.withTransaction {
         val pid = shown.projectId
+        if (editingPaused(shown.projectId)) throw TrialConflict()
         val packet = packet(shown)
         val head = dao.get(uid, TimeTrack.key(pid))
-        val next = if (head == null) shown else {
+        val next = if (head == null || storage(pid) == LineStorage.Restored) shown else {
             if (storage(pid) != LineStorage.Separate) throw TrialConflict()
-            shown.mergeFrom(TimeTrack.read(head.id, head.payload))
+            shown.mergeFrom(dao.readBook(uid,head.id, head.payload))
         }
         // An imported project may still have never-sent main records. Include its source on opt-in.
         for (source in packet.source) {
             val row = requireNotNull(dao.get(uid, source.id))
             if (!row.dirty && row.rev == 0) dao.upsert(row.copy(dirty = true, clientUpdatedAt = nowMs()))
         }
-        saveHead(next)
+        saveHead(next, enroll = true)
         val blocks = LineBlocks(dao, owner(pid))
         for (id in shown.lines.map { it.id } + "#index") blocks.remove(id)
         cursor(next)
         current(pid).also { check(it == next) }
     }
 
+    private fun log(pid: String) = RevisionLog(dao,uid,pid)
+    suspend fun history(book: ProjectLines) = db.withTransaction {
+        if (current(book.projectId) != book) throw TrialConflict()
+        log(book.projectId).entries()
+    }
+    suspend fun version(book: ProjectLines, entry: RevisionEntry) = db.withTransaction {
+        if (current(book.projectId) != book) throw TrialConflict()
+        log(book.projectId).read(entry)
+    }
+    suspend fun repair(book: ProjectLines, entry: RevisionEntry, line: String, name: String) = update(book) {
+        val prior = version(book,entry).at(line)
+        val read = db.readMainline(uid,book.projectId) as? MainlineRead.Ready ?: throw TrialConflict()
+        book.repairBranch(prior,read.axis,name)
+    }
+
     suspend fun undoPreview(shown: ProjectLines): ProjectLines? = db.withTransaction {
         val row = dao.get(owner(shown.projectId), "#undo") ?: return@withTransaction null
         if (row.deleted || row.kind != "timeUndo") return@withTransaction null
+        if (row.payload.startsWith("@")) {
+            val log = log(shown.projectId)
+            val entry = log.entries().singleOrNull { "@" + it.id == row.payload } ?: return@withTransaction null
+            return@withTransaction if (entry.expected == TimeTrack.stamp(shown)) log.read(entry) else null
+        }
         val edit = trialJson.decodeFromString<LineUndo>(row.payload)
         if (edit.expected != TimeTrack.stamp(shown)) return@withTransaction null
         edit.before.unpack(TimeTrack.key(shown.projectId)).at(edit.selected)
@@ -131,7 +171,8 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
     suspend fun undo(shown: ProjectLines, preview: ProjectLines) = db.withTransaction {
         val pid = shown.projectId
         if (current(pid) != shown || undoPreview(shown) != preview) throw TrialConflict()
-        val restored = preview.recordEdit(shown)
+        val removed = shown.lines.map { it.id }.toSet() - preview.lines.map { it.id }.toSet()
+        val restored = preview.copy(studio = preview.studio.copy(retired = preview.studio.retired + shown.studio.retired + removed)).recordEdit(shown)
         db.timePacket(uid, restored)
         val result = publish(pid, shown, restored, remember = false)
         dao.removeLocal(owner(pid), "#undo")
@@ -139,16 +180,15 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
     }
 
     private suspend fun publish(pid: String, old: ProjectLines, next: ProjectLines, remember: Boolean = true): ProjectLines {
+        if (editingPaused(pid) && old.copy(selected=next.selected) != next) throw TrialConflict()
         next.checked(pid)
         val scope = owner(pid)
         val enrolled = dao.get(scope, "#index") == null && dao.get(uid, TimeTrack.key(pid)) != null
         if (old == next && (enrolled || dao.get(scope, "#index") != null)) return old
         val edited = old.copy(selected = next.selected) != next
         if (edited && remember) {
-            val record = try { LineUndo(TimeTrack.pack(old), old.selected, TimeTrack.stamp(next)) }
-                catch (_: TrialFull) { null }
-            if (record == null) dao.removeLocal(scope, "#undo")
-            else dao.upsert(ItemEntity(scope, "#undo", "timeUndo", payload = trialJson.encodeToString(record), dirty = false))
+            val record = log(pid).append(old,next)
+            dao.upsert(ItemEntity(scope,"#undo","timeUndo",payload="@" + record.id,dirty=false))
         }
         if (enrolled) {
             if (edited) saveHead(next)
@@ -167,7 +207,7 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
     }
 
     private suspend fun update(shown: ProjectLines, edit: suspend () -> ProjectLines) = db.withTransaction {
-        if (current(shown.projectId) != shown) throw TrialConflict()
+        if (current(shown.projectId) != shown || storage(shown.projectId) == LineStorage.Conflict) throw TrialConflict()
         publish(shown.projectId, shown, edit().recordEdit(shown))
     }
 
@@ -175,8 +215,7 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
         val (book, axis, draft) = preview
         val fresh = facts(book, axis)
         if (fresh != preview.source || book.previewRound(axis, fresh, draft) != preview) throw TrialConflict()
-        val (start, trigger, before, memories, loop, rule) = draft
-        applyChange(book, axis, book.rewind(axis, start, trigger, before, memories, loop, rule))
+        applyChange(book, axis, book.beginReviewedRound(axis, draft))
     }
 
     suspend fun saveExchange(expected: TimePacket, axis: Timeline, scene: DirectScene, input: String,
@@ -193,6 +232,7 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
             next.studio.acts.drop(shown.studio.acts.size).mapNotNull { it.at }) {
             if (!ref.current(shown, axis)) throw TrialConflict()
         }
+        shown.checkPins(axis, next.studio.nodes.drop(shown.studio.end))
         val known = shown.lines.mapTo(hashSetOf()) { it.id }
         val lines = next.lines.map { child ->
             val base = child.base
@@ -203,12 +243,21 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
                     live.worlds.map { it.copy(founded = null, ended = null) }, emptyList(), emptyList(), emptyList())
             } else {
                 val parent = next.byHistory(base.cut.history)
-                val origin = if (parent == next.main) liveFacts(read.axis) else parent.base?.facts
+                val origin = if (parent == next.main) liveFacts(read.axis) else parent.localFacts()
                 origin?.through(parent.axis(axis), base.cut)
             }
             child.copy(base = base.copy(facts = facts))
         }
-        next.copy(lines = lines).checked(shown.projectId)
+        val result = next.copy(lines = lines).checked(shown.projectId)
+        val priorLinks = shown.studio.links.associateBy { it.id }
+        val changedLinks = result.studio.links.filter { priorLinks[it.id] != it }
+        if (changedLinks.isNotEmpty()) {
+            val people = liveFacts(read.axis).people
+            for (link in changedLinks) result.checkMeeting(axis,people,link)
+        }
+        val added = result.studio.acts.drop(shown.studio.acts.size)
+        if (added.isNotEmpty()) result.checkBodies(axis, liveFacts(read.axis).people, added)
+        result
     }
 
     suspend fun select(shown: ProjectLines, id: String) = db.withTransaction {
@@ -243,6 +292,11 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
         shown.reviewParent(read, if (shown.active.base?.cut?.history == shown.main.history) liveFacts(read.axis) else null)
     }
 
+    suspend fun chooseParent(book: ProjectLines, axis: Timeline, shown: ParentReview, take: Set<ParentField>) = update(book) {
+        if (review(book,axis) != shown) throw TrialConflict()
+        book.decideParent(shown,take).also { db.timePacket(uid,it) }
+    }
+
     suspend fun refresh(shown: ProjectLines, axis: Timeline, expected: ParentReview) = update(shown) {
         val fresh = review(shown, axis)
         if (fresh != expected || !fresh.safe) throw TrialConflict()
@@ -264,7 +318,7 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
 
     suspend fun knowledge(shown: ProjectLines): Map<String, List<String>> = db.withTransaction {
         if (current(shown.projectId) != shown) throw TrialConflict()
-        if (shown.active != shown.main) return@withTransaction shown.active.base?.facts?.notes.orEmpty()
+        if (shown.active != shown.main) return@withTransaction shown.active.localFacts()?.notes.orEmpty()
             .mapNotNull { note -> note.fact.eventId?.let { it to note.ocId } }.groupBy({ it.first }, { it.second })
         dao.archiveCandidates(uid, shown.projectId, listOf(Kind.Knowledge.wire)).mapNotNull {
             val note = trialJson.decodeFromString<KnowledgeNote>(it.payload)
@@ -273,9 +327,26 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
     }
 
     suspend fun packet(shown: ProjectLines) = db.withTransaction {
+        if (storage(shown.projectId) == LineStorage.Conflict) throw TrialConflict()
+        exportPacket(shown)
+    }
+
+    suspend fun exportPacket(shown: ProjectLines) = db.withTransaction {
         if (current(shown.projectId) != shown) throw TrialConflict()
         db.timePacket(uid, shown)
     }
+    suspend fun saveSingle(expected: TimePacket, name: String) = db.withTransaction {
+        if (exportPacket(expected.book) != expected) throw TrialConflict()
+        val packet = expected.singleHistory(name)
+        val pid = packet.book.projectId
+        if (dao.hasRows(owner(pid)) || dao.get(uid,TimeTrack.key(pid)) != null ||
+            packet.source.any { dao.get(uid,it.id) != null || db.conflicts().hasOpen(it.id) }) throw TrialConflict()
+        val ts = nowMs()
+        dao.upsertAll(packet.source.map { it.entity().copy(ownerUid=uid,rev=0,dirty=true,clientUpdatedAt=ts,updatedAt=ts) })
+        check(db.timePacket(uid,current(pid)) == packet)
+        pid
+    }
+
     suspend fun install(incoming: TimePacket, expected: TimePacket?) = db.withTransaction {
         val pid = incoming.book.projectId
         incoming.validate()

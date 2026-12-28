@@ -115,7 +115,7 @@ class TimelineAlphaRoomTest {
             val big = store.applyChange(next, axis, next.copy(studio = next.studio.copy(causes = added)))
             val scope = "$uid/project-lines/$pid"
             val dao = db.items()
-            val chunks = dao.exportIds(scope).filter { it.startsWith("#part:") }
+            val chunks = dao.exportIds(scope).filter { it.startsWith("#part:") && !it.startsWith("#part:#snapshot:") }
             assertTrue(chunks.any { it.startsWith("#part:#index:") })
             assertTrue(chunks.any { it.startsWith("#part:${big.active.id}:") })
             assertEquals(big, TimeArchive.decode(TimeArchive.encode(store.packet(big))).book)
@@ -136,7 +136,8 @@ class TimelineAlphaRoomTest {
             assertEquals(big.at(big.main.id), store.load(pid))
             val synced = store.enroll(main)
             assertEquals(main, synced)
-            assertTrue(dao.exportIds(scope).none { it.startsWith("#part:") })
+            assertTrue(dao.exportIds(scope).filter { it.startsWith("#part:") }.all { it.startsWith("#part:#snapshot:") })
+            assertEquals(next,store.undoPreview(synced))
             assertEquals(synced, store.load(pid))
         } finally { db.close() }
     }

@@ -61,7 +61,9 @@ internal data class TimePacket(val source: List<SourceRow>, val book: ProjectLin
             require(trialJson.encodeToString(line).toByteArray().size <= TimeArchive.limit)
             val axis = line.raw(original.axis)
             require(axis.eras.isNotEmpty() && axis.events.all { it.stamp.reignRange(axis.eras) != null })
-            require(line.clips.all { piece -> piece.events.all { it in axis.events } })
+            // A peer may have changed the mainline since clipping. Retain the exact old
+            // events as recoverable material, without hiding a newer occurrence by ID.
+            if (line != book.main) require(line.clips.all { piece -> piece.events.all { it in axis.events } })
         }
         return this
     }
@@ -79,6 +81,8 @@ internal fun ProjectLines.mergeFrom(remote: ProjectLines): ProjectLines {
         b.size < a.size && a.take(b.size) == b -> local
         else -> throw TrialConflict()
     }
+    // A missing line can mean an explicit undo. Never treat that as an independent addition.
+    if (lines.any { it.id in remote.studio.retired } || remote.lines.any { it.id in studio.retired }) throw TrialConflict()
     val combined = lines.associateByTo(linkedMapOf()) { it.id }
     for (other in remote.lines) {
         val own = combined[other.id]
@@ -132,7 +136,7 @@ internal class TimeExchange(private val dav: DavFiles) {
     }
     private suspend fun fetch(path: String): Pair<TimePacket, String>? {
         val (bytes, tag) = dav.getVersioned(path) ?: return null
-        require(tag != null && tag.matches(Regex("\"[^\"\\r\\n]+\"")))
+        require(tag != null && tag.matches(Regex("\"[!#-~\\x80-\\xFF]+\"")))
         return TimeArchive.decode(bytes) to tag
     }
     suspend fun prepare(local: TimePacket): Plan {
@@ -149,8 +153,10 @@ internal class TimeExchange(private val dav: DavFiles) {
         val uploads get() = output != remote?.first
         suspend fun commit(expected: TimePacket): TimePacket {
             if (expected != local) throw TrialConflict()
+            if (fetch(path) != remote) throw com.whitemoon319.ocvault.data.webdav.DavException(412,"Remote version changed")
             if (uploads) dav.put(path, TimeArchive.encode(output), ifMatch = remote?.second, createOnly = remote == null)
-            if (fetch(path)?.first != output) throw TrialConflict()
+            val saved = fetch(path) ?: throw TrialConflict()
+            if (saved.first != output || uploads && remote != null && saved.second == remote.second) throw TrialConflict()
             return next
         }
     }

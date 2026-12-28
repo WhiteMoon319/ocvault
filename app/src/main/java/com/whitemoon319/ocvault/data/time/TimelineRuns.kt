@@ -3,14 +3,24 @@ package com.whitemoon319.ocvault.data.time
 import com.whitemoon319.ocvault.data.model.*
 import kotlinx.serialization.Serializable
 
+@Serializable internal data class CarriedField(val person: String, val key: String, val value: String, val event: String)
+
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
 internal data class RoundStart(
     val parent: String, val number: Int, val trigger: TimelineEvent,
     val memories: Map<String, String>, val looping: Boolean, val exitRule: String, val exited: Boolean = false,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val kept: List<CarriedField> = emptyList(),
 )
 
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
-internal data class CutPiece(val id: String, val events: List<TimelineEvent>, val references: List<String>)
+internal data class CutPiece(val id: String, val events: List<TimelineEvent>, val references: List<String>,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val placed: List<TimelineEvent> = emptyList(),
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val followed: Set<String> = emptySet())
 
 internal fun Timeline.excluding(ids: Set<String>): Timeline {
     if (ids.isEmpty()) return this
@@ -82,18 +92,28 @@ internal fun ProjectLines.restorePiece(mainAxis: Timeline, clip: CutPiece): Proj
     val base = if (target == null) this else {
         val prior = line(target)
         val remove = clip.events.map { it.id }.toSet()
-        val remaining = prior.copy(added = prior.added - clip.events.toSet())
+        val installed = clip.placed.ifEmpty { clip.events }
+        require(prior.added.containsAll(installed))
+        val remaining = prior.copy(added = prior.added - installed.toSet())
         require(remaining.added.none { e -> e.causeIds.any { it in remove } || e.duration?.endEventId in remove ||
             e.orderBounds?.afterId in remove || e.orderBounds?.beforeId in remove })
         require(studio.acts.none { it.at?.line == target && it.at.event.id in remove })
+        fun back(id: String, point: Focus): Focus {
+            if (point.line != target || point.event !in installed) return point
+            require(id in clip.followed)
+            return Focus(selected, clip.events.single { it.id == point.event.id })
+        }
         copy(lines = lines.map { if (it.id == target) remaining else it },
-            studio = studio.copy(transfers = studio.transfers - key))
+            studio = studio.copy(transfers = studio.transfers - key,
+                scenes = studio.scenes.map { it.copy(at = back(it.id,it.at)) },
+                links = studio.links.map { it.copy(from = back(it.id,it.from),to = back(it.id,it.to)) }))
     }
     return base.edit(active.copy(clips = active.clips - clip))
 }
 
 /** Copy only self-contained dependencies. The source clip and its original references stay available. */
-internal fun ProjectLines.attach(clip: CutPiece, targetId: String, move: Boolean): ProjectLines {
+internal fun ProjectLines.attach(clip: CutPiece, targetId: String, move: Boolean,
+    dates: Map<String, Stamp> = emptyMap(), follow: Boolean = false): ProjectLines {
     require(clip in active.clips && targetId != selected && targetId != main.id)
     var target = line(targetId)
     require("$selected/${clip.id}" !in studio.transfers)
@@ -102,11 +122,16 @@ internal fun ProjectLines.attach(clip: CutPiece, targetId: String, move: Boolean
     val prior = target.axis(requireNotNull(target.base).past)
     val available = prior.events.map { it.id }.toSet()
     val source = selected
+    require(dates.keys.all { it in ids })
+    val cast = target.base.facts?.people?.map { it.id }?.toSet()
     val remap = { id: String -> ids[id] ?: id.takeIf { it in available } ?: throw TrialConflict() }
     // Validate the complete copy after remapping internal links, including forward duration references.
     val additions = clip.events.map { event ->
         val duration = event.duration
-        event.copy(id = ids.getValue(event.id), causeIds = event.causeIds.map(remap),
+        if (cast != null) require(event.actorIds.all { it in cast })
+        val date = dates[event.id] ?: event.stamp
+        require(date.reignRange(prior.eras) != null)
+        event.copy(id = ids.getValue(event.id), stamp = date, causeIds = event.causeIds.map(remap),
             duration = duration?.copy(endEventId = duration.endEventId?.let(remap)),
             orderBounds = event.orderBounds?.let { EventOrder(it.afterId?.let(remap), it.beforeId?.let(remap)) })
     }
@@ -116,9 +141,22 @@ internal fun ProjectLines.attach(clip: CutPiece, targetId: String, move: Boolean
         require(e.stamp.eraId.isBlank() || prior.eras.any { it.id == e.stamp.eraId })
         target.withEvent(e, e)
     }
-    val moved = at(targetId).edit(target)
+    val followIds = if (move && follow) buildSet {
+        fun local(p: Focus) = p.line == selected && p.event in clip.events
+        for (scene in studio.scenes) if (local(scene.at)) add(scene.id)
+        for (link in studio.links) if (local(link.from) || local(link.to)) add(link.id)
+    } else emptySet()
+    val prepared = if (move && (additions != clip.events || followIds.isNotEmpty())) edit(active.copy(clips = active.clips.map {
+        if (it == clip) clip.copy(placed = additions, followed = followIds) else it
+    })) else this
+    val moved = prepared.at(targetId).edit(target)
+    val byOld = clip.events.zip(additions).associate { it.first.id to it.second }
+    fun mapped(point: Focus): Focus = if (move && follow && point.line == source && point.event in clip.events)
+        Focus(targetId,byOld.getValue(point.event.id)) else point
     return if (!move) moved else moved.copy(studio = moved.studio.copy(
-        transfers = moved.studio.transfers + ("$source/${clip.id}" to targetId)))
+        scenes = studio.scenes.map { it.copy(at = mapped(it.at)) },
+        links = studio.links.map { it.copy(from = mapped(it.from), to = mapped(it.to)) },
+        transfers = moved.studio.transfers + ("$source/${clip.id}" to targetId))).checked(projectId)
 }
 
 /** Changes on different tracks can be exchanged independently. An edit has a unique ancestry. */
@@ -134,7 +172,22 @@ internal fun ProjectLines.recordEdit(prior: ProjectLines): ProjectLines {
 
 /** A preview is ephemeral. A new run never changes earlier bodies, scenes or clock readings. */
 internal data class RoundDraft(val start: TimelineEvent, val trigger: TimelineEvent, val before: Boolean,
-    val memories: Map<String, String>, val looping: Boolean, val rule: String)
+    val memories: Map<String, String>, val looping: Boolean, val rule: String,
+    val decisions: Map<BodyRef, CrossingChoice> = emptyMap(), val kept: List<CarriedField> = emptyList())
+
+/** Only explicitly authored, public identity changes between the boundary and trigger are offered. */
+internal fun ProjectLine.carryOptions(axis: Timeline, start: TimelineEvent, trigger: TimelineEvent, before: Boolean): List<CarriedField> {
+    val ordered = axis(axis).chronological()
+    val from = ordered.indexOf(start)
+    val to = ordered.indexOf(trigger)
+    if (from < 0 || to < from) return emptyList()
+    val fields = linkedMapOf<Pair<String,String>,CarriedField>()
+    for (e in ordered.subList(if (before) from else from+1,to+1)) for ((id,values) in e.overrides) {
+        for ((key,value) in values) if (key in setOf("role","name","subtitle"))
+            fields[id to key] = CarriedField(id,key,value,e.id)
+    }
+    return fields.values.toList()
+}
 
 internal data class RoundPreview(val book: ProjectLines, val main: Timeline, val draft: RoundDraft,
     val source: HistoryFacts?, val retained: Int, val crossing: Int, val participants: Map<String, String>)
@@ -142,11 +195,12 @@ internal data class RoundPreview(val book: ProjectLines, val main: Timeline, val
 internal fun ProjectLines.previewRound(mainAxis: Timeline, facts: HistoryFacts?, draft: RoundDraft): RoundPreview {
     val (start, trigger, before, memories, loop, rule) = draft
     require(!loop || rule.isNotBlank())
-    val round = rewind(mainAxis, start, trigger, before, memories, loop, rule)
+    require(staleActs(mainAxis).isEmpty())
+    val round = beginReviewedRound(mainAxis, draft)
     val base = requireNotNull(round.active.base)
     val atCut = resolveAt(mainAxis, base.cut, facts)
     val participants = atCut.facts.people.associate { it.id to it.name }
-    require(memories.keys.all { it in participants })
+    require(memories.keys.all { it in participants } && draft.kept.all { it.person in participants })
     val frame = studio.replay(this)
     val crossing = frame.bodies().count { body ->
         val state = frame[body]
@@ -155,4 +209,20 @@ internal fun ProjectLines.previewRound(mainAxis: Timeline, facts: HistoryFacts?,
         local != here || (state.observers + listOfNotNull(state.controller)).any { (it.origin.history == active.history) != here }
     }
     return RoundPreview(this, mainAxis, draft.copy(memories = memories.toMap()), facts, base.past.events.size, crossing, participants)
+}
+
+
+/** Preserve the original events on a separate repair line before releasing a stale mainline cut. */
+internal fun ProjectLines.recoverChanged(axis: Timeline, piece: CutPiece, label: String): ProjectLines {
+    require(active == main && piece in active.clips && accepts(label))
+    require(piece.events.any { it !in axis.events })
+    val archived = piece.events.associateBy { it.id }
+    val repaired = axis.copy(events = axis.events.filterNot { it.id in archived } + piece.events,
+        dayOrders = axis.dayOrders.filterNot { day -> day.groups.flatten().any { it in archived } },
+        dateRevisions = emptyList(), updatedAt = 0)
+    val event = piece.events.last()
+    require(repaired.events.all { it.stamp.reignRange(axis.eras) != null })
+    val restored = restorePiece(repaired, piece)
+    val cut = TimeAnchor(main.history,event.stamp)
+    return restored.branch(ForkBase(cut, repaired, emptyMap()),event.title,label)
 }

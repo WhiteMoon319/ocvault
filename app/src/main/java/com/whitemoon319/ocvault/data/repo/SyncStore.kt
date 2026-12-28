@@ -15,8 +15,7 @@ import com.whitemoon319.ocvault.data.sync.sameInitialView
 import com.whitemoon319.ocvault.data.sync.toSyncOp
 import kotlinx.serialization.json.Json
 import androidx.room.withTransaction
-import com.whitemoon319.ocvault.data.time.TimeTrack
-import com.whitemoon319.ocvault.data.time.combineTracks
+import com.whitemoon319.ocvault.data.time.*
 import kotlinx.serialization.encodeToString
 
 internal class SyncStore(private val db: AppDb, private val uid: String) {
@@ -56,10 +55,10 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
             remote.rev <= local.rev) return@withTransaction false
         val base = baseFor(local) ?: return@withTransaction false
         val wire = remote.payload.toString()
-        val server = TimeTrack.read(local.id, wire)
         val result = runCatching {
-            val both = TimeTrack.read(local.id, local.payload).combineTracks(TimeTrack.read(local.id, base), server)
-            if (both == server) wire else Json.encodeToString(TimeTrack.pack(both))
+            val server = items.readBook(uid, local.id, wire)
+            val both = items.readBook(uid,local.id, local.payload).combineTracks(items.readBook(uid,local.id,base),server)
+            if (both == server) wire else Json.encodeToString(items.stageBook(uid,both,true))
         }.getOrNull() ?: return@withTransaction false
         if (result != wire) items.saveBase(SyncBaseEntity(uid, local.id, remote.rev, wire))
         else items.clearBase(uid, local.id)
@@ -108,6 +107,15 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
             true
         }
 
+    suspend fun partsReady(head: ItemEntity) = db.withTransaction {
+        if (items.get(uid, head.id) != head) return@withTransaction false
+        val record = trialJson.decodeFromString<TimeTrack>(head.payload)
+        if (record.format == 1) return@withTransaction true
+        record.parts(head.id).all { key ->
+            items.get(uid,key)?.let { it.kind == Kind.TimeBlock.wire && !it.deleted && !it.dirty && it.rev > 0 } == true
+        }
+    }
+
     data class PulledPage(val applied: Int, val conflicts: Int)
 
     /** A bad record rolls back this page together with its cursor. ETags are confirmed afterwards. */
@@ -133,9 +141,13 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
          * Room 的写事务是串行的，事务内 get 到的 dirty 和随后的 upsert 之间
          * 插不进第三条写。
          */
-        if (rec.kind == Kind.TimeTrack.wire) TimeTrack.validate(rec.id, rec.payload.toString(), rec.deleted)
+        if (rec.kind == Kind.TimeTrack.wire) items.checkBook(uid,rec.id,rec.payload.toString(),rec.deleted)
+        if (rec.kind == Kind.TimeBlock.wire) {
+            require(!rec.deleted)
+            TrackPart.read(rec.id,rec.payload.toString())
+        }
         val priorKind = items.get(uid, rec.id)?.kind
-        if (priorKind == Kind.TimeTrack.wire || rec.kind == Kind.TimeTrack.wire) require(priorKind == null || priorKind == rec.kind)
+        if (priorKind in setOf(Kind.TimeTrack.wire,Kind.TimeBlock.wire) || rec.kind == Kind.TimeTrack.wire || rec.kind == Kind.TimeBlock.wire) require(priorKind == null || priorKind == rec.kind)
         // 在确认游标或 ETag 前保存新的远端版本，保留用户尚未处理的本地内容。
         conflicts.openFor(rec.id)?.let { open ->
             val updated = open.withRemote(rec)
@@ -150,6 +162,14 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
         if (prev != null && !prev.dirty && !prev.deleted && prev.rev == 0 && rec.rev > 0) {
             require(prev.kind == rec.kind)
             if (adoptIfSameContent(prev, rec)) return@withTransaction true
+            recordConflict(prev, rec)
+            onConflict()
+            return@withTransaction false
+        }
+        // An independent fork has never been sent. Preserve the local project until the
+        // author explicitly accepts the peer deletion or keeps this copy.
+        if (prev != null && !prev.deleted && rec.deleted && rec.kind == Kind.Project.wire &&
+            prev.kind == rec.kind && rec.rev > prev.rev && items.get("$uid/project-lines/${rec.id}", "#index")?.deleted == false) {
             recordConflict(prev, rec)
             onConflict()
             return@withTransaction false

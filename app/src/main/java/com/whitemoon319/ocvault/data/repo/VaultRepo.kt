@@ -2,6 +2,7 @@ package com.whitemoon319.ocvault.data.repo
 
 import androidx.room.withTransaction
 import com.whitemoon319.ocvault.data.time.TimeTrack
+import com.whitemoon319.ocvault.data.time.readBook
 import com.whitemoon319.ocvault.data.time.ProjectLineStore
 import com.whitemoon319.ocvault.data.db.AppDb
 import com.whitemoon319.ocvault.data.time.MainAccess
@@ -1209,7 +1210,7 @@ class VaultRepo(
         // The normal JSON export is a readable snapshot. Keep local-only books explicit, including
         // one that coexists with a remote candidate which the author has not yet accepted.
         for ((i, pid) in locals.withIndex()) {
-            val book = ProjectLineStore(db, uid).load(pid)
+            val book = ProjectLineStore(db, uid).exportLocal(pid)
             if (ids.isNotEmpty() || i > 0) out.write(",")
             out.write("{\"kind\":\"localTimeTrack\",\"id\":${JsonPrimitive(pid)},\"payload\":")
             out.write(com.whitemoon319.ocvault.data.time.trialJson.encodeToString(
@@ -1240,7 +1241,7 @@ class VaultRepo(
      */
     suspend fun restoreItem(id: String, expectedAt: Long? = null): Boolean = db.withTransaction {
         val cur = items.get(uid, id) ?: return@withTransaction false
-        if (cur.kind in setOf(Kind.TimeTrack.wire, Kind.GroupRoom.wire, Kind.GroupLine.wire, Kind.CountryReigns.wire, Kind.RoleplaySession.wire, Kind.RoleplayTurn.wire, Kind.World.wire, Kind.WorldFile.wire, Kind.WorldPart.wire)) return@withTransaction false
+        if (cur.kind in setOf(Kind.TimeBlock.wire, Kind.TimeTrack.wire, Kind.GroupRoom.wire, Kind.GroupLine.wire, Kind.CountryReigns.wire, Kind.RoleplaySession.wire, Kind.RoleplayTurn.wire, Kind.World.wire, Kind.WorldFile.wire, Kind.WorldPart.wire)) return@withTransaction false
         if (expectedAt != null && (cur.updatedAt != expectedAt || !cur.deleted)) return@withTransaction false
         if (cur.kind == Kind.WorldNote.wire) {
             val n = reader.worldNote(cur) ?: return@withTransaction false
@@ -1262,7 +1263,7 @@ class VaultRepo(
             val head = items.get(uid, key)
             if (conflicts.hasOpen(id) || conflicts.hasOpen(key)) return@withTransaction false
             if (head?.deleted == true && head.kind == Kind.TimeTrack.wire && head.clientUpdatedAt == cur.clientUpdatedAt) {
-                if (runCatching { TimeTrack.read(key, head.payload) }.isFailure) return@withTransaction false
+                if (runCatching { items.readBook(uid,key,head.payload) }.isFailure) return@withTransaction false
                 items.upsert(head.copy(deleted = false, dirty = true, clientUpdatedAt = ts, updatedAt = ts))
             }
             val scope = "$uid/project-lines/$id"

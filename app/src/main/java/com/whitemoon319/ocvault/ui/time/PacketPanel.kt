@@ -5,7 +5,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
@@ -34,6 +33,8 @@ private data class Proposal(val packet: TimePacket, val expected: TimePacket?, v
     val files = host.contentResolver
     val scope = rememberCoroutineScope()
     val controller = vm.projectLines
+    val lineState by controller.state.collectAsStateWithLifecycle()
+    val paused = book != null && lineState.editingPaused
     var busy by remember { mutableStateOf(false) }
     var proposal by remember(book) { mutableStateOf<Proposal?>(null) }
     var status by remember { mutableIntStateOf(0) }
@@ -76,7 +77,7 @@ private data class Proposal(val packet: TimePacket, val expected: TimePacket?, v
     val write = rememberLauncherForActivityResult(CreateDocument("application/json")) { uri ->
         if (uri != null && book != null) work(R.string.mt_file_error) {
             withContext(Dispatchers.IO) {
-                val current = controller.packet(book)
+                val current = controller.exportPacket(book)
                 val bytes = TimeArchive.encode(current)
                 requireNotNull(files.openOutputStream(uri, "wt")).use { it.write(bytes) }
                 check(requireNotNull(files.openInputStream(uri)).use(TimeArchive::read) == current)
@@ -106,7 +107,7 @@ private data class Proposal(val packet: TimePacket, val expected: TimePacket?, v
             local == null -> R.string.mt_new
             else -> R.string.mt_merge
         }
-        Apply(label, "confirm-copy", !busy) {
+        Apply(label, "confirm-copy", !busy && !paused) {
             if (local == null) work(R.string.mt_file_error) {
                 withContext(Dispatchers.IO) { controller.importNew(packet) }
                 dismiss()
@@ -115,6 +116,7 @@ private data class Proposal(val packet: TimePacket, val expected: TimePacket?, v
                 if (plan != null) Toast.makeText(host, R.string.trial_synced, Toast.LENGTH_LONG).show()
                 dismiss()
             }) { store ->
+                if (store.editingPaused(local.book.projectId)) throw TrialConflict()
                 val next = plan?.commit(store.packet(local.book)) ?: packet
                 store.install(next, local)
             }
@@ -126,6 +128,30 @@ private data class Proposal(val packet: TimePacket, val expected: TimePacket?, v
     if (book != null) Apply(R.string.trial_export, "time-export", !busy) {
         write.launch("chisu-lines-${book.projectId}.json")
     }
+    if (book != null) {
+        var preview by remember(book) { mutableStateOf<TimePacket?>(null) }
+        var name by remember(book) { mutableStateOf("") }
+        TextButton(tr(R.string.mt_single), { work(R.string.mt_file_error) { preview = controller.exportPacket(book) } },enabled=!busy)
+        preview?.let { expected ->
+            Section(book.active.label())
+            Small(tr(R.string.mt_single_scope))
+            Small(tr(R.string.mt_single_losses,book.lines.size-1,book.studio.acts.size,book.studio.links.size,
+                book.lines.sumOf { it.clips.size },book.studio.scenes.size))
+            Input(name,tr(R.string.mt_single_name),"single-name") { name=it }
+            Actions {
+                TextButton(tr(R.string.label_cancel),{ preview=null })
+                Apply(R.string.mt_single_save,"single-save",!busy && name.trim().validBranchName()) {
+                    val title = name.trim()
+                    work(R.string.mt_file_error) {
+                        controller.saveSingle(expected,title)
+                        preview=null
+                        status=R.string.mt_single_done
+                    }
+                }
+            }
+        }
+    }
+    if (paused) return
     Apply(R.string.trial_import, "time-import", !busy) {
         read.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
     }
@@ -137,8 +163,8 @@ private data class Proposal(val packet: TimePacket, val expected: TimePacket?, v
     var pass by remember { mutableStateOf("") }
     Input(address, tr(R.string.trial_url), "time-url") { address = it }
     Input(user, tr(R.string.trial_user), "time-user") { user = it }
-    OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
-        label = { Text(tr(R.string.trial_pass)) }, visualTransformation = PasswordVisualTransformation(),
+    TextField(pass, { pass = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
+        label = tr(R.string.trial_pass), visualTransformation = PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
     Apply(R.string.trial_check, "time-check", !busy && address.isNotBlank()) {
         val url = address
@@ -167,16 +193,18 @@ private data class Proposal(val packet: TimePacket, val expected: TimePacket?, v
     var writing by remember { mutableStateOf(false) }
     var status by remember { mutableIntStateOf(0) }
     val heading = book.active.label()
+    var route by remember(chapter) { mutableStateOf<String?>(null) }
+    var through by remember(chapter) { mutableStateOf<String?>(null) }
     suspend fun text(): String {
         val packet = controller.packet(book)
         check(packet.book == book && vm.timeline.value == main && vm.currentProjectId.value == book.projectId)
-        if (chapter != null) return packet.readerOutline(main, chapter)
+        if (chapter != null) return packet.readerOutline(main, chapter, through, route)
         val history = readMainline(Treaty.owner, book.projectId, packet.source.map { it.entity() }, emptySet())
         check(history is MainlineRead.Ready && history.matches(main))
         return book.readingCopy(main, heading, ending)
     }
-    var preview by remember(ending, heading) { mutableStateOf<String?>(null) }
-    LaunchedEffect(ending, heading) {
+    var preview by remember(ending, heading, through, route) { mutableStateOf<String?>(null) }
+    LaunchedEffect(ending, heading, through, route) {
         status = 0
         try {
             preview = withContext(Dispatchers.Default) { text() }
@@ -204,18 +232,28 @@ private data class Proposal(val packet: TimePacket, val expected: TimePacket?, v
     }
     LineDialog(title, { if (!writing) open = false }) {
         Small(tr(if (chapter == null) R.string.mt_read_hint else R.string.mt_outline_hint))
+        if (chapter != null && !writing) {
+            val chapters by vm.articles.collectAsStateWithLifecycle()
+            val work = chapters.find { it.id == chapter }?.workId
+            Actions {
+                Pick(tr(R.string.mt_all_lines), route == null) { route = null }
+                for (line in book.lines) Pick(line.label(),line.id == route) { route = line.id }
+            }
+            Small(tr(R.string.mt_until_chapter))
+            Actions { for (row in chapters.filter { it.workId == work }) Pick(row.title,row.id == through) { through = row.id.takeUnless { it == through } } }
+        }
         if (chapter == null && book.active.ending != null) Pick(tr(R.string.mt_read_end), ending) { if (!writing) ending = !ending }
         if (status != 0) Small(tr(status))
         if (content != null) {
             var page by remember(content) { mutableIntStateOf(0) }
-            val chunks = remember(content) { content.chunked(1800) }
+            val chunks = remember(content) { content.chunked(1800).ifEmpty { listOf("") } }
             Text(chunks[page])
             if (chunks.size > 1) Actions {
                 TextButton("‹", { page-- }, enabled = page > 0)
                 Small("${page + 1} / ${chunks.size}")
                 TextButton("›", { page++ }, enabled = page < chunks.lastIndex)
             }
-            Apply(R.string.mt_read_save, "reading-save", !writing && !locked) {
+            Apply(R.string.mt_read_save, "reading-save", !writing && !locked && content.isNotBlank()) {
                 try { save.launch(if (chapter == null) "chisu-${book.selected}.txt" else "chisu-outline.txt") }
                 catch (_: RuntimeException) { status = R.string.copy_no_picker }
             }
