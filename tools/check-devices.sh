@@ -15,7 +15,13 @@ boot() {
   local serial=$1 name=$2
   emulator -avd "$name" -port "${serial#emulator-}" -no-window -no-audio -no-boot-anim -no-snapshot \
     -gpu swiftshader_indirect -memory 2048 -cores 2 -prop persist.sys.locale=zh-CN >"device-results/$name.log" 2>&1 &
-  timeout 180 adb -s "$serial" wait-for-device
+  local process=$!
+  for _ in {1..90}; do
+    if ! kill -0 "$process" 2>/dev/null; then tail -40 "device-results/$name.log"; return 1; fi
+    if adb -s "$serial" get-state 2>/dev/null | grep -q '^device'; then break; fi
+    sleep 2
+  done
+  timeout 20 adb -s "$serial" wait-for-device
   ready "$serial"
   if [[ $(adb -s "$serial" shell getprop persist.sys.locale | tr -d '\r') != zh-CN ]]; then
     adb -s "$serial" root

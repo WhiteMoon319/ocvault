@@ -29,9 +29,16 @@ jobs:
           sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0' || sdkmanager 'platforms;android-37' 'build-tools;36.0.0'
           image='system-images;android-35;google_apis;x86_64'
           sdkmanager 'emulator' 'platform-tools' "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$ANDROID_AVD_HOME"
           for name in west east; do
-            echo no | avdmanager create avd -n "$name" -k "$image" --device pixel_4
+            dir="$ANDROID_AVD_HOME/$name.avd"
+            echo no | avdmanager create avd -n "$name" -k "$image" --device pixel_4 --path "$dir"
+            test -s "$dir/config.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$dir" > "$ANDROID_AVD_HOME/$name.ini"
           done
+          "$ANDROID_HOME/emulator/emulator" -list-avds
       - name: Build with multi-timeline enabled
         run: bash gradlew :app:assembleDebug :app:assembleDebugAndroidTest -PversionName=3.0.0-alpha.2 --stacktrace
       - name: Run instrumentation and relay two rival edits
