@@ -37,15 +37,19 @@ internal sealed interface ArchiveRead {
     data class Ready(val archive: CharacterArchive) : ArchiveRead
 }
 
+/** Read the timeline (including its tombstone), dependent items and conflicts at one revision. */
+internal suspend fun AppDb.characterRows(uid: String, projectId: String, ocId: String? = null) = withTransaction {
+    val timelineId = "timeline-$projectId"
+    val items = items()
+    val rows = listOfNotNull(items.get(uid, projectId), items.get(uid, timelineId)) +
+        items.archiveCandidates(uid, projectId, archiveKinds)
+    val ids = rows.mapTo(mutableSetOf(projectId, timelineId)) { it.id }
+    if (ocId != null) ids.add(ocId)
+    rows to conflicts().openIds().intersect(ids)
+}
+
 internal class CharacterSource(private val db: AppDb, private val uid: String) {
-    private suspend fun rows(projectId: String, ocId: String) = db.withTransaction {
-        val timelineId = "timeline-$projectId"
-        val items = db.items()
-        val rows = listOfNotNull(items.get(uid, projectId), items.get(uid, timelineId)) +
-            items.archiveCandidates(uid, projectId, archiveKinds)
-        val ids = rows.mapTo(mutableSetOf(projectId, timelineId, ocId)) { it.id }
-        rows to db.conflicts().openIds().intersect(ids)
-    }
+    private suspend fun rows(projectId: String, ocId: String) = db.characterRows(uid, projectId, ocId)
 
     suspend fun current(projectId: String, ocId: String): ArchiveRead {
         val (rows, conflicts) = rows(projectId, ocId)
