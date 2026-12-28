@@ -118,6 +118,10 @@ data class Project(
     val works: List<StoryWork> = emptyList(),
     val createdAt: Long = nowMs(),
     val updatedAt: Long = nowMs(),
+    /** Optional, size-limited JPEG using the same encoding as GalleryStore. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val coverImage: String = "",
 ) {
     internal fun renamed(expectedName: String, input: String): Project? {
         val next = input.trim()
