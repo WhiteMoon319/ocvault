@@ -25,7 +25,7 @@ internal data class LineScene(val id: String, val article: String, val at: Focus
     val viewpoint: String?, val revealed: Boolean, val original: ChapterScene? = null)
 
 @Serializable
-internal data class Studio(val nodes: List<Node> = emptyList(),
+internal data class Studio(val nodes: List<Node> = emptyList(), val acts: List<TimeAct> = emptyList(),
     val links: List<Encounter> = emptyList(), val scenes: List<LineScene> = emptyList(),
     val transfers: Map<String, String> = emptyMap(),
     val revisions: List<String> = emptyList()) {
@@ -51,6 +51,13 @@ internal data class Studio(val nodes: List<Node> = emptyList(),
             require(!it.projection || it.left.isEmpty() && it.right.isEmpty())
         }
         scenes.forEach { checkRef(it.at); require(ids.add(it.id) && it.article.isNotBlank() && it.title.validStoryText()) }
+        acts.forEach { action ->
+            require(ids.add(action.id))
+            action.at?.let(::checkRef)
+            book.byHistory(action.body.history)
+            action.other?.let { book.byHistory(it.history) }
+        }
+        if (acts.isNotEmpty()) replay(book)
         for ((key, target) in transfers) {
             val source = book.line(key.substringBefore('/'))
             val piece = source.clips.single { it.id == key.substringAfter('/') }
