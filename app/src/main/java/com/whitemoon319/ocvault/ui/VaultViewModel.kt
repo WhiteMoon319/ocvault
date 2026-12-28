@@ -469,11 +469,18 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private var projectRequest = 0L
+    private val reading = app.getSharedPreferences("oc_reading", android.content.Context.MODE_PRIVATE)
+    internal val personalBookId get() = reading.getString("last:${repo.uid}", null)
+
     fun openInProject(id: String, onReady: () -> Unit) = scope.launch {
         val request = ++projectRequest
         if (id.isNotBlank() && id != _currentProjectId.value) {
             val loaded = timelineEditor.load(id)
             if (request != projectRequest) return@launch
+            val last = if (id.startsWith("folio-demo-")) _currentProjectId.value else id
+            if (last.isNotBlank() && !last.startsWith("folio-demo-")) {
+                reading.edit().putString("last:${repo.uid}", last).apply()
+            }
             _timeline.value = loaded
             _currentProjectId.value = id
             ai.clearAi()
@@ -484,8 +491,23 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setCurrentProject(id: String) = openInProject(id) {}
 
-    fun createProject(name: String, onCreated: (String) -> Unit = {}) {
-        val p = Project(name = name.trim().ifBlank { "未命名企划" })
+    internal fun addExample(index: Int, result: (Boolean) -> Unit, open: () -> Unit) = scope.launch {
+        val example = try {
+            com.whitemoon319.ocvault.ui.project.copyExample(getApplication<OcApp>(), index)
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (failure: Exception) {
+            android.util.Log.e("Library", "Cannot copy example", failure)
+            result(false)
+            return@launch
+        }
+        rehearsal(example.id).spoken.add(example.speaker to example.reply)
+        result(true)
+        openInProject(example.id, open)
+    }
+
+    fun createProject(name: String, color: Long = 0xFF3F6B58, coverImage: String = "", onCreated: (String) -> Unit = {}) {
+        val p = Project(name = name.trim().ifBlank { "未命名企划" }, colorArgb = color, coverImage = coverImage)
         scope.launch {
             repo.saveProject(p)
             openInProject(p.id) { onCreated(p.id) }
@@ -520,6 +542,13 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     private fun saveGuarded(id: String, block: suspend () -> Unit) = scope.launch {
         if (id in deletedIds) return@launch
         block()
+    }
+
+    internal fun bindProject(previous: Project, color: Long, image: String, done: (Boolean) -> Unit) = scope.launch {
+        done(previous.id !in deletedIds && repo.editDirectory(previous.id) { latest ->
+            if (previous.coverImage != latest.coverImage || previous.colorArgb != latest.colorArgb) null
+            else latest.copy(colorArgb = color, coverImage = image)
+        })
     }
 
     fun renameProject(id: String, expectedName: String, name: String, onResult: (Boolean) -> Unit) = scope.launch {
