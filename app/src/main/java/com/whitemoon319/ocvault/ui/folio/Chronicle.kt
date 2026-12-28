@@ -71,9 +71,11 @@ import com.whitemoon319.ocvault.ui.timeline.stampText
                         Row(Modifier.horizontalScroll(scroll)) { Box(Modifier.width(118.dp * labels.size)) { Tabs(labels, index, select) } }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        val activeLine = book.active
+                        val round = activeLine.round
                         val note = when {
-                            book.active.base != null && !book.active.independent && book.active.round == null -> tr(R.string.folio_active, fixed.size)
-                            book.active.round != null -> tr(R.string.mt_round, book.active.round.number) + " · " + tr(R.string.folio_amount_events, events.size)
+                            activeLine.base != null && !activeLine.independent && round == null -> tr(R.string.folio_active, fixed.size)
+                            round != null -> tr(R.string.mt_round, round.number) + " · " + tr(R.string.folio_amount_events, events.size)
                             else -> tr(R.string.folio_amount_events, events.size)
                         }
                         Text(note, Modifier.weight(1f), muted, style = face.labelMedium)
