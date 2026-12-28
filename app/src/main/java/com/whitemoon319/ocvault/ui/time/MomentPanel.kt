@@ -22,6 +22,16 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+@Composable internal fun originalScope(vm: VaultViewModel, project: String, person: String? = null): Boolean {
+    if (!BuildConfig.MULTI_TIMELINE) return true
+    val state by vm.projectLines.state.collectAsStateWithLifecycle()
+    val active by vm.currentProjectId.collectAsStateWithLifecycle()
+    val book = state.book ?: return false
+    return active == project && book.projectId == project && state.problem == 0 &&
+        state.storage !in setOf(LineStorage.Conflict, LineStorage.Separate) &&
+        remember(book, person) { book.usesOriginalCast(listOfNotNull(person)) }
+}
+
 internal enum class Shelf(val title: Int) {
     All(R.string.search_title), Cast(R.string.tab_profile), Worlds(R.string.tab_world),
     Bonds(R.string.tab_relation), Notes(R.string.slice_tab_knowledge),
@@ -29,7 +39,7 @@ internal enum class Shelf(val title: Int) {
 }
 
 /** Keep the existing editors on the original records. A clipped main line also needs a filtered view. */
-@Composable internal fun HistoryPage(vm: VaultViewModel, initial: Shelf, back: (() -> Unit)? = null): Boolean {
+@Composable internal fun showHistoryIfActive(vm: VaultViewModel, initial: Shelf, back: (() -> Unit)? = null): Boolean {
     if (!BuildConfig.MULTI_TIMELINE) return false
     val controller = vm.projectLines
     val state by controller.state.collectAsStateWithLifecycle()
@@ -176,7 +186,7 @@ internal enum class Shelf(val title: Int) {
             if (scene.at.line != book.selected || scene.article !in at.chapters || visible[scene.at.event.id] != scene.at.event) continue
             val original = directory[scene.article]
             val current = original != null && (scene.original == null || scene.original in original.scenes)
-            row(Shelf.Chapters, scene.title, if (current) original!!.title else tr(R.string.mt_changed), listOf(scene.at.event))
+            row(Shelf.Chapters, scene.title, if (current) original.title else tr(R.string.mt_changed), listOf(scene.at.event))
         }
     }
     if (show(Shelf.Events)) for (e in at.events.asReversed()) {

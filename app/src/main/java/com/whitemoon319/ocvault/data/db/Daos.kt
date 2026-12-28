@@ -24,7 +24,7 @@ interface ItemDao {
     suspend fun clearBases(uid: String)
 
 
-    @Query("UPDATE oc_item SET rev = 0, serverSeq = 0, dirty = CASE WHEN deleted = 0 THEN 1 ELSE 0 END WHERE ownerUid = :uid")
+    @Query("UPDATE oc_item SET rev = 0, serverSeq = 0, dirty = CASE WHEN deleted = 0 AND (rev > 0 OR dirty = 1) THEN 1 ELSE 0 END WHERE ownerUid = :uid")
     suspend fun rebaseForNewTarget(uid: String)
 
 
@@ -116,6 +116,9 @@ interface ItemDao {
      */
     @Query("SELECT id FROM oc_item WHERE ownerUid = :uid AND deleted = 0 ORDER BY kind, id")
     suspend fun exportIds(uid: String): List<String>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM oc_item WHERE ownerUid = :uid)")
+    suspend fun hasRows(uid: String): Boolean
 
     @Query("SELECT id FROM oc_item WHERE ownerUid = :uid AND kind = :kind AND deleted = 0")
     suspend fun idsByKind(uid: String, kind: String): List<String>

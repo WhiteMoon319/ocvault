@@ -125,7 +125,9 @@ class SyncEngine(
             val p = push(transport)
             pushed = p.pushed
             conflicts = p.conflicts
-            pulled = pull(transport).pulled
+            val received = pull(transport)
+            pulled = received.pulled
+            conflicts += received.conflicts
             return SyncReport(pushed = pushed, pulled = pulled, conflicts = conflicts, deferred = p.deferred)
         /*
          * 取消不算同步失败。
@@ -249,26 +251,25 @@ class SyncEngine(
 
     /* ═════════════════════ ② 拉 ═════════════════════ */
 
-    private data class PullOutcome(val pulled: Int)
+    private data class PullOutcome(val pulled: Int, val conflicts: Int)
 
     private suspend fun pull(transport: SyncTransport): PullOutcome {
         var pulled = 0
+        var conflicts = 0
         var since = repo.syncStore.syncCursor()
         var rounds = 0
 
         while (transport is com.whitemoon319.ocvault.data.webdav.WebDavTransport || rounds++ < MAX_PULL_ROUNDS) {
             val resp = transport.pull(since, PULL_PAGE)
             val next = nextPullCursor(since, resp.serverSeq, resp.changes.size, resp.hasMore)
-            resp.changes.forEach { rec ->
-                if (repo.syncStore.applyRemote(rec)) pulled++
-            }
+            // A fresh DAV scan that stops early must still restart at zero.
+            val defer = resp.hasMore && transport is com.whitemoon319.ocvault.data.webdav.WebDavTransport
+            val page = repo.syncStore.applyPage(resp.changes, next.takeUnless { defer })
             since = next
-            // If a fresh WebDAV scan is interrupted it must retry with since = 0.
-            if (!resp.hasMore || transport !is com.whitemoon319.ocvault.data.webdav.WebDavTransport)
-                repo.syncStore.savePulled(since, nowMs())
-
+            pulled += page.applied
+            conflicts += page.conflicts
             transport.confirmPull()
-            if (!resp.hasMore) return PullOutcome(pulled)
+            if (!resp.hasMore) return PullOutcome(pulled, conflicts)
         }
         throw SyncProgressException("本轮同步已到分页上限，仍有数据待拉取，请再次同步")
     }

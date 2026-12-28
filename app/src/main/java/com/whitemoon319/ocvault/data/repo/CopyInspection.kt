@@ -9,11 +9,13 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
 
 internal data class CopySlice(val person: String, val event: String, val relations: Int, val experiences: Int, val known: Int)
+internal data class CopyProject(val id: String, val title: String)
 internal data class CopyReport(
     val created: Long, val counts: Map<CopyBlock, Int>, val projects: Int, val people: Int,
     val orders: Int, val revisions: Int, val sessions: Int, val attachments: Int,
     val dirty: Int, val conflicts: Int, val since: Long?, val samples: List<CopySlice>,
     val problems: List<String>, val problemCount: Int,
+    val recoverable: List<CopyProject> = emptyList(), val blockHashes: List<String> = emptyList(),
 )
 
 /** Report the archived state, never rebind a frozen opening to today's cast. Only expose short identifiers. */
@@ -28,6 +30,7 @@ internal suspend fun AppDb.inspectCopy(created: Long, counts: Map<CopyBlock, Int
     }
     val samples = mutableListOf<CopySlice>()
     val projects = mutableSetOf<String>()
+    val recoverable = mutableMapOf<String, CopyProject>()
     val characters = mutableMapOf<String, String>()
     val axes = mutableMapOf<String, Timeline>()
     val eventIds = mutableMapOf<String, Set<String>>()
@@ -46,14 +49,18 @@ internal suspend fun AppDb.inspectCopy(created: Long, counts: Map<CopyBlock, Int
     read(Kind.TimeTrack) { id, raw ->
         val book = com.whitemoon319.ocvault.data.time.TimeTrack.read(id, raw)
         require(book.projectId in projects && id !in conflicts)
-        timePacket(uid, book)
+        val packet = timePacket(uid, book)
+        recoverable[book.projectId] = CopyProject(book.projectId, packet.title)
     }
     val prefix = "$uid/project-lines/"
     for (owner in items().localLineOwners(prefix)) {
         val pid = owner.removePrefix(prefix)
         try {
             require(pid in projects)
-            timePacket(uid, com.whitemoon319.ocvault.data.time.ProjectLineStore(this, uid).load(pid))
+            // A detached local index and a remote head are two candidates. Never pick one silently.
+            require(pid !in recoverable)
+            val packet = timePacket(uid, com.whitemoon319.ocvault.data.time.ProjectLineStore(this, uid).load(pid))
+            recoverable[pid] = CopyProject(pid, packet.title)
         } catch (_: Exception) { currentCoroutineContext().ensureActive(); issue(pid) }
     }
     read(Kind.Oc) { id, raw ->
@@ -144,5 +151,5 @@ internal suspend fun AppDb.inspectCopy(created: Long, counts: Map<CopyBlock, Int
     }
     return CopyReport(created, counts + (CopyBlock.Bodies to bodyCount), projects.size, characters.size, axes.values.sumOf { it.dayOrders.size },
         axes.values.sumOf { it.dateRevisions.size }, sessions, attachments, items().dirtyIds(uid).size,
-        conflicts.size, syncState().get(uid)?.since, samples, problems, problemCount)
+        conflicts.size, syncState().get(uid)?.since, samples, problems, problemCount, recoverable.values.sortedBy { it.id })
 }

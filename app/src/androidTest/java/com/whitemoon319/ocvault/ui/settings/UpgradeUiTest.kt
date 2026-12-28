@@ -6,7 +6,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.whitemoon319.ocvault.R
-import com.whitemoon319.ocvault.data.repo.CopyBlock
+import com.whitemoon319.ocvault.data.repo.*
+import com.whitemoon319.ocvault.data.time.*
 import com.whitemoon319.ocvault.data.update.*
 import com.whitemoon319.ocvault.ui.design.LocalMiuixUi
 import com.whitemoon319.ocvault.ui.theme.OcTheme
@@ -33,6 +34,27 @@ class UpgradeUiTest {
         compose.onNodeWithTag("copy-read").performScrollTo().performClick()
         compose.onNodeWithTag("copy-save").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1, reads); assertEquals(1, saves) }
+    }
+
+    @Test fun projectRecoveryRequiresSelectionAndASecondConfirmation() {
+        val pid = Treaty.project
+        val packet = TimePacket(Treaty.source.sortedBy { it.id }, ProjectLines.initial(pid)).validate()
+        val report = CopyReport(1, emptyMap(), 1, 2, 0, 0, 0, 0, 0, 0, null, emptyList(), emptyList(), 0,
+            listOf(CopyProject(pid, packet.title)))
+        val chosen = mutableStateOf<TimePacket?>(null)
+        var saved: TimePacket? = null
+        compose.setContent {
+            OcTheme { CompositionLocalProvider(LocalMiuixUi provides false) {
+                UpgradeDialog(false, null, emptyList(), report, {}, {}, {}) {
+                    RecoveryPanel(report, chosen.value, { chosen.value = if (it == pid) packet else null }) { saved = it }
+                }
+            } }
+        }
+        compose.onNodeWithTag("copy-confirm").assertDoesNotExist()
+        compose.onNodeWithTag("copy-inspect-$pid").performScrollTo().performClick()
+        compose.runOnIdle { assertNull(saved) }
+        compose.onNodeWithTag("copy-confirm").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(packet, saved) }
     }
 
     @Test fun retryAndDownloadCanBeCancelledAndSkipped() {

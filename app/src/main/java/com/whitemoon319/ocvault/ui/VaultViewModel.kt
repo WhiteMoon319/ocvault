@@ -29,7 +29,6 @@ import com.whitemoon319.ocvault.data.model.Stamp
 import com.whitemoon319.ocvault.data.model.StoryWork
 import com.whitemoon319.ocvault.data.model.Timeline
 import com.whitemoon319.ocvault.data.model.TimelineEvent
-import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.data.model.TypePlan
 import com.whitemoon319.ocvault.data.model.Volume
 import com.whitemoon319.ocvault.data.model.WorldEntry
@@ -1170,20 +1169,12 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      * 2. **不自动归卷**（book 留空）。生成完落到「未归类」，作者自己拖进
      *    该去的那一卷 —— 替他猜卷名是越界。
      */
-    fun generateBiography(ocId: String, onCreated: (String) -> Unit = {}) {
+    fun generateBiography(ocId: String, onBlocked: () -> Unit = {}, onCreated: (String) -> Unit = {}) {
+        val pid = _currentProjectId.value
         scope.launch {
-            val oc = repo.getOc(ocId) ?: return@launch
-            val tl = _timeline.value
-            val suffix = "生平纪事"
-            val article = Article(
-                projectId = _currentProjectId.value,
-                title = (oc.name.ifBlank { "未命名" }) + suffix,
-                body = TimelineMath.biographyOf(tl.eras, tl.events, oc),
-                category = "设定",
-                linkedOcIds = listOf(oc.id),
-            )
-            repo.saveArticle(article, countWords = false)
-            onCreated(article.id)
+            val id = repo.saveBiography(pid, ocId)
+            if (_currentProjectId.value != pid) return@launch
+            if (id == null) onBlocked() else onCreated(id)
         }
     }
 

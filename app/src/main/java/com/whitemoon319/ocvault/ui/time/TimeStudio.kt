@@ -24,8 +24,8 @@ import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.timeline.stampText
 
 internal enum class Desk(val title: Int) {
-    Home(R.string.mt_home), Moment(R.string.mt_at), Lanes(R.string.mt_lanes), Clock(R.string.mt_clock), Reset(R.string.mt_reset), Cast(R.string.mt_cast),
-    Link(R.string.mt_link), Cut(R.string.mt_cut), Scene(R.string.mt_scene), Chat(R.string.mt_chat), File(R.string.mt_file)
+    Home(R.string.mt_home), Moment(R.string.mt_at), Lanes(R.string.mt_lanes), Clock(R.string.mt_clock), Overview(R.string.mt_overview), Reset(R.string.mt_reset), Cast(R.string.mt_cast),
+    Link(R.string.mt_link), Cause(R.string.mt_story_cause), Cut(R.string.mt_cut), Scene(R.string.mt_scene), Direct(R.string.mt_direct), Chat(R.string.mt_chat), File(R.string.mt_file)
 }
 
 internal class DeskContext(val vm: VaultViewModel, val book: ProjectLines, val main: Timeline,
@@ -117,8 +117,8 @@ internal class DeskContext(val vm: VaultViewModel, val book: ProjectLines, val m
                     }
                     for ((heading, pages) in listOf(
                         R.string.mt_history to listOf(Desk.Moment, Desk.Lanes, Desk.Clock, Desk.Reset),
-                        R.string.mt_between to listOf(Desk.Cast, Desk.Link, Desk.Cut),
-                        R.string.mt_writing to listOf(Desk.Scene, Desk.Chat, Desk.File))) {
+                        R.string.mt_between to listOf(Desk.Overview, Desk.Cast, Desk.Link, Desk.Cause, Desk.Cut),
+                        R.string.mt_writing to listOf(Desk.Scene, Desk.Direct, Desk.Chat, Desk.File))) {
                         Text(tr(heading), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelLarge,
                             color = scheme.onSurfaceVariant)
                         Column(Modifier.fillMaxWidth().background(scheme.surfaceContainerLow, RoundedCornerShape(12.dp))) {
@@ -130,10 +130,10 @@ internal class DeskContext(val vm: VaultViewModel, val book: ProjectLines, val m
                                         Desk.Clock -> Glyph.Time
                                         Desk.Reset -> Glyph.Branch
                                         Desk.Cast -> Glyph.Profile
-                                        Desk.Link -> Glyph.Rel
+                                        Desk.Overview, Desk.Link, Desk.Cause -> Glyph.Rel
                                         Desk.Cut -> Glyph.Map
                                         Desk.Scene -> Glyph.Write
-                                        Desk.Chat -> Glyph.Ai
+                                        Desk.Chat, Desk.Direct -> Glyph.Ai
                                         else -> Glyph.Leaf
                                     }, 19.dp, scheme.primary)
                                     Text(tr(item.title), Modifier.weight(1f).padding(horizontal = 12.dp),
@@ -149,11 +149,14 @@ internal class DeskContext(val vm: VaultViewModel, val book: ProjectLines, val m
                 Desk.Moment -> MomentPanel(vm, book, main, focus = focus)
                 Desk.Lanes -> LanePanel(context)
                 Desk.Clock -> ClockPanel(context)
+                Desk.Overview -> OverviewPanel(context)
                 Desk.Reset -> ResetPanel(context)
                 Desk.Cast -> CastPanel(context)
                 Desk.Link -> LinkPanel(context)
+                Desk.Cause -> CausePanel(context)
                 Desk.Cut -> CutPanel(context)
                 Desk.Scene -> ScenePanel(context, article)
+                Desk.Direct -> DirectPanel(context)
                 Desk.Chat -> ChatPanel(context)
                 Desk.File -> PacketPanel(vm, book, dismiss)
             }

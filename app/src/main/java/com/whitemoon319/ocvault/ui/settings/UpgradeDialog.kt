@@ -17,6 +17,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.BuildConfig
+import com.whitemoon319.ocvault.data.time.*
 import com.whitemoon319.ocvault.data.repo.*
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.design.*
@@ -39,11 +41,14 @@ internal fun rememberUpgradeDialog(vm: VaultViewModel): () -> Unit {
     var message by remember { mutableStateOf<Int?>(null) }
     var damaged by remember { mutableStateOf(emptyList<CopyBlock>()) }
     var report by remember { mutableStateOf<CopyReport?>(null) }
+    var selected by remember { mutableStateOf<android.net.Uri?>(null) }
+    var recovery by remember { mutableStateOf<TimePacket?>(null) }
     fun perform(export: Boolean, run: suspend () -> CopyReport?) {
         if (busy) return
         busy = true
         show = true
         report = null
+        recovery = null
         damaged = emptyList()
         message = R.string.copy_working
         scope.launch {
@@ -69,6 +74,7 @@ internal fun rememberUpgradeDialog(vm: VaultViewModel): () -> Unit {
         }
     }
     val read = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) selected = uri
         if (uri != null) perform(false) {
             checkNotNull(ctx.contentResolver.openInputStream(uri)).use { rehearseUpgrade(ctx, it) }
         }
@@ -81,13 +87,57 @@ internal fun rememberUpgradeDialog(vm: VaultViewModel): () -> Unit {
             if (error !is android.content.ActivityNotFoundException && error !is SecurityException) throw error
         }
         report = null
+        recovery = null
         damaged = emptyList()
         message = R.string.copy_no_picker
+    }
+    fun close() {
+        show = false
+        selected = null
+        report = null
+        recovery = null
+        damaged = emptyList()
+        message = null
+    }
+    fun recover(work: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        message = R.string.copy_working
+        damaged = emptyList()
+        scope.launch {
+            try {
+                work()
+                message = null
+            } catch (e: CancellationException) { throw e }
+            catch (e: DamagedCopy) { message = R.string.copy_damaged; damaged = e.blocks }
+            catch (_: Exception) {
+                message = if (recovery == null) R.string.copy_read_fail else R.string.mt_recover_failed
+            } finally { busy = false }
+        }
     }
     if (show) UpgradeDialog(busy, message, damaged, report,
         { selectDocument { save.launch("ocvault-upgrade-${LocalDate.now()}.zip") } },
         { selectDocument { read.launch(arrayOf("*/*")) } },
-        { show = false; report = null; damaged = emptyList(); message = null })
+        ::close) {
+        val reviewed = report
+        val uri = selected
+        if (BuildConfig.MULTI_TIMELINE && reviewed != null && uri != null && !busy) {
+            RecoveryPanel(reviewed, recovery, { pid ->
+                if (pid == null) { recovery = null; message = null }
+                else recover {
+                    recovery = withContext(Dispatchers.IO) {
+                        checkNotNull(ctx.contentResolver.openInputStream(uri)).use { recoverProject(ctx, it, reviewed, pid) }
+                    }
+                }
+            }) { packet ->
+                recover {
+                    withContext(Dispatchers.IO) { vm.projectLines.importNew(packet) }
+                    close()
+                    vm.setCurrentProject(packet.book.projectId)
+                }
+            }
+        }
+    }
     return { show = true }
 }
 
@@ -103,7 +153,7 @@ private fun blockTitle(block: CopyBlock) = tr(when (block) {
 
 @Composable
 internal fun UpgradeDialog(busy: Boolean, message: Int?, damaged: List<CopyBlock>, report: CopyReport?,
-    save: () -> Unit, read: () -> Unit, close: () -> Unit) = OpaqueTheme {
+    save: () -> Unit, read: () -> Unit, close: () -> Unit, recovery: @Composable () -> Unit = {}) = OpaqueTheme {
     OcDialog(onDismissRequest = { if (!busy) close() }, title = { Text(tr(R.string.copy_title)) }, text = {
         key(message, report) {
             Column(Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
@@ -116,6 +166,7 @@ internal fun UpgradeDialog(busy: Boolean, message: Int?, damaged: List<CopyBlock
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 for (block in damaged) Text(blockTitle(block), color = MaterialTheme.colorScheme.error)
                 if (report != null) CopyDetails(report)
+                recovery()
                 Text(tr(R.string.copy_boundary), style = MaterialTheme.typography.bodySmall)
                 TextButton(tr(R.string.copy_read), read, Modifier.testTag("copy-read"), enabled = !busy)
                 Text(tr(R.string.copy_scope), style = MaterialTheme.typography.bodySmall)

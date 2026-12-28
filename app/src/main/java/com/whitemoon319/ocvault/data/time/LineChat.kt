@@ -44,7 +44,7 @@ internal data class LineChat(val at: Focus, val node: Int, val room: GroupRoom,
 }
 
 /** A later return cannot silently re-grant permissions to a room from before a swap. */
-private fun ProjectLines.castChanges(line: String, ids: Set<String>): List<String> {
+internal fun ProjectLines.castChanges(line: String, ids: Set<String>): List<String> {
     val history = line(line).history
     fun involved(ref: BodyRef?) = ref?.history == history && ref.id in ids
     return studio.acts.filter { it.move != Move.Wound && it.move != Move.Act &&

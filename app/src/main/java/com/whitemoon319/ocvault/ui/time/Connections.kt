@@ -125,10 +125,16 @@ import com.whitemoon319.ocvault.ui.text.tr
     val items = c.studio.scenes.filter { it.article == selected }
     if (items.isNotEmpty()) {
         Section(tr(R.string.mt_scenes))
+        ReadingPanel(c.vm, b, c.busy, selected)
         var reader by remember { mutableStateOf(false) }
         Pick(tr(R.string.mt_reader), reader) { reader = !reader }
         for ((i, scene) in items.withIndex()) {
             val line = b.line(scene.at.line)
+            val fresh = scene.at.current(b, c.main) && (scene.original == null || scene.original in article.scenes)
+            if (!fresh && reader) {
+                Small(tr(R.string.mt_changed))
+                continue
+            }
             Text("${i + 1} · " + scene.title)
             if (scene.viewpoint != null && (!reader || scene.revealed)) {
                 val names = remember(line, c.main, c.live, scene.at) { line.namesAt(c.main, scene.at.event, c.live) }
@@ -136,7 +142,6 @@ import com.whitemoon319.ocvault.ui.text.tr
             }
             if (!reader) {
                 Small(line.label() + " · " + scene.at.event.caption(line.axis(c.main)))
-                val fresh = scene.at.current(b, c.main) && (scene.original == null || scene.original in article.scenes)
                 if (!fresh) Small(tr(R.string.mt_changed))
                 Actions {
                     if (fresh) TextButton(tr(R.string.mt_jump), { c.vm.projectLines.locate(b, scene.at, c.leave) },
@@ -151,22 +156,30 @@ import com.whitemoon319.ocvault.ui.text.tr
     var event by remember { mutableStateOf(c.event) }
     EventPicks(c.line, c.main, event, "scene-event") { event = it }
     var name by remember(selected, items.size) { mutableStateOf("") }
-    var who by remember(selected, items.size) { mutableStateOf<String?>(null) }
-    var public by remember(selected, items.size) { mutableStateOf(false) }
+    var who by remember(selected, items.size, event) { mutableStateOf<String?>(null) }
+    var public by remember(selected, items.size, event) { mutableStateOf(false) }
     var original by remember(selected, items.size) { mutableStateOf<ChapterScene?>(null) }
     Actions { for (ref in article.scenes) Pick(ref.title.ifBlank { ref.id.take(8) }, ref == original) {
         original = ref.takeUnless { ref == original }
         name = original?.title.orEmpty()
         who = original?.viewpointId
+        public = false
     } }
     Input(name, tr(R.string.mt_scene_name), "scene-name") { name = it }
-    if (c.names.isNotEmpty()) {
+    val available = remember(c.line, c.main, c.live, event) {
+        event?.let { c.line.namesAt(c.main, it, c.live) }.orEmpty()
+    }
+    if (available.isNotEmpty() || who != null) {
         Small(tr(R.string.mt_narrator))
-        Names(c, setOfNotNull(who), "pov") { who = it.takeUnless { it == who } }
+        Actions { for ((id, label) in available) Pick(label, who == id, "pov-$id") {
+            who = id.takeUnless { it == who }
+            public = false
+        } }
+        if (who != null && who !in available) TextButton(tr(R.string.mt_changed), { who = null; public = false })
         if (who != null) Pick(tr(R.string.mt_reveal), public) { public = !public }
     }
     val e = event
-    Apply(R.string.mt_bind, "bind", !c.busy && name.isNotBlank() && e != null) {
+    Apply(R.string.mt_bind, "bind", !c.busy && name.isNotBlank() && e != null && (who == null || who in available)) {
         if (e != null) c.commit { b.bind(c.main, Focus(b.selected, e), article, name, who, public, original) }
     }
 }

@@ -495,6 +495,7 @@ fun OcEditScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
+            val scopeHint = tr(R.string.mt_biography_scope)
             OcEditorBar(
                 name = oc.name,
                 canUndo = undoStack.size >= 2,
@@ -507,7 +508,11 @@ fun OcEditScreen(
                         showHistory = true
                     }
                 },
-                onBiography = { vm.generateBiography(ocId) { onOpenArticle(it) } },
+                onBiography = {
+                    vm.generateBiography(ocId, onBlocked = {
+                        android.widget.Toast.makeText(ctx, scopeHint, android.widget.Toast.LENGTH_SHORT).show()
+                    }) { onOpenArticle(it) }
+                },
                 onDelete = { confirmDelete = true },
             )
         },

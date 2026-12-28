@@ -29,7 +29,7 @@ import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import com.whitemoon319.ocvault.ui.design.TopAppBar
 import androidx.compose.runtime.Composable
-import com.whitemoon319.ocvault.ui.time.HistoryPage
+import com.whitemoon319.ocvault.ui.time.showHistoryIfActive
 import com.whitemoon319.ocvault.ui.time.Shelf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,7 +72,7 @@ fun SearchScreen(
     /** 角色结果的快捷入口：直接打开聚焦该角色的关系图 */
     onOpenGraph: (id: String, projectId: String) -> Unit = { _, _ -> },
 ) {
-    if (HistoryPage(vm, Shelf.All, onBack)) return
+    if (showHistoryIfActive(vm, Shelf.All, onBack)) return
     val hits by vm.searchHits.collectAsStateWithLifecycle()
     val searching by vm.searching.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }

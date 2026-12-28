@@ -6,10 +6,15 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.whitemoon319.ocvault.data.db.*
 import com.whitemoon319.ocvault.data.model.*
 import com.whitemoon319.ocvault.data.net.SyncRecord
+import com.whitemoon319.ocvault.data.net.SyncOp
+import com.whitemoon319.ocvault.data.net.SyncPullResponse
+import com.whitemoon319.ocvault.data.net.SyncPushResponse
+import com.whitemoon319.ocvault.data.sync.SyncTransport
 import com.whitemoon319.ocvault.data.auth.*
 import com.whitemoon319.ocvault.data.webdav.*
 import com.whitemoon319.ocvault.data.sync.SyncEngine
 import com.whitemoon319.ocvault.data.repo.*
+import com.whitemoon319.ocvault.data.roleplay.*
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
@@ -171,6 +176,23 @@ class TimelineSyncRoomTest {
                 db.writeUpgradeCopy(file)
                 val report = file.inputStream().use { rehearseUpgrade(ctx, it) }
                 assertEquals(report.problems.toString(), 0, report.problemCount)
+                assertEquals(listOf(CopyProject(pid, "港口")), report.recoverable)
+                val packet = file.inputStream().use { recoverProject(ctx, it, report, pid) }
+                assertEquals(store.packet(book), packet)
+                assertTrue(runCatching { store.install(packet, null) }.exceptionOrNull() is TrialConflict)
+                inVault { fresh ->
+                    val target = ProjectLineStore(fresh, uid)
+                    val restored = target.install(packet, null)
+                    assertEquals(packet, target.packet(restored))
+                    assertEquals(LineStorage.Local, target.storage(pid))
+                    assertTrue(fresh.items().dirtyIds(uid).isEmpty())
+                    assertNull(fresh.syncState().get(uid))
+                    assertEquals("桅杆倒影", restored.studio.links.single().caption)
+                    val reopened = ProjectLineStore(fresh, uid).load(pid)
+                    val result = target.applyChange(reopened, current, reopened.restorePiece(current, reopened.active.clips.single()))
+                    assertEquals(listOf("出海", "重逢"), result.active.axis(current).events.map { it.title })
+                    assertEquals("旧船长", result.resolveAt(current, result.anchorAt(current, event, false)!!).facts.people.single().name)
+                }
                 val partial = java.io.ByteArrayOutputStream()
                 java.util.zip.ZipFile(file).use { zip ->
                     java.util.zip.ZipOutputStream(partial).use { out ->
@@ -183,10 +205,198 @@ class TimelineSyncRoomTest {
                 }
                 val error = runCatching { rehearseUpgrade(ctx, partial.toByteArray().inputStream()) }.exceptionOrNull()
                 assertEquals(listOf(CopyBlock.Items), (error as DamagedCopy).blocks)
+                val blocked = runCatching { recoverProject(ctx, partial.toByteArray().inputStream(), report, pid) }.exceptionOrNull()
+                assertEquals(listOf(CopyBlock.Items), (blocked as DamagedCopy).blocks)
                 assertEquals(book, store.load(pid))
                 assertEquals(current, repo.loadTimeline(pid))
+                // Simulate acknowledged deletion and 35 days of retention in the test database only.
+                repo.deleteProject(pid)
+                assertTrue(runCatching { store.install(packet, null) }.exceptionOrNull() is TrialConflict)
+                val old = nowMs() - 35L * 86_400_000
+                for (key in listOf(pid, "timeline-$pid", "captain", id)) {
+                    val row = requireNotNull(db.items().get(uid, key))
+                    assertTrue(row.deleted)
+                    db.items().upsert(row.copy(dirty = false, updatedAt = old))
+                }
+                val scope = "$uid/project-lines/$pid"
+                for (key in listOf("#cursor", "#undo")) {
+                    val row = requireNotNull(db.items().get(scope, key))
+                    assertTrue(row.deleted && !row.dirty)
+                    db.items().upsert(row.copy(updatedAt = old))
+                }
+                assertEquals(6, repo.purgeOldTombstones())
+                assertFalse(db.items().hasRows(scope))
+                assertNull(db.items().get(uid, pid))
+                assertTrue(runCatching { recoverProject(ctx, partial.toByteArray().inputStream(), report, pid) }.isFailure)
+                assertNull(db.items().get(uid, pid))
+                val fromDisk = file.inputStream().use { recoverProject(ctx, it, report, pid) }
+                store.install(fromDisk, null)
+                assertEquals(packet, store.packet(store.load(pid)))
+                assertTrue(repo.dirtyIds().isEmpty())
             } finally { file.delete() }
         }
+    }
+
+    @Test fun changedDocumentAndFirstRemotePullCannotReplaceAnOfflineRecovery() = runBlocking<Unit> {
+        inVault { source -> inVault { restored ->
+            val origin = create(source)
+            val before = origin.fork(origin.load(pid), axis, event, false, "南岸")
+            val file = java.io.File.createTempFile("verified", ".zip", ctx.cacheDir)
+            try {
+                source.writeUpgradeCopy(file)
+                val report = file.inputStream().use { rehearseUpgrade(ctx, it) }
+                val packet = file.inputStream().use { recoverProject(ctx, it, report, pid) }
+                origin.write(before, ending)
+                source.writeUpgradeCopy(file)
+                val newer = file.inputStream().use { rehearseUpgrade(ctx, it) }
+                assertNotEquals(report.blockHashes, newer.blockHashes)
+                assertTrue(runCatching { file.inputStream().use { recoverProject(ctx, it, report.copy(created = newer.created), pid) } }.isFailure)
+                val target = ProjectLineStore(restored, uid)
+                val sync = VaultRepo(restored).syncStore
+                target.install(packet, null)
+                assertTrue(sync.prepareTarget("one", false))
+                assertTrue(sync.prepareTarget("two", true))
+                assertTrue(restored.items().dirtyIds(uid).isEmpty())
+                val project = restored.items().get(uid, pid)!!
+                assertTrue(sync.applyRemote(project.asRemote(1)))
+                assertEquals(1, restored.items().get(uid, pid)!!.rev)
+                val prior = restored.items().get(uid, "timeline-$pid")!!
+                assertFalse(sync.applyRemote(prior.asRemote(4).copy(deleted = true)))
+                assertTrue(restored.conflicts().hasOpen(prior.id))
+                assertEquals(prior.payload, restored.items().get(uid, prior.id)!!.payload)
+                assertFalse(restored.items().get(uid, prior.id)!!.deleted)
+                assertEquals(before, target.load(pid))
+            } finally { file.delete() }
+        } }
+    }
+
+    @Test fun t07OriginalChatAndWorldBatchRecheckTheActiveLineAndTheControllerInsideRoom() = runBlocking<Unit> {
+        inVault { db ->
+            val store = create(db)
+            val repo = VaultRepo(db)
+            val captain = Oc("captain", pid, "船长", role = "船长")
+            repo.saveOc(captain)
+            val draftRoot = WorldEntry("island", pid, title = "海岛", content = "海风")
+            repo.saveWorld(draftRoot)
+            val root = requireNotNull(repo.getWorld(draftRoot.id))
+            val main = repo.loadTimeline(pid)
+            val index = WorldIndex(root, listOf(root), listOfNotNull(repo.getOc(captain.id)), emptyList(), main, emptyList())
+            val packet = WorldContextBuilder.author(WorldSnapshot(index, null), root.id, WorldTask.Organize, "")
+            val draft = WorldDraft(WorldSuggestion("风向", "东风", listOf(1)), root.id, ApprovalKind.Event, stamp = Stamp(year = 20))
+            val batch = packet.approve(index, listOf(draft))
+            assertTrue(repo.worldSourcesCurrent(root.id, packet))
+            val archived = (CharacterSource(db, uid).current(pid, captain.id) as ArchiveRead.Ready).archive
+            val cast = archived.casting(SliceAnchor(event.stamp))!!
+            val session = cast.freeze(cast.defaults, "")
+            assertTrue(repo.roleplay.create(session, cast))
+            val old = repo.roleplay.read(session.id)!!
+            val child = store.fork(store.load(pid), main, event, false, "东岸")
+            assertTrue(repo.roleplay.read(session.id)!!.outsideHistory)
+            assertFalse(repo.roleplay.create(cast.freeze(cast.defaults, ""), cast))
+            assertNull(repo.roleplay.begin(old, "不应发出"))
+            assertFalse(repo.worldSourcesCurrent(root.id, packet))
+            assertNull(repo.approveWorld(batch))
+            assertNull(repo.rawItem(draft.noteId))
+            assertEquals(main, repo.loadTimeline(pid))
+            val home = store.select(child, child.main.id)
+            assertFalse(repo.roleplay.read(session.id)!!.readOnly)
+            val owner = BodyRef(child.active.history, captain.id)
+            val host = BodyRef(home.main.history, captain.id)
+            val borrowed = store.applyChange(home, main, home.advance(home.lines.associate { it.id to 1L })
+                .perform(Move.Share, owner, host))
+            assertNull(repo.roleplay.begin(old, "不应发出"))
+            assertTrue(repo.roleplay.read(session.id)!!.readOnly)
+            store.applyChange(borrowed, main, borrowed.perform(Move.Return, owner, host))
+            assertEquals(old, repo.roleplay.read(session.id))
+            assertNotNull(repo.approveWorld(batch))
+            assertNotNull(repo.rawItem(draft.noteId))
+            assertNull(repo.approveWorld(batch))
+        }
+    }
+
+    @Test fun t05AuthorReviewAndBiographyUseOnlyCurrentLocalEndpoints() = runBlocking<Unit> {
+        inVault { db ->
+            val store = create(db)
+            val repo = VaultRepo(db)
+            val oc = Oc("lead", pid, "船长")
+            val receive = event.copy(actorIds = listOf(oc.id))
+            val send = TimelineEvent(title = "寄信", stamp = Stamp(year = 19), actorIds = listOf(oc.id), causeIds = listOf(receive.id))
+            repo.saveOc(oc)
+            repo.saveTimeline(axis.copy(events = listOf(receive, send)))
+            val main = repo.loadTimeline(pid)
+            val old = store.load(pid)
+            val archive = (CharacterSource(db, uid).current(pid, oc.id) as ArchiveRead.Ready).archive
+            val before = archive.lintPlan()
+            assertTrue(repo.reviewCurrent(pid, oc.id, before))
+            val linked = store.applyChange(old, main, old.connectCause(main, Focus(old.selected, send), Focus(old.selected, receive), "密函原文"))
+            assertFalse(repo.reviewCurrent(pid, oc.id, before))
+            val after = archive.lintPlan(linked.mainCauses(main))
+            assertTrue(repo.reviewCurrent(pid, oc.id, after))
+            val branch = store.fork(linked, main, receive, false, "退潮")
+            assertFalse(repo.reviewCurrent(pid, oc.id, after))
+            assertNull(repo.saveBiography(pid, oc.id))
+            store.select(branch, linked.selected)
+            val saved = repo.getArticle(requireNotNull(repo.saveBiography(pid, oc.id)))!!
+            assertTrue(saved.body.contains("跨时因果 · 寄信 → 出海"))
+            assertFalse(saved.body.contains("密函原文"))
+            assertFalse(repo.reviewCurrent(pid, oc.id, after))
+        }
+    }
+
+    private fun noLogin() = HttpAuthProvider(object : LoginStore {
+        override fun load(): StoredLogin? = null
+        override fun save(login: StoredLogin) = error("No credentials in sync test")
+        override fun clear() = Unit
+        override fun rebuild() = Unit
+    })
+
+    @Test fun t08BrokenSecondPageRollsBackThenAnOlderSwapAndItsRetryCannotRewindEitherBody() = runBlocking<Unit> {
+        inVault { west -> inVault { east ->
+            val store = create(west)
+            val writer = VaultRepo(west)
+            val reader = VaultRepo(east)
+            val peer = ProjectLineStore(east, uid)
+            val child = store.enroll(store.fork(store.load(pid), axis, event, false, "北岸"))
+            val base = writer.rawItem(id)!!.asRemote(1)
+            val a = BodyRef(child.main.history, "one")
+            val b = BodyRef(child.active.history, "two")
+            val swapped = store.applyChange(child, axis, child.advance(child.lines.associate { it.id to 1L }).perform(Move.Swap, a, b))
+            val both = writer.rawItem(id)!!.asRemote(2).copy(serverSeq = 5)
+            val project = writer.rawItem(pid)!!.asRemote(1)
+            val timeline = writer.rawItem("timeline-$pid")!!.asRemote(1)
+            val second = project.copy(rev = 2, serverSeq = 4, payload = JsonObject(project.payload + ("name" to JsonPrimitive("改名"))))
+            var broken = true
+            var confirmations = 0
+            val transport = object : SyncTransport {
+                override suspend fun push(deviceId: String, ops: List<SyncOp>): SyncPushResponse = error("No queued writes")
+                override fun confirmPull() { confirmations++ }
+                override suspend fun pull(since: Long, limit: Int) = when (since) {
+                    0L -> SyncPullResponse(listOf(project, timeline.copy(serverSeq = 2), base.copy(serverSeq = 3)), 3, true)
+                    3L -> SyncPullResponse(listOf(second, if (broken) both.copy(payload = JsonObject(emptyMap())) else both), 5, true)
+                    5L -> SyncPullResponse(listOf(both, base), 6, false)
+                    else -> SyncPullResponse(emptyList(), 6, false)
+                }
+            }
+            val engine = SyncEngine(ctx, reader, noLogin())
+            assertFalse(engine.exchange(transport, "http:test").ok)
+            assertEquals(1, confirmations)
+            assertEquals(3L, reader.syncStore.syncCursor())
+            assertEquals(1, reader.rawItem(pid)!!.rev)
+            assertEquals(child.at(child.main.id), peer.load(pid))
+            broken = false
+            assertTrue(engine.exchange(transport, "http:test").ok)
+            assertEquals(3, confirmations)
+            assertEquals(6L, reader.syncStore.syncCursor())
+            assertEquals(2, reader.rawItem(pid)!!.rev)
+            assertEquals(2, reader.rawItem(id)!!.rev)
+            val ready = peer.load(pid)
+            assertEquals(swapped.at(child.main.id), ready)
+            val frame = ready.studio.replay(ready)
+            assertEquals(b.nativeMind, frame[a].controller)
+            assertEquals(a.nativeMind, frame[b].controller)
+            assertEquals(0, engine.exchange(transport, "http:test").pulled)
+            assertEquals(ready, peer.load(pid))
+        } }
     }
 
     private class Folder : DavFiles {
@@ -212,12 +422,7 @@ class TimelineSyncRoomTest {
 
     @Test fun webDavRetryAfterLostReplyAndAutomaticMergeCompleteInOneSync() = runBlocking<Unit> {
         val network = Folder()
-        val auth = HttpAuthProvider(object : LoginStore {
-            override fun load(): StoredLogin? = null
-            override fun save(login: StoredLogin) = error("No credentials in DAV test")
-            override fun clear() = Unit
-            override fun rebuild() = Unit
-        })
+        val auth = noLogin()
         val tags = mutableMapOf<AppDb, MutableMap<String, String>>()
         suspend fun sync(db: AppDb): Boolean {
             val local = tags.getOrPut(db) { mutableMapOf() }

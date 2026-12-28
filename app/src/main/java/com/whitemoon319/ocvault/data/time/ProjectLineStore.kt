@@ -171,6 +171,13 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
         publish(shown.projectId, shown, edit().recordEdit(shown))
     }
 
+    suspend fun saveExchange(expected: TimePacket, axis: Timeline, scene: DirectScene, input: String,
+        reply: String, grant: SceneGrant?) = db.withTransaction {
+        val fresh = packet(expected.book)
+        if (fresh != expected) throw TrialConflict()
+        applyChange(expected.book, axis, fresh.acceptReply(axis, scene, input, reply, grant))
+    }
+
     suspend fun applyChange(shown: ProjectLines, axis: Timeline, next: ProjectLines) = update(shown) {
         val read = db.readMainline(uid, shown.projectId) as? MainlineRead.Ready ?: throw TrialConflict()
         if (read.axis != axis && !(read.version == null && axis.copy(updatedAt = 0) == read.axis)) throw TrialConflict()
@@ -266,8 +273,10 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
         val pid = incoming.book.projectId
         incoming.validate()
         if (expected == null) {
-            if (dao.get(uid, TimeTrack.key(pid)) != null || dao.exportIds(owner(pid)).isNotEmpty() || incoming.source.any {
-                dao.get(uid, it.id) != null || db.conflicts().hasOpen(it.id)
+            val key = TimeTrack.key(pid)
+            val ids = incoming.source.mapTo(mutableSetOf()) { it.id }
+            if (key in ids || dao.hasRows(owner(pid)) || (ids + key + "timeline-$pid").any {
+                dao.get(uid, it) != null || db.conflicts().hasOpen(it)
             }) throw TrialConflict()
             dao.upsertAll(incoming.source.map { it.entity().copy(ownerUid = uid, rev = 0) })
         } else if (packet(expected.book) != expected || expected.source != incoming.source ||

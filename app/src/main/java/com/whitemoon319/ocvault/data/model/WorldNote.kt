@@ -64,10 +64,13 @@ internal fun Article.evidenceHash() = listOf(id, title, body, eventId.orEmpty(),
 
 internal enum class WorldIssue { Missing, Source, Interval, Pending, Duplicate, Empty, Overlap, Collision, Era, Causality, Section }
 
+/** Endpoints only. A story link never grants access to the original letter. */
+internal data class StoryEdge(val from: String, val to: String)
+
 /** Author-side index. Only explicit references may bring people, articles and events into this root. */
 internal class WorldIndex(
     val root: WorldEntry, all: List<WorldEntry>, people: List<Oc>, docs: List<Article>,
-    val timeline: Timeline, records: List<WorldNote>,
+    val timeline: Timeline, records: List<WorldNote>, story: Set<StoryEdge> = emptySet(),
 ) {
     val project = root.projectId
     private val tree = WorldTree(all.filter { it.projectId == project })
@@ -121,6 +124,11 @@ internal class WorldIndex(
             event.overrides.keys.any { it in peopleIds && it !in shared })
     }
 
+    val causes = if (story.isEmpty()) emptySet() else {
+        val visible = history.mapTo(hashSetOf()) { it.id }
+        story.filterTo(linkedSetOf()) { it.from in visible && it.to in visible && it.from != it.to }
+    }
+
     fun diagnostics(): List<Pair<WorldIssue, String>> = buildList {
         for (n in notes) {
             val problem = issue(n) ?: WorldIssue.Pending.takeIf { !n.confirmed && n.kind != NoteKind.Template }
@@ -154,7 +162,8 @@ internal class WorldIndex(
             if (e.causeIds.any { it !in events } || e.actorIds.any { it !in cast }) add(WorldIssue.Missing to e.id)
             val time = calendar.key(e.stamp)
             if (time == null) { add(WorldIssue.Era to e.id); continue }
-            if (e.causeIds.any { id -> id == e.id || events[id]?.let { calendar.key(it.stamp) }?.let { it > time } == true })
+            if (e.causeIds.any { id -> id == e.id || StoryEdge(id, e.id) !in causes &&
+                    events[id]?.let { calendar.key(it.stamp) }?.let { it > time } == true })
                 add(WorldIssue.Causality to e.id)
             for ((id, changes) in e.overrides) if (id in ids) for ((field, value) in changes) {
                 if (field.startsWith(WorldSection.PREFIX) && field !in sections.getValue(id)) add(WorldIssue.Section to e.id)

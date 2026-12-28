@@ -54,7 +54,9 @@ internal class WorldSnapshot(val index: WorldIndex, val at: SliceAnchor?) {
             e.overrides.keys.any { it in visiblePeople && it !in index.shared } ||
             e.id in references) }
     val eventNames = history.associate { it.id to it.title.ifBlank { it.action } }
-    val effects = history.flatMap { e -> e.causeIds.map { it to e.id } }.groupBy({ it.first }, { it.second })
+    val story = index.causes.filter { it.from in eventNames && it.to in eventNames }.groupBy({ it.to }, { it.from })
+    val effects = history.flatMap { e -> e.causeIds.filter { it in eventNames && it !in story[e.id].orEmpty() }
+        .map { it to e.id } }.groupBy({ it.first }, { it.second })
     val byId = notes.associateBy { it.id }
     val adjacent = notes.flatMap { n ->
         listOfNotNull(n.ownerId, n.targetId, n.eventId, n.sourceId).distinct().map { it to n }

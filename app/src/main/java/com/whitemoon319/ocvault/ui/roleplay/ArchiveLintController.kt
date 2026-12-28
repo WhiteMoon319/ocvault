@@ -51,7 +51,9 @@ internal class ArchiveLintController(private val app: OcApp, private val scope: 
                         (config.useOwnKey && !config.hasApiKey)) {
                         throw ApiException(401, "provider_changed", "")
                     }
+                    check(app.repo.reviewCurrent(projectId, ocId, plan))
                     val result = AiGateway.lint(app, session?.token, request, config)
+                    check(app.repo.reviewCurrent(projectId, ocId, plan))
                     current.copy(done = current.done + 1, incomplete = current.incomplete || result.truncated,
                         issues = (current.issues + result.issues.map { current.done + 1 to it }).distinctBy { it.second })
                 } catch (e: CancellationException) {

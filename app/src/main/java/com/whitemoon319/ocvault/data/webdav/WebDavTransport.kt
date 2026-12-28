@@ -3,6 +3,7 @@ package com.whitemoon319.ocvault.data.webdav
 import androidx.core.content.edit
 import android.content.Context
 import com.whitemoon319.ocvault.data.model.Kind
+import com.whitemoon319.ocvault.data.time.TimeTrack
 import com.whitemoon319.ocvault.data.net.SyncOp
 import com.whitemoon319.ocvault.data.net.SyncOpResult
 import com.whitemoon319.ocvault.data.net.SyncPullResponse
@@ -86,6 +87,11 @@ class WebDavTransport internal constructor(
                 parseRecord(it)?.takeIf { record -> record.id == op.id && record.kind == op.kind }
                     ?: throw DavException(409, "远端记录损坏或不匹配，已停止写入")
             }
+            val tracked = op.kind == Kind.TimeTrack.wire
+            if (tracked) {
+                TimeTrack.validate(op.id, op.payload.toString(), op.deleted)
+                if (existing != null) TimeTrack.validate(existing.id, existing.payload.toString(), existing.deleted)
+            }
             val existingEtag = response?.second
 
             val binary = op.kind == Kind.WorldFile.wire || op.kind == Kind.WorldPart.wire
@@ -108,7 +114,8 @@ class WebDavTransport internal constructor(
                 continue
             }
 
-            if (existing != null && (existingEtag.isNullOrBlank() || existingEtag.startsWith("W/"))) {
+            if (existing != null && (existingEtag.isNullOrBlank() || existingEtag.startsWith("W/") ||
+                    tracked && !strongTag.matches(existingEtag))) {
                 throw DavException(409, "WebDAV 未提供可用于条件写入的 ETag，已停止覆盖")
             }
             val nextRev = op.baseRev + 1
@@ -140,6 +147,10 @@ class WebDavTransport internal constructor(
                 if (e.isPreconditionFailed) {
                     /* 窗口里被别人抢先写了，重读一次按冲突上报 */
                     val fresh = client.get(path)?.let { parseRecord(it) }
+                    if (tracked) {
+                        if (fresh == null || fresh.id != op.id || fresh.kind != op.kind) throw e
+                        TimeTrack.validate(fresh.id, fresh.payload.toString(), fresh.deleted)
+                    }
                     results.add(
                         SyncOpResult(
                             id = op.id,
@@ -153,7 +164,15 @@ class WebDavTransport internal constructor(
                 throw e
             }
 
-            if (newEtag.isNotEmpty()) rememberEtag(path, newEtag)
+            // Some providers acknowledge an ignored PUT. Only advance the local revision and
+            // ETag after the same complete snapshot has actually been read back.
+            if (tracked) {
+                val saved = client.getVersioned(path)
+                if (saved == null || !saved.first.contentEquals(body) || !strongTag.matches(saved.second.orEmpty()) ||
+                    saved.second == existingEtag)
+                    throw DavException(409, "多线记录写入后未能完整核对，请检查远端版本")
+                rememberEtag(path, saved.second.orEmpty().trim('"'))
+            } else if (newEtag.isNotEmpty()) rememberEtag(path, newEtag)
             maxSeq = maxOf(maxSeq, record.serverSeq)
             results.add(
                 SyncOpResult(
@@ -223,6 +242,8 @@ class WebDavTransport internal constructor(
     }
 
 }
+
+private val strongTag = Regex("\"[!#-~\\x80-\\xFF]+\"")
 
 // 切换目标会重置 Room 游标，但该目标在偏好设置中可能仍有上次的 ETag。
 internal fun canSkipDavFile(since: Long, known: String, remote: String): Boolean =

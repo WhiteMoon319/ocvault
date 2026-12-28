@@ -144,7 +144,11 @@ internal fun CastingScreen(
     onBack: () -> Unit, onCreated: (String) -> Unit,
     previous: RoleplaySession? = null, rootId: String? = previous?.rootId, eventId: String? = previous?.anchor?.eventId,
     onDirty: (Boolean) -> Unit = {},
-) = key(project, oc, encoded, before, rootId, eventId) {
+) = if (!com.whitemoon319.ocvault.ui.time.originalScope(vm, project, oc)) {
+    Scaffold(topBar = { DialogueBar(tr(R.string.rp_setup), null, onBack) }) { pad ->
+        Text(tr(R.string.mt_main_scope), Modifier.padding(pad).padding(Spacing.listHorizontal))
+    }
+} else key(project, oc, encoded, before, rootId, eventId) {
     val draft = rememberCastingDraft(previous)
     val task = viewModel<OpeningTask>().request
     val submission by task.state.collectAsStateWithLifecycle()

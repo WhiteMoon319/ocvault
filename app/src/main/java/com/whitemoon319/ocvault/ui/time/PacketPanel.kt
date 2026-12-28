@@ -37,16 +37,24 @@ private data class Proposal(val packet: TimePacket, val expected: TimePacket?, v
     var busy by remember { mutableStateOf(false) }
     var proposal by remember(book) { mutableStateOf<Proposal?>(null) }
     var status by remember { mutableIntStateOf(0) }
+    var cycle by remember { mutableStateOf("") }
     fun work(error: Int, action: suspend () -> Unit) {
         if (busy) return
         busy = true
         status = 0
+        cycle = ""
         proposal = null
         scope.launch {
             try { action() }
             catch (cancel: CancellationException) { throw cancel }
             catch (failure: Exception) {
                 status = when (failure) {
+                    is InheritanceCycle -> {
+                        cycle = failure.path.joinToString(" → ", limit = 16) { id ->
+                            id.take(64).filter { it.isLetterOrDigit() || it in "_-" }
+                        }
+                        R.string.mt_parent_cycle
+                    }
                     is TrialConflict -> R.string.mt_conflict
                     is TrialFull -> R.string.lines_full
                     else -> error
@@ -79,6 +87,7 @@ private data class Proposal(val packet: TimePacket, val expected: TimePacket?, v
     if (book != null && proposal == null) StoragePanel(vm, book, busy)
     Small(tr(R.string.mt_export_hint))
     if (status != 0) Text(tr(status))
+    if (cycle.isNotEmpty()) Small(cycle)
     if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
     val ready = proposal
     if (ready != null) {
@@ -144,12 +153,13 @@ private data class Proposal(val packet: TimePacket, val expected: TimePacket?, v
     }
 }
 
-@Composable private fun ReadingPanel(vm: VaultViewModel, book: ProjectLines, locked: Boolean) {
+@Composable internal fun ReadingPanel(vm: VaultViewModel, book: ProjectLines, locked: Boolean, chapter: String? = null) {
     val controller = vm.projectLines
     val main by vm.timeline.collectAsStateWithLifecycle()
     if (main.projectId != book.projectId) return
-    var open by remember(book, main) { mutableStateOf(false) }
-    TextButton(tr(R.string.mt_read_copy), { open = true }, enabled = !locked)
+    val title = tr(if (chapter == null) R.string.mt_read_copy else R.string.mt_outline)
+    var open by remember(book, main, chapter) { mutableStateOf(false) }
+    TextButton(title, { open = true }, enabled = !locked)
     if (!open) return
     val files = LocalContext.current.contentResolver
     val scope = rememberCoroutineScope()
@@ -157,11 +167,19 @@ private data class Proposal(val packet: TimePacket, val expected: TimePacket?, v
     var writing by remember { mutableStateOf(false) }
     var status by remember { mutableIntStateOf(0) }
     val heading = book.active.label()
+    suspend fun text(): String {
+        val packet = controller.packet(book)
+        check(packet.book == book && vm.timeline.value == main && vm.currentProjectId.value == book.projectId)
+        if (chapter != null) return packet.readerOutline(main, chapter)
+        val history = readMainline(Treaty.owner, book.projectId, packet.source.map { it.entity() }, emptySet())
+        check(history is MainlineRead.Ready && history.matches(main))
+        return book.readingCopy(main, heading, ending)
+    }
     var preview by remember(ending, heading) { mutableStateOf<String?>(null) }
     LaunchedEffect(ending, heading) {
         status = 0
         try {
-            preview = withContext(Dispatchers.Default) { book.readingCopy(main, heading, ending) }
+            preview = withContext(Dispatchers.Default) { text() }
         } catch (cancel: CancellationException) { throw cancel }
         catch (_: Exception) { status = R.string.mt_slice_error }
     }
@@ -172,7 +190,7 @@ private data class Proposal(val packet: TimePacket, val expected: TimePacket?, v
             scope.launch {
                 try {
                     withContext(Dispatchers.IO) {
-                        check(controller.packet(book).book == book && vm.timeline.value == main && vm.currentProjectId.value == book.projectId)
+                        check(text() == content)
                         val bytes = content.encodeToByteArray()
                         requireNotNull(files.openOutputStream(uri, "wt")).use { it.write(bytes) }
                         check(requireNotNull(files.openInputStream(uri)).use { it.matchesReadingCopy(bytes) })
@@ -184,9 +202,9 @@ private data class Proposal(val packet: TimePacket, val expected: TimePacket?, v
             }
         }
     }
-    LineDialog(tr(R.string.mt_read_copy), { if (!writing) open = false }) {
-        Small(tr(R.string.mt_read_hint))
-        if (book.active.ending != null) Pick(tr(R.string.mt_read_end), ending) { if (!writing) ending = !ending }
+    LineDialog(title, { if (!writing) open = false }) {
+        Small(tr(if (chapter == null) R.string.mt_read_hint else R.string.mt_outline_hint))
+        if (chapter == null && book.active.ending != null) Pick(tr(R.string.mt_read_end), ending) { if (!writing) ending = !ending }
         if (status != 0) Small(tr(status))
         if (content != null) {
             var page by remember(content) { mutableIntStateOf(0) }
@@ -198,7 +216,8 @@ private data class Proposal(val packet: TimePacket, val expected: TimePacket?, v
                 TextButton("›", { page++ }, enabled = page < chunks.lastIndex)
             }
             Apply(R.string.mt_read_save, "reading-save", !writing && !locked) {
-                save.launch("chisu-${book.selected}.txt")
+                try { save.launch(if (chapter == null) "chisu-${book.selected}.txt" else "chisu-outline.txt") }
+                catch (_: RuntimeException) { status = R.string.copy_no_picker }
             }
         }
     }

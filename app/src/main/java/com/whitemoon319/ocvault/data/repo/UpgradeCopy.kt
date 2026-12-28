@@ -5,6 +5,8 @@ import androidx.room.Room
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.whitemoon319.ocvault.data.db.AppDb
+import com.whitemoon319.ocvault.data.time.ProjectLineStore
+import com.whitemoon319.ocvault.data.time.TimePacket
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -139,7 +141,22 @@ private suspend fun CopyBlock.decode(zip: ZipFile, info: BlockInfo, db: SupportS
 }
 
 /** Only accepts the selected document and a cache directory. No handle to the live vault or sync engine. */
-internal suspend fun rehearseUpgrade(context: Context, input: InputStream): CopyReport = withContext(Dispatchers.IO) {
+internal suspend fun rehearseUpgrade(context: Context, input: InputStream): CopyReport =
+    readUpgrade(context, input) { _, report -> report }
+
+/** Document providers may return different bytes after preview. Recheck all blocks in a new database
+ * and detach just the selected packet. No target, server revisions or pending uploads are inherited. */
+internal suspend fun recoverProject(context: Context, input: InputStream, shown: CopyReport, pid: String): TimePacket {
+    require(shown.problemCount == 0 && shown.conflicts == 0 && shown.recoverable.any { it.id == pid })
+    return readUpgrade(context, input) { trial, actual ->
+        require(actual == shown)
+        val store = ProjectLineStore(trial, VaultRepo.LOCAL_UID)
+        store.packet(store.load(pid))
+    }
+}
+
+private suspend fun <T> readUpgrade(context: Context, input: InputStream, read: suspend (AppDb, CopyReport) -> T): T =
+    withContext(Dispatchers.IO) {
     val folder = File(context.cacheDir, "rehearsal-${UUID.randomUUID()}")
     check(folder.mkdir())
     val archive = File(folder, "selected.zip")
@@ -180,7 +197,8 @@ internal suspend fun rehearseUpgrade(context: Context, input: InputStream): Copy
                 block.encode(trial.openHelper.readableDatabase, discardBytes, LIMIT) != index.blocks.getValue(block.entry)
             }
             if (bad.isNotEmpty()) throw DamagedCopy(bad)
-            trial.inspectCopy(index.created, CopyBlock.entries.associateWith { index.blocks.getValue(it.entry).rows })
+            val report = trial.inspectCopy(index.created, CopyBlock.entries.associateWith { index.blocks.getValue(it.entry).rows })
+            read(trial, report.copy(blockHashes = CopyBlock.entries.map { index.blocks.getValue(it.entry).sha256 }))
         } finally { trial.close() }
     } finally { folder.deleteRecursively() }
 }

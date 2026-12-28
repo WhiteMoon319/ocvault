@@ -36,3 +36,47 @@ internal fun InputStream.matchesReadingCopy(bytes: ByteArray): Boolean {
     }
     return read() == -1
 }
+
+/** Manuscript order is independent of event order. Only public scene labels and revealed names
+ * enter the reader text. Resolve each identity on its own history and at its actual occurrence. */
+internal fun ProjectLines.readerOutline(project: Project, mainAxis: Timeline, articles: List<Article>,
+    people: List<Oc>, chapterId: String): String {
+    require(project.id == projectId && mainAxis.projectId == projectId)
+    val selected = articles.single { it.id == chapterId && it.projectId == projectId }
+    val work = selected.workId
+    require(work == null || project.work(work) != null)
+    val chapters = articles.filter { it.projectId == projectId && it.workId == work }
+        .inManuscriptOrder(project.directory(work, articles))
+    val scenes = studio.scenes.groupBy { it.article }
+    require(!scenes[chapterId].isNullOrEmpty())
+    val names = mutableMapOf<Focus, Map<String, String>>()
+    return buildString {
+        for (chapter in chapters) {
+            val rows = scenes[chapter.id] ?: continue
+            if (isNotEmpty()) appendLine()
+            appendLine(chapter.title)
+            for ((index, scene) in rows.withIndex()) {
+                require(scene.at.current(this@readerOutline, mainAxis))
+                require(scene.original == null || scene.original in chapter.scenes)
+                append(index + 1).append(". ").append(scene.title)
+                if (scene.revealed && scene.viewpoint != null) {
+                    val cast = names.getOrPut(scene.at) {
+                        line(scene.at.line).namesAt(mainAxis, scene.at.event, people)
+                    }
+                    append(" · ").append(requireNotNull(cast[scene.viewpoint]))
+                }
+                appendLine()
+            }
+        }
+    }
+}
+
+internal fun TimePacket.readerOutline(mainAxis: Timeline, chapterId: String): String {
+    val rows = source.map { it.entity() }
+    val current = readMainline(Treaty.owner, book.projectId, rows, emptySet()) as? MainlineRead.Ready ?: throw TrialConflict()
+    if (!current.matches(mainAxis)) throw TrialConflict()
+    val project = trialJson.decodeFromString<Project>(source.single { it.kind == Kind.Project.wire }.payload)
+    val articles = source.filter { it.kind == Kind.Article.wire }.map { trialJson.decodeFromString<Article>(it.payload) }
+    val people = source.filter { it.kind == Kind.Oc.wire }.map { trialJson.decodeFromString<Oc>(it.payload) }
+    return book.readerOutline(project, mainAxis, articles, people, chapterId)
+}

@@ -12,6 +12,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.*
+import com.whitemoon319.ocvault.data.time.mainCauses
 import com.whitemoon319.ocvault.data.roleplay.*
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.ui.design.*
@@ -77,11 +78,13 @@ internal fun WorldHub(vm: VaultViewModel, rootId: String, initial: String, encod
     val pid by vm.currentProjectId.collectAsStateWithLifecycle()
     val root = worlds.firstOrNull { it.id == rootId && it.projectId == pid && it.parentId == null }
     val axis = timeline
-    val index by produceState<WorldIndex?>(null, worlds, people, docs, notes, axis, root) {
+    val lineState by vm.projectLines.state.collectAsStateWithLifecycle()
+    val book = lineState.book
+    val index by produceState<WorldIndex?>(null, worlds, people, docs, notes, axis, root, book) {
         if (root == null || axis.projectId != root.projectId) value = null
         else {
             val w = worlds; val c = people; val a = docs; val n = notes
-            value = withContext(Dispatchers.Default) { WorldIndex(root, w, c, a, axis, n) }
+            value = withContext(Dispatchers.Default) { WorldIndex(root, w, c, a, axis, n, book?.mainCauses(axis).orEmpty()) }
         }
     }
     Scaffold(topBar = { DialogueBar(root?.title.orEmpty().ifBlank { tr(R.string.hub_open) },
@@ -437,7 +440,9 @@ private fun HubBody(vm: VaultViewModel, current: WorldIndex, initial: String, en
                             if (e.id !in index.eventIds && e.overrides.keys.none { it in index.ids })
                                 Hint(tr(R.string.hub_people_history))
                             Text(e.action)
-                            val causes = e.causeIds.mapNotNull(s.eventNames::get)
+                            val story = s.story[e.id].orEmpty()
+                            if (story.isNotEmpty()) Hint(tr(R.string.mt_story_cause) + " · " + story.mapNotNull(s.eventNames::get).joinToString())
+                            val causes = e.causeIds.filterNot { it in story }.mapNotNull(s.eventNames::get)
                             val effects = s.effects[e.id].orEmpty().mapNotNull(s.eventNames::get)
                             if (causes.isNotEmpty()) Hint(tr(R.string.hub_cause) + " · " + causes.joinToString())
                             if (effects.isNotEmpty()) Hint(tr(R.string.hub_effect) + " · " + effects.joinToString())

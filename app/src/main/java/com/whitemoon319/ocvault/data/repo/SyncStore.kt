@@ -108,8 +108,19 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
             true
         }
 
+    data class PulledPage(val applied: Int, val conflicts: Int)
+
+    /** A bad record rolls back this page together with its cursor. ETags are confirmed afterwards. */
+    suspend fun applyPage(records: List<SyncRecord>, cursor: Long?): PulledPage = db.withTransaction {
+        var applied = 0
+        var created = 0
+        for (record in records) if (applyRemote(record) { created++ }) applied++
+        if (cursor != null) savePulled(cursor, nowMs())
+        PulledPage(applied, created)
+    }
+
     /** 与本地写入共用事务边界，未处理冲突保持原样。 */
-    suspend fun applyRemote(rec: SyncRecord): Boolean = db.withTransaction {
+    suspend fun applyRemote(rec: SyncRecord, onConflict: () -> Unit = {}): Boolean = db.withTransaction {
         /*
          * 读 + 判 + 写必须在同一个事务里。
          *
@@ -134,6 +145,15 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
         val remotePayload = rec.payload.toString()
         val prev = items.get(uid, rec.id)
 
+        // A project restored locally starts clean at revision zero. The first pull must not
+        // replace it (even by a deletion) simply because it has never entered the upload queue.
+        if (prev != null && !prev.dirty && !prev.deleted && prev.rev == 0 && rec.rev > 0) {
+            require(prev.kind == rec.kind)
+            if (adoptIfSameContent(prev, rec)) return@withTransaction true
+            recordConflict(prev, rec)
+            onConflict()
+            return@withTransaction false
+        }
         when (MergePolicy.decide(prev, rec)) {
             MergeDecision.Insert -> {
                 items.upsert(

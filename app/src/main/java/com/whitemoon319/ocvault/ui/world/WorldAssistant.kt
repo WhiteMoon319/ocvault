@@ -31,6 +31,7 @@ import kotlinx.coroutines.*
 
 @Composable
 internal fun WorldAssistant(vm: VaultViewModel, s: WorldSnapshot, initialOwner: String) {
+    if (!com.whitemoon319.ocvault.ui.time.originalScope(vm, s.index.project)) return Hint(tr(R.string.mt_main_scope))
     val app = LocalContext.current.applicationContext as OcApp
     val session by vm.session.collectAsStateWithLifecycle()
     val account = session?.userId
@@ -101,7 +102,7 @@ internal fun WorldAssistant(vm: VaultViewModel, s: WorldSnapshot, initialOwner: 
                     failed = false
                     job = scope.launch {
                         try {
-                            check(vm.worldSourcesCurrent(root.id, p))
+                            check(vm.currentProjectId.value == p.axis.projectId && vm.worldSourcesCurrent(root.id, p))
                             val measured = DialogueUsage()
                             val result = withContext(Dispatchers.IO) {
                                 val text = StringBuilder()
@@ -113,6 +114,7 @@ internal fun WorldAssistant(vm: VaultViewModel, s: WorldSnapshot, initialOwner: 
                                 p.parse(text.toString())
                             }
                             ensureActive()
+                            check(vm.currentProjectId.value == p.axis.projectId && vm.worldSourcesCurrent(root.id, p))
                             usage = measured
                             options = result
                         } catch (e: CancellationException) { throw e }

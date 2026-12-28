@@ -51,7 +51,7 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
     var lookupChoice by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val useTools = toolEnabled(session?.memoryTools == true, toolsChoice)
     val useLookup = toolEnabled(!session?.lookup.isNullOrEmpty(), lookupChoice)
-    val changes = chat?.takeUnless { it.archived }?.let { observeChanges(vm, it.session) }
+    val changes = chat?.takeUnless { it.archived || it.outsideHistory }?.let { observeChanges(vm, it.session) }
     val name = session?.persona?.name?.ifBlank { tr(R.string.label_untitled) } ?: tr(R.string.rp_session)
     Scaffold(contentWindowInsets = WindowInsets(0,0,0,0), containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -104,7 +104,7 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
         val review = reviewing
         if (review != null) {
             ProposalEditor(chat, review, controller, active?.busy == true, vm.roleplay) { reviewing = null }
-        } else if (organize) {
+        } else if (organize && !chat.readOnly) {
             MemoryAssistant(vm, chat, config, account?.userId, active?.busy == true) { organize = false }
         } else excerpt?.let {
             MemoryDialog(chat, chat.readOnly || (active?.sessionId == id && active?.busy == true),
@@ -120,10 +120,10 @@ internal fun DialogueScreen(vm: VaultViewModel, id: String, onRecast: () -> Unit
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
                 Text(moment(session))
                 Hint(tr(R.string.rp_frozen))
-                if (session.memoryTools && !chat.archived) {
+                if (session.memoryTools && !chat.readOnly) {
                     MemoryToolChoice(useTools, active?.busy != true, temporary = true) { toolsChoice = it }
                 }
-                if (session.lookup.isNotEmpty() && !chat.archived) {
+                if (session.lookup.isNotEmpty() && !chat.readOnly) {
                     LookupChoice(session, useLookup, active?.busy != true) { lookupChoice = it }
                 }
                 changes?.let { diff ->
@@ -188,11 +188,11 @@ private fun Conversation(
     val session = chat.session
     val mine = active?.takeIf { it.sessionId == session.id && !it.summarizing }
     val busy = active?.busy == true
-    if (chat.archived) {
+    if (chat.archived || chat.outsideHistory) {
         Column(modifier) {
             History(chat, mine, controller, busy, false, {}, {}, store, Modifier.weight(1f), null, {})
             Row(Modifier.fillMaxWidth().padding(Spacing.md), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Hint(tr(R.string.rp_archived)) }
+                Column(Modifier.weight(1f)) { Hint(tr(if (chat.archived) R.string.rp_archived else R.string.mt_main_scope)) }
                 if (mine?.busy == true) OcTextButtonEx(tr(R.string.rp_stop), onStop)
             }
         }
@@ -330,7 +330,7 @@ private fun History(
                             }
                         }
                         if (writing) Hint(tr(R.string.rp_writing))
-                        else if (checkpoint != null && !chat.archived) {
+                        else if (checkpoint != null && !chat.readOnly) {
                             val scope = rememberCoroutineScope()
                             var failed by remember(turn) { mutableStateOf(false) }
                             var saving by remember(turn) { mutableStateOf(false) }
@@ -358,7 +358,7 @@ private fun History(
                             }))
                             if (canReuse && !busy && !chat.readOnly && turn.input.length <= RoleplayPrompt.MAX_INPUT)
                                 OcTextButtonEx(tr(R.string.rp_reuse), { reuse(turn.input) })
-                        } else if (!chat.archived && turn.usableBy(chat.session)) {
+                        } else if (!chat.readOnly && turn.usableBy(chat.session)) {
                             ProposalReview(chat, turn, controller, busy, reviewing, onReview)
                         }
                     }

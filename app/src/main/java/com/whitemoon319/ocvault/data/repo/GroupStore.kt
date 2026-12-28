@@ -2,6 +2,8 @@ package com.whitemoon319.ocvault.data.repo
 
 import androidx.room.withTransaction
 import com.whitemoon319.ocvault.data.db.AppDb
+import com.whitemoon319.ocvault.data.time.MainAccess
+import com.whitemoon319.ocvault.data.time.mainAccess
 import com.whitemoon319.ocvault.data.db.ItemEntity
 import com.whitemoon319.ocvault.data.db.ConflictEntity
 import com.whitemoon319.ocvault.data.model.*
@@ -85,6 +87,7 @@ internal class GroupStore(
     private suspend fun current(chat: GroupThread) = !chat.blocked && read(chat.room.projectId, chat.room.id) == chat
 
     private suspend fun authorized(room: GroupRoom, member: GroupMember, creating: Boolean): Boolean {
+        if (db.mainAccess(uid, room.projectId, room.ids) == MainAccess.ReadOnly) return false
         val read = sources.current(room.projectId, member.ocId) as? ArchiveRead.Ready ?: return false
         val cast = read.archive.casting(room.anchor) ?: return false
         if (cast.orderDigest != room.orderDigest || (creating || room.anchor.eventId != null) && room.moved(read.archive.timeline)) return false

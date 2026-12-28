@@ -4,6 +4,12 @@ import androidx.room.withTransaction
 import com.whitemoon319.ocvault.data.time.TimeTrack
 import com.whitemoon319.ocvault.data.time.ProjectLineStore
 import com.whitemoon319.ocvault.data.db.AppDb
+import com.whitemoon319.ocvault.data.time.MainAccess
+import com.whitemoon319.ocvault.data.time.mainAccess
+import com.whitemoon319.ocvault.data.time.mainCauses
+import com.whitemoon319.ocvault.data.model.biographyOf
+import com.whitemoon319.ocvault.data.roleplay.ArchiveLintPlan
+import com.whitemoon319.ocvault.data.roleplay.lintPlan
 import com.whitemoon319.ocvault.data.db.ConflictEntity
 import com.whitemoon319.ocvault.data.db.ConflictPreview
 import com.whitemoon319.ocvault.data.db.ItemEntity
@@ -393,6 +399,30 @@ class VaultRepo(
     }
 
     internal val bodyArchive = BodyArchive(db, this)
+
+    internal suspend fun saveBiography(pid: String, ocId: String): String? = db.withTransaction {
+        if (!liveProject(pid) || conflicts.hasOpen(ocId)) return@withTransaction null
+        val oc = getOc(ocId)?.takeIf { it.projectId == pid } ?: return@withTransaction null
+        val axis = editableTimeline(pid) ?: return@withTransaction null
+        val causes = when (db.mainAccess(uid, pid, listOf(ocId))) {
+            MainAccess.ReadOnly -> return@withTransaction null
+            MainAccess.Original -> emptySet()
+            MainAccess.Tracked -> ProjectLineStore(db, uid).load(pid).mainCauses(axis)
+        }
+        val article = Article(projectId = pid, title = oc.name.ifBlank { "未命名" } + "生平纪事",
+            body = axis.biographyOf(oc, causes), category = "设定", linkedOcIds = listOf(oc.id))
+        saveArticle(article, countWords = false)
+        article.id
+    }
+
+    internal suspend fun reviewCurrent(pid: String, ocId: String, plan: ArchiveLintPlan) = db.withTransaction {
+        val access = db.mainAccess(uid, pid, listOf(ocId))
+        if (access == MainAccess.ReadOnly) return@withTransaction false
+        val source = CharacterSource(db, uid).current(pid, ocId) as? ArchiveRead.Ready ?: return@withTransaction false
+        val causes = if (access == MainAccess.Original) emptySet()
+            else ProjectLineStore(db, uid).load(pid).mainCauses(source.archive.timeline)
+        source.archive.lintPlan(causes) == plan
+    }
 
     /** 正文独立留存每日终稿与里程碑，避免把每次自动保存写进字段增量表。 */
     suspend fun saveArticle(a: Article, countWords: Boolean = true) = db.withTransaction {
@@ -834,6 +864,7 @@ class VaultRepo(
     /** Recheck the exact references before transmission and again in the approval transaction. */
     internal suspend fun worldSourcesCurrent(rootId: String, packet: WorldPacket): Boolean = db.withTransaction {
         val axis = packet.axis
+        if (db.mainAccess(uid, axis.projectId) == MainAccess.ReadOnly) return@withTransaction false
         val expected = packet.used
         val notes = packet.notes
         val article = packet.article

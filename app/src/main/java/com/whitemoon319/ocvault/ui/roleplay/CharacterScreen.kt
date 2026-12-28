@@ -1,6 +1,7 @@
 package com.whitemoon319.ocvault.ui.roleplay
 
 import android.net.Uri
+import com.whitemoon319.ocvault.data.time.mainCauses
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.imePadding
@@ -70,7 +71,9 @@ internal fun CharacterScreen(
     vm: VaultViewModel, projectId: String, id: String, initial: String,
     onSetup: (SliceAnchor) -> Unit, onChat: (String) -> Unit, startPanel: Panel = Panel.Profile, initialBefore: Boolean = false,
     initialEvent: String? = null, onBack: () -> Unit,
-) = key(projectId, id) {
+) = if (com.whitemoon319.ocvault.ui.time.showHistoryIfActive(vm, com.whitemoon319.ocvault.ui.time.Shelf.Cast, onBack)) {
+    Unit
+} else key(projectId, id) {
     val savedContent = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val source = remember { vm.characters.observe(projectId, id) }
     val read by source.collectAsStateWithLifecycle(ArchiveRead.Loading)
@@ -187,10 +190,12 @@ private fun CharacterContent(
     val config by AiConfig.state.collectAsStateWithLifecycle()
     val session by vm.session.collectAsStateWithLifecycle()
     val account = session?.userId
-    var confirming by remember(archive, config, account, panel) { mutableStateOf(false) }
-    val plan = if (confirming) key(archive) {
+    val lineState by vm.projectLines.state.collectAsStateWithLifecycle()
+    val book = lineState.book
+    var confirming by remember(archive, config, account, panel, book) { mutableStateOf(false) }
+    val plan = if (confirming) key(archive, book) {
         produceState<ArchiveLintPlan?>(null) {
-            value = withContext(Dispatchers.Default) { archive.lintPlan() }
+            value = withContext(Dispatchers.Default) { archive.lintPlan(book?.mainCauses(archive.timeline).orEmpty()) }
         }.value
     } else null
 

@@ -619,3 +619,20 @@ object TimelineMath {
         return index.history(rel).at(index.key(at) ?: return false) != null
     }
 }
+
+/** Author biography stays in chronological order. The message itself belongs only to the studio. */
+internal fun Timeline.biographyOf(oc: Oc, story: Set<StoryEdge>): String {
+    require(oc.projectId == projectId)
+    val text = TimelineMath.biographyOf(eras, events, oc)
+    if (story.isEmpty()) return text
+    val personal = events.filter { oc.id in it.actorIds || oc.id in it.overrides }.associateBy { it.id }
+    return buildString {
+        append(text)
+        for (edge in story) {
+            val from = personal[edge.from] ?: continue
+            val to = personal[edge.to] ?: continue
+            appendLine()
+            append("跨时因果 · ").append(from.title).append(" → ").appendLine(to.title)
+        }
+    }
+}

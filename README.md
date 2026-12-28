@@ -23,7 +23,7 @@
 
 **[v3.0.0-alpha.1 · 书笺与多线创作](https://github.com/WhiteMoon319/ocvault/releases/tag/v3.0.0-alpha.1)** 是 3.0 的首个公开预发布版，适用于 Android 8.0 及以上。它与 v2.9.0 正式版使用同一包名、签名和完整功能，可直接覆盖升级；升级前请先备份。账号、自动同步、每天提醒与应用内更新保持可用；新增的多线记录目前通过「企划副本与交换」保存和迁移。[下载预发布 APK](https://github.com/WhiteMoon319/ocvault/releases/download/v3.0.0-alpha.1/chisu-3.0.0-alpha.1.apk) · [发布说明](docs/releases/v3.0.0-alpha.1.md) · [多线创作指南](docs/LINES.md)
 
-开发分支的剧情轨、历史快照、单线阅读稿和可选多线同步见[多时间线开发分支说明](docs/LINES-DEV.md)。
+开发分支的剧情轨、跨线对照、跨时因果、此刻单聊、场景大纲、升级副本恢复和可选多线同步见[多时间线开发分支说明](docs/LINES-DEV.md)。
 
 以下内容适用于 v2.9.0 正式版，3.0 预发布版沿用同一应用身份与数据。请保留重要原稿，升级前先阅读[预发布说明](docs/releases/v3.0.0-alpha.1.md)。
 

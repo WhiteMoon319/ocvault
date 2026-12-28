@@ -1,7 +1,11 @@
 package com.whitemoon319.ocvault.data.time
 
 import com.sun.net.httpserver.HttpServer
+import com.whitemoon319.ocvault.data.db.ItemEntity
+import com.whitemoon319.ocvault.data.sync.toSyncOp
+import com.whitemoon319.ocvault.data.webdav.WebDavTransport
 import com.whitemoon319.ocvault.data.webdav.DavException
+import kotlinx.serialization.encodeToString
 import com.whitemoon319.ocvault.data.webdav.WebDavClient
 import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicInteger
@@ -19,6 +23,7 @@ class TrialSyncTest {
         private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         @Volatile var content: ByteArray? = null
         @Volatile var weak = false
+        @Volatile var fixedTag: String? = null
         @Volatile var loseWrite = false
         val writes = AtomicInteger()
         init {
@@ -36,7 +41,7 @@ class TrialSyncTest {
                             it.sendResponseHeaders(201, -1)
                         }
                     } else if (old == null) it.sendResponseHeaders(404, -1) else {
-                        it.responseHeaders.add("ETag", if (weak) "W/$tag" else tag)
+                        it.responseHeaders.add("ETag", fixedTag ?: if (weak) "W/$tag" else tag)
                         it.sendResponseHeaders(200, old.size.toLong())
                         it.responseBody.write(old)
                     }
@@ -44,6 +49,8 @@ class TrialSyncTest {
             }
             server.start()
         }
+        fun transport(tags: MutableMap<String, String>) = WebDavTransport(
+            WebDavClient("http://127.0.0.1:${server.address.port}", "", ""), { tags[it].orEmpty() }, { k, v -> tags[k] = v })
         fun client() = TrialSync(WebDavClient("http://127.0.0.1:${server.address.port}", "", "", TrialArchive.limit))
         fun exchange() = TimeExchange(WebDavClient("http://127.0.0.1:${server.address.port}", "", "", TimeArchive.limit))
         override fun close() = server.stop(0)
@@ -100,6 +107,43 @@ class TrialSyncTest {
             file.content = ByteArray(TrialArchive.limit + 1)
             assertEquals(413, (runCatching { client.preview(initial) }.exceptionOrNull() as DavException).status)
             assertEquals(1, file.writes.get())
+        }
+    }
+
+    @Test fun actualTimeTrackPutRequiresAStrongValidatorAndReadsBackTheAcknowledgedBytes() = runBlocking<Unit> {
+        val main = ProjectLines.initial(Treaty.project)
+        val payload = TimeTrack.pack(main)
+        val path = "timeTrack/${payload.id}.json"
+        FileServer(path).use { server ->
+            val tags = mutableMapOf<String, String>()
+            val dav = server.transport(tags)
+            val initial = ItemEntity("local", payload.id, "timeTrack", payload = trialJson.encodeToString(payload))
+            suspend fun send(row: ItemEntity) = dav.push("writer", listOf(row.toSyncOp(null))).results.single()
+            assertEquals("ok", send(initial).status)
+            val tag = tags.getValue(path)
+            val old = requireNotNull(server.content)
+            val next = initial.copy(rev = 1, payload = trialJson.encodeToString(TimeTrack.pack(main.write(west))))
+            server.weak = true
+            assertTrue(runCatching { send(next) }.exceptionOrNull() is DavException)
+            assertEquals(1, server.writes.get())
+            server.weak = false
+            server.fixedTag = "\"invalid tag\""
+            assertTrue(runCatching { send(next) }.exceptionOrNull() is DavException)
+            assertEquals(1, server.writes.get())
+            server.fixedTag = null
+            server.loseWrite = true
+            assertTrue(runCatching { send(next) }.exceptionOrNull() is DavException)
+            assertArrayEquals(old, server.content)
+            assertEquals(tag, tags[path])
+            server.loseWrite = false
+            assertEquals("ok", send(next).status)
+            assertNotEquals(tag, tags[path])
+            assertEquals("conflict", send(initial).status)
+            assertEquals(3, server.writes.get())
+            server.fixedTag = "\"v3\""
+            assertTrue(runCatching { send(initial.copy(rev = 2)) }.exceptionOrNull() is DavException)
+            assertEquals(4, server.writes.get())
+            assertEquals("v3", tags[path])
         }
     }
 

@@ -69,7 +69,14 @@ class HistoryRoadmapTest {
         val base = line.base!!
         for (parent in listOf(line.history,b.active.history,HistoryRef.main("another"))) {
             val changed = line.copy(base=base.copy(cut=base.cut.copy(history=parent)))
-            assertThrows(IllegalArgumentException::class.java) { b.copy(lines=listOf(b.main,changed,b.active)).checked(pid) }
+            val error = assertThrows(IllegalArgumentException::class.java) {
+                b.copy(lines = listOf(b.main, changed, b.active)).checked(pid)
+            }
+            when (parent) {
+                line.history -> assertEquals(listOf(line.id, line.id), (error as InheritanceCycle).path)
+                b.active.history -> assertEquals(listOf(line.id, b.active.id, line.id), (error as InheritanceCycle).path)
+                else -> assertFalse(error is InheritanceCycle)
+            }
         }
     }
 

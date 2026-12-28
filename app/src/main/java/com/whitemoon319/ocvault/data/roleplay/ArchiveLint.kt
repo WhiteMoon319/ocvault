@@ -15,7 +15,7 @@ internal data class ArchiveLintPlan(
 private const val PAGE = 12000
 private const val COMMON = 3000
 
-internal fun CharacterArchive.lintPlan(): ArchiveLintPlan {
+internal fun CharacterArchive.lintPlan(story: Set<StoryEdge> = emptySet()): ArchiveLintPlan {
     val eras = timeline.eras
     val oc = subject
     val labels = cast.values.groupBy { it.name }.values.flatMap { group ->
@@ -30,6 +30,8 @@ internal fun CharacterArchive.lintPlan(): ArchiveLintPlan {
     val related = TimelineMath.sorted(eras, timeline.events.filter { ev ->
         oc.id in ev.actorIds || ev.id in sources || oc.id in ev.overrides || ev.overrides.keys.any { it in worldNames }
     })
+    val visible = related.mapTo(hashSetOf()) { it.id }
+    val incoming = story.filter { it.from in visible && it.to in visible }.groupBy({ it.to }, { it.from })
     var partial = incomplete
     fun stamp(s: Stamp?): String {
         if (s == null) return "未标"
@@ -86,7 +88,18 @@ internal fun CharacterArchive.lintPlan(): ArchiveLintPlan {
         record("事件 ${i + 1} · ${stamp(e.stamp)} · ${e.title}", buildString {
             appendLine("分组 ${e.group}，参与 ${e.actorIds.mapNotNull(labels::get).joinToString()}，行动 ${e.action}")
             appendLine("作者备注 ${e.note}")
-            e.causeIds.mapNotNull(byId::get).forEach { appendLine("前因 ${stamp(it.stamp)} ${it.title}") }
+            val declared = incoming[e.id].orEmpty()
+            for (source in declared) {
+                val origin = byId.getValue(source)
+                appendLine("作者已声明跨时因果，允许结果先于起因。起因 ${stamp(origin.stamp)} ${origin.title}")
+            }
+            for (id in e.causeIds.distinct()) if (id !in declared) {
+                val cause = byId[id]
+                if (cause == null) {
+                    appendLine("普通前因缺失，待复核")
+                    partial = true
+                } else appendLine("前因 ${stamp(cause.stamp)} ${cause.title}")
+            }
             e.overrides.forEach { (id, changes) ->
                 val target = when (id) {
                     oc.id -> "本人"

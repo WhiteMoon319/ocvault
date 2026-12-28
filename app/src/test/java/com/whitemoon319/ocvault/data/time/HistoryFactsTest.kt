@@ -74,6 +74,13 @@ class HistoryFactsTest {
         assertEquals(setOf("chapter", "chapter2", "witness"), saved.chapters)
         assertEquals(book.view(Treaty.meeting), saved)
         assertTrue(saved.facts.notes.isEmpty())
+        val project = Project(id = Treaty.project)
+        val chapters = listOf(chapter.copy(order = 2, body = "剧透", chapterOutline = "秘密"), witness.copy(order = 1))
+        fun render(lines: ProjectLines) = lines.readerOutline(project, axis, chapters, live.people, chapter.id)
+        assertEquals("证词\n1. 再述 · 乙\n\n交替\n1. 救人\n2. 回忆\n3. 来信 · 乙\n", render(story))
+        assertFalse(render(story).contains("甲"))
+        assertNotEquals(render(book), render(story))
+        assertThrows(IllegalArgumentException::class.java) { render(story.clip(axis, setOf(Treaty.meeting.id), emptyList())) }
         assertEquals("密约", story.at(main.selected).view(Treaty.letter).facts.notes.single().fact.text)
     }
 
@@ -127,5 +134,87 @@ class HistoryFactsTest {
         assertFalse(thirdRequest.toString().contains("密约"))
         assertTrue(distant.view(Treaty.meeting).facts.notes.isEmpty())
         assertEquals("远影", distant.studio.links.single().visible(distant, axis, "b"))
+    }
+    @Test fun t07DirectChatWithholdsBorrowedTurnsFromLaterPromptsSearchSummaryAndOtherHistories() {
+        val other = main.branchAt(Treaty.meeting, "海岛")
+        val third = other.branchAt(Treaty.meeting, "灯塔")
+        val subject = BodyRef(main.active.history, "a")
+        val borrower = BodyRef(other.active.history, "b")
+        val event = Focus(main.selected, Treaty.letter)
+        val image = Focus(third.selected, Treaty.meeting)
+        val ticks = third.lines.associate { it.id to 0L }
+        val loan = third.at(main.selected).advance(ticks).perform(Move.Share, borrower, subject)
+            .join(axis, event, image, true, "倒影").startDirect(axis, event, "a", "甲")
+        val sheet = TimePacket(Treaty.source.sortedBy { it.id }, loan).validate()
+        val first = loan.studio.direct.single()
+        val grant = sheet.options(axis, first).single()
+        assertFalse(sheet.directRequest(axis, first, "谁？", null).toString().contains("密约"))
+        assertTrue(sheet.directRequest(axis, first, "谁？", grant).system.contains("密约"))
+        val used = sheet.acceptReply(axis, first, "谁？", "密约暗号", grant)
+        val second = used.studio.direct.single()
+        val next = sheet.copy(book = used)
+        assertThrows(IllegalArgumentException::class.java) { next.directRequest(axis, second, "再说一遍", grant) }
+        assertTrue(second.ordinaryTurns().isEmpty())
+        assertNull(next.summaryPage(axis, second))
+        val said = next.acceptReply(axis, second, "风向？", "东风", null)
+        val saved = TimeTrack.pack(said).unpack(TimeTrack.key(loan.projectId))
+        val current = saved.studio.direct.single()
+        val stored = sheet.copy(book = saved)
+        val request = stored.directRequest(axis, current, "继续", null)
+        assertNull(request.tools)
+        assertEquals("东风", request.history.single().reply)
+        assertFalse(request.toString().contains("密约"))
+        assertFalse(stored.summaryPage(axis, current)!!.request().input.contains("密约"))
+        assertEquals("密约暗号", current.exchanges.first().reply)
+        val transcript = current.copy(exchanges = current.exchanges + List(31) { Exchange("问$it", "答$it", false) } +
+            current.exchanges.first())
+        val pages = stored.copy(book = saved.copy(studio = saved.studio.copy(direct = listOf(transcript))))
+        val recent = pages.summaryPage(axis, transcript)!!
+        val earlier = pages.summaryPage(axis, transcript, recent.turns.size)!!
+        assertEquals(32, recent.total)
+        assertEquals(recent.start - 1, earlier.end)
+        assertEquals("东风", earlier.turns.first().reply)
+        for (page in listOf(recent, earlier)) assertFalse("密约" in page.request().input)
+        val later = saved.advance(ticks)
+        val advanced = sheet.copy(book = later)
+        assertTrue(advanced.options(axis, current).isEmpty())
+        assertFalse(current.available(later, axis))
+        assertThrows(IllegalArgumentException::class.java) { advanced.directRequest(axis, current, "继续", null) }
+        assertThrows(IllegalArgumentException::class.java) { advanced.summaryPage(axis, current) }
+        assertEquals("东风", later.studio.direct.single().exchanges.last().reply)
+        val remote = later.at(third.selected).startDirect(axis, image, "b", "乙")
+        val packet = sheet.copy(book = remote)
+        assertTrue(remote.view(Treaty.meeting).facts.notes.isEmpty())
+        assertFalse(packet.directRequest(axis, remote.studio.direct.last(), "你好", null).toString().contains("密约"))
+        assertThrows(IllegalArgumentException::class.java) { packet.directRequest(axis, current, "你好", null) }
+        val returned = later.perform(Move.Return, borrower, subject)
+        assertFalse(current.available(returned, axis))
+        assertEquals("密约暗号", returned.studio.direct.single().exchanges.first().reply)
+    }
+
+    @Test fun compareOnlyPinnedEventsEvenOnTheSameDateAndAtTheSameTick() {
+        val fork = main.branchAt(Treaty.meeting, "北岸")
+        val third = fork.branchAt(Treaty.meeting, "南岸")
+        val a = Focus(main.selected, Treaty.letter)
+        val b = Focus(fork.selected, Treaty.meeting)
+        val link = third.at(main.selected).join(axis, a, b, true, "远影")
+        val ticks = third.lines.associate { it.id to 2L }
+        val first = link.advance(ticks, listOf(a))
+        val second = first.advance(ticks + (third.selected to null), listOf(a, b))
+        val packet = TimePacket(Treaty.source.sortedBy { it.id }, second)
+        val before = packet.overview(axis, 1)
+        assertEquals(listOf(PinStatus.Ready, PinStatus.Unpinned, PinStatus.Unpinned), before.rows.map { it.status })
+        assertTrue(before.links.isEmpty())
+        val now = packet.overview(axis, 2)
+        assertEquals(listOf(PinStatus.Ready, PinStatus.Ready, PinStatus.Unaligned), now.rows.map { it.status })
+        assertEquals(listOf(2, 1, 0), now.rows.map { it.events.size })
+        assertEquals("远影", now.links.single().caption)
+        assertEquals("甲", now.rows[1].cast["a"])
+        assertFalse(now.rows[1].events.contains(a))
+        val changed = second.at(fork.selected).clip(axis, setOf(Treaty.meeting.id), emptyList())
+        val clipped = packet.copy(book = changed).overview(axis, 2)
+        assertEquals(PinStatus.Changed, clipped.rows[1].status)
+        assertTrue(clipped.links.isEmpty())
+        assertEquals(before.rows, packet.overview(axis, 1).rows)
     }
 }

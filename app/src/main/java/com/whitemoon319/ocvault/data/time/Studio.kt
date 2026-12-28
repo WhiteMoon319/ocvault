@@ -31,7 +31,11 @@ internal data class Studio(val nodes: List<Node> = emptyList(), val acts: List<T
     val chats: List<LineChat> = emptyList(), val transfers: Map<String, String> = emptyMap(),
     val revisions: List<String> = emptyList(),
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val lanes: List<StoryLane> = emptyList()) {
+    val lanes: List<StoryLane> = emptyList(),
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val direct: List<DirectScene> = emptyList(),
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val causes: List<StoryCause> = emptyList()) {
     val end get() = nodes.size
     fun tick(id: String, index: Int = end): Long? = if (index == 0) 0 else nodes[index - 1].ticks[id]
     fun validate(book: ProjectLines) {
@@ -60,6 +64,14 @@ internal data class Studio(val nodes: List<Node> = emptyList(), val acts: List<T
             require(ids.add(it.id) && it.caption.validStoryText() && it.from.line != it.to.line)
             require(!it.projection || it.left.isEmpty() && it.right.isEmpty())
         }
+        val pairs = mutableSetOf<Pair<Pair<String, String>, Pair<String, String>>>()
+        for (cause in causes) {
+            checkRef(cause.from); checkRef(cause.to)
+            require(cause.id.isNotBlank() && ids.add(cause.id) && cause.text.length <= 24000 && cause.text.validStoryText())
+            val source = cause.from.line to cause.from.event.id
+            val target = cause.to.line to cause.to.event.id
+            require(source != target && pairs.add(source to target))
+        }
         scenes.forEach { checkRef(it.at); require(ids.add(it.id) && it.article.isNotBlank() && it.title.validStoryText()) }
         acts.forEach { action ->
             require(ids.add(action.id))
@@ -69,6 +81,7 @@ internal data class Studio(val nodes: List<Node> = emptyList(), val acts: List<T
         }
         if (acts.isNotEmpty()) replay(book)
         chats.forEach { checkRef(it.at); require(ids.add(it.room.id)); it.validate(book) }
+        direct.forEach { checkRef(it.at); require(ids.add(it.id)); it.validate(book) }
         for ((key, target) in transfers) {
             val source = book.line(key.substringBefore('/'))
             val piece = source.clips.single { it.id == key.substringAfter('/') }
@@ -147,9 +160,12 @@ internal fun ProjectLines.references(mainAxis: Timeline, events: Set<String>, ar
         act.other?.let { add(it.id) }
         if (act.note.isNotBlank()) add(act.note)
     }
+    for (item in studio.causes) if (matches(item.from) || matches(item.to))
+        add(item.from.event.title + " → " + item.to.event.title)
     for (item in studio.links) if (matches(item.from) || matches(item.to)) add(item.caption)
     for (item in studio.scenes) if (matches(item.at)) add(item.title)
     for (item in studio.chats) if (matches(item.at)) add(item.room.title)
+    for (item in studio.direct) if (matches(item.at)) add(item.name)
     for (item in studio.nodes.flatMap { it.events }) if (matches(item)) add(item.event.title)
     for (line in lines) if (line.base?.cut?.history == active.history &&
         (line.base.cut.occurrenceId in events || line.base.past.events.any { it.id in events } || line.round?.trigger?.id in events))

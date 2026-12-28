@@ -66,6 +66,27 @@ internal fun Timeline.inheritedCount(cut: TimeAnchor): Int {
     return events.count { clock.includes(it.stamp, it.id) }
 }
 
+/** Report only the cycle, without exposing any event content or recursing through untrusted input. */
+internal class InheritanceCycle(val path: List<String>) : IllegalArgumentException()
+
+private fun List<ProjectLine>.invalidParent(start: ProjectLine): Nothing {
+    val byHistory = associateBy { it.history }
+    require(byHistory.size == size)
+    val seen = linkedMapOf<HistoryRef, Int>()
+    var current = start
+    while (true) {
+        val index = seen[current.history]
+        if (index != null) {
+            val path = seen.keys.drop(index).map { byHistory.getValue(it).id }
+            throw InheritanceCycle(path + path.first())
+        }
+        seen[current.history] = seen.size
+        val parent = current.base?.cut?.history ?: break
+        current = byHistory[parent] ?: break
+    }
+    throw IllegalArgumentException("Missing or out-of-order parent")
+}
+
 @Serializable
 internal data class ProjectLines(val lines: List<ProjectLine>, val selected: String, val studio: Studio = Studio()) {
     val active get() = lines.single { it.id == selected }
@@ -104,7 +125,7 @@ internal data class ProjectLines(val lines: List<ProjectLine>, val selected: Str
             require(line.clips.map { it.id }.distinct().size == line.clips.size)
             if (line.round == null) require(line.history == root.copy(trackId = line.id))
             else {
-                val parent = requireNotNull(parents[line.base?.cut?.history])
+                val parent = parents[line.base?.cut?.history] ?: lines.invalidParent(line)
                 require(parent.id == line.round.parent)
                 require(line.history.trackId == parent.history.trackId && line.history.runId != root.runId)
                 require(!line.independent && line.round.number > (parent.round?.number ?: 1) && line.base?.cut?.history == parent.history)
@@ -117,7 +138,8 @@ internal data class ProjectLines(val lines: List<ProjectLine>, val selected: Str
             if (line != main) {
                 val base = requireNotNull(line.base)
                 // Parents always precede children. A self-reference or a cycle cannot be reconstructed.
-                require(base.cut.history in parents && base.past.projectId == pid)
+                if (base.cut.history !in parents) lines.invalidParent(line)
+                require(base.past.projectId == pid)
                 base.facts?.checked(pid)
                 if (line.independent) require(base.cut.history == root && base.past.events.isEmpty() && base.people.isEmpty())
                 if (line.round == null) require(line.name.validBranchName() && names.add(line.name.lowercase()))

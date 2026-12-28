@@ -2,6 +2,8 @@ package com.whitemoon319.ocvault.data.repo
 
 import androidx.room.withTransaction
 import com.whitemoon319.ocvault.data.db.AppDb
+import com.whitemoon319.ocvault.data.time.MainAccess
+import com.whitemoon319.ocvault.data.time.mainAccess
 import com.whitemoon319.ocvault.data.db.ItemEntity
 import com.whitemoon319.ocvault.data.db.TurnRevision
 import com.whitemoon319.ocvault.data.model.*
@@ -21,8 +23,9 @@ internal data class Transcript(
     val turns: List<RoleplayTurn>,
     val blocked: Boolean,
     val archived: Boolean = false,
+    val outsideHistory: Boolean = false,
 ) {
-    val readOnly get() = blocked || archived
+    val readOnly get() = blocked || archived || outsideHistory
     fun canRemove(expected: Transcript) = !blocked && this == expected
 }
 
@@ -146,6 +149,19 @@ internal class RoleplayStore(
         return oc?.id == session.ocId && oc.projectId == session.projectId
     }
 
+    private suspend fun access(session: RoleplaySession) = db.mainAccess(uid, session.projectId,
+        listOfNotNull(session.ocId, session.identity.contact?.id))
+
+    private suspend fun allowed(session: RoleplaySession): Boolean = when (access(session)) {
+        MainAccess.ReadOnly -> false
+        MainAccess.Original -> true
+        MainAccess.Tracked -> {
+            // Includes both always-visible details and deferred tool lookups, even on whole-day openings.
+            val current = CharacterSource(db, uid).current(session.projectId, session.ocId)
+            (current as? ArchiveRead.Ready)?.archive?.casting(session.anchor, session.rootId)?.accepts(session) == true
+        }
+    }
+
     internal suspend fun read(id: String): Transcript? {
         val session = items.get(uid, id)?.session() ?: return null
         if (!validProject(session)) return null
@@ -153,7 +169,8 @@ internal class RoleplayStore(
         val conflicts = db.conflicts().openIds().toSet()
         val removed = if (conflicts.isEmpty()) emptyList()
             else items.conflictedTombstones(uid, Kind.RoleplayTurn.wire)
-        return transcript(session, rows + removed, conflicts).copy(archived = !validCharacter(session))
+        return transcript(session, rows + removed, conflicts).copy(archived = !validCharacter(session),
+            outsideHistory = !allowed(session))
     }
 
     fun observe(id: String) = changes.map { db.withTransaction { read(id) } }
@@ -162,7 +179,7 @@ internal class RoleplayStore(
     suspend fun create(session: RoleplaySession, expected: Casting): Boolean = db.withTransaction {
         // A sync may have committed after the last UI emission. Validate inside the insert transaction.
         val read = CharacterSource(db, uid).current(session.projectId, session.ocId)
-        if (!session.supported() || !expected.accepts(session) ||
+        if (access(session) == MainAccess.ReadOnly || !session.supported() || !expected.accepts(session) ||
             items.get(uid, session.id) != null || read !is ArchiveRead.Ready ||
             read.archive.casting(session.anchor, session.rootId) != expected ||
             RoleplayPrompt.system(session).length > RoleplayPrompt.MAX_SYSTEM) return@withTransaction false
