@@ -1,0 +1,97 @@
+package com.whitemoon319.ocvault.ui.time
+
+import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.whitemoon319.ocvault.OcApp
+import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.data.ai.AiConfig
+import com.whitemoon319.ocvault.data.ai.RoleplayClient
+import com.whitemoon319.ocvault.data.model.newId
+import com.whitemoon319.ocvault.data.roleplay.TurnState
+import com.whitemoon319.ocvault.data.time.*
+import com.whitemoon319.ocvault.ui.design.*
+import com.whitemoon319.ocvault.ui.text.tr
+import kotlinx.coroutines.*
+
+@Composable internal fun ChatPanel(c: DeskContext) {
+    val b = c.book
+    Small(tr(R.string.mt_privacy))
+    val rooms = c.studio.chats.filter { it.at.line == b.selected }
+    var active by remember(rooms.size) { mutableStateOf(rooms.lastOrNull()?.room?.id) }
+    Actions { for (room in rooms) Pick(room.room.title, active == room.room.id) { active = room.room.id } }
+    rooms.find { it.room.id == active }?.let { key(it.room.id) { Conversation(c, it) } }
+    if (c.names.size < 2) return Small(tr(R.string.mt_missing_cast))
+    var at by remember { mutableStateOf(c.event) }
+    var title by remember(rooms.size) { mutableStateOf("") }
+    var cast by remember(rooms.size) { mutableStateOf(emptySet<String>()) }
+    Section(tr(R.string.mt_open))
+    EventPicks(c.line, c.main, at, "chat-event") { at = it }
+    Input(title, tr(R.string.mt_room), "room-name") { if (it.length <= 80) title = it }
+    val frame = remember(b) { b.studio.replay(b) }
+    val eligible = c.names.filterKeys { id ->
+        val body = BodyRef(c.line.history, id)
+        frame[body].controller != null && frame.location(body) == body.history
+    }
+    Actions { for ((id, name) in eligible) Pick(name, id in cast, "member-$id") { cast = cast.flip(id) } }
+    if (cast.size < 2) Small(tr(R.string.mt_missing_cast))
+    val event = at
+    val members = eligible.filterKeys { it in cast }
+    Apply(R.string.mt_open, "open-room", !c.busy && members.size >= 2 && title.isNotBlank() && event != null) {
+        if (event != null) c.commit { b.openChat(c.main, Focus(b.selected, event), members, title) }
+    }
+}
+
+@Composable private fun Conversation(c: DeskContext, chat: LineChat) {
+    val b = c.book
+    val room = chat.room
+    Section(room.title + " · " + chat.at.event.caption(c.line.axis(c.main)))
+    for (line in chat.lines) Text(line.label(room) + " · " + line.text)
+    if (!chat.validNow(b, c.main) || !c.names.keys.containsAll(room.ids)) return Small(tr(R.string.mt_expired))
+    var who by remember { mutableStateOf(room.members.first().ocId) }
+    Actions { for (id in room.ids) Pick(room.displayName(id), id == who, "speaker-$id") { who = id } }
+    if (who in c.line.round?.memories.orEmpty() && chat.identities[who] == BodyRef(c.line.history, who).nativeMind) {
+        TextButton(tr(if (who in chat.grants) R.string.mt_revoke else R.string.mt_allow), {
+            val changed = chat.copy(grants = chat.grants.flip(who))
+            c.commit { b.updateChat(chat, changed) }
+        })
+    }
+    var text by remember(who, chat.lines.size) { mutableStateOf("") }
+    Input(text, tr(R.string.mt_say), "speech") { if (it.length <= 2000) text = it }
+    Apply(R.string.mt_save, "speak", !c.busy && text.isNotBlank()) {
+        val speaker = who
+        val line = text
+        c.commit { b.say(c.main, chat, speaker, line) }
+    }
+    val config by AiConfig.state.collectAsStateWithLifecycle()
+    var preview by remember(who, b, config) { mutableStateOf(false) }
+    Pick(tr(R.string.mt_ask), preview, "request") { preview = !preview }
+    if (preview) {
+        val request = runCatching { chat.request(b, c.main, who) }.getOrNull() ?: return Small(tr(R.string.mt_error))
+        Small(request.system + "\n" + request.input)
+        if (!config.useOwnKey || !config.hasApiKey) return Small(tr(R.string.mt_no_key))
+        Small(config.baseUrl + " · " + config.model)
+        val scope = rememberCoroutineScope()
+        var waiting by remember { mutableStateOf(false) }
+        var failed by remember { mutableStateOf(false) }
+        if (failed) Small(tr(R.string.mt_error))
+        Apply(R.string.mt_send, "send-model", !waiting && !c.busy && text.isBlank()) {
+            val speaker = who
+            val expected = config
+            waiting = true
+            scope.launch {
+                try {
+                    val current = c.vm.projectLines.packet(b)
+                    check(expected == AiConfig.state.value && c.vm.timeline.value == c.main && c.vm.currentProjectId.value == b.projectId)
+                    check(chat.request(current.book, c.main, speaker) == request)
+                    val output = StringBuilder()
+                    val state = RoleplayClient.send(c.vm.getApplication<OcApp>(), expected, null, newId(), request) { output.append(it) }
+                    check(state == TurnState.Complete && output.isNotBlank() && output.length <= 2000)
+                    check(c.vm.projectLines.packet(b) == current && c.vm.currentProjectId.value == b.projectId)
+                    if (text.isEmpty() && speaker == who) text = output.toString()
+                } catch (cancel: CancellationException) { throw cancel }
+                catch (_: Exception) { failed = true }
+                finally { waiting = false }
+            }
+        }
+    }
+}
