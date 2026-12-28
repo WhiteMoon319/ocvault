@@ -18,9 +18,11 @@ import kotlinx.coroutines.*
     Small(tr(R.string.mt_privacy))
     val rooms = c.studio.chats.filter { it.at.line == b.selected }
     var active by remember(rooms.size) { mutableStateOf(rooms.lastOrNull()?.room?.id) }
-    Actions { for (room in rooms) Pick(room.room.title, active == room.room.id) { active = room.room.id } }
+    ChoiceList("room",rooms.map { it.room.id to it.room.title },setOfNotNull(active)) { active=it }
     rooms.find { it.room.id == active }?.let { key(it.room.id) { Conversation(c, it) } }
-    if (c.names.size < 2) return Small(tr(R.string.mt_missing_cast))
+    var creating by remember(rooms.size) { mutableStateOf(rooms.isEmpty()) }
+    if (rooms.isNotEmpty()) Pick(tr(R.string.mt_open),creating,"new-group") { creating=!creating }
+    if (!creating) return
     var at by remember { mutableStateOf(c.event) }
     var title by remember(rooms.size) { mutableStateOf("") }
     var cast by remember(rooms.size) { mutableStateOf(emptySet<String>()) }
@@ -33,7 +35,8 @@ import kotlinx.coroutines.*
         val body = b.sceneBody(BodyRef(c.line.history, id))
         frame[body].controller != null && frame.location(body) == c.line.history
     }
-    Actions { for ((id, name) in eligible) Pick(name, id in cast, "member-$id") { cast = cast.flip(id) } }
+    if (eligible.size<2) return Small(tr(R.string.mt_missing_cast))
+    ChoiceList("member",eligible.toList(),cast,true) { cast=cast.flip(it) }
     if (cast.size < 2) Small(tr(R.string.mt_missing_cast))
     val event = at
     val members = eligible.filterKeys { it in cast }
@@ -46,11 +49,17 @@ import kotlinx.coroutines.*
     val b = c.book
     val room = chat.room
     Section(room.title + " · " + chat.at.event.caption(c.line.axis(c.main)))
-    for (line in chat.lines) Text(line.label(room) + " · " + line.text)
+    var count by remember(room.id) { mutableIntStateOf(8) }
+    if (chat.lines.size > count) TextButton(tr(R.string.mt_more_history,chat.lines.size-count),{count+=16})
+    for (line in chat.lines.takeLast(count)) StudioCard {
+        Small(line.label(room))
+        Text(line.text)
+    }
     val available = remember(b, c.main, c.live, chat.at) { b.localNames(c.main,c.line, chat.at.event, c.live) }
     if (!chat.validNow(b, c.main) || !available.keys.containsAll(room.ids)) return Small(tr(R.string.mt_expired))
     var who by remember { mutableStateOf(room.members.first().ocId) }
-    Actions { for (id in room.ids) Pick(room.displayName(id), id == who, "speaker-$id") { who = id } }
+    Small(tr(R.string.mt_speaker))
+    ChoiceList("speaker",room.ids.map { it to room.displayName(it) },setOf(who)) { who=it }
     if (who in c.line.round?.memories.orEmpty() && chat.identities[who] == BodyRef(c.line.history, who).nativeMind) {
         TextButton(tr(if (who in chat.grants) R.string.mt_revoke else R.string.mt_allow), {
             val changed = chat.copy(grants = chat.grants.flip(who))

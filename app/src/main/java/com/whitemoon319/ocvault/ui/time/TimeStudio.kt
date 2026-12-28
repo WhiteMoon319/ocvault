@@ -3,12 +3,11 @@ package com.whitemoon319.ocvault.ui.time
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
+import com.whitemoon319.ocvault.ui.theme.Spacing
 import androidx.compose.ui.Alignment
-import com.whitemoon319.ocvault.ui.folio.Mark
-import com.whitemoon319.ocvault.ui.folio.Glyph
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -44,16 +43,17 @@ internal class DeskContext(val vm: VaultViewModel, val book: ProjectLines, val m
 }
 
 @Composable internal fun Small(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 @Composable internal fun Section(text: String) {
-    Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+    StudioHeading(text)
 }
 @Composable internal fun Pick(text: String, selected: Boolean, tag: String = "", onClick: () -> Unit) {
-    OcFilterChip(selected, onClick, { Text(text) }, if (tag.isEmpty()) Modifier else Modifier.testTag(tag))
+    val target = Modifier.heightIn(min=48.dp)
+    OcFilterChip(selected, onClick, { Text(text) }, if (tag.isEmpty()) target else target.testTag(tag))
 }
 @Composable internal fun Apply(label: Int, tag: String, enabled: Boolean = true, click: () -> Unit) {
-    Button(onClick = click, modifier = Modifier.testTag(tag), enabled = enabled) { Text(tr(label)) }
+    Button(onClick = click, modifier = Modifier.heightIn(min=48.dp).testTag(tag), enabled = enabled) { Text(tr(label)) }
 }
 @Composable internal fun Input(text: String, label: String, tag: String, change: (String) -> Unit) {
     TextField(text, change, Modifier.fillMaxWidth().testTag(tag), label = label, maxLines = 4)
@@ -115,7 +115,7 @@ internal class DeskContext(val vm: VaultViewModel, val book: ProjectLines, val m
 
 @Composable internal fun StudioDialog(vm: VaultViewModel, book: ProjectLines, main: Timeline,
     start: Desk = Desk.Home, focus: String? = null, article: String? = null, dismiss: () -> Unit) {
-    val state by vm.projectLines.state.collectAsStateWithLifecycle()
+    val state = vm.projectLines.state.collectAsStateWithLifecycle().value
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val articles by vm.articles.collectAsStateWithLifecycle()
     val edges by vm.relations.collectAsStateWithLifecycle()
@@ -123,72 +123,87 @@ internal class DeskContext(val vm: VaultViewModel, val book: ProjectLines, val m
     val context = DeskContext(vm, book, main, ocs, names, articles.filter { it.projectId == book.projectId },
         if (book.active == book.main) edges.filter { it.projectId == book.projectId } else book.active.base?.facts?.relations.orEmpty(),
         focus, state.busy || state.editingPaused, dismiss)
-    var page by rememberSaveable { mutableStateOf(start) }
+    val selectedPage = rememberSaveable { mutableStateOf(start) }
+    // MIUI X composes the overlay separately. Capture one immutable page for the title,
+    // body and action slots so a new page cannot run with the previous page’s selection.
+    val page = selectedPage.value
     val leave = { if (!state.busy) dismiss() }
-    key(page, book.selected) {
-        LineDialog(tr(page.title), leave) {
-            if (page != Desk.Home) TextButton("‹  " + tr(R.string.mt_home), { page = Desk.Home }, Modifier.testTag("desk-home"))
-            val scheme = MaterialTheme.colorScheme
-            Text(book.active.label(), style = MaterialTheme.typography.titleMedium, color = scheme.primary)
-            if (focus != null && context.event == null) Small(tr(R.string.mt_changed))
-            if (state.editingPaused) Small(tr(R.string.mt_protected))
-            if (state.problem != 0) Small(tr(state.problem))
-            if (state.busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
-            when (page) {
-                Desk.Home -> {
-                    context.event?.let { Small(it.caption(book.active.axis(main)) + " · " + stampText(book.active.axis(main).eras, it.stamp)) }
-                    val related = book.studio.scenes.filter { it.at.line == book.selected && it.at.event.id == context.event?.id }
-                    for (item in related) {
-                        val chapter = context.articles.find { it.id == item.article }
-                        Small(if (chapter == null || !item.at.current(book, main)) tr(R.string.mt_changed)
-                            else chapter.title + " · " + item.title)
+    val shared by vm.projectLines.point.collectAsStateWithLifecycle()
+    val point=(shared ?: book.studio.end).coerceIn(0,book.studio.end)
+    val homeScroll=rememberScrollState()
+    key(book.projectId,book.selected) {
+        var review by remember(page,book,main) { mutableStateOf<RoundPreview?>(null) }
+        val cut = if (page == Desk.Cut) rememberCut(context) else null
+        val back = { if (!state.busy) { review=null; selectedPage.value=Desk.Home } }
+        val shown=review
+        val scroll = if (page == Desk.Home) homeScroll else key(page) { rememberScrollState() }
+        LaunchedEffect(shown) { if (shown != null) scroll.scrollTo(0) }
+        OpaqueTheme {
+            OcDialog(
+                onDismissRequest = {
+                    if (!state.busy) when {
+                        shown != null -> review=null
+                        page != Desk.Home && start == Desk.Home -> back()
+                        else -> leave()
                     }
-                    for ((heading, pages) in listOf(
-                        R.string.mt_history to listOf(Desk.Moment, Desk.Lanes, Desk.Clock, Desk.Reset, Desk.Local),
-                        R.string.mt_between to listOf(Desk.Overview, Desk.Cast, Desk.Link, Desk.Cause, Desk.Cut),
-                        R.string.mt_writing to listOf(Desk.Scene, Desk.Direct, Desk.Chat, Desk.File))) {
-                        Text(tr(heading), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelLarge,
-                            color = scheme.onSurfaceVariant)
-                        Column(Modifier.fillMaxWidth().background(scheme.surfaceContainerLow, RoundedCornerShape(12.dp))) {
-                            for (item in pages) {
-                                Row(Modifier.fillMaxWidth().testTag("desk-$item").clickable { page = item }
-                                    .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically) {
-                                    Mark(when (item) {
-                                        Desk.Clock -> Glyph.Time
-                                        Desk.Reset -> Glyph.Branch
-                                        Desk.Cast -> Glyph.Profile
-                                        Desk.Overview, Desk.Link, Desk.Cause -> Glyph.Rel
-                                        Desk.Cut -> Glyph.Map
-                                        Desk.Scene -> Glyph.Write
-                                        Desk.Chat, Desk.Direct -> Glyph.Ai
-                                        else -> Glyph.Leaf
-                                    }, 19.dp, scheme.primary)
-                                    Text(tr(item.title), Modifier.weight(1f).padding(horizontal = 12.dp),
-                                        color = scheme.onSurface, style = MaterialTheme.typography.bodyLarge)
-                                    Mark(Glyph.Go, 15.dp, scheme.onSurfaceVariant)
+                },
+                title = { StudioHeader(page,book,point,state.busy,shown!=null,back) },
+                text = {
+                    Column(Modifier.fillMaxWidth().imePadding().verticalScroll(scroll).testTag("studio-body"),
+                        verticalArrangement=Arrangement.spacedBy(Spacing.sm)) {
+                        if (focus != null && context.event == null) Small(tr(R.string.mt_changed))
+                        if (state.editingPaused) Small(tr(R.string.mt_protected))
+                        if (state.problem != 0) Text(tr(state.problem),color=MaterialTheme.colorScheme.error)
+                        if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                        key(page) {
+                            when (page) {
+                                Desk.Home -> {
+                                    val event=context.event
+                                    val related=book.studio.scenes.filter { it.at.line==book.selected && it.at.event.id==event?.id }.map { item ->
+                                        val chapter=context.articles.find { it.id==item.article }
+                                        if (chapter==null || !item.at.current(book,main)) tr(R.string.mt_changed) else chapter.title + " · " + item.title
+                                    }
+                                    StudioHome(book,event?.caption(book.active.axis(main)),event?.let { stampText(book.active.axis(main).eras,it.stamp) },related) {
+                                        if (!state.busy) selectedPage.value=it
+                                    }
                                 }
-                                if (item != pages.last()) HorizontalDivider(Modifier.padding(start = 42.dp), color = scheme.outlineVariant)
+                                Desk.Local -> LocalTools(context)
+                                Desk.Moment -> MomentPanel(vm, book, main, focus = focus)
+                                Desk.Lanes -> LanePanel(context)
+                                Desk.Clock -> ClockPanel(context)
+                                Desk.Overview -> OverviewPanel(context)
+                                Desk.Reset -> ResetPanel(context,shown) { review=it }
+                                Desk.Cast -> CastPanel(context)
+                                Desk.Link -> LinkPanel(context)
+                                Desk.Cause -> CausePanel(context)
+                                Desk.Cut -> if (cut != null) CutPanel(context,cut)
+                                Desk.Scene -> ScenePanel(context, article)
+                                Desk.Direct -> DirectPanel(context)
+                                Desk.Chat -> ChatPanel(context)
+                                Desk.File -> PacketPanel(vm, book, dismiss)
                             }
                         }
                     }
-                    Small(tr(R.string.mt_scope))
+                },
+                dismissButton = when {
+                    shown != null -> ({ TextButton(tr(R.string.mt_hold_edit),{review=null},Modifier.testTag("review-edit"),enabled=!state.busy) })
+                    cut != null && cut.ids.isNotEmpty() -> ({ TextButton(tr(R.string.label_cancel),{cut.clear()},enabled=!state.busy) })
+                    else -> null
+                },
+                confirmButton = {
+                    when {
+                        shown != null -> {
+                            val number=book.lines.count { it.history.trackId == book.active.history.trackId } + 1
+                            Button({ vm.projectLines.run(book,context.leave) { it.commitRound(shown) } },
+                                Modifier.heightIn(min=48.dp).testTag("start-round"),enabled=!context.busy) {
+                                Text(tr(R.string.mt_new_number,number))
+                            }
+                        }
+                        cut != null && cut.ids.isNotEmpty() -> CutSubmit(context,cut)
+                        else -> TextButton(tr(R.string.label_close),leave,Modifier.heightIn(min=48.dp).testTag("lines-close"),enabled=!state.busy)
+                    }
                 }
-                Desk.Local -> LocalTools(context)
-                Desk.Moment -> MomentPanel(vm, book, main, focus = focus)
-                Desk.Lanes -> LanePanel(context)
-                Desk.Clock -> ClockPanel(context)
-                Desk.Overview -> OverviewPanel(context)
-                Desk.Reset -> ResetPanel(context)
-                Desk.Cast -> CastPanel(context)
-                Desk.Link -> LinkPanel(context)
-                Desk.Cause -> CausePanel(context)
-                Desk.Cut -> CutPanel(context)
-                Desk.Scene -> ScenePanel(context, article)
-                Desk.Direct -> DirectPanel(context)
-                Desk.Chat -> ChatPanel(context)
-                Desk.File -> PacketPanel(vm, book, dismiss)
-            }
+            )
         }
     }
 }

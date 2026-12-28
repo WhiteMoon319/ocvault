@@ -65,8 +65,18 @@ internal fun ProjectLines.repairBranch(prior: ProjectLines, axis: Timeline, name
     return branch
 }
 
+@Serializable internal enum class ImageChoice { Omit, Local, Server }
+
+/** Older snapshots have no deletion marker. A one-sided projection may be a revocation, not an
+ * addition. Never reintroduce its audience or learned text just by merging unrelated records. */
+internal fun Studio.imageDifferences(other: Studio): Map<String, Pair<Encounter?,Encounter?>> {
+    val a = links.filter { it.projection }.associateBy { it.id }
+    val b = other.links.filter { it.projection }.associateBy { it.id }
+    return (a.keys + b.keys).filter { a[it] != b[it] }.associateWith { a[it] to b[it] }
+}
+
 @Serializable internal data class TrackSelection(val start: Int, val end: Int, val serverLines: Set<String>,
-    val remoteClock: Boolean = false, val remoteRecords: Set<String> = emptySet())
+    val remoteClock: Boolean = false, val remoteRecords: Set<String> = emptySet(), val images: Map<String,ImageChoice> = emptyMap())
 
 internal fun Studio.recordLabels() = buildMap {
     for (scene in scenes) put(scene.id,scene.title)
@@ -97,13 +107,30 @@ internal fun ProjectLines.resolveRange(remote: ProjectLines, pick: TrackSelectio
             cloud.filter { key(it) !in existing }
     }
     val peer = remote.studio
+    val differences = studio.imageDifferences(peer)
+    require(differences.keys.containsAll(pick.images.keys))
+    val links = merge(studio.links,peer.links) { it.id }.mapNotNull { link ->
+        val sides = differences[link.id]
+        when {
+            sides == null -> link
+            pick.images[link.id] == ImageChoice.Local -> requireNotNull(sides.first)
+            pick.images[link.id] == ImageChoice.Server -> requireNotNull(sides.second)
+            else -> null
+        }
+    }.toMutableList()
+    // Dropping a source must not leave a forwarded copy which becomes live again later.
+    val dropped = differences.keys - links.map { it.id }.toSet()
+    val omitted = dropped.toMutableSet()
+    while (links.removeAll { link ->
+        if (link.image?.parent !in omitted) false else { omitted.add(link.id); true }
+    }) { /* descendants may precede their source */ }
     val transfers = (studio.transfers.keys + peer.transfers.keys).mapNotNull { key ->
         val source = key.substringBefore('/')
         val owner = if (source in pick.serverLines || source !in ids) peer else studio
         owner.transfers[key]?.let { key to it }
     }.toMap()
     val shared = studio.copy(nodes=clock,acts=combined.sortedBy { it.node },transfers=transfers,
-        links=merge(studio.links,peer.links) { it.id },scenes=merge(studio.scenes,peer.scenes) { it.id },
+        links=links,scenes=merge(studio.scenes,peer.scenes) { it.id },
         lanes=merge(studio.lanes,peer.lanes) { it.id },causes=merge(studio.causes,peer.causes) { it.id },
         chats=merge(studio.chats,peer.chats) { it.room.id },direct=merge(studio.direct,peer.direct) { it.id },
         retired=studio.retired + peer.retired)

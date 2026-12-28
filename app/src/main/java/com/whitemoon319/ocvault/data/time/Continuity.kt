@@ -57,8 +57,11 @@ internal fun ProjectLines.checkBodies(axis: Timeline, live: List<Oc>, added: Lis
 }
 
 @kotlinx.serialization.Serializable internal enum class CrossingChoice { Stay, Return, Depart, Follow }
+@kotlinx.serialization.Serializable internal data class CrossingId(val host: BodyRef, val guest: BodyRef, val travelled: Boolean)
 internal data class RunCrossing(val host: BodyRef, val guest: BodyRef, val observer: Boolean,
-    val canReturn: Boolean, val canFollow: Boolean, val injury: List<String>, val travelled: Boolean)
+    val canReturn: Boolean, val canFollow: Boolean, val injury: List<String>, val travelled: Boolean) {
+    val key get() = CrossingId(host,guest,travelled)
+}
 
 internal fun ProjectLines.crossingsHere(): List<RunCrossing> {
     val frame = studio.replay(this)
@@ -87,8 +90,10 @@ internal fun ProjectLines.crossingsHere(): List<RunCrossing> {
 /** Resolve the transition in a new checkpoint, preserving the entire old checkpoint for playback. */
 internal fun ProjectLines.beginReviewedRound(axis: Timeline, draft: RoundDraft): ProjectLines {
     val crossing = crossingsHere()
-    require(crossing.map { it.host }.distinct().size == crossing.size)
-    require(draft.decisions.keys == crossing.mapTo(hashSetOf()) { it.host })
+    val choices = draft.choicesFor(crossing)
+    require(choices.size == crossing.size && choices.keys.containsAll(draft.byCrossing.keys))
+    require(draft.decisions.keys.all { host -> crossing.count { it.host == host } == 1 })
+    require(crossing.filter { choices[it.key] == CrossingChoice.Follow }.groupBy { it.host }.values.none { it.size > 1 })
     val (start, trigger, before, memories, loop, rule) = draft
     var next = rewind(axis, start, trigger, before, memories, loop, rule)
     if (draft.kept.isNotEmpty()) {
@@ -99,10 +104,10 @@ internal fun ProjectLines.beginReviewedRound(axis: Timeline, draft: RoundDraft):
     val updated = next.active.history
     val clocks = next.lines.associate { it.id to if (next.studio.tick(it.id) != null || it.history == updated) 0L else null }
     next = next.advance(clocks)
-    val handled = mutableSetOf<BodyRef>()
+    val handled = mutableSetOf<CrossingId>()
     for (x in crossing) {
-        if (x.host in handled) continue
-        val choice = draft.decisions.getValue(x.host)
+        if (x.key in handled) continue
+        val choice = choices.getValue(x.key)
         if (choice == CrossingChoice.Stay) continue
         val frame = next.studio.replay(next)
         if (x.travelled) {
@@ -116,12 +121,13 @@ internal fun ProjectLines.beginReviewedRound(axis: Timeline, draft: RoundDraft):
             require(x.canReturn)
             if (frame.canReturn(x.guest,x.host)) next = next.perform(Move.Return,x.guest,x.host)
             else {
-                require(draft.decisions[x.guest] == CrossingChoice.Return)
+                val pair = CrossingId(x.guest,x.host,false)
+                require(choices[pair] == CrossingChoice.Return)
                 next = next.perform(Move.Swap,x.host,x.guest)
-                handled.add(x.guest)
+                handled.add(pair)
             }
         } else {
-            if (x.observer) next = next.perform(Move.Handover,x.host)
+            if (frame.native(x.guest) in frame[x.host].observers) next = next.perform(Move.Handover,x.host)
             require(next.studio.replay(next)[x.host].controller == frame.native(x.guest))
             next = next.perform(Move.Depart,x.host)
             if (choice == CrossingChoice.Follow) {

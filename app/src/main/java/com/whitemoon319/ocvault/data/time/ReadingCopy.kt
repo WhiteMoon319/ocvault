@@ -53,11 +53,12 @@ internal fun ProjectLines.readerOutline(project: Project, mainAxis: Timeline, ar
     val names = mutableMapOf<Focus, Map<String, String>>()
     fun revealed(scene: LineScene) = scene.revealed && scene.viewpoint != null && (scene.revealChapter == null ||
         chapters.indexOfFirst { it.id == scene.revealChapter } in 0..limit)
-    val hidden = chapters.take(limit+1).flatMap { chapter -> scenes[chapter.id].orEmpty() }.filterNot(::revealed)
+    fun onRoute(chapter: Article) = scenes[chapter.id].orEmpty().filter { route == null || it.at.line == route }
+    val hidden = chapters.take(limit + 1).flatMap(::onRoute).filterNot(::revealed)
     val mask = readerMask(mainAxis,people,hidden)
     return buildString {
         for (chapter in chapters.take(limit + 1)) {
-            val rows = scenes[chapter.id].orEmpty().filter { route == null || it.at.line == route }
+            val rows = onRoute(chapter)
             if (rows.isEmpty()) continue
             if (isNotEmpty()) appendLine()
             appendLine(mask(chapter.title))

@@ -6,6 +6,8 @@ import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
+import com.whitemoon319.ocvault.data.model.directory
+import com.whitemoon319.ocvault.data.model.inManuscriptOrder
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -234,28 +236,42 @@ private data class Proposal(val packet: TimePacket, val expected: TimePacket?, v
         Small(tr(if (chapter == null) R.string.mt_read_hint else R.string.mt_outline_hint))
         if (chapter != null && !writing) {
             val chapters by vm.articles.collectAsStateWithLifecycle()
+            val project by vm.currentProject.collectAsStateWithLifecycle()
+            val people by vm.ocs.collectAsStateWithLifecycle()
             val work = chapters.find { it.id == chapter }?.workId
-            Actions {
-                Pick(tr(R.string.mt_all_lines), route == null) { route = null }
-                for (line in book.lines) Pick(line.label(),line.id == route) { route = line.id }
+            val activeProject = project?.takeIf { it.id==book.projectId }
+            val ordered = remember(activeProject,chapters,work) {
+                val current=chapters.filter { it.workId==work && it.projectId==book.projectId }
+                if (activeProject==null) current else current.inManuscriptOrder(activeProject.directory(work,chapters))
             }
-            for (row in chapters.filter { it.workId == work && it.projectId == book.projectId }) {
-                val lines = book.studio.scenes.filter { it.article == row.id }.map { it.at.line }.distinct()
-                if (lines.size > 1) Small(tr(R.string.mt_mixed) + " · " + row.title)
+            val chapterIds=ordered.mapTo(hashSetOf()) { it.id }
+            val visible = book.studio.scenes.filter { it.article in chapterIds && (route==null || it.at.line==route) }
+            val mask = remember(visible,main,people) { book.readerMask(main,people,visible.filter { !it.revealed || it.revealChapter!=null }) }
+            StudioCard {
+                Small(tr(R.string.mt_read_path))
+                val routes=listOf("" to tr(R.string.mt_all_lines)) + book.lines.map { it.id to it.label() }
+                ChoiceList("read-route",routes,setOf(route.orEmpty())) { route=it.ifBlank { null } }
+                Small(tr(R.string.mt_until_chapter))
+                val stages=listOf("" to tr(R.string.mt_read_all)) + ordered.mapIndexed { i,row -> row.id to "${i+1} · ${mask(row.title)}" }
+                ChoiceList("read-stage",stages,setOf(through.orEmpty())) { through=it.ifBlank { null } }
             }
-            Small(tr(R.string.mt_until_chapter))
-            Actions { for (row in chapters.filter { it.workId == work }) Pick(row.title,row.id == through) { through = row.id.takeUnless { it == through } } }
+            val limit=if (through==null) ordered.lastIndex else ordered.indexOfFirst { it.id==through }
+            val mixed=ordered.take(limit+1).filter { row ->
+                visible.any { it.article==row.id } && book.studio.scenes.filter { it.article==row.id }.map { it.at.line }.distinct().size>1
+            }
+            if (mixed.isNotEmpty()) Small(tr(R.string.mt_mixed)+" · "+mixed.joinToString { mask(it.title) })
+            StudioHeading(tr(R.string.mt_reader))
         }
         if (chapter == null && book.active.ending != null) Pick(tr(R.string.mt_read_end), ending) { if (!writing) ending = !ending }
         if (status != 0) Small(tr(status))
         if (content != null) {
             var page by remember(content) { mutableIntStateOf(0) }
             val chunks = remember(content) { content.chunked(1800).ifEmpty { listOf("") } }
-            Text(chunks[page])
+            if (content.isBlank()) Small(tr(R.string.mt_read_empty)) else StudioCard { Text(chunks[page]) }
             if (chunks.size > 1) Actions {
-                TextButton("‹", { page-- }, enabled = page > 0)
+                TextButton(tr(R.string.mt_slice_prev), { page-- }, enabled = page > 0)
                 Small("${page + 1} / ${chunks.size}")
-                TextButton("›", { page++ }, enabled = page < chunks.lastIndex)
+                TextButton(tr(R.string.mt_slice_next), { page++ }, enabled = page < chunks.lastIndex)
             }
             Apply(R.string.mt_read_save, "reading-save", !writing && !locked && content.isNotBlank()) {
                 try { save.launch(if (chapter == null) "chisu-${book.selected}.txt" else "chisu-outline.txt") }

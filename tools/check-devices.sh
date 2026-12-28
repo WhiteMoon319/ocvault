@@ -73,4 +73,9 @@ run "$west" west-resolve -e class "$peer" -e relay accept-west
 adb -s "$east" emu kill
 # Keep the large history workload in a separate process from the Compose suite.
 run "$west" data -e package com.whitemoon319.ocvault.data
-run "$west" interface -e studioJourney 1 -e package com.whitemoon319.ocvault.ui
+# Give the studio its own activity process. The focus of a closing dialog must not carry
+# over into the trial editor or the next suite. Keep every class in exactly one run.
+studio=com.whitemoon319.ocvault.ui.time.StudioJourneyTest
+run "$west" interface -e package com.whitemoon319.ocvault.ui -e notClass "$studio"
+run "$west" studio -e studioJourney 1 -e class "$studio"
+run "$west" studio-dark -e studioJourney 1 -e studioTheme dark -e class "$studio"

@@ -23,19 +23,31 @@ internal fun ProjectLines.sceneBody(alias: BodyRef): BodyRef {
     return trip?.bodyAtDestination(this) ?: alias
 }
 
-internal fun ProjectLines.visits(line: String, mainAxis: Timeline, visible: Collection<TimelineEvent>, node: Int = studio.end): List<TimeAct> {
+/** Only the next physical departure closes a visit. Later trips to other histories cannot
+ * retroactively erase it. An unanchored legacy departure is bounded by its checkpoint. */
+internal data class VisitWindow(val arrival: TimeAct, val beforeDeparture: Int?)
+
+internal fun ProjectLines.visitWindows(line: String, mainAxis: Timeline, visible: Collection<TimelineEvent>, node: Int): List<VisitWindow> {
     val history = this.line(line).history
-    val left = mutableSetOf<BodyRef>()
-    val result = mutableListOf<TimeAct>()
-    for (op in studio.acts.asReversed()) {
+    val nextTrip = mutableMapOf<BodyRef,Int>()
+    val result = mutableListOf<VisitWindow>()
+    for (index in studio.acts.indices.reversed()) {
+        val op=studio.acts[index]
         if (op.node > node || op.move != Move.Travel || op.at?.let(::suspended)==true || op.arrival?.point?.let(::suspended)==true) continue
         val vessel = op.bodyAtDestination(this)
-        if (op.arrival != null && op.destination == history && vessel !in left && op.at?.current(this,mainAxis)==true &&
-            op.arrival.point.event in visible) result.add(op)
-        if (vessel == op.body) left.add(vessel)
+        if (op.arrival != null && op.destination == history && op.at?.current(this,mainAxis)==true && op.arrival.point.event in visible) {
+            val next=nextTrip[vessel]
+            val exit=next?.let { studio.acts[it].at }
+            if (next==null || exit?.line==line && exit.event !in visible && exit.current(this,mainAxis))
+                result.add(VisitWindow(op,next))
+        }
+        if (vessel == op.body) nextTrip[vessel] = index
     }
     return result.asReversed()
 }
+
+internal fun ProjectLines.visits(line: String, mainAxis: Timeline, visible: Collection<TimelineEvent>, node: Int = studio.end) =
+    visitWindows(line,mainAxis,visible,node).map { it.arrival }
 
 internal fun ProjectLines.localNames(mainAxis: Timeline, target: ProjectLine, event: TimelineEvent, people: List<Oc>): Map<String,String> {
     val names = target.namesAt(mainAxis,event,people)

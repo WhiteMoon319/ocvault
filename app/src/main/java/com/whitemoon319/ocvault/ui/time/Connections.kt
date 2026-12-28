@@ -72,36 +72,55 @@ import com.whitemoon319.ocvault.ui.text.tr
     }
 }
 
-@Composable internal fun CutPanel(c: DeskContext) {
-    val b = c.book
-    val line = c.line
-    val axis = line.axis(c.main)
-    Small(tr(R.string.mt_cut_hint))
-    var ids by remember(line.clips) { mutableStateOf(setOfNotNull(c.focus?.takeIf { id -> c.events.any { it.id == id } })) }
+internal class CutSelection(val ids: Set<String>, val select: (Set<String>) -> Unit,
+    val knowledge: Map<String,List<String>>?, val references: List<String>, val possible: Boolean,
+    val loading: Boolean, val retry: () -> Unit) {
+    fun clear() = select(emptySet())
+}
+
+@Composable internal fun rememberCut(c: DeskContext): CutSelection {
+    val b=c.book
+    var ids by remember(b.selected,b.active.clips) { mutableStateOf(setOfNotNull(c.focus?.takeIf { id -> c.events.any { it.id == id } })) }
     var attempt by remember { mutableIntStateOf(0) }
-    val knowledge by key(b,c.main,attempt) { produceState<Map<String, List<String>>?>(null, b, c.main, attempt) {
-        value = c.vm.projectLines.knowledge(b)
-    } }
-    if (knowledge == null) TextButton(tr(R.string.mt_clip_retry), { attempt++ })
-    ChoiceList("cut",c.events.mapIndexed { index,event -> event.id to ("${index+1} · " + event.caption(axis)) },ids,true) {
-        ids = ids.flip(it)
+    var knowledge by remember(b,c.main,attempt) { mutableStateOf<Map<String,List<String>>?>(null) }
+    var loading by remember(b,c.main,attempt) { mutableStateOf(true) }
+    LaunchedEffect(b,c.main,attempt) {
+        knowledge=c.vm.projectLines.knowledge(b)
+        loading=false
     }
-    if (ids.isNotEmpty()) {
-        Section(tr(R.string.mt_refs))
-        val worlds by c.vm.worlds.collectAsStateWithLifecycle()
-        val names = c.names + worlds.filter { it.projectId == b.projectId }.associate { it.id to it.title }
-        val references = b.references(c.main, ids, c.articles, c.relations).map { names[it] ?: it } +
-            ids.flatMap { knowledge?.get(it).orEmpty() }.map { tr(R.string.mt_knowledge) + " · " + (names[it] ?: it) }
-        Small(references.joinToString(" / ").ifBlank { tr(R.string.mt_no_refs) })
-        val possible = remember(b, ids, c.main) { runCatching { b.clip(c.main, ids, emptyList()) }.isSuccess }
-        if (!possible) Small(tr(R.string.mt_attach))
-        TextButton(tr(R.string.mt_clip_count, ids.size), {
-            val chosen = ids
-            c.vm.projectLines.run(b) { store ->
-                if (store.knowledge(b) != knowledge) throw TrialConflict()
-                store.applyChange(b, c.main, b.clip(c.main, chosen, references))
-            }
-        }, androidx.compose.ui.Modifier.testTag("cut-now"), enabled = !c.busy && knowledge != null && possible)
+    val worlds by c.vm.worlds.collectAsStateWithLifecycle()
+    val names=c.names + worlds.filter { it.projectId==b.projectId }.associate { it.id to it.title }
+    val references=if (ids.isEmpty()) emptyList() else b.references(c.main,ids,c.articles,c.relations).map { names[it] ?: it } +
+        ids.flatMap { knowledge?.get(it).orEmpty() }.map { tr(R.string.mt_knowledge) + " · " + (names[it] ?: it) }
+    val possible=remember(b,ids,c.main) { ids.isNotEmpty() && runCatching { b.clip(c.main,ids,emptyList()) }.isSuccess }
+    return CutSelection(ids,{ ids=it },knowledge,references,possible,loading) { attempt++ }
+}
+
+@Composable internal fun CutSubmit(c: DeskContext, cut: CutSelection) {
+    Button({
+        c.vm.projectLines.run(c.book) { store ->
+            if (store.knowledge(c.book) != cut.knowledge) throw TrialConflict()
+            store.applyChange(c.book,c.main,c.book.clip(c.main,cut.ids,cut.references))
+        }
+    },androidx.compose.ui.Modifier.testTag("cut-now"),enabled=!c.busy && cut.knowledge != null && cut.possible) {
+        Text(tr(R.string.mt_clip_count,cut.ids.size))
+    }
+}
+
+@Composable internal fun CutPanel(c: DeskContext,cut: CutSelection) {
+    val b=c.book
+    val line=c.line
+    val axis=line.axis(c.main)
+    Small(tr(R.string.mt_cut_hint))
+    if (cut.loading) LinearProgressIndicator() else if (cut.knowledge==null) TextButton(tr(R.string.mt_clip_retry),cut.retry)
+    ChoiceList("cut",c.events.mapIndexed { index,event -> event.id to ("${index+1} · " + event.caption(axis)) },cut.ids,true) {
+        cut.select(cut.ids.flip(it))
+    }
+    if (cut.ids.isNotEmpty()) StudioCard {
+        Text(tr(R.string.mt_refs))
+        if (cut.knowledge != null && cut.references.isEmpty()) Small(tr(R.string.mt_no_refs))
+        for (ref in cut.references.distinct()) Small("·  " + ref)
+        if (!cut.possible) Small(tr(R.string.mt_clip_invalid))
     }
     if (line.clips.isNotEmpty()) Section(tr(R.string.mt_tray))
     for (piece in line.clips) key(piece.id) {
@@ -215,20 +234,26 @@ import com.whitemoon319.ocvault.ui.text.tr
     val chapters = c.articles
     if (chapters.isEmpty()) return Small(tr(R.string.mt_empty_article))
     var selected by remember { mutableStateOf(initial ?: chapters.first().id) }
-    Section(tr(R.string.mt_article))
-    ChoiceList("chapter",chapters.map { it.id to it.title.ifBlank { it.id.take(8) } },setOf(selected)) { selected=it }
+    var reader by remember(selected) { mutableStateOf(false) }
+    if (!reader) {
+        Section(tr(R.string.mt_article))
+        ChoiceList("chapter",chapters.map { it.id to it.title.ifBlank { it.id.take(8) } },setOf(selected)) { selected=it }
+    }
     val article = chapters.find { it.id == selected } ?: return Small(tr(R.string.mt_missing))
     val items = c.studio.scenes.filter { it.article == selected }
     if (items.isNotEmpty()) {
         Section(tr(R.string.mt_scenes))
         ReadingPanel(c.vm, b, c.busy, selected)
         if (items.map { it.at.line }.distinct().size > 1) Small(tr(R.string.mt_mixed))
-        var reader by remember(selected) { mutableStateOf(false) }
-        Pick(tr(R.string.mt_reader), reader) { reader = !reader }
+        Actions {
+            Pick(tr(R.string.mt_author_mode),!reader,"scene-author") { reader=false }
+            Pick(tr(R.string.mt_reader),reader,"scene-reader") { reader=true }
+        }
         val mask = remember(reader,items,c.main,c.live,b) {
             if (reader) b.readerMask(c.main,c.live,items.filter { !it.revealed || it.revealChapter != null })
             else { label: String -> label }
         }
+        if (reader) Text(mask(article.title))
         for ((i, scene) in items.withIndex()) {
             val line = b.line(scene.at.line)
             val fresh = scene.at.current(b, c.main) && (scene.original == null || scene.original in article.scenes)

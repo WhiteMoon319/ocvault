@@ -1,6 +1,7 @@
 package com.whitemoon319.ocvault.ui.time
 
 import androidx.compose.runtime.*
+import androidx.compose.material3.MaterialTheme
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.TimelineMath
@@ -35,7 +36,6 @@ internal val moves = mapOf(
     fun people(minds: Set<MindRef>) = minds.joinToString(" / ") { label(it.origin) }
     val shared by c.vm.projectLines.point.collectAsStateWithLifecycle()
     val point = (shared ?: s.end).coerceIn(0,s.end)
-    Small(tr(R.string.mt_bind_hint))
     Points(s, point) { c.vm.projectLines.viewPoint(it) }
     val frame = remember(b, point) { s.replay(b, point) }
     var source by remember { mutableStateOf(b.selected) }
@@ -47,23 +47,25 @@ internal val moves = mapOf(
     Names(c.copyNames(sourceNames), setOf(who), "body") { who = it }
     val a = BodyRef(b.line(source).history, who)
     val state = frame[a]
-    Section(tr(R.string.mt_body) + " · " + label(a))
-    Small(tr(R.string.mt_location) + " · " + names[frame.location(a)])
-    Text(tr(R.string.mt_controls) + " · " + when {
-        !state.alive -> tr(R.string.mt_death)
-        state.controller == frame.native(a) -> sourceNames.getValue(a.id)
-        state.controller == null -> tr(R.string.mt_vacant)
-        else -> label(state.controller.origin)
-    })
-    if (frame.present(a).isNotEmpty()) Small(tr(R.string.mt_watch) + " · " + people(frame.present(a)))
-    if (frame.resting(a).isNotEmpty()) Small(tr(R.string.mt_sleep) + " · " + people(frame.resting(a)))
-    if (frame.free(frame.native(a))) Small(tr(R.string.mt_detached))
-    if (state.wounds.isNotEmpty()) Text(tr(R.string.mt_wounds) + " · " + state.wounds.joinToString())
-    if (b.staleActs(c.main).none { it.node <= point }) for (claim in frame.holdings(a)) HoldingRow(claim)
-    val elapsed = remember(b,a,point) { b.elapsed(a,point) }
-    Small(tr(R.string.mt_elapsed))
-    Small(tr(R.string.mt_body_events) + " · " + (elapsed.body?.let { tr(R.string.mt_hours,it) } ?: "?") +
-        " / " + tr(R.string.mt_cast_events) + " · " + (elapsed.mind?.let { tr(R.string.mt_hours,it) } ?: "?"))
+    StudioCard {
+        Text(tr(R.string.mt_body) + " · " + sourceNames.getValue(who),style=MaterialTheme.typography.titleMedium)
+        Small(tr(R.string.mt_location) + " · " + names[frame.location(a)])
+        Text(tr(R.string.mt_controls) + " · " + when {
+            !state.alive -> tr(R.string.mt_death)
+            state.controller == frame.native(a) -> sourceNames.getValue(a.id)
+            state.controller == null -> tr(R.string.mt_vacant)
+            else -> label(state.controller.origin)
+        })
+        if (frame.present(a).isNotEmpty()) Small(tr(R.string.mt_watch) + " · " + people(frame.present(a)))
+        if (frame.resting(a).isNotEmpty()) Small(tr(R.string.mt_sleep) + " · " + people(frame.resting(a)))
+        if (frame.free(frame.native(a))) Small(tr(R.string.mt_detached))
+        if (state.wounds.isNotEmpty()) Text(tr(R.string.mt_wounds) + " · " + state.wounds.joinToString())
+        if (b.staleActs(c.main).none { it.node <= point }) for (claim in frame.holdings(a)) HoldingRow(claim)
+        val elapsed = remember(b,a,point) { b.elapsed(a,point) }
+        Small(tr(R.string.mt_elapsed))
+        Small(tr(R.string.mt_body_events) + " · " + (elapsed.body?.let { tr(R.string.mt_hours,it) } ?: "?") +
+            " / " + tr(R.string.mt_cast_events) + " · " + (elapsed.mind?.let { tr(R.string.mt_hours,it) } ?: "?"))
+    }
     var personal by remember { mutableStateOf(false) }
     Actions {
         Pick(tr(R.string.mt_body_events), !personal) { personal=false }
@@ -73,7 +75,8 @@ internal val moves = mapOf(
         deed.action.body == a && deed.action.move in setOf(Move.Swap,Move.Return,Move.Settle)
         else deed.action.body == a || deed.action.other == a || deed.action.guestId == a.id }
     if (history.isNotEmpty()) Section(tr(R.string.mt_changes))
-    for ((op, controller, heard) in history) {
+    var shown by remember(b,a,point,personal) { mutableIntStateOf(1) }
+    for ((op, controller, heard) in history.asReversed().take(shown)) {
         Small(listOfNotNull(tr(R.string.mt_node, op.node), tr(moves.getValue(op.move)), label(op.body),
             op.other?.let(::label), op.destination?.let { names[it] }, op.note.takeIf { it.isNotBlank() }).joinToString(" · "))
         if (heard.isNotEmpty() && controller != null) Small(tr(R.string.mt_controls) + " · " + label(controller.origin) +
@@ -87,7 +90,11 @@ internal val moves = mapOf(
                 { c.vm.projectLines.locate(b,ref,c.leave) }) else Small(tr(R.string.mt_changed))
         }
     }
-    if (point != s.end) return
+    if (shown<history.size) TextButton(tr(R.string.mt_more_history,history.size-shown),{shown+=10})
+    if (point != s.end) {
+        TextButton(tr(R.string.mt_clock_now),{c.vm.projectLines.viewPoint(null)})
+        return
+    }
     val stale = b.staleActs(c.main)
     if (stale.isNotEmpty()) {
         Small(tr(R.string.mt_old_link))
@@ -107,15 +114,25 @@ internal val moves = mapOf(
     }
     if (s.end == 0) return Small(tr(R.string.mt_clock_first))
     Section(tr(R.string.mt_moves))
-    var move by remember { mutableStateOf(Move.Travel) }
-    for (group in listOf(true,false)) {
-        Small(tr(if (group) R.string.mt_travel_group else R.string.mt_other_group))
-        Actions { for ((m, title) in moves) if ((m in setOf(Move.Travel,Move.Borrow,Move.Share,Move.Handover,Move.Swap,Move.Return)) == group)
-            Pick(tr(title), move == m, "move-$m") { move = m } }
+    val groups=listOf(
+        R.string.mt_move_places to listOf(Move.Travel,Move.Depart,Move.Settle,Move.Reclaim),
+        R.string.mt_move_control to listOf(Move.Borrow,Move.Share,Move.Handover,Move.Swap,Move.Return),
+        R.string.mt_move_health to listOf(Move.Wound,Move.Death,Move.Revive,Move.Act))
+    var group by remember(a) { mutableIntStateOf(0) }
+    var selectedMove by remember(a,group) { mutableStateOf<Move?>(null) }
+    Actions {
+        for ((i,row) in groups.withIndex()) Pick(tr(row.first),group==i,"move-group-$i") { group=i }
     }
+    StudioCard {
+        Actions { for (item in groups[group].second) Pick(tr(moves.getValue(item)),selectedMove==item,"move-$item") {
+            selectedMove=item.takeUnless { it==selectedMove }
+        } }
+    }
+    val move=selectedMove ?: return
+    Small(tr(R.string.mt_bind_hint))
     if (move == Move.Revive || !state.alive) Small(tr(R.string.mt_vacant_after))
     val pair = move in setOf(Move.Borrow, Move.Share, Move.Return, Move.Swap, Move.Settle)
-    var target by remember { mutableStateOf(b.lines.firstOrNull { it.id != source }?.id ?: source) }
+    var target by remember { mutableStateOf(b.lines.firstOrNull { it.id != source && !it.local.archived }?.id ?: source) }
     val targetNames = remember(b,c.main,c.live,target,point) { b.roster(c.main,c.live,target,point) }
     var other by remember(targetNames,target,who) { mutableStateOf(targetNames.keys.firstOrNull { it != who } ?: targetNames.keys.firstOrNull().orEmpty()) }
     if (pair || move == Move.Travel) {
@@ -168,7 +185,13 @@ internal val moves = mapOf(
     val allowed = remember(b, a, host, dest, move, at, visit) {
         runCatching { s.replay(b).apply(TimeAct("check", point, move, a, host, dest, "·", at = at,arrival=visit)) }.isSuccess
     }
-    if (!allowed) Small(tr(if (move == Move.Return && (!state.alive || state.controller != null)) R.string.mt_no_return else R.string.mt_blocked))
+    if (!allowed) Small(tr(when {
+        move != Move.Return -> R.string.mt_blocked
+        !state.alive -> R.string.mt_origin_dead
+        state.controller != null || state.observers.isNotEmpty() -> R.string.mt_origin_busy
+        host != null && !frame[host].alive -> R.string.mt_host_dead
+        else -> R.string.mt_no_return
+    }))
     var reviewed by remember(b,a,host,move,dest,note,hear,at,visit) { mutableStateOf(false) }
     if (!reviewed) {
         Apply(R.string.mt_review_move,"review-move", !c.busy && allowed && visit?.publicName?.isBlank()!=true && (!needsText || note.isNotBlank())) { reviewed = true }

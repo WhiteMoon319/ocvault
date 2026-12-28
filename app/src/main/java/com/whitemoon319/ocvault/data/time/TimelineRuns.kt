@@ -36,7 +36,8 @@ internal fun Timeline.excluding(ids: Set<String>): Timeline {
 
 internal fun ProjectLines.line(id: String) = lines.single { it.id == id }
 internal fun ProjectLines.byHistory(history: HistoryRef) = lines.single { it.history == history }
-internal fun ProjectLines.latest() = lines.groupBy { it.history.trackId }.values.map { it.last() }
+internal fun ProjectLines.latest(includeArchived: Boolean = false) = lines.groupBy { it.history.trackId }.values
+    .map { it.last() }.filter { includeArchived || !it.local.archived }
 internal fun ProjectLines.at(id: String) = copy(selected = line(id).id)
 
 internal fun ProjectLines.parallel(axis: Timeline, name: String): ProjectLines {
@@ -183,7 +184,17 @@ internal fun ProjectLines.recordEdit(prior: ProjectLines): ProjectLines {
 /** A preview is ephemeral. A new run never changes earlier bodies, scenes or clock readings. */
 @Serializable internal data class RoundDraft(val start: TimelineEvent, val trigger: TimelineEvent, val before: Boolean,
     val memories: Map<String, String>, val looping: Boolean, val rule: String,
-    val decisions: Map<BodyRef, CrossingChoice> = emptyMap(), val kept: List<CarriedField> = emptyList())
+    val decisions: Map<BodyRef, CrossingChoice> = emptyMap(), val kept: List<CarriedField> = emptyList(),
+    val byCrossing: Map<CrossingId, CrossingChoice> = emptyMap()) {
+    /** V1 drafts were keyed by host. Only reuse an unambiguous decision. */
+    fun choicesFor(rows: List<RunCrossing>): Map<CrossingId,CrossingChoice> {
+        val counts = rows.groupingBy { it.host }.eachCount()
+        return rows.mapNotNull { row ->
+            val legacy = decisions[row.host]?.takeIf { counts[row.host] == 1 }
+            (byCrossing[row.key] ?: legacy)?.let { row.key to it }
+        }.toMap()
+    }
+}
 
 /** Only explicitly authored, public identity changes between the boundary and trigger are offered. */
 internal fun ProjectLine.carryOptions(axis: Timeline, start: TimelineEvent, trigger: TimelineEvent, before: Boolean): List<CarriedField> {

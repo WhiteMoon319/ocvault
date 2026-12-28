@@ -99,7 +99,8 @@ internal fun ProjectLines.resolveAt(mainAxis: Timeline, anchor: TimeAnchor, live
         ?: HistoryFacts(emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
     val frozen = source.through(axis, anchor)
     val events = axis.chronological().filter { clock.includes(it.stamp, it.id) }
-    val presentVisits = visits(active.id,mainAxis,events,node)
+    val windows = visitWindows(active.id,mainAxis,events,node)
+    val presentVisits = windows.map { it.arrival }
     val visitors = presentVisits.map { op ->
         val snapshot = requireNotNull(op.arrival)
         Oc(op.guestId,projectId,snapshot.publicName,role=snapshot.socialRole,createdAt=0,updatedAt=0)
@@ -127,9 +128,14 @@ internal fun ProjectLines.resolveAt(mainAxis: Timeline, anchor: TimeAnchor, live
         .mapTo(chapters) { it.article }
     val claims = if (studio.acts.none { it.arrival != null } || staleActs(mainAxis).any { it.node <= node }) emptyMap() else {
         val bodies = presentVisits.associate { it.guestId to it.bodyAtDestination(this) }
-        val frame = studio.replay(this,node)
+        val current = studio.replay(this,node)
+        val cutoffs = windows.associate { it.arrival.guestId to it.beforeDeparture }
+        val frames = mutableMapOf<Int,CastFrame>()
         ids.associateWith { id ->
             val body = bodies[id] ?: BodyRef(active.history,id)
+            val frame = cutoffs[id]?.let { stop ->
+                frames.getOrPut(stop) { studio.copy(acts=studio.acts.take(stop)).replay(this,node) }
+            } ?: current
             if (frame.location(body) != active.history) emptyList() else frame.holdings(body).filter { held ->
                 held.at.line != selected || held.at.event in events
             }

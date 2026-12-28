@@ -24,6 +24,9 @@ import kotlinx.coroutines.*
             selected == room.id, "direct-${room.id}") { selected = room.id }
     }
     rooms.find { it.id == selected }?.let { chat -> key(chat.id) { DirectConversation(c, chat) } }
+    var creating by remember(rooms.size) { mutableStateOf(rooms.isEmpty()) }
+    if (rooms.isNotEmpty()) Pick(tr(R.string.mt_direct_start),creating,"new-direct") { creating=!creating }
+    if (!creating) return
     Section(tr(R.string.mt_direct_start))
     var event by remember { mutableStateOf(c.event) }
     EventPicks(c.line, c.main, event, "direct-event") { event = it }
@@ -34,7 +37,7 @@ import kotlinx.coroutines.*
         frame.location(body) == c.line.history && frame[body].controller != null
     } }
     var who by remember(at) { mutableStateOf<String?>(null) }
-    Actions { for ((id, name) in people) Pick(name, id == who, "direct-person-$id") { who = id } }
+    ChoiceList("direct-person",people.toList(),setOfNotNull(who)) { who=it }
     val id = who ?: return
     val name = people[id] ?: return
     Apply(R.string.mt_direct_start, "direct-open", !c.busy) {
@@ -44,8 +47,9 @@ import kotlinx.coroutines.*
 
 @Composable private fun DirectConversation(c: DeskContext, chat: DirectScene) {
     val b = c.book
-    for (turn in chat.exchanges) {
-        HorizontalDivider()
+    var count by remember(chat.id) { mutableIntStateOf(6) }
+    if (chat.exchanges.size>count) TextButton(tr(R.string.mt_more_history,chat.exchanges.size-count),{count+=12})
+    for (turn in chat.exchanges.takeLast(count)) StudioCard {
         if (turn.privateOnly) Small(tr(R.string.mt_direct_private))
         Text("✎ · " + turn.question)
         Text(chat.name + " · " + turn.reply)
