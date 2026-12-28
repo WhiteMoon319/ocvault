@@ -94,6 +94,9 @@ internal fun WorkShelf(
                 contentPadding = PaddingValues(start = Spacing.listHorizontal, end = Spacing.listHorizontal,
                     top = Spacing.sm, bottom = bottom + Spacing.fabClearance),
                 verticalArrangement = Arrangement.spacedBy(Spacing.listItemVertical)) {
+                if (!searching && com.whitemoon319.ocvault.BuildConfig.MULTI_TIMELINE && timeline.projectId == project.id) item {
+                    com.whitemoon319.ocvault.ui.time.ShelfEndings(vm, timeline)
+                }
                 if (logs.isNotEmpty()) item { WritingSummary(logs) { stats = true } }
                 if (query.isNotBlank()) {
                     val books = project.works.filter {

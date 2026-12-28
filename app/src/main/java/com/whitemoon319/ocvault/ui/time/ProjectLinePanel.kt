@@ -67,6 +67,122 @@ internal fun ProjectLine.origin(): String {
 }
 
 @Composable
+internal fun ShelfEndings(vm: VaultViewModel, main: Timeline) {
+    val state by vm.projectLines.state.collectAsStateWithLifecycle()
+    val book = state.book?.takeIf { it.projectId == main.projectId } ?: return
+    LineNotices(vm.projectLines, state)
+    key(book.selected) { LineHeader(vm, state, book, main, shelf = true) }
+}
+
+@Composable
+internal fun LineHeader(vm: VaultViewModel, state: LineState, book: ProjectLines,
+    main: Timeline, shelf: Boolean = false, inline: Boolean = false) {
+    val controller = vm.projectLines
+    val line = book.active
+    var dialog by rememberSaveable { mutableStateOf("") }
+    var revision by rememberSaveable { mutableStateOf<String?>(null) }
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    val dismiss = { dialog = "" }
+    if (inline) {
+        Column(Modifier.fillMaxWidth().testTag("lines-panel")) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(line.label(), Modifier.weight(1f), style = type.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                TextButton(tr(if (line.ending == null) R.string.trial_write else R.string.trial_edit),
+                    { revision = null; dialog = "edit" }, Modifier.testTag("lines-edit"), !state.busy)
+                TextButton(tr(R.string.mt_home), { dialog = "studio" }, Modifier.testTag("desk-entry-Home"))
+            }
+            if (line.base != null && !main.projectId.startsWith("folio-demo-")) Small(line.origin())
+            LineExtras(book, main)
+            line.ending?.let { ending ->
+                Text(ending.text, Modifier.fillMaxWidth().testTag("ending-preview").clickable { dialog = "drafts" }
+                    .padding(vertical = 8.dp), style = type.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                EndingEffects(ending)
+            }
+            if (line.versions.isNotEmpty() || !line.base?.people.isNullOrEmpty()) Actions {
+                if (line.versions.isNotEmpty()) TextButton(tr(R.string.trial_history), { dialog = "drafts" }, Modifier.testTag("lines-history"))
+                if (!line.base?.people.isNullOrEmpty()) TextButton(tr(R.string.lines_base), { dialog = "people" })
+            }
+            if (state.problem == R.string.lines_changed) TextButton(tr(R.string.trial_retry), controller::retry)
+            if (state.busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+    } else Surface(Modifier.fillMaxWidth().testTag("lines-panel"), shape = RoundedCornerShape(20.dp),
+        color = colors.surfaceContainerLow) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(tr(if (shelf) R.string.lines_endings else R.string.trial_title), Modifier.weight(1f),
+                    style = type.titleMedium, color = colors.primary)
+                if (book.lines.size > 1) TextButton(tr(R.string.trial_compare), { dialog = "compare" },
+                    Modifier.testTag("lines-compare"), !state.busy)
+            }
+            if (book.lines.size > 1) {
+                val row = rememberLazyListState()
+                LaunchedEffect(line.id) {
+                    val position = book.lines.indexOf(line)
+                    if (position > 0) row.scrollToItem(position)
+                }
+                LazyRow(Modifier.fillMaxWidth().testTag("lines-switch"), state = row,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(book.lines, key = { it.id }) { choice ->
+                        OcFilterChip(selected = line == choice, onClick = {
+                            if (line != choice) controller.run(book) { it.select(book, choice.id) }
+                        }, label = { Text(choice.label(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            modifier = Modifier.widthIn(max = 204.dp).testTag("select-${choice.id}"), enabled = !state.busy)
+                    }
+                }
+            }
+            if (line.base != null) {
+                Text(line.origin(), style = type.bodySmall, color = colors.onSurfaceVariant)
+                if (!shelf) Text(tr(R.string.lines_fixed), style = type.bodySmall, color = colors.onSurfaceVariant)
+            } else if (!shelf) {
+                Text(tr(if (main.events.isEmpty()) R.string.lines_first else R.string.lines_start),
+                    style = type.bodySmall, color = colors.onSurfaceVariant)
+            }
+            LineExtras(book, main)
+            line.ending?.let { ending ->
+                Text(ending.text, Modifier.fillMaxWidth().testTag("ending-preview").clickable { dialog = "drafts" },
+                    style = type.bodyMedium, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                EndingEffects(ending)
+            }
+            Actions {
+                Button(onClick = { revision = null; dialog = "edit" }, modifier = Modifier.testTag("lines-edit"),
+                    enabled = !state.busy) {
+                    Text(tr(if (line.ending == null) R.string.trial_write else R.string.trial_edit))
+                }
+                TextButton(tr(if (shelf) R.string.mt_scene else R.string.mt_home), { dialog = "studio" },
+                    Modifier.testTag(if (shelf) "desk-shelf" else "desk-entry-Home"))
+                if (line.versions.isNotEmpty()) TextButton(tr(R.string.trial_history), { dialog = "drafts" },
+                    Modifier.testTag("lines-history"))
+                if (!shelf && !line.base?.people.isNullOrEmpty()) TextButton(tr(R.string.lines_base), { dialog = "people" })
+            }
+            if (shelf) Text(tr(R.string.lines_share), style = type.labelSmall, color = colors.onSurfaceVariant)
+            if (state.problem == R.string.lines_changed) {
+                Text(tr(state.problem), color = colors.error, style = type.bodySmall)
+                TextButton(tr(R.string.trial_retry), controller::retry)
+            }
+            if (state.busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+    }
+    when (dialog) {
+        "studio" -> StudioDialog(vm, book, main, if (shelf) Desk.Scene else Desk.Home, dismiss = dismiss)
+        "edit" -> LineEditor(controller, book, revision, state.busy, dismiss)
+        "drafts" -> DraftsDialog(line, dismiss) { revision = it; dialog = "edit" }
+        "compare" -> CompareDialog(book, main, dismiss)
+        "people" -> LineDialog(tr(R.string.lines_base), dismiss) {
+            Text(line.origin(), style = type.bodySmall)
+            for (person in line.base?.people.orEmpty().values) {
+                Text(listOf(person.name, person.role).filter(String::isNotBlank).joinToString(" · "), style = type.titleMedium)
+                for (detail in listOf(person.countries.values, person.knowledge, person.chapters)) {
+                    if (detail.isNotEmpty()) Text(detail.joinToString(" · "), style = type.bodyMedium)
+                }
+                HorizontalDivider()
+            }
+        }
+    }
+}
+
+@Composable
 internal fun LineDialog(title: String, dismiss: () -> Unit, confirm: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit) {
     OpaqueTheme {

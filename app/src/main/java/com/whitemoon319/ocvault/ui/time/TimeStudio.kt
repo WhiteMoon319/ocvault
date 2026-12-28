@@ -69,3 +69,105 @@ internal class DeskContext(val vm: VaultViewModel, val book: ProjectLines, val m
             "$tag-${event.id}") { click(event) }
     }
 }
+
+@Composable internal fun StudioEntry(vm: VaultViewModel, start: Desk, article: String? = null) {
+    if (!BuildConfig.MULTI_TIMELINE) return
+    val state by vm.projectLines.state.collectAsStateWithLifecycle()
+    val main by vm.timeline.collectAsStateWithLifecycle()
+    val book = state.book?.takeIf { it.projectId == main.projectId } ?: return
+    if (article != null) {
+        val chapters by vm.articles.collectAsStateWithLifecycle()
+        if (chapters.none { it.id == article && it.projectId == book.projectId }) return
+    }
+    var open by rememberSaveable(book.projectId) { mutableStateOf(false) }
+    TextButton(tr(start.title) + " · " + book.active.label(), { open = true }, Modifier.testTag("desk-entry-$start"))
+    if (open) {
+        LineNotices(vm.projectLines, state)
+        StudioDialog(vm, book, main, start, article = article) { open = false }
+    }
+}
+
+@Composable internal fun StudioDialog(vm: VaultViewModel, book: ProjectLines, main: Timeline,
+    start: Desk = Desk.Home, focus: String? = null, article: String? = null, dismiss: () -> Unit) {
+    val state by vm.projectLines.state.collectAsStateWithLifecycle()
+    val ocs by vm.ocs.collectAsStateWithLifecycle()
+    val articles by vm.articles.collectAsStateWithLifecycle()
+    val edges by vm.relations.collectAsStateWithLifecycle()
+    val names = ocs.filter { it.projectId == book.projectId }.associate { it.id to it.name.ifBlank { it.id.take(8) } }
+    val context = DeskContext(vm, book, main, names, articles.filter { it.projectId == book.projectId },
+        edges.filter { it.projectId == book.projectId }, focus, state.busy, dismiss)
+    var page by rememberSaveable { mutableStateOf(start) }
+    val leave = { if (!state.busy) dismiss() }
+    key(page, book.selected) {
+        LineDialog(tr(page.title), leave) {
+            if (page != Desk.Home) TextButton("‹  " + tr(R.string.mt_home), { page = Desk.Home }, Modifier.testTag("desk-home"))
+            val scheme = MaterialTheme.colorScheme
+            Text(book.active.label(), style = MaterialTheme.typography.titleMedium, color = scheme.primary)
+            if (state.problem != 0) Small(tr(state.problem))
+            if (state.busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+            when (page) {
+                Desk.Home -> {
+                    context.event?.let { Small(it.caption(book.active.axis(main)) + " · " + stampText(book.active.axis(main).eras, it.stamp)) }
+                    val related = book.studio.scenes.filter { it.at.line == book.selected && it.at.event.id == context.event?.id }
+                    for (item in related) {
+                        val chapter = context.articles.find { it.id == item.article }
+                        Small(if (chapter == null || !item.at.current(book, main)) tr(R.string.mt_changed)
+                            else chapter.title + " · " + item.title)
+                    }
+                    for ((heading, pages) in listOf(
+                        R.string.mt_history to listOf(Desk.Clock, Desk.Reset),
+                        R.string.mt_between to listOf(Desk.Cast, Desk.Link, Desk.Cut),
+                        R.string.mt_writing to listOf(Desk.Scene, Desk.Chat, Desk.File))) {
+                        Text(tr(heading), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelLarge,
+                            color = scheme.onSurfaceVariant)
+                        Column(Modifier.fillMaxWidth().background(scheme.surfaceContainerLow, RoundedCornerShape(12.dp))) {
+                            for (item in pages) {
+                                Row(Modifier.fillMaxWidth().testTag("desk-$item").clickable { page = item }
+                                    .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    Mark(when (item) {
+                                        Desk.Clock -> Glyph.Time
+                                        Desk.Reset -> Glyph.Branch
+                                        Desk.Cast -> Glyph.Profile
+                                        Desk.Link -> Glyph.Rel
+                                        Desk.Cut -> Glyph.Map
+                                        Desk.Scene -> Glyph.Write
+                                        Desk.Chat -> Glyph.Ai
+                                        else -> Glyph.Leaf
+                                    }, 19.dp, scheme.primary)
+                                    Text(tr(item.title), Modifier.weight(1f).padding(horizontal = 12.dp),
+                                        color = scheme.onSurface, style = MaterialTheme.typography.bodyLarge)
+                                    Mark(Glyph.Go, 15.dp, scheme.onSurfaceVariant)
+                                }
+                                if (item != pages.last()) HorizontalDivider(Modifier.padding(start = 42.dp), color = scheme.outlineVariant)
+                            }
+                        }
+                    }
+                    Small(tr(R.string.mt_scope))
+                }
+                Desk.Clock -> ClockPanel(context)
+                Desk.Reset -> ResetPanel(context)
+                Desk.Cast -> CastPanel(context)
+                Desk.Link -> LinkPanel(context)
+                Desk.Cut -> CutPanel(context)
+                Desk.Scene -> ScenePanel(context, article)
+                Desk.Chat -> ChatPanel(context)
+                Desk.File -> PacketPanel(vm, book, dismiss)
+            }
+        }
+    }
+}
+
+@Composable internal fun LineExtras(book: ProjectLines, main: Timeline) {
+    val active = book.active
+    val round = active.round
+    if (round != null) Small(tr(if (round.looping && !round.exited) R.string.mt_looping else R.string.mt_restarted) +
+        " · " + tr(R.string.mt_kept, round.memories.size))
+    if (active.clips.isNotEmpty()) Small(tr(R.string.mt_cut_note))
+    for (item in book.studio.links.filter { it.to.line == active.id || !it.projection && it.from.line == active.id }) {
+        val fresh = item.from.current(book, main) && item.to.current(book, main)
+        val note = if (item.from.line == active.id) item.left else item.right
+        val label = tr(if (!fresh) R.string.mt_changed else if (item.projection) R.string.mt_image else R.string.mt_meet)
+        Small(listOf(label, item.caption, note).filter(String::isNotBlank).joinToString(" · "))
+    }
+}
