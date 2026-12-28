@@ -103,14 +103,14 @@ private val toolArgument = listOf(navArgument("tool") {
     defaultValue = null
 })
 
-private data class Tab(
+internal data class Tab(
     val route: String,
     /* 存资源 id 而不是已经取好的字符串：TABS 是顶层 val，取资源得在 composition 里 */
     @StringRes val labelRes: Int,
     val icon: ImageVector,
 )
 
-private val TABS = listOf(
+internal val TABS = listOf(
     Tab("profile", R.string.tab_profile, Icons.Outlined.Person),
     Tab("world", R.string.tab_world, Icons.Outlined.Public),
     Tab("relation", R.string.tab_relation, Icons.Outlined.Hub),
