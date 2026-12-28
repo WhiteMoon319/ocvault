@@ -19,7 +19,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.whitemoon319.ocvault.ui.folio.Mark
 import com.whitemoon319.ocvault.ui.folio.symbols
-import androidx.compose.ui.res.stringResource
 import com.whitemoon319.ocvault.ui.design.Text
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.theme.LocalReduceMotion
@@ -42,7 +41,7 @@ internal fun PaperNavigation(active: String, rail: Boolean, select: (String) -> 
             verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
         ) {
             Mark(symbols[TABS.indexOf(tab)], 22.dp, ink)
-            Text(stringResource(tab.labelRes), color = ink, style = MaterialTheme.typography.labelMedium,
+            Text(tr(tab.labelRes), color = ink, style = MaterialTheme.typography.labelMedium,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

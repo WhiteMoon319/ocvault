@@ -16,6 +16,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.Project
 import com.whitemoon319.ocvault.ui.project.Binding
+import com.whitemoon319.ocvault.ui.text.LocalLiterary
 import com.whitemoon319.ocvault.ui.project.Library
 import com.whitemoon319.ocvault.ui.theme.LocalReduceMotion
 import com.whitemoon319.ocvault.ui.theme.OcTheme
@@ -75,5 +76,21 @@ class PaperUiTest {
         TABS.forEach { tab ->
             compose.onNodeWithTag("section-${tab.route}").performClick().assertIsSelected()
         }
+    }
+
+    @Test fun paperNavigationFollowsLiteraryStyle() {
+        val route = mutableStateOf("profile")
+        val literary = mutableStateOf(true)
+        compose.setContent {
+            CompositionLocalProvider(LocalLiterary provides literary.value) {
+                OcTheme { PaperNavigation(route.value, false) { route.value = it } }
+            }
+        }
+        compose.onNodeWithText("翰墨寄身").assertExists()
+        compose.onNodeWithText("朝华夕秀").assertExists()
+        compose.runOnIdle { literary.value = false }
+        compose.waitForIdle()
+        compose.onNodeWithText("档案").assertExists()
+        compose.onNodeWithText("时间轴").assertExists()
     }
 }
