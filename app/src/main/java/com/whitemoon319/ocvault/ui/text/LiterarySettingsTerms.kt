@@ -131,7 +131,7 @@ internal fun MutableMap<Int, Int>.registerSettingsTerms() {
     put(R.string.set_dark_style_default, R.string.set_dark_style_default_lit)
     put(R.string.set_design_language, R.string.set_design_language_lit)
     put(R.string.set_design_language_desc, R.string.set_design_language_desc_lit)
-    put(R.string.set_design_material3, R.string.set_design_material3_lit)
+    put(R.string.set_design_shujian, R.string.set_design_shujian_lit)
     put(R.string.set_design_miuix, R.string.set_design_miuix_lit)
     put(R.string.set_design_miuix_unsupported, R.string.set_design_miuix_unsupported_lit)
     put(R.string.set_design_pick, R.string.set_design_pick_lit)

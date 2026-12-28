@@ -199,7 +199,7 @@ class DialogLayoutTest {
         var dismissed = false
         compose.setContent {
             OcTheme { CompositionLocalProvider(LocalMiuixUi provides false, LocalLiterary provides false) {
-                DesignPicker(DesignLanguage.Material3, { error("unexpected selection") }) { dismissed = true }
+                DesignPicker(DesignLanguage.Shujian, { error("unexpected selection") }) { dismissed = true }
             } }
         }
         compose.onAllNodes(isSelectable()).assertCountEquals(2)
@@ -213,7 +213,7 @@ class DialogLayoutTest {
         var dismissed = 0
         compose.setContent {
             OcTheme { CompositionLocalProvider(LocalMiuixUi provides false, LocalLiterary provides false) {
-                DesignPicker(DesignLanguage.Material3, { choices += it }) { dismissed++ }
+                DesignPicker(DesignLanguage.Shujian, { choices += it }) { dismissed++ }
             } }
         }
         compose.onNode(isNotSelected()).performScrollTo().assertIsDisplayed().performTouchInput {

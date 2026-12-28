@@ -37,11 +37,11 @@ import top.yukonga.miuix.kmp.theme.lightColorScheme as miuixLight
  * 那是拉丁字母下的取值。中文方块字的视觉面积约为同字号英文的 1.6~1.8 倍，
  * 17sp 的中文正文明显偏大，和 M3 侧 bodyLarge 16sp 也对不上。
  *
- * 这里按 AppTypography 逐档对齐，行高统一取 1.25（中文舒适下沿，
+ * 这里按 MiuixTypography 逐档对齐，行高统一取 1.25（中文舒适下沿，
  * 西文的 1.5 会让中文行间过松，控件也会被行高顶高）。
  */
 private val AppMiuixTextStyles = top.yukonga.miuix.kmp.theme.TextStyles(
-    /* 正文主档：与 AppTypography.bodyLarge(16sp) 对齐 */
+    /* 正文主档：与 MiuixTypography.bodyLarge(16sp) 对齐 */
     main = TextStyle(fontSize = 16.sp, lineHeight = 20.sp),
     /* 长正文：同样 16sp，行高略松一点便于阅读 */
     paragraph = TextStyle(fontSize = 16.sp, lineHeight = 22.sp),
@@ -108,44 +108,9 @@ fun OcTheme(
         ColorMode.Dark -> true
     }
 
-    /* 种子色：用户选的优先，否则品牌松烟绿 */
-    val seed = if (appearance.keyColor != 0) Color(appearance.keyColor) else OcSeedColor
-
-    /*
-     * 调色风格与色彩规范取自外观设置。名字一一对应 materialkolor 的枚举，
-     * 认不出来（改过枚举名 / 数据损坏）就退回 TonalSpot / Spec2025。
-     */
-    val style = remember(appearance.paletteStyle) {
-        runCatching {
-            com.materialkolor.PaletteStyle.valueOf(appearance.paletteStyle.name)
-        }.getOrDefault(com.materialkolor.PaletteStyle.TonalSpot)
-    }
-    val spec = remember(appearance.colorSpec) {
-        when (appearance.colorSpec) {
-            OcColorSpec.Spec2025 -> ColorSpec.SpecVersion.SPEC_2025
-            OcColorSpec.Spec2021 -> ColorSpec.SpecVersion.SPEC_2021
-        }
-    }
-
-    /* 整套 M3 色板：30 个角色，全部由 seed 推导 */
-    val baseScheme = rememberDynamicColorScheme(
-        seedColor = seed,
-        isDark = darkTheme,
-        style = style,
-        specVersion = spec,
-    )
-    /*
-     * 纯黑深色：把背景与表面一档压到 #000。
-     *
-     * 只改 background / surface 是不够的 —— 卡片用的是 surfaceContainer，
-     * chip 用的是 surfaceVariant，miuix 的浮层用的是 surfaceContainerHigh。
-     * 这几档一起压，整屏才真的是黑的；压成一档会让卡片边界消失，
-     * 所以留出 0x00 → 0x1F 的阶梯，层级仍然靠明度差表达。
-     */
-    val scheme = remember(baseScheme, darkTheme, appearance.darkStyle) {
-        if (darkTheme && appearance.darkStyle == DarkStyle.Black) baseScheme.withBlackSurfaces()
-        else baseScheme
-    }
+    val miuix = design == DesignLanguage.Miuix
+    val options by Design.paper.collectAsStateWithLifecycle()
+    val scheme = if (miuix) miuixPalette(appearance, darkTheme) else remember(darkTheme) { paperPalette(darkTheme) }
 
     /* 同一套色板映射到 miuix 的 token，供 MIUI X 组件使用 */
     val miuixColors = remember(scheme, darkTheme) { scheme.toMiuixColors(darkTheme) }
@@ -154,12 +119,13 @@ fun OcTheme(
         CompositionLocalProvider(LocalDarkTheme provides darkTheme) {
             MaterialTheme(
                 colorScheme = scheme,
-                typography = if (design == DesignLanguage.Miuix) MiuixTypography else AppTypography,
-                shapes = AppShapes,
+                typography = if (miuix) MiuixTypography else PaperType,
+                shapes = if (miuix) AppShapes else PaperShapes,
             ) {
                 CompositionLocalProvider(
                     LocalContentColor provides miuixColors.onBackground,
-                    LocalMiuixUi provides true,
+                    LocalMiuixUi provides miuix,
+                    LocalPaper provides options.takeUnless { miuix },
                 ) {
                     content()
                 }
@@ -171,7 +137,7 @@ fun OcTheme(
 /**
  * 品牌种子色：松烟绿。
  *
- * 全 App 唯一的色值。改这一个，52 个 token 与两套配色语言一起变。
+ * MIUI X 未指定主题色时使用。
  */
 internal val OcSeedColor = Color(0xFF3F6B58)
 
@@ -275,3 +241,45 @@ private fun ColorScheme.withBlackSurfaces(): ColorScheme = copy(
     surfaceDim = Color(0xFF000000),
     surfaceBright = Color(0xFF2A2A2A),
 )
+
+@Composable
+private fun miuixPalette(appearance: com.whitemoon319.ocvault.ui.theme.design.AppearanceState, darkTheme: Boolean): ColorScheme {
+    /* 种子色：用户选的优先，否则品牌松烟绿 */
+    val seed = if (appearance.keyColor != 0) Color(appearance.keyColor) else OcSeedColor
+
+    /*
+     * 调色风格与色彩规范取自外观设置。名字一一对应 materialkolor 的枚举，
+     * 认不出来（改过枚举名 / 数据损坏）就退回 TonalSpot / Spec2025。
+     */
+    val style = remember(appearance.paletteStyle) {
+        runCatching {
+            com.materialkolor.PaletteStyle.valueOf(appearance.paletteStyle.name)
+        }.getOrDefault(com.materialkolor.PaletteStyle.TonalSpot)
+    }
+    val spec = remember(appearance.colorSpec) {
+        when (appearance.colorSpec) {
+            OcColorSpec.Spec2025 -> ColorSpec.SpecVersion.SPEC_2025
+            OcColorSpec.Spec2021 -> ColorSpec.SpecVersion.SPEC_2021
+        }
+    }
+
+    /* 整套 M3 色板：30 个角色，全部由 seed 推导 */
+    val baseScheme = rememberDynamicColorScheme(
+        seedColor = seed,
+        isDark = darkTheme,
+        style = style,
+        specVersion = spec,
+    )
+    /*
+     * 纯黑深色：把背景与表面一档压到 #000。
+     *
+     * 只改 background / surface 是不够的 —— 卡片用的是 surfaceContainer，
+     * chip 用的是 surfaceVariant，miuix 的浮层用的是 surfaceContainerHigh。
+     * 这几档一起压，整屏才真的是黑的；压成一档会让卡片边界消失，
+     * 所以留出 0x00 → 0x1F 的阶梯，层级仍然靠明度差表达。
+     */
+    return remember(baseScheme, darkTheme, appearance.darkStyle) {
+        if (darkTheme && appearance.darkStyle == DarkStyle.Black) baseScheme.withBlackSurfaces()
+        else baseScheme
+    }
+}

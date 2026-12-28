@@ -41,6 +41,8 @@ import com.whitemoon319.ocvault.ui.design.TextButton
 import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.ui.theme.Spacing
+import com.whitemoon319.ocvault.ui.theme.design.Design
+import com.whitemoon319.ocvault.ui.theme.design.PaperSettings
 import com.whitemoon319.ocvault.ui.theme.design.Appearance
 import com.whitemoon319.ocvault.ui.theme.design.ColorMode
 import com.whitemoon319.ocvault.ui.theme.design.DesignLanguage
@@ -72,13 +74,14 @@ internal fun AppearanceSettings(
                         text = if (design == DesignLanguage.Miuix) {
                             tr(R.string.set_design_miuix)
                         } else {
-                            tr(R.string.set_design_material3)
+                            tr(R.string.set_design_shujian)
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 },
             )
+            ListItemDivider()
             /*
              * 深色模式。
              *
@@ -91,8 +94,8 @@ internal fun AppearanceSettings(
                     title = tr(R.string.set_color_mode),
                     description = when (appearance.colorMode) {
                         ColorMode.System -> tr(R.string.set_color_mode_system)
-                        ColorMode.Light -> tr(R.string.set_color_mode_light)
-                        ColorMode.Dark -> tr(R.string.set_color_mode_dark)
+                        ColorMode.Light -> tr(if (design == DesignLanguage.Shujian) R.string.paper_day else R.string.set_color_mode_light)
+                        ColorMode.Dark -> tr(if (design == DesignLanguage.Shujian) R.string.paper_night else R.string.set_color_mode_dark)
                     },
                     onClick = { choosingMode = true },
                 )
@@ -106,8 +109,8 @@ internal fun AppearanceSettings(
                                 Text(
                                     when (m) {
                                         ColorMode.System -> tr(R.string.set_color_mode_system)
-                                        ColorMode.Light -> tr(R.string.set_color_mode_light)
-                                        ColorMode.Dark -> tr(R.string.set_color_mode_dark)
+                                        ColorMode.Light -> tr(if (design == DesignLanguage.Shujian) R.string.paper_day else R.string.set_color_mode_light)
+                                        ColorMode.Dark -> tr(if (design == DesignLanguage.Shujian) R.string.paper_night else R.string.set_color_mode_dark)
                                     },
                                 )
                             },
@@ -121,40 +124,44 @@ internal fun AppearanceSettings(
             }
             ListItemDivider()
 
-            /*
-             * 配色方案。主题色 / 调色风格 / 色彩规范，三项都在二级页。
-             *
-             * 它们每改一次都要整屏重算 51 个 token，属于「盯着看效果」
-             * 的选项，不是「顺手切一下」的选项 —— 摊在首页会占掉三行，
-             * 把账号和同步挤到很下面。
-             */
-            SettingRow(
-                title = tr(R.string.set_color_palette),
-                description = tr(R.string.set_color_palette_desc),
-                onClick = onOpenColor,
-                trailing = {
-                    Icon(
-                        Icons.Outlined.ChevronRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-            )
-            ListItemDivider()
-            /*
-             * 背景图入口。总开关、预览、选图、三个滑杆都在二级页
-             * （同 MAA-Meow 的 WallpaperSettingsView）—— 换壁纸是
-             * 低频动作，不值得占首页。
-             */
-            SettingRow(
-                title = tr(R.string.set_backdrop),
-                description = if (hasBackdrop) {
-                    tr(R.string.set_backdrop_set)
-                } else {
-                    tr(R.string.set_backdrop_none)
-                },
-                onClick = onOpenWallpaper,
-            )
+            if (design == DesignLanguage.Shujian) {
+                PaperControls()
+            } else {
+                /*
+                 * 配色方案。主题色 / 调色风格 / 色彩规范，三项都在二级页。
+                 *
+                 * 它们每改一次都要整屏重算 51 个 token，属于「盯着看效果」
+                 * 的选项，不是「顺手切一下」的选项 —— 摊在首页会占掉三行，
+                 * 把账号和同步挤到很下面。
+                 */
+                SettingRow(
+                    title = tr(R.string.set_color_palette),
+                    description = tr(R.string.set_color_palette_desc),
+                    onClick = onOpenColor,
+                    trailing = {
+                        Icon(
+                            Icons.Outlined.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                )
+                ListItemDivider()
+                /*
+                 * 背景图入口。总开关、预览、选图、三个滑杆都在二级页
+                 * （同 MAA-Meow 的 WallpaperSettingsView）—— 换壁纸是
+                 * 低频动作，不值得占首页。
+                 */
+                SettingRow(
+                    title = tr(R.string.set_backdrop),
+                    description = if (hasBackdrop) {
+                        tr(R.string.set_backdrop_set)
+                    } else {
+                        tr(R.string.set_backdrop_none)
+                    },
+                    onClick = onOpenWallpaper,
+                )
+            }
         }
     }
 }
@@ -167,10 +174,10 @@ internal fun DesignPicker(design: DesignLanguage, select: (DesignLanguage) -> Un
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState()).selectableGroup()) {
                 DesignOptionRow(
-                    label = tr(R.string.set_design_material3),
-                    selected = design == DesignLanguage.Material3,
+                    label = tr(R.string.set_design_shujian),
+                    selected = design == DesignLanguage.Shujian,
                     onClick = {
-                        select(DesignLanguage.Material3)
+                        select(DesignLanguage.Shujian)
                         close()
                     },
                 )
@@ -227,6 +234,43 @@ private fun DesignOptionRow(
             text = label,
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.padding(start = Spacing.sm),
+        )
+    }
+}
+
+@Composable
+private fun PaperControls() {
+    val ctx = LocalContext.current
+    val paper by Design.paper.collectAsStateWithLifecycle()
+    var showCredits by remember { mutableStateOf(false) }
+
+    @Composable
+    fun toggle(title: Int, detail: Int, checked: Boolean, action: PaperSettings.() -> PaperSettings) {
+        SettingRow(
+            title = tr(title), description = tr(detail), toggled = checked,
+            trailing = { com.whitemoon319.ocvault.ui.design.Switch(checked, null) },
+            onClick = { Design.updatePaper(ctx, action) },
+        )
+        ListItemDivider()
+    }
+    toggle(R.string.paper_plain, R.string.paper_plain_desc, paper.plain) { copy(plain = !plain) }
+    toggle(R.string.paper_still, R.string.paper_still_desc, paper.stationary) { copy(stationary = !stationary) }
+    toggle(R.string.paper_motion, R.string.paper_motion_desc, paper.reducedMotion) { copy(reducedMotion = !reducedMotion) }
+    toggle(R.string.paper_tint, R.string.paper_tint_desc, paper.useCoverColor) { copy(useCoverColor = !useCoverColor) }
+    SettingRow(title = tr(R.string.paper_credit), onClick = { showCredits = true })
+    if (showCredits) {
+        val notices = remember(ctx) { ctx.assets.open("folio.txt").bufferedReader().use { it.readText() } }
+        OcDialog(
+            title = { Text(tr(R.string.paper_credit)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    notices.split("\n\n").forEach { paragraph ->
+                        Text(paragraph, Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            },
+            confirmButton = { TextButton(tr(R.string.label_close), { showCredits = false }) },
+            onDismissRequest = { showCredits = false },
         )
     }
 }
