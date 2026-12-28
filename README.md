@@ -21,11 +21,13 @@
 
 ## 当前版本
 
-**[v3.0.0-alpha.1 · 书笺与多线创作](https://github.com/WhiteMoon319/ocvault/releases/tag/v3.0.0-alpha.1)** 是 3.0 的首个公开预发布版，适用于 Android 8.0 及以上。它与 v2.9.0 正式版使用同一包名、签名和完整功能，可直接覆盖升级；升级前请先备份。账号、自动同步、每天提醒与应用内更新保持可用；新增的多线记录目前通过「企划副本与交换」保存和迁移。[下载预发布 APK](https://github.com/WhiteMoon319/ocvault/releases/download/v3.0.0-alpha.1/chisu-3.0.0-alpha.1.apk) · [发布说明](docs/releases/v3.0.0-alpha.1.md) · [多线创作指南](docs/LINES.md)
+**[v3.0.0-alpha.2 · 对照不同结局](https://github.com/WhiteMoon319/ocvault/releases/tag/v3.0.0-alpha.2)** 适用于 Android 8.0 及以上，与正式版和 Alpha.1 共用包名、签名和本机资料。升级前先保存升级 ZIP 和重要企划的独立副本，确认可以试读。安装后通常无法直接降级。
 
-开发分支的剧情轨、跨线对照、跨时因果、此刻单聊、场景大纲、升级副本恢复和可选多线同步见[多时间线开发分支说明](docs/LINES-DEV.md)。
+[下载 Alpha.2 APK](https://github.com/WhiteMoon319/ocvault/releases/download/v3.0.0-alpha.2/chisu-3.0.0-alpha.2.apk) · [预发布说明](docs/releases/v3.0.0-alpha.2.md) · [多线操作与恢复指南](docs/LINES-DEV.md) · [Alpha.1 指南](docs/LINES.md)
 
-以下内容适用于 v2.9.0 正式版，3.0 预发布版沿用同一应用身份与数据。请保留重要原稿，升级前先阅读[预发布说明](docs/releases/v3.0.0-alpha.1.md)。
+本版新增跨线专题关系图、重置预览、跨时因果、此刻单聊和升级副本恢复。官方账号服务已支持多线同步。已有本机企划默认保持本地保存，需要同步时，请先升级所有设备，再在「多线创作 → 企划副本与交换」主动接入。
+
+当前正式版仍为 v2.9.0。下文分别说明正式版和 3.0 预发布版的功能。
 
 **v2.9.0 · 修订与复核**　林照夜接任守灯人的那天，沈渡的回信也到了。改稿时，想让他再等两天才收到信。哪些场景会跟着变？已经写好的那一章会怎样？
 
@@ -232,7 +234,7 @@
 ## 安装与升级
 
 - **正式版**适用于 Android 8.0（API 26）及以上。下载 [chisu-2.9.0.apk](https://github.com/WhiteMoon319/ocvault/releases/download/v2.9.0/chisu-2.9.0.apk)，或在 [v2.9.0 发布页](https://github.com/WhiteMoon319/ocvault/releases/tag/v2.9.0) 的 Assets 中选择同名文件。`mapping-2.9.0.zip` 供排查崩溃，`update.json` 供应用检查更新。只需安装 APK。
-- **3.0 预发布版**与正式版使用同一包名 `com.whitemoon319.ocvault` 和签名，可直接从 v2.9.0 覆盖升级；升级前请先备份。新增的多线记录目前通过[企划副本](docs/LINES.md#保存和换设备)另存和迁移。
+- **3.0 预发布版**与正式版共用应用 ID `com.whitemoon319.ocvault`。请先备份，保留原安装并覆盖升级。Alpha.2 支持按企划接入同步，详见[保存与换设备](docs/LINES-DEV.md#多端与备份)。
 - **开发版**供尝鲜与测试。在 [dev 构建记录](https://github.com/WhiteMoon319/ocvault/actions/workflows/build-dev.yml) 中选择成功的构建，下载 `dev-apk-构建号` 并解压。它与正式版使用相同包名，可能覆盖现有安装或因签名不同无法安装。
 - **本地调试版**使用独立的 `.dbg` 包名和数据目录，适合与正式版并存。构建步骤见[开发指南](docs/DEVELOPING.md)。
 
