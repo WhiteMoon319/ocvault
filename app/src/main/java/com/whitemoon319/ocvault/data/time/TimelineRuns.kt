@@ -61,3 +61,73 @@ internal fun ProjectLines.exitLoop(): ProjectLines {
     require(state.looping && !state.exited)
     return edit(active.copy(round = state.copy(exited = true)))
 }
+
+internal fun ProjectLines.clip(mainAxis: Timeline, ids: Set<String>, refs: List<String>): ProjectLines {
+    val selectedEvents = active.axis(mainAxis).chronological().filter { it.id in ids }
+    require(ids.isNotEmpty() && selectedEvents.size == ids.size)
+    require(studio.transfers.none { (key, target) ->
+        target == selected && line(key.substringBefore('/')).clips.single { it.id == key.substringAfter('/') }
+            .events.any { it.id in ids }
+    })
+    val piece = CutPiece(newId(), selectedEvents, refs.distinct())
+    return edit(active.copy(clips = active.clips + piece))
+}
+
+internal fun ProjectLines.restorePiece(mainAxis: Timeline, clip: CutPiece): ProjectLines {
+    require(clip in active.clips)
+    val original = active.raw(mainAxis)
+    if (!clip.events.all { it in original.events }) throw TrialConflict()
+    val key = "$selected/${clip.id}"
+    val target = studio.transfers[key]
+    val base = if (target == null) this else {
+        val prior = line(target)
+        val remove = clip.events.map { it.id }.toSet()
+        val remaining = prior.copy(added = prior.added - clip.events.toSet())
+        require(remaining.added.none { e -> e.causeIds.any { it in remove } || e.duration?.endEventId in remove ||
+            e.orderBounds?.afterId in remove || e.orderBounds?.beforeId in remove })
+        require(studio.acts.none { it.at?.line == target && it.at.event.id in remove })
+        copy(lines = lines.map { if (it.id == target) remaining else it },
+            studio = studio.copy(transfers = studio.transfers - key))
+    }
+    return base.edit(active.copy(clips = active.clips - clip))
+}
+
+/** Copy only self-contained dependencies. The source clip and its original references stay available. */
+internal fun ProjectLines.attach(clip: CutPiece, targetId: String, move: Boolean): ProjectLines {
+    require(clip in active.clips && targetId != selected && targetId != main.id)
+    var target = line(targetId)
+    require("$selected/${clip.id}" !in studio.transfers)
+    val ids = clip.events.associate { it.id to if (move) it.id else newId() }
+    require(target.base != null && target.clips.none { item -> item.events.any { it.id in ids.values } })
+    val prior = target.axis(requireNotNull(target.base).past)
+    val available = prior.events.map { it.id }.toSet()
+    val source = selected
+    val remap = { id: String -> ids[id] ?: id.takeIf { it in available } ?: throw TrialConflict() }
+    // Validate the complete copy after remapping internal links, including forward duration references.
+    val additions = clip.events.map { event ->
+        val duration = event.duration
+        event.copy(id = ids.getValue(event.id), causeIds = event.causeIds.map(remap),
+            duration = duration?.copy(endEventId = duration.endEventId?.let(remap)),
+            orderBounds = event.orderBounds?.let { EventOrder(it.afterId?.let(remap), it.beforeId?.let(remap)) })
+    }
+    require(additions.none { it.id in available })
+    target = target.copy(added = target.added + additions)
+    for (e in additions) {
+        require(e.stamp.eraId.isBlank() || prior.eras.any { it.id == e.stamp.eraId })
+        target.withEvent(e, e)
+    }
+    val moved = at(targetId).edit(target)
+    return if (!move) moved else moved.copy(studio = moved.studio.copy(
+        transfers = moved.studio.transfers + ("$source/${clip.id}" to targetId)))
+}
+
+/** Changes on different tracks can be exchanged independently. An edit has a unique ancestry. */
+internal fun ProjectLines.recordEdit(prior: ProjectLines): ProjectLines {
+    val previous = prior.lines.associateBy { it.id }
+    val updated = lines.map { next ->
+        val old = previous[next.id]
+        if (old == next) next else next.copy(revisions = old?.revisions.orEmpty() + newId())
+    }
+    return copy(lines = updated, studio = if (studio == prior.studio) studio
+        else studio.copy(revisions = prior.studio.revisions + newId()))
+}

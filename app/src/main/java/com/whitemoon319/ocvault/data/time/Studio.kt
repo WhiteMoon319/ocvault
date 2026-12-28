@@ -116,3 +116,28 @@ internal fun ProjectLines.reorder(scene: LineScene, direction: Int): ProjectLine
     items[i] = items[target]; items[target] = scene
     return copy(studio = studio.copy(scenes = items))
 }
+
+internal fun ProjectLines.references(mainAxis: Timeline, events: Set<String>, articles: List<Article>,
+    relations: List<Relation>): List<String> = buildList {
+    fun matches(ref: Focus) = ref.line == selected && ref.event.id in events
+    for (event in active.axis(mainAxis).events) {
+        if (event.id in events) addAll(event.actorIds + event.overrides.keys)
+        if (event.causeIds.any { it in events } || event.duration?.endEventId in events) add(event.title)
+    }
+    if (active == main) {
+        for (chapter in articles) if (chapter.eventId in events || chapter.scenes.any { it.eventId in events }) add(chapter.title)
+        for (edge in relations) if (edge.startEventId in events || edge.endEventId in events) add(edge.type)
+    }
+    for (act in studio.acts) if (act.at?.let(::matches) == true) {
+        add(act.body.id)
+        act.other?.let { add(it.id) }
+        if (act.note.isNotBlank()) add(act.note)
+    }
+    for (item in studio.links) if (matches(item.from) || matches(item.to)) add(item.caption)
+    for (item in studio.scenes) if (matches(item.at)) add(item.title)
+    for (item in studio.chats) if (matches(item.at)) add(item.room.title)
+    for (item in studio.nodes.flatMap { it.events }) if (matches(item)) add(item.event.title)
+    for (line in lines) if (line.base?.cut?.history == active.history &&
+        (line.base.cut.occurrenceId in events || line.base.past.events.any { it.id in events } || line.round?.trigger?.id in events))
+        add(line.name.ifBlank { line.round?.trigger?.title.orEmpty() })
+}.distinct()
