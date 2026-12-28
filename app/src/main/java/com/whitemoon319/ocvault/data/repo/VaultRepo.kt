@@ -1,6 +1,8 @@
 package com.whitemoon319.ocvault.data.repo
 
 import androidx.room.withTransaction
+import com.whitemoon319.ocvault.data.time.TimeTrack
+import com.whitemoon319.ocvault.data.time.ProjectLineStore
 import com.whitemoon319.ocvault.data.db.AppDb
 import com.whitemoon319.ocvault.data.db.ConflictEntity
 import com.whitemoon319.ocvault.data.db.ConflictPreview
@@ -1135,7 +1137,9 @@ class VaultRepo(
     suspend fun purgeOldTombstones(keepDays: Int = 30): Int {
         if (keepDays <= 0) return 0
         val cutoff = nowMs() - keepDays * 24L * 3600 * 1000
-        return items.purgeTombstones(uid, cutoff)
+        return db.withTransaction {
+            items.purgeLocalLines("$uid/project-lines/", cutoff) + items.purgeTombstones(uid, cutoff)
+        }
     }
 
     /*
@@ -1160,7 +1164,9 @@ class VaultRepo(
      */
     internal suspend fun exportAll(out: java.io.Writer) = db.withTransaction {
         val ids = items.exportIds(uid)
-        out.write("{\"app\":\"ocvault\",\"format\":1,\"exportedAt\":${nowMs()},\"count\":${ids.size},\"items\":[")
+        val prefix = "$uid/project-lines/"
+        val locals = items.localLineOwners(prefix).map { it.removePrefix(prefix) }.sorted()
+        out.write("{\"app\":\"ocvault\",\"format\":1,\"exportedAt\":${nowMs()},\"count\":${ids.size + locals.size},\"items\":[")
         ids.forEachIndexed { i, id ->
             val e = checkNotNull(items.get(uid, id))
             if (i > 0) out.write(",")
@@ -1168,6 +1174,16 @@ class VaultRepo(
             out.write(JsonObject(linkedMapOf("kind" to JsonPrimitive(e.kind), "id" to JsonPrimitive(id),
                 "rev" to JsonPrimitive(e.rev), "updatedAt" to JsonPrimitive(e.clientUpdatedAt),
                 "payload" to payload)).toString())
+        }
+        // The normal JSON export is a readable snapshot. Keep local-only books explicit, including
+        // one that coexists with a remote candidate which the author has not yet accepted.
+        for ((i, pid) in locals.withIndex()) {
+            val book = ProjectLineStore(db, uid).load(pid)
+            if (ids.isNotEmpty() || i > 0) out.write(",")
+            out.write("{\"kind\":\"localTimeTrack\",\"id\":${JsonPrimitive(pid)},\"payload\":")
+            out.write(com.whitemoon319.ocvault.data.time.trialJson.encodeToString(
+                com.whitemoon319.ocvault.data.time.ProjectLines.serializer(), book))
+            out.write("}")
         }
         out.write("]}")
         out.flush()
@@ -1193,7 +1209,7 @@ class VaultRepo(
      */
     suspend fun restoreItem(id: String, expectedAt: Long? = null): Boolean = db.withTransaction {
         val cur = items.get(uid, id) ?: return@withTransaction false
-        if (cur.kind in setOf(Kind.GroupRoom.wire, Kind.GroupLine.wire, Kind.CountryReigns.wire, Kind.RoleplaySession.wire, Kind.RoleplayTurn.wire, Kind.World.wire, Kind.WorldFile.wire, Kind.WorldPart.wire)) return@withTransaction false
+        if (cur.kind in setOf(Kind.TimeTrack.wire, Kind.GroupRoom.wire, Kind.GroupLine.wire, Kind.CountryReigns.wire, Kind.RoleplaySession.wire, Kind.RoleplayTurn.wire, Kind.World.wire, Kind.WorldFile.wire, Kind.WorldPart.wire)) return@withTransaction false
         if (expectedAt != null && (cur.updatedAt != expectedAt || !cur.deleted)) return@withTransaction false
         if (cur.kind == Kind.WorldNote.wire) {
             val n = reader.worldNote(cur) ?: return@withTransaction false
@@ -1210,6 +1226,23 @@ class VaultRepo(
             if (BondIndex(axis).history(r).issue != null) return@withTransaction false
         }
         val ts = nowMs()
+        if (cur.kind == Kind.Project.wire) {
+            val key = TimeTrack.key(id)
+            val head = items.get(uid, key)
+            if (conflicts.hasOpen(id) || conflicts.hasOpen(key)) return@withTransaction false
+            if (head?.deleted == true && head.kind == Kind.TimeTrack.wire && head.clientUpdatedAt == cur.clientUpdatedAt) {
+                if (runCatching { TimeTrack.read(key, head.payload) }.isFailure) return@withTransaction false
+                items.upsert(head.copy(deleted = false, dirty = true, clientUpdatedAt = ts, updatedAt = ts))
+            }
+            val scope = "$uid/project-lines/$id"
+            val index = items.get(scope, "#index") ?: items.get(scope, "#cursor")
+            if (index?.deleted == true && index.updatedAt == cur.clientUpdatedAt) items.setLocalDeleted(scope, false, ts)
+            val axis = items.get(uid, timelineId(id))
+            if (axis?.kind == Kind.Timeline.wire && axis.deleted && axis.clientUpdatedAt == cur.clientUpdatedAt &&
+                axis.payload != "{}" && !conflicts.hasOpen(axis.id)) {
+                items.upsert(axis.copy(deleted = false, dirty = true, clientUpdatedAt = ts, updatedAt = ts))
+            }
+        }
         items.upsert(cur.copy(deleted = false, dirty = true, clientUpdatedAt = ts, updatedAt = ts))
         true
     }
@@ -1329,6 +1362,11 @@ class VaultRepo(
     }
 
     suspend fun deleteProject(projectId: String) = db.withTransaction {
+        val batch = nowMs()
+        val key = TimeTrack.key(projectId)
+        val track = items.get(uid, key)
+        if (track?.kind == Kind.TimeTrack.wire && !track.deleted) items.tombstone(uid, key, batch)
+        items.setLocalDeleted("$uid/project-lines/$projectId", true, batch)
         worldFiles.deleteProject(projectId)
         groups.deleteProject(projectId)
         roleplay.deleteProject(projectId)
@@ -1361,7 +1399,7 @@ class VaultRepo(
         items.listKind(uid, Kind.WritingLog.wire).forEach { e ->
             if (reader.decodeWritingLog(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
         }
-        items.tombstone(uid, timelineId(projectId), nowMs())
+        items.get(uid, timelineId(projectId))?.takeUnless { it.deleted }?.let { items.tombstone(uid, it.id, batch) }
         items.listKind(uid, Kind.Answer.wire).forEach { e ->
             if (reader.decodeAnswer(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
         }
@@ -1371,7 +1409,7 @@ class VaultRepo(
         items.listKind(uid, Kind.Knowledge.wire).forEach { e ->
             if (reader.decodeNote(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
         }
-        items.tombstone(uid, projectId, nowMs())
+        items.tombstone(uid, projectId, batch)
     }
 
     /* ------------------------- 每日一问 ------------------------- */

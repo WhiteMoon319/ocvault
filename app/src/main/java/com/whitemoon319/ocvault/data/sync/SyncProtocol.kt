@@ -17,7 +17,7 @@ internal fun SyncStatResponse.canPush(kind: String) = when (kind) {
     Kind.WorldFile.wire, Kind.WorldPart.wire -> Kind.WorldFile.wire in kinds && Kind.WorldPart.wire in kinds
     Kind.Knowledge.wire, Kind.WorldNote.wire -> kind in kinds
     /* 视图是新 kind：旧服务白名单不认识它，先留在本机不推（deferred，不报错）；WebDAV 不限 */
-    Kind.RelationView.wire, Kind.CountryReigns.wire -> kind in kinds
+    Kind.RelationView.wire, Kind.CountryReigns.wire, Kind.TimeTrack.wire -> kind in kinds
     Kind.GroupRoom.wire, Kind.GroupLine.wire -> Kind.GroupRoom.wire in kinds && Kind.GroupLine.wire in kinds
     Kind.RoleplaySession.wire, Kind.RoleplayTurn.wire ->
         Kind.RoleplaySession.wire in kinds && Kind.RoleplayTurn.wire in kinds
@@ -36,7 +36,7 @@ internal fun ItemEntity.toSyncOp(baseJson: String?): SyncOp {
         kind == Kind.RoleplaySession.wire || kind == Kind.RoleplayTurn.wire
     // An era change can reverse a concurrent event interval. The server otherwise merges
     // independent top-level fields, so never opt a timeline into automatic merging.
-    val wholeOnly = kind == Kind.Timeline.wire || kind == Kind.CountryReigns.wire ||
+    val wholeOnly = kind == Kind.TimeTrack.wire || kind == Kind.Timeline.wire || kind == Kind.CountryReigns.wire ||
         kind == Kind.RelationView.wire || kind == Kind.Knowledge.wire
     val candidate = if (kind != Kind.WorldNote.wire && kind != Kind.WorldFile.wire && kind != Kind.WorldPart.wire &&
         !dialogue && !wholeOnly && rev > 0 && !deleted && baseJson != null) {

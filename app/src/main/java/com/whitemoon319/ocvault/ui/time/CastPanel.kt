@@ -19,7 +19,7 @@ import com.whitemoon319.ocvault.ui.text.tr
 }
 internal fun Set<String>.flip(id: String) = if (id in this) this - id else this + id
 
-private val moves = mapOf(
+internal val moves = mapOf(
     Move.Travel to R.string.mt_travel, Move.Borrow to R.string.mt_borrow, Move.Share to R.string.mt_share,
     Move.Handover to R.string.mt_handover, Move.Swap to R.string.mt_swap, Move.Return to R.string.mt_return,
     Move.Wound to R.string.mt_wound, Move.Death to R.string.mt_death, Move.Act to R.string.mt_act,

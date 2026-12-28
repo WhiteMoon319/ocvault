@@ -104,6 +104,10 @@ private fun ConflictBlock(
     onMerge: (ConflictPreview, String) -> Unit,
 ) {
     val c = preview.snapshot
+    if (c.kind == "timeTrack") {
+        com.whitemoon319.ocvault.ui.time.TrackConflict(c, { onKeepLocal(preview) }, { onKeepServer(preview) })
+        return
+    }
     val rows = remember(c) { PayloadDiff.diff(c.localPayload, c.serverPayload) }
     val title = remember(c) { PayloadDiff.displayName(c.serverPayload) }
     val shown = remember(c) { foldContext(rows) }

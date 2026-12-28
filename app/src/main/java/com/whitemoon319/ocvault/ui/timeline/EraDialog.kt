@@ -24,6 +24,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.data.model.Article
+import com.whitemoon319.ocvault.data.time.ProjectLines
+import com.whitemoon319.ocvault.data.time.impact
+import com.whitemoon319.ocvault.ui.time.label
 import com.whitemoon319.ocvault.data.model.CountryReigns
 import com.whitemoon319.ocvault.data.model.Era
 import com.whitemoon319.ocvault.data.model.Oc
@@ -49,6 +53,8 @@ internal fun EraDialog(
     timeline: Timeline,
     relations: List<Relation>,
     people: List<Oc>,
+    book: ProjectLines? = null,
+    articles: List<Article> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (EraChange, (Boolean) -> Unit) -> Unit,
 ) {
@@ -68,6 +74,25 @@ internal fun EraDialog(
             failed = !ok
             if (ok) { pending = null; editing = null }
         }
+    }
+    @Composable fun preview(change: EraChange?) {
+        if (change == null) return
+        val impacts = remember(change, book, articles, relations, tables) { change.impact(book, articles, relations, tables) }
+        if (impacts.isEmpty()) return
+        var limit by remember(change) { mutableStateOf(10) }
+        ReignHint(tr(R.string.mt_era_impact, impacts.size), true)
+        for (item in impacts.take(limit)) {
+            Text(item.event.title + " · " + stampText(change.shown.eras, item.event.stamp) + " → " +
+                stampText(change.next.eras, item.next))
+            Text(tr(R.string.mt_era_order, item.previousYear?.toString() ?: "?", item.nextYear?.toString() ?: "?",
+                item.previousOrder, item.nextOrder))
+            if (item.references.isNotEmpty()) Text(item.references.joinToString(" · "))
+            if (book != null && item.frozen.isNotEmpty()) {
+                Text(tr(R.string.mt_era_fixed))
+                for (line in book.lines) if (line.id in item.frozen) Text("· " + line.label())
+            }
+        }
+        if (limit < impacts.size) TextButton("+ ${minOf(impacts.size - limit, 10)}", { limit += 10 })
     }
     @Composable fun showProblems(problems: EraChange.Problems?) {
         if (problems == null || problems.empty) return
@@ -102,6 +127,7 @@ internal fun EraDialog(
                 if (rows.isNotEmpty()) ReignHint(tr(R.string.reign_era_loss), true)
                 affectedRows(rows)
                 if (failed || stale) ReignHint(tr(R.string.tl_era_failed), true)
+                preview(change)
                 showProblems(problems)
             } },
             confirmButton = { TextButton(tr(R.string.tl_delete), { save(requireNotNull(change)) },
@@ -182,6 +208,7 @@ internal fun EraDialog(
                             }
                         }
                         val problems = remember(change, relations) { change?.problems(relations) }
+                        preview(change)
                         showProblems(problems)
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             TextButton(tr(R.string.tl_cancel), { editing = null }, enabled = !saving)

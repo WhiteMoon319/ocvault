@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
@@ -75,6 +76,7 @@ private data class Proposal(val packet: TimePacket, val expected: TimePacket?, v
             status = R.string.trial_exported
         }
     }
+    if (book != null && proposal == null) StoragePanel(vm, book, busy)
     Small(tr(R.string.mt_export_hint))
     if (status != 0) Text(tr(status))
     if (busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -111,6 +113,7 @@ private data class Proposal(val packet: TimePacket, val expected: TimePacket?, v
         TextButton(tr(R.string.trial_cancel), { proposal = null })
         return
     }
+    if (book != null) ReadingPanel(vm, book, busy)
     if (book != null) Apply(R.string.trial_export, "time-export", !busy) {
         write.launch("chisu-lines-${book.projectId}.json")
     }
@@ -137,6 +140,66 @@ private data class Proposal(val packet: TimePacket, val expected: TimePacket?, v
                 TimeExchange.connect(url, username, password).prepare(controller.packet(book))
             }
             proposal = Proposal(plan.next, plan.local, plan)
+        }
+    }
+}
+
+@Composable private fun ReadingPanel(vm: VaultViewModel, book: ProjectLines, locked: Boolean) {
+    val controller = vm.projectLines
+    val main by vm.timeline.collectAsStateWithLifecycle()
+    if (main.projectId != book.projectId) return
+    var open by remember(book, main) { mutableStateOf(false) }
+    TextButton(tr(R.string.mt_read_copy), { open = true }, enabled = !locked)
+    if (!open) return
+    val files = LocalContext.current.contentResolver
+    val scope = rememberCoroutineScope()
+    var ending by remember { mutableStateOf(false) }
+    var writing by remember { mutableStateOf(false) }
+    var status by remember { mutableIntStateOf(0) }
+    val heading = book.active.label()
+    var preview by remember(ending, heading) { mutableStateOf<String?>(null) }
+    LaunchedEffect(ending, heading) {
+        status = 0
+        try {
+            preview = withContext(Dispatchers.Default) { book.readingCopy(main, heading, ending) }
+        } catch (cancel: CancellationException) { throw cancel }
+        catch (_: Exception) { status = R.string.mt_slice_error }
+    }
+    val content = preview
+    val save = rememberLauncherForActivityResult(CreateDocument("text/plain")) { uri ->
+        if (uri != null && content != null && !writing) {
+            writing = true
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) {
+                        check(controller.packet(book).book == book && vm.timeline.value == main && vm.currentProjectId.value == book.projectId)
+                        val bytes = content.encodeToByteArray()
+                        requireNotNull(files.openOutputStream(uri, "wt")).use { it.write(bytes) }
+                        check(requireNotNull(files.openInputStream(uri)).use { it.matchesReadingCopy(bytes) })
+                    }
+                    status = R.string.mt_read_done
+                } catch (cancel: CancellationException) { throw cancel }
+                catch (_: Exception) { status = R.string.mt_file_error }
+                finally { writing = false }
+            }
+        }
+    }
+    LineDialog(tr(R.string.mt_read_copy), { if (!writing) open = false }) {
+        Small(tr(R.string.mt_read_hint))
+        if (book.active.ending != null) Pick(tr(R.string.mt_read_end), ending) { if (!writing) ending = !ending }
+        if (status != 0) Small(tr(status))
+        if (content != null) {
+            var page by remember(content) { mutableIntStateOf(0) }
+            val chunks = remember(content) { content.chunked(1800) }
+            Text(chunks[page])
+            if (chunks.size > 1) Actions {
+                TextButton("‹", { page-- }, enabled = page > 0)
+                Small("${page + 1} / ${chunks.size}")
+                TextButton("›", { page++ }, enabled = page < chunks.lastIndex)
+            }
+            Apply(R.string.mt_read_save, "reading-save", !writing && !locked) {
+                save.launch("chisu-${book.selected}.txt")
+            }
         }
     }
 }

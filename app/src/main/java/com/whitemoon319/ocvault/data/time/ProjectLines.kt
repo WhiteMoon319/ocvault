@@ -95,6 +95,8 @@ internal data class ProjectLines(val lines: List<ProjectLine>, val selected: Str
         val ids = mutableSetOf<String>()
         val names = mutableSetOf<String>()
         val rounds = mutableSetOf<Pair<String, Int>>()
+        val parents = mutableMapOf<HistoryRef, ProjectLine>()
+        require(!main.independent && main.round == null)
         for (line in lines) {
             require(ids.add(line.id) && line.history.projectId == pid && line.id != "#index")
             require(rounds.add(line.history.trackId to (line.round?.number ?: 1)))
@@ -102,7 +104,8 @@ internal data class ProjectLines(val lines: List<ProjectLine>, val selected: Str
             require(line.clips.map { it.id }.distinct().size == line.clips.size)
             if (line.round == null) require(line.history == root.copy(trackId = line.id))
             else {
-                val parent = lines.takeWhile { it != line }.single { it.id == line.round.parent }
+                val parent = requireNotNull(parents[line.base?.cut?.history])
+                require(parent.id == line.round.parent)
                 require(line.history.trackId == parent.history.trackId && line.history.runId != root.runId)
                 require(!line.independent && line.round.number > (parent.round?.number ?: 1) && line.base?.cut?.history == parent.history)
                 require(!line.round.exited || line.round.looping)
@@ -113,12 +116,16 @@ internal data class ProjectLines(val lines: List<ProjectLine>, val selected: Str
             require(removed.distinct().size == removed.size && line.clips.all { it.events.isNotEmpty() && ids.add(it.id) })
             if (line != main) {
                 val base = requireNotNull(line.base)
-                require((line.round != null || base.cut.history == root) && base.past.projectId == pid)
+                // Parents always precede children. A self-reference or a cycle cannot be reconstructed.
+                require(base.cut.history in parents && base.past.projectId == pid)
+                base.facts?.checked(pid)
+                if (line.independent) require(base.cut.history == root && base.past.events.isEmpty() && base.people.isEmpty())
                 if (line.round == null) require(line.name.validBranchName() && names.add(line.name.lowercase()))
                 else require(line.name == lines.first { it.id == line.history.trackId }.name)
                 val events = base.past.events + line.added
                 require(events.map { it.id }.toSet().size == events.size)
             }
+            require(parents.put(line.history, line) == null)
             var prev: String? = null
             for (v in line.versions) {
                 require(ids.add(v.id) && v.previous == prev && v.value.text.validStoryText() && v.value.text.length <= 12000)
@@ -132,7 +139,7 @@ internal data class ProjectLines(val lines: List<ProjectLine>, val selected: Str
 
     fun accepts(name: String) = name.trim().validBranchName() && lines.none { it.name.equals(name.trim(), true) }
     fun branch(base: ForkBase, title: String, name: String): ProjectLines {
-        require(active == main && accepts(name))
+        require(base.cut.history == active.history && accepts(name))
         val next = ProjectLine(main.history.copy(trackId = newId()), name.trim(), base, title)
         return copy(lines = lines + next, selected = next.id).checked(projectId)
     }

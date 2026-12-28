@@ -107,7 +107,7 @@ import com.whitemoon319.ocvault.ui.timeline.stampText
                         Text(line.kindLabel(), style = face.labelSmall, color = if (active) cinnabar else muted)
                         Text(line.label(), style = face.bodyMedium, color = bookInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    if (line.base != null) Text(line.origin(), style = face.bodySmall, color = muted,
+                    if (line.base != null) Text(line.origin(book), style = face.bodySmall, color = muted,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 Text(tr(R.string.folio_amount_events, line.axis(main).events.size), style = face.labelSmall, color = muted)

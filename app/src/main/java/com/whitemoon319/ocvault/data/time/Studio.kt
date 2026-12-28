@@ -24,17 +24,27 @@ internal data class Encounter(val id: String, val from: Focus, val to: Focus, va
 internal data class LineScene(val id: String, val article: String, val at: Focus, val title: String,
     val viewpoint: String?, val revealed: Boolean, val original: ChapterScene? = null)
 
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
 internal data class Studio(val nodes: List<Node> = emptyList(), val acts: List<TimeAct> = emptyList(),
     val links: List<Encounter> = emptyList(), val scenes: List<LineScene> = emptyList(),
     val chats: List<LineChat> = emptyList(), val transfers: Map<String, String> = emptyMap(),
-    val revisions: List<String> = emptyList()) {
+    val revisions: List<String> = emptyList(),
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val lanes: List<StoryLane> = emptyList()) {
     val end get() = nodes.size
     fun tick(id: String, index: Int = end): Long? = if (index == 0) 0 else nodes[index - 1].ticks[id]
     fun validate(book: ProjectLines) {
         require(revisions.toSet().size == revisions.size)
         val labels = book.lines.map { it.id }.toSet()
         val ids = mutableSetOf<String>()
+        val laneNames = mutableSetOf<Pair<HistoryRef, String>>()
+        for (lane in lanes) {
+            book.byHistory(lane.history)
+            require(lane.id.isNotBlank() && ids.add(lane.id) && lane.label.validLaneName())
+            require(laneNames.add(lane.history to lane.label.lowercase()))
+            require(lane.occurrenceIds.none(String::isBlank) && lane.occurrenceIds.distinct().size == lane.occurrenceIds.size)
+        }
         fun checkRef(ref: Focus) { require(ref.line in labels && ref.event.id.isNotBlank()) }
         val last = mutableMapOf<String, Long>()
         for (node in nodes) {
@@ -120,14 +130,18 @@ internal fun ProjectLines.reorder(scene: LineScene, direction: Int): ProjectLine
 internal fun ProjectLines.references(mainAxis: Timeline, events: Set<String>, articles: List<Article>,
     relations: List<Relation>): List<String> = buildList {
     fun matches(ref: Focus) = ref.line == selected && ref.event.id in events
+    for (lane in lanesHere()) if (lane.occurrenceIds.any { it in events }) add(lane.label)
     for (event in active.axis(mainAxis).events) {
         if (event.id in events) addAll(event.actorIds + event.overrides.keys)
         if (event.causeIds.any { it in events } || event.duration?.endEventId in events) add(event.title)
     }
     if (active == main) {
         for (chapter in articles) if (chapter.eventId in events || chapter.scenes.any { it.eventId in events }) add(chapter.title)
-        for (edge in relations) if (edge.startEventId in events || edge.endEventId in events) add(edge.type)
-    }
+    } else active.base?.facts?.chapters?.filter { it.event in events }?.forEach { add(it.title) }
+    for (edge in relations) if (edge.startEventId in events || edge.endEventId in events ||
+        edge.phases.any { it.eventId in events }) add(edge.type)
+    for (table in active.base?.facts?.reigns.orEmpty()) for (period in table.periods)
+        if (period.sourceId in events) add(period.name)
     for (act in studio.acts) if (act.at?.let(::matches) == true) {
         add(act.body.id)
         act.other?.let { add(it.id) }

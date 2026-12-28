@@ -8,7 +8,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 internal data class LineState(val project: String = "", val book: ProjectLines? = null,
-    val busy: Boolean = false, val problem: Int = 0)
+    val busy: Boolean = false, val problem: Int = 0, val storage: LineStorage = LineStorage.Local)
 
 /** Activity lifetime like the regular TimelineEditor, shared by the shelf, profiles and timeline. */
 internal class ProjectLineController(private val app: OcApp, private val scope: CoroutineScope,
@@ -20,18 +20,40 @@ internal class ProjectLineController(private val app: OcApp, private val scope: 
     private val pending = MutableStateFlow<Focus?>(null)
     val destination = pending.asStateFlow()
 
+    private val moment = MutableStateFlow<Triple<HistoryRef, String, Boolean>?>(null)
+    val position = moment.asStateFlow()
+    fun moveTo(history: HistoryRef, event: String, before: Boolean) {
+        if (state.value.book?.active?.history == history) moment.value = Triple(history, event, before)
+    }
+
     fun locate(book: ProjectLines, at: Focus, leave: () -> Unit) {
         run(book, { leave(); pending.value = at }) { it.select(book, at.line) }
     }
     fun arrived(at: Focus) { pending.compareAndSet(at, null) }
 
     init {
-        if (BuildConfig.MULTI_TIMELINE) scope.launch { project.collect { load(it) } }
+        if (BuildConfig.MULTI_TIMELINE) scope.launch {
+            project.collectLatest { pid ->
+                load(pid)
+                if (pid.isBlank()) return@collectLatest
+                // Pull, conflict resolution and a local edit all invalidate this same Room record.
+                app.db.items().observeItem(app.repo.uid, TimeTrack.key(pid)).distinctUntilChanged().collect {
+                    val start = state.first { !it.busy }
+                    if (start.project != pid) return@collect
+                    val refreshed = try {
+                        withContext(Dispatchers.IO) { start.copy(book = store.load(pid), storage = store.storage(pid)) }
+                    } catch (cancel: CancellationException) { throw cancel }
+                    catch (_: Exception) { start.copy(problem = R.string.lines_changed) }
+                    if (project.value == pid) mutable.compareAndSet(start, refreshed)
+                }
+            }
+        }
     }
 
     private fun load(pid: String) {
         generation++
         pending.value = null
+        moment.value = null
         mutable.value = LineState(pid)
         if (pid.isNotBlank()) run(null, {}) { store.load(pid) }
     }
@@ -52,7 +74,7 @@ internal class ProjectLineController(private val app: OcApp, private val scope: 
         scope.launch {
             val next = try {
                 val book = withContext(Dispatchers.Default) { work() }
-                LineState(start.project, book)
+                LineState(start.project, book, storage = store.storage(start.project))
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (e: Exception) {
@@ -74,6 +96,11 @@ internal class ProjectLineController(private val app: OcApp, private val scope: 
     catch (cancel: CancellationException) { throw cancel }
     catch (_: Exception) { null }
 
+    suspend fun facts(book: ProjectLines, axis: com.whitemoon319.ocvault.data.model.Timeline) =
+        withContext(Dispatchers.Default) { store.facts(book, axis) }
+    suspend fun review(book: ProjectLines, axis: com.whitemoon319.ocvault.data.model.Timeline) =
+        withContext(Dispatchers.Default) { store.review(book, axis) }
+    suspend fun undoPreview(book: ProjectLines) = withContext(Dispatchers.Default) { store.undoPreview(book) }
     suspend fun packet(book: ProjectLines) = store.packet(book)
     suspend fun importNew(packet: TimePacket) {
         require(BuildConfig.MULTI_TIMELINE)

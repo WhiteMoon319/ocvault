@@ -46,6 +46,8 @@ import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import com.whitemoon319.ocvault.ui.design.TopAppBar
 import androidx.compose.runtime.Composable
+import com.whitemoon319.ocvault.ui.time.HistoryPage
+import com.whitemoon319.ocvault.ui.time.Shelf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.res.stringResource
@@ -104,6 +106,7 @@ fun ProfileScreen(
     onSelectionChange: (Boolean) -> Unit = {},
     onTimeline: () -> Unit = {},
 ) {
+    if (HistoryPage(vm, Shelf.Cast)) return
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val projects by vm.projects.collectAsStateWithLifecycle()
     val projectId by vm.currentProjectId.collectAsStateWithLifecycle()

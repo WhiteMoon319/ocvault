@@ -60,6 +60,12 @@ interface ItemDao {
     suspend fun deletedInBatch(uid: String, kind: String, batch: Long): List<ItemEntity>
 
     @Query("SELECT * FROM oc_item WHERE ownerUid = :uid AND id = :id LIMIT 1")
+    fun observeItem(uid: String, id: String): Flow<ItemEntity?>
+
+    @Query("DELETE FROM oc_item WHERE ownerUid = :uid AND id = :id")
+    suspend fun removeLocal(uid: String, id: String)
+
+    @Query("SELECT * FROM oc_item WHERE ownerUid = :uid AND id = :id LIMIT 1")
     suspend fun get(uid: String, id: String): ItemEntity?
 
     @Query("SELECT * FROM oc_item WHERE ownerUid = :uid AND id IN (:ids)")
@@ -153,6 +159,15 @@ interface ItemDao {
             "updatedAt = :ts, clientUpdatedAt = :ts WHERE ownerUid = :uid AND id = :id"
     )
     suspend fun tombstone(uid: String, id: String, ts: Long)
+
+    @Query("UPDATE oc_item SET deleted = :deleted, updatedAt = :ts WHERE ownerUid = :scope AND dirty = 0 AND deleted != :deleted")
+    suspend fun setLocalDeleted(scope: String, deleted: Boolean, ts: Long)
+
+    @Query("SELECT DISTINCT ownerUid FROM oc_item WHERE substr(ownerUid,1,length(:prefix)) = :prefix AND deleted = 0 AND id = '#index'")
+    suspend fun localLineOwners(prefix: String): List<String>
+
+    @Query("DELETE FROM oc_item WHERE substr(ownerUid,1,length(:prefix)) = :prefix AND deleted = 1 AND dirty = 0 AND updatedAt < :cutoff")
+    suspend fun purgeLocalLines(prefix: String, cutoff: Long): Int
 
     /** 物理删除只给「清空本地库」用，常规删除一律走墓碑 */
     @Query("DELETE FROM oc_item WHERE ownerUid = :uid")

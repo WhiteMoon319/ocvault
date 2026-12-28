@@ -13,8 +13,13 @@ internal data class PersonAtCut(
     val countries: Map<String, String>, val knowledge: List<String>, val chapters: List<String>,
 )
 
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
-internal data class ForkBase(val cut: TimeAnchor, val past: Timeline, val people: Map<String, PersonAtCut>)
+internal data class ForkBase(val cut: TimeAnchor, val past: Timeline, val people: Map<String, PersonAtCut>,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val sourceId: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val facts: HistoryFacts? = null)
 
 /** Freeze a confirmed prefix, including complete simultaneous groups. The original IDs stay local
  * to their new history. Drafts remain drafts. An unresolved cause or endpoint blocks the operation. */

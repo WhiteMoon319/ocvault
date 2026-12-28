@@ -47,6 +47,9 @@ internal class ConflictStore(
         val next = if (keepLocal && recovered == null) {
             prev.copy(rev = conflict.serverRev, serverSeq = conflict.serverSeq, dirty = true, updatedAt = nowMs())
         } else prev.acceptServer(conflict)
+        if (next.kind == Kind.TimeTrack.wire && runCatching {
+                com.whitemoon319.ocvault.data.time.TimeTrack.validate(next.id, next.payload, next.deleted)
+            }.isFailure) return@withTransaction false
         items.upsert(next)
         conflicts.markResolved(conflict.id)
         true

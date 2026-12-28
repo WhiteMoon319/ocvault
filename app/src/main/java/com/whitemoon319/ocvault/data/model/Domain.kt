@@ -27,6 +27,7 @@ enum class Kind(val wire: String) {
      */
     RelationView("relationView"),
     CountryReigns("countryReigns"),
+    TimeTrack("timeTrack"),
     World("world"),
     Answer("answer"),
     Question("question"),

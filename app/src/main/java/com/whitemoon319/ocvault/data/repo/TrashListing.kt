@@ -24,7 +24,7 @@ internal fun VaultReader.observeTrash(): Flow<List<TrashItem>> =
             val people = bonds.values.flatMap { listOf(it.fromId, it.toId) }.distinct().chunked(48)
                 .flatMap { items.getByIds(uid, it) }.filter { it.kind == Kind.Oc.wire && it.payload != "{}" }
                 .mapNotNull(::decodeOc).associateBy { it.id }
-            rows.filterNot { it.payload == "{}" || it.id in grouped || it.kind == Kind.GroupLine.wire || it.kind == Kind.CountryReigns.wire }.map { row ->
+            rows.filterNot { it.payload == "{}" || it.id in grouped || it.kind == Kind.TimeTrack.wire || it.kind == Kind.GroupLine.wire || it.kind == Kind.CountryReigns.wire }.map { row ->
                 val bond = bonds[row.id]
                 val item = if (bond == null) trashOf(row) else TrashItem(row.id, row.kind, bond.type,
                     relationTrashLabel(bond, people), row.updatedAt)

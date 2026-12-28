@@ -35,6 +35,8 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import com.whitemoon319.ocvault.ui.time.HistoryPage
+import com.whitemoon319.ocvault.ui.time.Shelf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -106,6 +108,7 @@ fun RelationScreen(
     initialFocusId: String? = null,
     onNavigate: (String) -> Unit = {},
 ) {
+    if (HistoryPage(vm, Shelf.Bonds)) return
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val projectId by vm.currentProjectId.collectAsStateWithLifecycle()
     val relations by vm.relations.collectAsStateWithLifecycle()

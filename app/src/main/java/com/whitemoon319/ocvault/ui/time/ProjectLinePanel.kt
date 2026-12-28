@@ -65,13 +65,14 @@ internal fun ProjectLine.kindLabel(): String = tr(when {
 })
 
 @Composable
-internal fun ProjectLine.origin(): String {
+internal fun ProjectLine.origin(book: ProjectLines): String {
     if (independent) return tr(R.string.mt_parallel_hint)
     val fork = base ?: return ""
     val date = stampText(fork.past.eras, fork.cut.stamp)
     val moment = tr(if (fork.cut.before) R.string.lines_origin_before else R.string.lines_origin_after,
         originTitle.ifBlank { date })
-    return if (originTitle.isBlank()) moment else "$date · $moment"
+    val parent = book.byHistory(fork.cut.history).label()
+    return if (originTitle.isBlank()) "$parent · $moment" else "$parent · $date · $moment"
 }
 
 @Composable
@@ -101,7 +102,7 @@ internal fun LineHeader(vm: VaultViewModel, state: LineState, book: ProjectLines
                     { revision = null; dialog = "edit" }, Modifier.testTag("lines-edit"), !state.busy)
                 TextButton(tr(R.string.mt_home), { dialog = "studio" }, Modifier.testTag("desk-entry-Home"))
             }
-            if (line.base != null && !main.projectId.startsWith("folio-demo-")) Small(line.origin())
+            if (line.base != null && !main.projectId.startsWith("folio-demo-")) Small(line.origin(book))
             LineExtras(book, main)
             line.ending?.let { ending ->
                 Text(ending.text, Modifier.fillMaxWidth().testTag("ending-preview").clickable { dialog = "drafts" }
@@ -141,7 +142,7 @@ internal fun LineHeader(vm: VaultViewModel, state: LineState, book: ProjectLines
                 }
             }
             if (line.base != null) {
-                Text(line.origin(), style = type.bodySmall, color = colors.onSurfaceVariant)
+                Text(line.origin(book), style = type.bodySmall, color = colors.onSurfaceVariant)
                 if (!shelf && !line.independent) Text(tr(R.string.lines_fixed), style = type.bodySmall, color = colors.onSurfaceVariant)
             } else if (!shelf) {
                 Text(tr(if (main.events.isEmpty()) R.string.lines_first else R.string.lines_start),
@@ -178,7 +179,7 @@ internal fun LineHeader(vm: VaultViewModel, state: LineState, book: ProjectLines
         "drafts" -> DraftsDialog(line, dismiss) { revision = it; dialog = "edit" }
         "compare" -> CompareDialog(book, main, dismiss)
         "people" -> LineDialog(tr(R.string.lines_base), dismiss) {
-            Text(line.origin(), style = type.bodySmall)
+            Text(line.origin(book), style = type.bodySmall)
             for (person in line.base?.people.orEmpty().values) {
                 Text(listOf(person.name, person.role).filter(String::isNotBlank).joinToString(" · "), style = type.titleMedium)
                 for (detail in listOf(person.countries.values, person.knowledge, person.chapters)) {
@@ -205,16 +206,17 @@ internal fun LineDialog(title: String, dismiss: () -> Unit, confirm: (@Composabl
 }
 
 @Composable
-internal fun ForkDialog(controller: ProjectLineController, book: ProjectLines, axis: Timeline,
+internal fun ForkDialog(controller: ProjectLineController, book: ProjectLines, main: Timeline,
     event: TimelineEvent, busy: Boolean, dismiss: () -> Unit) {
+    val axis = remember(book.active, main) { book.active.axis(main) }
     var name by rememberSaveable(event.id) { mutableStateOf("") }
     var before by rememberSaveable(event.id) { mutableStateOf(true) }
     val cut = remember(axis, event, before) { axis.cutAt(event, before) }
     val count = remember(axis, cut) { cut?.let(axis::inheritedCount) }
     val valid = book.accepts(name)
-    LineDialog(tr(R.string.trial_fork), { if (!busy) dismiss() }, confirm = {
+    LineDialog(tr(R.string.leaf_fork) + " · " + book.active.label(), { if (!busy) dismiss() }, confirm = {
         TextButton(tr(R.string.trial_fork_ok), {
-            controller.run(book, dismiss) { it.fork(book, axis, event, before, name) }
+            controller.run(book, dismiss) { it.fork(book, main, event, before, name) }
         }, Modifier.testTag("lines-create"), !busy && valid && cut != null)
     }) {
         Text(event.title.ifBlank { tr(R.string.ed_untitled) }, style = MaterialTheme.typography.titleMedium)

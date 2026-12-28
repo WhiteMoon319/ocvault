@@ -36,6 +36,8 @@ import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import com.whitemoon319.ocvault.ui.design.OcTopAppBar
 import androidx.compose.runtime.Composable
+import com.whitemoon319.ocvault.ui.time.HistoryPage
+import com.whitemoon319.ocvault.ui.time.Shelf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,6 +71,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
  */
 @Composable
 fun WorldScreen(vm: VaultViewModel, onOpen: (String) -> Unit, onHub: (String, String) -> Unit) {
+    if (HistoryPage(vm, Shelf.Worlds)) return
     val worlds by vm.worlds.collectAsStateWithLifecycle()
     val project by vm.currentProject.collectAsStateWithLifecycle()
 

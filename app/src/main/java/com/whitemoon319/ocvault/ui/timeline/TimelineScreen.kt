@@ -17,6 +17,7 @@ import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import com.whitemoon319.ocvault.data.time.castBase
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,9 @@ import com.whitemoon319.ocvault.ui.VaultViewModel
 import com.whitemoon319.ocvault.BuildConfig
 import com.whitemoon319.ocvault.data.model.Timeline
 import com.whitemoon319.ocvault.data.time.nextStamp
+import com.whitemoon319.ocvault.data.time.lanesHere
+import com.whitemoon319.ocvault.ui.time.LaneFilter
+import com.whitemoon319.ocvault.ui.time.ParentNotice
 import com.whitemoon319.ocvault.ui.time.ForkDialog
 import com.whitemoon319.ocvault.ui.time.label
 import com.whitemoon319.ocvault.ui.time.StudioDialog
@@ -108,20 +112,28 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
     if (book != null && studioEvent != null) StudioDialog(vm, book, main, focus = studioEvent) { studioEvent = null }
     val owner = if (branch == null) main.projectId else "line/${main.projectId}/${branch.id}"
     var fork by forkEvent
-    val forkHere: ((TimelineEvent) -> Unit)? = if (book != null && branch == null && !cut) ({ fork = it.id }) else null
+    val forkHere: ((TimelineEvent) -> Unit)? = if (book != null) ({ fork = it.id }) else null
     if (book != null) {
         LineNotices(vm.projectLines, state)
-        main.events.firstOrNull { branch == null && it.id == fork }?.let { event ->
+        timeline.events.firstOrNull { it.id == fork }?.let { event ->
             ForkDialog(vm.projectLines, book, main, event, state.busy) { fork = null }
         }
     }
-    val ocs by vm.ocs.collectAsStateWithLifecycle()
-    val worlds by vm.worlds.collectAsStateWithLifecycle()
+    val liveCast by vm.ocs.collectAsStateWithLifecycle()
+    val liveWorld by vm.worlds.collectAsStateWithLifecycle()
+    val ocs = remember(branch, liveCast) { branch?.castBase(liveCast) ?: liveCast }
+    val worlds = if (branch != null) branch.base?.facts?.worlds.orEmpty() else liveWorld
     val articles by vm.articles.collectAsStateWithLifecycle()
     val project by vm.currentProject.collectAsStateWithLifecycle()
     val hubIndex = com.whitemoon319.ocvault.ui.world.rememberBacklinks(vm)
-    val articlesByEvent = remember(articles, timeline, branch) {
-        if (branch == null) ChapterTimeline(timeline).byEvent(articles) else emptyMap()
+    val articlesByEvent = remember(articles, timeline, branch, book?.studio?.scenes) {
+        val legacy = if (branch == null) ChapterTimeline(timeline).byEvent(articles) else emptyMap()
+        val here = book?.studio?.scenes.orEmpty().filter { it.at.line == active?.id && it.at.event in timeline.events }
+        val links = here.groupBy { it.at.event.id }
+        (legacy.keys + links.keys).associateWith { id ->
+            val chapters = links[id].orEmpty().map { it.article }.toSet()
+            (legacy[id].orEmpty() + articles.filter { it.projectId == timeline.projectId && it.id in chapters }).distinctBy { it.id }
+        }
     }
     var writing by writingDialogs(owner).seed
     val writeHere: (TimelineEvent) -> Unit = { event ->
@@ -164,7 +176,16 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
     val ocById = remember(ocs) { ocs.associateBy { it.id } }
     val worldById = remember(worlds) { worlds.associateBy { it.id } }
     val dayIndex = remember(timeline) { DayIndex(timeline) }
-    val events = remember(dayIndex) { dayIndex.sorted() }
+    val lanes = remember(book) { book?.lanesHere().orEmpty() }
+    var filter by remember(active?.id) { mutableStateOf(emptySet<String>()) }
+    val chosen = filter.intersect(lanes.map { it.id }.toSet())
+    val events = remember(dayIndex, lanes, chosen) {
+        val all = dayIndex.sorted()
+        if (chosen.isEmpty()) all else {
+            val ids = lanes.filter { it.id in chosen }.flatMapTo(hashSetOf()) { it.occurrenceIds }
+            all.filter { it.id in ids }
+        }
+    }
     // Keep declarations reachable even if the last event on the old date was moved or deleted.
     val unresolved = remember(dayIndex) {
         timeline.dayOrders.map { it.day }.distinct().filter { dayIndex.groups(it) == null }
@@ -182,7 +203,7 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
      * 就是那个顺序。
      */
     var onDate by androidx.compose.runtime.key(timeline.projectId) { formValue<Stamp?> { null } }
-    val periods = remember(timeline) {
+    val periods = remember(timeline, events) {
         val index = DurationIndex(timeline)
         events.mapNotNull { event -> index.period(event)?.let { event.id to it } }.toMap()
     }
@@ -198,6 +219,12 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
     var expandedGroups by remember { mutableStateOf(emptySet<String>()) }
 
     val rows: LazyListScope.() -> Unit = {
+        if (book != null && forkLine) item("parent-review") { ParentNotice(vm.projectLines, book, main, state.busy) }
+        if (branch != null && timeline.pendingEvents.isNotEmpty()) item("inherited-drafts") {
+            Column { Text(tr(R.string.plan_pending) + " · " + tr(R.string.lines_fixed))
+                for (draft in timeline.pendingEvents) Text("· " + draft.title) }
+        }
+        if (lanes.isNotEmpty()) item("lanes") { LaneFilter(lanes, chosen) { filter = it } }
         if (timeline.dateRevisions.isNotEmpty()) item("date-revisions") {
             TextButton(tr(R.string.rev_log) + " · ${timeline.dateRevisions.size}", { history = true })
         }
@@ -347,6 +374,7 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
         val relations by vm.relations.collectAsStateWithLifecycle()
         EraDialog(
             worlds = worlds, tables = tables, timeline = timeline, relations = relations, people = ocs,
+            book = book, articles = articles,
             onDismiss = { showEras = false }, onSave = vm.timelineEditor::saveEra,
         )
     }

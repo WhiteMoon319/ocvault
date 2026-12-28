@@ -24,12 +24,12 @@ import com.whitemoon319.ocvault.ui.text.tr
 import com.whitemoon319.ocvault.ui.timeline.stampText
 
 internal enum class Desk(val title: Int) {
-    Home(R.string.mt_home), Clock(R.string.mt_clock), Reset(R.string.mt_reset), Cast(R.string.mt_cast),
+    Home(R.string.mt_home), Moment(R.string.mt_at), Lanes(R.string.mt_lanes), Clock(R.string.mt_clock), Reset(R.string.mt_reset), Cast(R.string.mt_cast),
     Link(R.string.mt_link), Cut(R.string.mt_cut), Scene(R.string.mt_scene), Chat(R.string.mt_chat), File(R.string.mt_file)
 }
 
 internal class DeskContext(val vm: VaultViewModel, val book: ProjectLines, val main: Timeline,
-    val names: Map<String, String>, val articles: List<Article>, val relations: List<Relation>,
+    val live: List<Oc>, val names: Map<String, String>, val articles: List<Article>, val relations: List<Relation>,
     val focus: String?, val busy: Boolean, val leave: () -> Unit) {
     val line get() = book.active
     val studio get() = book.studio
@@ -93,9 +93,10 @@ internal class DeskContext(val vm: VaultViewModel, val book: ProjectLines, val m
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val articles by vm.articles.collectAsStateWithLifecycle()
     val edges by vm.relations.collectAsStateWithLifecycle()
-    val names = ocs.filter { it.projectId == book.projectId }.associate { it.id to it.name.ifBlank { it.id.take(8) } }
-    val context = DeskContext(vm, book, main, names, articles.filter { it.projectId == book.projectId },
-        edges.filter { it.projectId == book.projectId }, focus, state.busy, dismiss)
+    val names = book.active.castBase(ocs).associate { it.id to it.name.ifBlank { it.id.take(8) } }
+    val context = DeskContext(vm, book, main, ocs, names, articles.filter { it.projectId == book.projectId },
+        if (book.active == book.main) edges.filter { it.projectId == book.projectId } else book.active.base?.facts?.relations.orEmpty(),
+        focus, state.busy, dismiss)
     var page by rememberSaveable { mutableStateOf(start) }
     val leave = { if (!state.busy) dismiss() }
     key(page, book.selected) {
@@ -115,7 +116,7 @@ internal class DeskContext(val vm: VaultViewModel, val book: ProjectLines, val m
                             else chapter.title + " · " + item.title)
                     }
                     for ((heading, pages) in listOf(
-                        R.string.mt_history to listOf(Desk.Clock, Desk.Reset),
+                        R.string.mt_history to listOf(Desk.Moment, Desk.Lanes, Desk.Clock, Desk.Reset),
                         R.string.mt_between to listOf(Desk.Cast, Desk.Link, Desk.Cut),
                         R.string.mt_writing to listOf(Desk.Scene, Desk.Chat, Desk.File))) {
                         Text(tr(heading), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.labelLarge,
@@ -145,6 +146,8 @@ internal class DeskContext(val vm: VaultViewModel, val book: ProjectLines, val m
                     }
                     Small(tr(R.string.mt_scope))
                 }
+                Desk.Moment -> MomentPanel(vm, book, main, focus = focus)
+                Desk.Lanes -> LanePanel(context)
                 Desk.Clock -> ClockPanel(context)
                 Desk.Reset -> ResetPanel(context)
                 Desk.Cast -> CastPanel(context)

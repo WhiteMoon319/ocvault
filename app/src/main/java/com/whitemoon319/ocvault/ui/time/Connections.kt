@@ -130,7 +130,10 @@ import com.whitemoon319.ocvault.ui.text.tr
         for ((i, scene) in items.withIndex()) {
             val line = b.line(scene.at.line)
             Text("${i + 1} · " + scene.title)
-            if (scene.viewpoint != null && (!reader || scene.revealed)) Small(c.names[scene.viewpoint] ?: tr(R.string.mt_missing))
+            if (scene.viewpoint != null && (!reader || scene.revealed)) {
+                val names = remember(line, c.main, c.live, scene.at) { line.namesAt(c.main, scene.at.event, c.live) }
+                Small(names[scene.viewpoint] ?: tr(R.string.mt_missing))
+            }
             if (!reader) {
                 Small(line.label() + " · " + scene.at.event.caption(line.axis(c.main)))
                 val fresh = scene.at.current(b, c.main) && (scene.original == null || scene.original in article.scenes)

@@ -28,7 +28,8 @@ import kotlinx.coroutines.*
     EventPicks(c.line, c.main, at, "chat-event") { at = it }
     Input(title, tr(R.string.mt_room), "room-name") { if (it.length <= 80) title = it }
     val frame = remember(b) { b.studio.replay(b) }
-    val eligible = c.names.filterKeys { id ->
+    val present = remember(c.line, c.main, c.live, at) { at?.let { c.line.namesAt(c.main, it, c.live) }.orEmpty() }
+    val eligible = present.filterKeys { id ->
         val body = BodyRef(c.line.history, id)
         frame[body].controller != null && frame.location(body) == body.history
     }
@@ -46,7 +47,8 @@ import kotlinx.coroutines.*
     val room = chat.room
     Section(room.title + " · " + chat.at.event.caption(c.line.axis(c.main)))
     for (line in chat.lines) Text(line.label(room) + " · " + line.text)
-    if (!chat.validNow(b, c.main) || !c.names.keys.containsAll(room.ids)) return Small(tr(R.string.mt_expired))
+    val available = remember(c.line, c.main, c.live, chat.at) { c.line.namesAt(c.main, chat.at.event, c.live) }
+    if (!chat.validNow(b, c.main) || !available.keys.containsAll(room.ids)) return Small(tr(R.string.mt_expired))
     var who by remember { mutableStateOf(room.members.first().ocId) }
     Actions { for (id in room.ids) Pick(room.displayName(id), id == who, "speaker-$id") { who = id } }
     if (who in c.line.round?.memories.orEmpty() && chat.identities[who] == BodyRef(c.line.history, who).nativeMind) {
@@ -63,34 +65,58 @@ import kotlinx.coroutines.*
         c.commit { b.say(c.main, chat, speaker, line) }
     }
     val config by AiConfig.state.collectAsStateWithLifecycle()
-    var preview by remember(who, b, config) { mutableStateOf(false) }
+    var preview by remember(who, b, c.main, config) { mutableStateOf(false) }
     Pick(tr(R.string.mt_ask), preview, "request") { preview = !preview }
     if (preview) {
-        val request = runCatching { chat.request(b, c.main, who) }.getOrNull() ?: return Small(tr(R.string.mt_error))
-        Small(request.system + "\n" + request.input)
+        var grant by remember { mutableStateOf<SceneGrant?>(null) }
+        var options by remember { mutableStateOf(emptyList<SceneGrant>()) }
+        var waiting by remember { mutableStateOf(false) }
+        var failed by remember { mutableStateOf(false) }
+        var request by remember(grant) { mutableStateOf<com.whitemoon319.ocvault.data.roleplay.Dialogue?>(null) }
+        LaunchedEffect(grant, c.live) {
+            val choice = grant
+            request = null
+            options = emptyList()
+            try {
+                val current = c.vm.projectLines.packet(b)
+                val available = withContext(Dispatchers.Default) { current.options(c.main, chat, who) }
+                options = available
+                request = withContext(Dispatchers.Default) { current.dialogue(c.main, chat, who, choice) }
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { failed = true }
+        }
+        if (options.isNotEmpty()) {
+            Section(tr(R.string.mt_loan))
+            Small(tr(R.string.mt_loan_hint))
+            for (item in options) Pick(item.note.fact.text, grant == item, "grant-${item.note.id}") {
+                if (!waiting) grant = item.takeIf { it != grant }
+            }
+        }
+        if (failed) Small(tr(R.string.mt_error))
+        val shown = request ?: return
+        Small(shown.system + "\n" + shown.input)
         if (!config.useOwnKey || !config.hasApiKey) return Small(tr(R.string.mt_no_key))
         Small(config.baseUrl + " · " + config.model)
         val scope = rememberCoroutineScope()
-        var waiting by remember { mutableStateOf(false) }
-        var failed by remember { mutableStateOf(false) }
-        if (failed) Small(tr(R.string.mt_error))
         Apply(R.string.mt_send, "send-model", !waiting && !c.busy && text.isBlank()) {
             val speaker = who
             val expected = config
+            val selected = grant
             waiting = true
             scope.launch {
                 try {
                     val current = c.vm.projectLines.packet(b)
                     check(expected == AiConfig.state.value && c.vm.timeline.value == c.main && c.vm.currentProjectId.value == b.projectId)
-                    check(chat.request(current.book, c.main, speaker) == request)
+                    val fresh = withContext(Dispatchers.Default) { current.dialogue(c.main, chat, speaker, selected) }
+                    check(fresh == shown && speaker == who && selected == grant)
                     val output = StringBuilder()
-                    val state = RoleplayClient.send(c.vm.getApplication<OcApp>(), expected, null, newId(), request) { output.append(it) }
+                    val state = RoleplayClient.send(c.vm.getApplication<OcApp>(), expected, null, newId(), fresh) { output.append(it) }
                     check(state == TurnState.Complete && output.isNotBlank() && output.length <= 2000)
                     check(c.vm.projectLines.packet(b) == current && c.vm.currentProjectId.value == b.projectId)
                     if (text.isEmpty() && speaker == who) text = output.toString()
                 } catch (cancel: CancellationException) { throw cancel }
                 catch (_: Exception) { failed = true }
-                finally { waiting = false }
+                finally { grant = null; waiting = false }
             }
         }
     }

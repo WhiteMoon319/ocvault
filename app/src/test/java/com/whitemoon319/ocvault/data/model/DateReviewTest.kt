@@ -41,7 +41,9 @@ class DateReviewTest {
             scenes = listOf(ChapterScene("s", "会谈", eventId = meet.id)))
         val input = DateSources(axis, chapters = listOf(a, a.copy(id = "foreign", projectId = "q"),
             Article("manual", "p", stamp = ten)), openings = listOf(OpeningLink("room", "p", SliceAnchor(ten, eventId = meet.id))))
-        val original = Json.encodeToString(input.axis)
+        // updatedAt defaults to the wall clock. Always include it on both sides of the comparison.
+        val snapshot = Json { encodeDefaults = true }
+        val original = snapshot.encodeToString(input.axis)
         val result = input.previewDate("meet", twelve)!!
         assertTrue(result.has(LinkType.Chapter, DateEffect.Follows, "chapter"))
         assertTrue(result.has(LinkType.Chapter, DateEffect.Fixed, "manual"))
@@ -49,7 +51,7 @@ class DateReviewTest {
         assertTrue(result.has(LinkType.Opening, DateEffect.Fixed, "room"))
         assertTrue(result.has(LinkType.Override, DateEffect.Follows, "a"))
         assertFalse(result.impacts.any { it.id == "foreign" })
-        assertEquals(original, Json.encodeToString(input.axis))
+        assertEquals(original, snapshot.encodeToString(input.axis))
         assertEquals(ten, ChapterTimeline(input.axis).moment(a))
         assertEquals("作者原稿", a.body)
     }

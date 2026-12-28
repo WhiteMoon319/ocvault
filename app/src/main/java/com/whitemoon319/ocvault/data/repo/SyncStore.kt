@@ -15,6 +15,9 @@ import com.whitemoon319.ocvault.data.sync.sameInitialView
 import com.whitemoon319.ocvault.data.sync.toSyncOp
 import kotlinx.serialization.json.Json
 import androidx.room.withTransaction
+import com.whitemoon319.ocvault.data.time.TimeTrack
+import com.whitemoon319.ocvault.data.time.combineTracks
+import kotlinx.serialization.encodeToString
 
 internal class SyncStore(private val db: AppDb, private val uid: String) {
     private val items = db.items()
@@ -44,6 +47,23 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
         items.clearBase(uid, local.id)
         items.upsert(local.copy(rev = server.rev, serverSeq = server.serverSeq, dirty = false,
             payload = server.payload.toString(), clientUpdatedAt = server.clientUpdatedAt, updatedAt = server.updatedAt))
+        true
+    }
+
+    suspend fun reconcileTracks(local: ItemEntity, remote: SyncRecord): Boolean = db.withTransaction {
+        if (local.kind != Kind.TimeTrack.wire || local.deleted || remote.deleted || remote.kind != local.kind ||
+            local.id != remote.id || items.get(uid, local.id) != local || !local.dirty || conflicts.hasOpen(local.id) ||
+            remote.rev <= local.rev) return@withTransaction false
+        val base = baseFor(local) ?: return@withTransaction false
+        val wire = remote.payload.toString()
+        val server = TimeTrack.read(local.id, wire)
+        val result = runCatching {
+            val both = TimeTrack.read(local.id, local.payload).combineTracks(TimeTrack.read(local.id, base), server)
+            if (both == server) wire else Json.encodeToString(TimeTrack.pack(both))
+        }.getOrNull() ?: return@withTransaction false
+        if (result != wire) items.saveBase(SyncBaseEntity(uid, local.id, remote.rev, wire))
+        else items.clearBase(uid, local.id)
+        items.upsert(local.copy(rev = remote.rev, serverSeq = remote.serverSeq, payload = result, dirty = result != wire))
         true
     }
 
@@ -102,6 +122,9 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
          * Room 的写事务是串行的，事务内 get 到的 dirty 和随后的 upsert 之间
          * 插不进第三条写。
          */
+        if (rec.kind == Kind.TimeTrack.wire) TimeTrack.validate(rec.id, rec.payload.toString(), rec.deleted)
+        val priorKind = items.get(uid, rec.id)?.kind
+        if (priorKind == Kind.TimeTrack.wire || rec.kind == Kind.TimeTrack.wire) require(priorKind == null || priorKind == rec.kind)
         // 在确认游标或 ETag 前保存新的远端版本，保留用户尚未处理的本地内容。
         conflicts.openFor(rec.id)?.let { open ->
             val updated = open.withRemote(rec)
@@ -175,6 +198,10 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
      * [ConflictEntity.localPayload] 里，等作者自己选。
      */
     suspend fun recordConflict(local: ItemEntity, server: SyncRecord) = db.withTransaction {
+        if (local.kind == Kind.TimeTrack.wire) {
+            require(local.id == server.id && server.kind == local.kind)
+            TimeTrack.validate(server.id, server.payload.toString(), server.deleted)
+        }
         if (items.get(uid, local.id) != local) return@withTransaction
         items.clearBase(uid, local.id)
         conflicts.insert(

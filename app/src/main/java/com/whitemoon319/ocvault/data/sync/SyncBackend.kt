@@ -122,6 +122,7 @@ object SyncBackendStore {
 class HttpSyncTransport(private val token: String) : SyncTransport {
 
     private var protocol = 1
+    private var timeTrackFormat = 0
 
     override suspend fun capabilities(): SyncStatResponse {
         val stat = try {
@@ -131,11 +132,13 @@ class HttpSyncTransport(private val token: String) : SyncTransport {
             SyncStatResponse()
         }
         protocol = stat.pushProtocol()
+        timeTrackFormat = if (com.whitemoon319.ocvault.BuildConfig.MULTI_TIMELINE &&
+            stat.canPush(com.whitemoon319.ocvault.data.model.Kind.TimeTrack.wire)) 1 else 0
         return stat
     }
 
     override suspend fun push(deviceId: String, ops: List<SyncOp>): SyncPushResponse {
-        return OcApi.syncPush(token, SyncPushRequest(deviceId, ops, protocol))
+        return OcApi.syncPush(token, SyncPushRequest(deviceId, ops, protocol, timeTrackFormat))
     }
 
     override suspend fun pull(since: Long, limit: Int): SyncPullResponse {

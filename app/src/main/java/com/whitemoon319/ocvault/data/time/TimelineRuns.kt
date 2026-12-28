@@ -49,7 +49,7 @@ internal fun ProjectLines.rewind(mainAxis: Timeline, start: TimelineEvent, trigg
     val index = lines.count { it.history.trackId == active.history.trackId } + 1
     val history = active.history.copy(runId = newId())
     val next = ProjectLine(history, active.name, ForkBase(cut.copy(history = active.history),
-        prefix.copy(pendingEvents = emptyList()), emptyMap()), start.title,
+        prefix, emptyMap(), start.id), start.title,
         round = RoundStart(selected, index, trigger, memories, repeat, rule.trim()))
     val now = studio.tick(selected)
     val updated = studio.beginRun(next, now)

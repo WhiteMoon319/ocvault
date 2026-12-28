@@ -109,6 +109,10 @@ class SyncEngine(
             SyncBackendType.WebDav -> "dav:" + cfg.davUrl.trimEnd('/') + "\n" + cfg.davUser
         }
         val transport = SyncBackendStore.transport(ctx, cfg, session, target)
+        return exchange(transport, target, confirmedTarget)
+    }
+
+    internal suspend fun exchange(transport: SyncTransport, target: String, confirmedTarget: String? = null): SyncReport {
 
         var pushed = 0
         var conflicts = 0
@@ -169,7 +173,9 @@ class SyncEngine(
         val batch = mutableListOf<ItemEntity>()
         val ops = mutableListOf<SyncOp>()
 
-        suspend fun flush() {
+        // One retry per automatically reconciled book. A second race needs an explicit decision.
+        val retry = linkedSetOf<String>()
+        suspend fun flush(allowRetry: Boolean = true) {
             if (ops.isEmpty()) return
 
             val resp = transport.push(deviceId, ops.toList())
@@ -193,7 +199,9 @@ class SyncEngine(
                         require(srv.id == r.id && srv.kind == batch[index].kind) { "冲突记录与提交不匹配" }
                         val local = repo.rawItem(r.id)
                         if (local != null) {
-                            if (repo.syncStore.adoptIfSameContent(local, srv)) {
+                            if (allowRetry && repo.syncStore.reconcileTracks(local, srv)) {
+                                if (repo.rawItem(r.id)?.dirty == true) retry += r.id else pushed++
+                            } else if (repo.syncStore.adoptIfSameContent(local, srv)) {
                                 pushed++
                             } else {
                                 repo.syncStore.recordConflict(local, srv)
@@ -227,6 +235,13 @@ class SyncEngine(
                 bytes += size
             }
             flush()
+            for (id in retry) {
+                val row = repo.dirtyPage(listOf(id)).singleOrNull() ?: continue
+                if (row.kind != com.whitemoon319.ocvault.data.model.Kind.TimeTrack.wire) continue
+                batch += row
+                ops += row.toSyncOp(null)
+                flush(allowRetry = false)
+            }
         }
         if (pushed + conflicts > 0) repo.syncStore.savePushed(nowMs())
         return PushOutcome(pushed, conflicts, deferred)

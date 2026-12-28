@@ -77,7 +77,7 @@ jobs:
       - name: 编译 release 包
         run: |
           # dev 包的 versionName 带构建号，便于和 tag 出来的正式包区分
-          ./gradlew :app:assembleRelease -PversionName="0.2.0-dev.${{ github.run_number }}" --stacktrace
+          ./gradlew :app:assembleRelease -PversionName="3.0.0-dev.${{ github.run_number }}" --stacktrace
 
       - name: 重命名产物
         run: |

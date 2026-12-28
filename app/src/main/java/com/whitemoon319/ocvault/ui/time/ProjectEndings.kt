@@ -91,7 +91,7 @@ internal fun DraftsDialog(line: ProjectLine, close: () -> Unit, choose: (String)
 }
 
 @Composable
-private fun Summary(line: ProjectLine, main: Timeline, modifier: Modifier = Modifier, current: Boolean = false) {
+private fun Summary(book: ProjectLines, line: ProjectLine, main: Timeline, modifier: Modifier = Modifier, current: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     Surface(modifier, shape = RoundedCornerShape(14.dp),
         color = if (current) colors.surfaceContainerHighest else colors.surfaceContainerHigh) {
@@ -101,7 +101,7 @@ private fun Summary(line: ProjectLine, main: Timeline, modifier: Modifier = Modi
                 Text(line.kindLabel(), style = MaterialTheme.typography.labelSmall, color = colors.primary)
                 Text(line.label(), style = MaterialTheme.typography.titleMedium, color = colors.primary)
             }
-            if (line.base != null) Text(line.origin(), style = MaterialTheme.typography.bodySmall)
+            if (line.base != null) Text(line.origin(book), style = MaterialTheme.typography.bodySmall)
             val axis = line.axis(main)
             for (event in axis.chronological()) {
                 val stamp = TimelineMath.timelineStampLabel(axis.eras, event.stamp)
@@ -126,7 +126,7 @@ internal fun CompareDialog(book: ProjectLines, main: Timeline, close: () -> Unit
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             book.lines.forEach { line ->
-                Summary(line, main, Modifier.fillMaxWidth(), current = line.id == book.selected)
+                Summary(book, line, main, Modifier.fillMaxWidth(), current = line.id == book.selected)
             }
         }
         ExportLines(book, main)
@@ -138,7 +138,7 @@ private fun ExportLines(book: ProjectLines, main: Timeline) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val names = book.lines.map { it.label() }
-    val origins = book.lines.map { it.origin() }
+    val origins = book.lines.map { it.origin(book) }
     val flags = book.lines.map { line -> line.versions.map { effects(it.value) } }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
         if (uri != null) scope.launch {

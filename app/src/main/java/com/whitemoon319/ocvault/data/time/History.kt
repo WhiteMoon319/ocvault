@@ -29,7 +29,8 @@ internal data class OccurrenceRef(val history: HistoryRef, val id: String) {
 }
 
 /** A lane is an index into existing occurrences. Several lanes can refer to the same event. */
-internal data class StoryLane(val id: String, val history: HistoryRef, val occurrenceIds: List<String>)
+@kotlinx.serialization.Serializable
+internal data class StoryLane(val id: String, val history: HistoryRef, val occurrenceIds: List<String>, val label: String = id)
 
 internal fun Iterable<StoryLane>.occurrences(projectId: String): Set<OccurrenceRef> = buildSet {
     for (lane in this@occurrences) {

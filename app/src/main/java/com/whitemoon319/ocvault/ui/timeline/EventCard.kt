@@ -3,6 +3,7 @@ package com.whitemoon319.ocvault.ui.timeline
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import com.whitemoon319.ocvault.ui.folio.Glyph
@@ -234,9 +235,9 @@ internal fun EventCard(
                                 Text(tr(label), Modifier.padding(start = 4.dp), dim, style = MaterialTheme.typography.labelLarge)
                             }
                         }
+                        if (onFork != null) action(R.string.leaf_fork, "fork-${event.id}", Glyph.Branch) { onFork(event) }
                         if (!branch) {
                             action(R.string.point_title, "point-${event.id}", Glyph.Time, onPoint)
-                            if (onFork != null) action(R.string.leaf_fork, "fork-${event.id}", Glyph.Branch) { onFork(event) }
                             Box {
                                 action(R.string.leaf_event, "event-menu-${event.id}", Glyph.Tools) { menu = true }
                                 OcDropdownMenu(menu, { menu = false }) {

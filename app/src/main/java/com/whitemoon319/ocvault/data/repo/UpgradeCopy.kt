@@ -22,7 +22,7 @@ import java.util.zip.ZipOutputStream
 
 // Explicit column order independent of physical order after migrations. No SQL, paths or table names from the file.
 internal enum class CopyBlock(val table: String, columns: String, private val order: String) {
-    Items("oc_item", "ownerUid,id,kind,rev,serverSeq,deleted,payload,clientUpdatedAt,updatedAt,dirty", "id"),
+    Items("oc_item", "ownerUid,id,kind,rev,serverSeq,deleted,payload,clientUpdatedAt,updatedAt,dirty", "id,ownerUid"),
     Bodies("oc_body_version", "ownerUid,articleId,projectId,slot,createdAt,label,body", "articleId,projectId,slot"),
     Versions("oc_item_version", "ownerUid,itemId,seq,serverRev,anchor,data,template,createdAt", "itemId,seq"),
     Conflicts("oc_conflict", "id,itemId,kind,localPayload,serverPayload,serverRev,serverSeq,createdAt,resolved,localDeleted,serverDeleted", "id"),
@@ -50,6 +50,12 @@ internal val discardBytes = object : OutputStream() {
     override fun write(b: ByteArray, off: Int, len: Int) = Unit
 }
 
+private fun CopyBlock.ownerAllowed(owner: String, kind: String, dirty: String): Boolean {
+    if (this == CopyBlock.Conflicts || owner == VaultRepo.LOCAL_UID) return true
+    return this == CopyBlock.Items && dirty == "0" && kind in setOf("timeIndex", "timeTrack", "timeUndo", "timeCursor") &&
+        owner.matches(Regex("${VaultRepo.LOCAL_UID}/project-lines/[A-Za-z0-9_-]{1,64}"))
+}
+
 private suspend fun CopyBlock.encode(db: SupportSQLiteDatabase, output: OutputStream, limit: Long): BlockInfo {
     val digest = MessageDigest.getInstance("SHA-256")
     val out = DataOutputStream(DigestOutputStream(output, digest))
@@ -57,7 +63,7 @@ private suspend fun CopyBlock.encode(db: SupportSQLiteDatabase, output: OutputSt
     db.query(select).use { c ->
         while (c.moveToNext()) {
             currentCoroutineContext().ensureActive()
-            check(++rows <= MAX_ROWS && (this == CopyBlock.Conflicts || c.getString(0) == VaultRepo.LOCAL_UID))
+            check(++rows <= MAX_ROWS && ownerAllowed(c.getString(0), c.getString(2), if (this == CopyBlock.Items) c.getString(9) else ""))
             val start = out.size()
             repeat(width) { i ->
                 val bytes = c.getString(i).encodeToByteArray()
@@ -124,7 +130,7 @@ private suspend fun CopyBlock.decode(zip: ZipFile, info: BlockInfo, db: SupportS
                 require(size >= 0 && left >= 0 && start - left <= ROW_LIMIT)
                 ByteArray(size).also(data::readFully).decodeToString(throwOnInvalidSequence = true)
             }
-            require(this == CopyBlock.Conflicts || args[0] == VaultRepo.LOCAL_UID)
+            require(ownerAllowed(args[0].toString(), args[2].toString(), args.getOrNull(9).toString()))
             db.execSQL(insert, args)
         }
         require(left == 0L && data.read() == -1)

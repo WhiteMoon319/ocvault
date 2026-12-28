@@ -3,6 +3,7 @@ package com.whitemoon319.ocvault.data.repo
 import com.whitemoon319.ocvault.data.db.AppDb
 import com.whitemoon319.ocvault.data.model.*
 import com.whitemoon319.ocvault.data.roleplay.*
+import com.whitemoon319.ocvault.data.time.timePacket
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
@@ -42,6 +43,19 @@ internal suspend fun AppDb.inspectCopy(created: Long, counts: Map<CopyBlock, Int
         }
     }
     read(Kind.Project) { id, raw -> require(json.decodeFromString<Project>(raw).id == id); projects += id }
+    read(Kind.TimeTrack) { id, raw ->
+        val book = com.whitemoon319.ocvault.data.time.TimeTrack.read(id, raw)
+        require(book.projectId in projects && id !in conflicts)
+        timePacket(uid, book)
+    }
+    val prefix = "$uid/project-lines/"
+    for (owner in items().localLineOwners(prefix)) {
+        val pid = owner.removePrefix(prefix)
+        try {
+            require(pid in projects)
+            timePacket(uid, com.whitemoon319.ocvault.data.time.ProjectLineStore(this, uid).load(pid))
+        } catch (_: Exception) { currentCoroutineContext().ensureActive(); issue(pid) }
+    }
     read(Kind.Oc) { id, raw ->
         val person = json.decodeFromString<Oc>(raw)
         require(person.id == id && person.projectId in projects)
