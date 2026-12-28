@@ -1,6 +1,8 @@
 package com.whitemoon319.ocvault.ui
 
 import android.widget.Toast
+import com.whitemoon319.ocvault.ui.folio.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -20,9 +22,6 @@ import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Timeline
 import com.whitemoon319.ocvault.ui.design.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import androidx.compose.runtime.Composable
@@ -206,10 +205,16 @@ fun VaultApp(
     // 编辑页全屏，不显示底栏 —— 写东西的时候底部那排图标只是噪音
     val ready by vm.projectsReady.collectAsStateWithLifecycle()
     val projectId by vm.currentProjectId.collectAsStateWithLifecycle()
-    val showBar = projectId.isNotBlank() && TABS.any { it.route == route } && !selectionMode
-
-    /* 设计语言：Material 3 还是 MIUI X。切换即时生效，不重启 */
     val designLanguage by Design.language.collectAsStateWithLifecycle()
+    val paper = designLanguage == DesignLanguage.Shujian
+    val reduced = com.whitemoon319.ocvault.ui.theme.LocalReduceMotion.current
+    var opened by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val library = !opened
+    val showBar = projectId.isNotBlank() && TABS.any { it.route == route } && !selectionMode &&
+        !(route == "profile" && library)
+    LaunchedEffect(ready, projectId) {
+        if (ready && projectId.isBlank()) opened = false
+    }
 
     /*
      * 玻璃的采集源。
@@ -286,7 +291,11 @@ fun VaultApp(
      * 代价是各 Tab 的子页面不再跨 Tab 保留（在角色页切走，回来回到列表）。
      * 这个代价换来的是「点哪儿去哪儿」，比状态保留重要。
      */
+    var fullSection by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(projectId) { if (projectId.isBlank()) fullSection = null }
     val onTabClick: (String) -> Unit = { target ->
+        fullSection = null
+        opened = true
         if (target == route) {
             nav.popBackStack(target, inclusive = false)
         } else {
@@ -294,6 +303,39 @@ fun VaultApp(
                 popUpTo(nav.graph.findStartDestination().id) { inclusive = false }
                 launchSingleTop = true
             }
+        }
+    }
+
+    @Composable
+    fun section(name: String, tools: @Composable () -> Unit) {
+        if (fullSection == name) {
+            androidx.activity.compose.BackHandler(enabled = !selectionMode) { fullSection = null }
+            tools()
+            return
+        }
+        val project by vm.currentProject.collectAsStateWithLifecycle()
+        val current = project?.takeIf { it.id == projectId } ?: return
+        val actions = LeafActions(vm, { path ->
+            if (TABS.any { it.route == path }) onTabClick(path)
+            else if (path == "projects" && name == "profile") opened = false
+            else nav.navigate(path) { launchSingleTop = true }
+        }, { fullSection = name })
+        androidx.compose.runtime.key(current.id) {
+            when (name) {
+                "profile" -> CastPage(actions, current)
+                "world" -> AtlasPage(actions, current)
+                "relation" -> Connections(actions, current)
+                "articles" -> WritingPage(actions, current)
+                "quiz" -> RehearsalPage(actions, current)
+                "timeline" -> CompositionLocalProvider(LocalLeaf provides actions) { tools() }
+            }
+        }
+    }
+
+    if (com.whitemoon319.ocvault.BuildConfig.MULTI_TIMELINE) {
+        val destination by vm.projectLines.destination.collectAsStateWithLifecycle()
+        LaunchedEffect(destination) {
+            if (destination != null && route != "timeline") onTabClick("timeline")
         }
     }
 
@@ -343,7 +385,7 @@ fun VaultApp(
     }
     val parallaxAnim by animateFloatAsState(
         targetValue = parallaxTarget,
-        animationSpec = tween(durationMillis = 360),
+        animationSpec = tween(durationMillis = if (reduced || paper) 0 else 360),
         label = "backdrop-parallax",
     )
     SideEffect { parallax.floatValue = parallaxAnim }
@@ -374,75 +416,13 @@ fun VaultApp(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
-            /*
-             * 只有 Material 3 用 Scaffold 的底栏槽。
-             *
-             * MIUI X 的悬浮胶囊不放这里 —— bottomBar 与 content 是两个独立的
-             * 布局槽，而玻璃要采样的是 content 那一层（layerBackdrop 挂在
-             * NavHost 上）。两个槽的坐标原点不同，采出来是空白，表现就是
-             * 「盖一层灰膜，透不出下面的内容」。它叠在 content 里，见下面那段。
-             */
-            if (showBar && !wide && designLanguage != DesignLanguage.Miuix) {
-                NavigationBar(
-                    // 底部栏比卡片高一档：它要压住内容，不能和列表卡片同色
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                    tonalElevation = 0.dp,
-                ) {
-                    TABS.forEach { tab ->
-                        val selected = route == tab.route
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = {
-                                /*
-                                 * 「点当前 Tab 回到根页面」和「切 Tab」都交给 onTabClick。
-                                 *
-                                 * 那里保留了两条踩坑记录：
-                                 *   1. 点当前 Tab 什么都不做 → 那颗图标是死的，
-                                 *      从列表进详情后只能靠返回键回去；
-                                 *   2. saveState + restoreState 与 popUpTo 的目标撞车，
-                                 *      等价于「把刚 pop 掉的那段又放回来」，表现是
-                                 *      「点某个 Tab 永远点不进去」。
-                                 *
-                                 * 两套外壳（NavigationBar / 悬浮玻璃底栏）必须走同一份逻辑 ——
-                                 * 换的是外观，不是导航行为。
-                                 */
-                                onTabClick(tab.route)
-                            },
-                            icon = { Icon(tab.icon, contentDescription = tr(tab.labelRes)) },
-                            /*
-                             * label 必须显式给 style + 单行。
-                             *
-                             * 不传 style 时项目自绘的 Text 取 LocalTextStyle（M3 的
-                             * NavigationBarItem 会提供 labelMedium = 12sp）。6 个 tab
-                             * 平分 400dp 宽度是每项 66dp，扣掉 NavigationBarItem 的
-                             * 水平留白只剩约 40dp；4 个汉字 × 12sp = 48dp，装不下就
-                             * 折成两行，底栏被从 80dp 撑到 85dp，文字还会溢出色带。
-                             *
-                             * labelSmall = 11sp，4 字 = 44dp，单行放得下。
-                             */
-                            label = {
-                                Text(
-                                    text = tr(tab.labelRes),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                )
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                            ),
-                        )
-                    }
-                }
-            }
+            if (showBar && !wide && paper) PaperNavigation(route.orEmpty(), rail = false, select = onTabClick)
         },
     ) { padding ->
         /*
          * 底部让位。
          *
-         * Material 3 的底栏由 Scaffold 自己占位，padding.calculateBottomPadding()
+         * 书笺的底栏由 Scaffold 自己占位，padding.calculateBottomPadding()
          * 就是它的高度，NavHost 直接让开。
          *
          * MIUI X 的胶囊是**叠**在内容上的 —— 这里恰恰**不能**给 NavHost 加底部
@@ -473,7 +453,9 @@ fun VaultApp(
              * （后注册的回调先被调用）。改成 Row 就要重新确认「谁是同层的后一个
              * 子节点」，那是一个已经踩过坑的地方，不值得为排版再动一次。
              */
-            if (wide && showBar) {
+            if (wide && showBar && paper) {
+                PaperNavigation(route.orEmpty(), rail = true, select = onTabClick)
+            } else if (wide && showBar) {
                 /*
                  * miuix 的 NavigationRail：参数是 color（不是 containerColor），
                  * 每个 item 的图标是 ImageVector、标签是字符串 —— 它不接 content 槽。
@@ -486,25 +468,7 @@ fun VaultApp(
                         val tabSelected = tab.route == route
                         top.yukonga.miuix.kmp.basic.NavigationRailItem(
                             selected = tabSelected,
-                            onClick = {
-                                /*
-                                 * 与底栏同一套规则：点当前 Tab 回它的根页面，
-                                 * 切 Tab 只「清到根 + 单例」。两处必须同步改 ——
-                                 * 没抽成公共函数的唯一原因是底栏那段 onClick
-                                 * 里带着一大段 restoreState 的踩坑说明，搬迁时
-                                 * 很容易把说明留在原处。
-                                 */
-                                if (tabSelected) {
-                                    nav.popBackStack(tab.route, inclusive = false)
-                                } else {
-                                    nav.navigate(tab.route) {
-                                        popUpTo(nav.graph.findStartDestination().id) {
-                                            inclusive = false
-                                        }
-                                        launchSingleTop = true
-                                    }
-                                }
-                            },
+                            onClick = { onTabClick(tab.route) },
                             icon = tab.icon,
                             label = tr(tab.labelRes),
                         )
@@ -515,6 +479,14 @@ fun VaultApp(
             NavHost(
                 navController = nav,
                 startDestination = "profile",
+                enterTransition = {
+                    if (reduced) androidx.compose.animation.EnterTransition.None
+                    else androidx.compose.animation.fadeIn(tween(if (paper) 210 else 270))
+                },
+                exitTransition = {
+                    if (reduced) androidx.compose.animation.ExitTransition.None
+                    else androidx.compose.animation.fadeOut(tween(if (paper) 135 else 180))
+                },
                 /*
                  * 只吃底栏高度。
                  *
@@ -554,10 +526,19 @@ fun VaultApp(
                     },
             ) {
                 /* 第一屏：选企划。点进去之后其余四个 Tab 才有内容 */
+                if (com.whitemoon319.ocvault.BuildConfig.TIME_TRIAL) {
+                    composable("previous-trial") {
+                        com.whitemoon319.ocvault.ui.time.TreatyTrial(onExit = { nav.popBackStack() })
+                    }
+                }
                 composable("projects") {
                     ProjectScreen(
                         vm = vm,
                         onOpenProject = { onTabClick("profile") },
+                        onSearch = { nav.navigate("search") },
+                        onResumeArticle = { nav.navigate("article/$it") },
+                        onTimeline = { onTabClick("timeline") },
+                        onPrevious = { nav.navigate("previous-trial") },
                         onOpenSettings = { nav.navigate("settings") },
                         /* 从下拉进来的，得能退出去 */
                         onBack = { nav.popBackStack() },
@@ -613,20 +594,25 @@ fun VaultApp(
 
                 composable("profile") {
                     if (!ready) return@composable
-                    if (projectId.isBlank()) {
-                        ProjectScreen(vm, onOpenProject = {}, onOpenSettings = { nav.navigate("settings") })
+                    if (projectId.isBlank() || library) {
+                        ProjectScreen(vm, onOpenProject = { opened = true },
+                            onSearch = { nav.navigate("search") },
+                            onResumeArticle = { nav.navigate("article/$it") }, onOpenSettings = { nav.navigate("settings") },
+                            onTimeline = { onTabClick("timeline") }, onPrevious = { nav.navigate("previous-trial") })
                         return@composable
                     }
-                    ProfileScreen(
+                    androidx.activity.compose.BackHandler(enabled = !selectionMode) { opened = false }
+                    section("profile") { ProfileScreen(
                         vm = vm,
                         onSlice = { project, id, stamp -> nav.navigate(sliceRoute(project, id, stamp)) },
                         onOpen = { nav.navigate("oc/$it") },
                         onSearch = { nav.navigate("search") },
                         /* 企划管理页不在底栏了，入口在标题下面那个下拉里 */
-                        onManageProjects = { nav.navigate("projects") },
+                        onManageProjects = { fullSection = null; opened = false },
+                        onTimeline = { onTabClick("timeline") },
                         onOpenSettings = { nav.navigate("settings") },
                         onSelectionChange = { selectionMode = it },
-                    )
+                    ) }
                 }
                 /*
                  * 全局搜索。跨企划搜角色 / 设定 / 关系，点结果跳到对应编辑页。
@@ -733,11 +719,13 @@ fun VaultApp(
                 }
 
                 composable("world") {
-                    WorldScreen(
-                        vm = vm,
-                        onOpen = { nav.navigate("world/$it") },
-                        onHub = { root, focus -> nav.navigate(worldHubRoute(root, focus)) },
-                    )
+                    section("world") {
+                        WorldScreen(
+                            vm = vm,
+                            onOpen = { nav.navigate("world/$it") },
+                            onHub = { root, focus -> nav.navigate(worldHubRoute(root, focus)) },
+                        )
+                    }
                 }
                 composable("world-hub/{root}/{focus}?at={at}", arguments = listOf(navArgument("at") {
                     type = androidx.navigation.NavType.StringType
@@ -766,11 +754,13 @@ fun VaultApp(
                         back = { nav.popBackStack() })
                 }
                 composable("relation") {
-                    RelationScreen(
-                        vm = vm, onNavigate = { nav.navigate(it) },
-                        onOpen = { nav.navigate("relation/$it") },
-                        onCreate = { a, b, created -> nav.navigate("relation/$created") },
-                    )
+                    section("relation") {
+                        RelationScreen(
+                            vm = vm, onNavigate = { nav.navigate(it) },
+                            onOpen = { nav.navigate("relation/$it") },
+                            onCreate = { a, b, created -> nav.navigate("relation/$created") },
+                        )
+                    }
                 }
                 composable("relation-graph/{focus}") { back ->
                     RelationScreen(
@@ -789,9 +779,11 @@ fun VaultApp(
                 }
 
                 composable("timeline") {
-                    TimelineScreen(vm, onHub = { nav.navigate(it) }) { nav.navigate("article/$it") }
+                    section("timeline") {
+                        TimelineScreen(vm, onHub = { nav.navigate(it) }) { nav.navigate("article/$it") }
+                    }
                 }
-                composable("quiz") { AiHub(vm) { nav.navigate(it) } }
+                composable("quiz") { section("quiz") { AiHub(vm) { nav.navigate(it) } } }
                 composable("ai-pick/{tool}") { back ->
                     val tool = AiTool.valueOf(requireNotNull(back.arguments?.getString("tool")))
                     TargetPicker(vm, tool, { nav.popBackStack() }) { destination ->
@@ -802,9 +794,11 @@ fun VaultApp(
                 }
                 composable("daily") { QuizScreen(vm) { nav.popBackStack() } }
                 composable("articles") { back ->
-                    ArticleScreen(vm, onOpen = { nav.navigate("article/$it") }) { pid, id ->
-                        if (nav.currentBackStackEntry == back) {
-                            nav.navigate("work/${Uri.encode(pid)}" + (id?.let { "?id=${Uri.encode(it)}" } ?: ""))
+                    section("articles") {
+                        ArticleScreen(vm, onOpen = { nav.navigate("article/$it") }) { pid, id ->
+                            if (nav.currentBackStackEntry == back) {
+                                nav.navigate("work/${Uri.encode(pid)}" + (id?.let { "?id=${Uri.encode(it)}" } ?: ""))
+                            }
                         }
                     }
                 }
@@ -818,6 +812,11 @@ fun VaultApp(
                         onOc = { nav.navigate("oc/$it") },
                         onTrash = { nav.navigate("settings/trash") },
                         onBack = { if (nav.currentBackStackEntry == back) nav.popBackStack() })
+                }
+                composable("read/{id}") { back ->
+                    ArticleEditScreen(vm = vm, id = back.arguments?.getString("id").orEmpty(),
+                        onBack = { nav.popBackStack() }, onOpenOc = { nav.navigate("oc/$it") },
+                        onHub = { nav.navigate(it) }, previewInitially = true)
                 }
                 composable("article/{id}?tool={tool}", arguments = toolArgument) { back ->
                     ArticleEditScreen(
@@ -845,7 +844,7 @@ fun VaultApp(
              * 之间是「父先注册、子后注册」，于是 NavHost 抢先 pop，预览动画
              * 一帧都播不出来 —— 表现是「代码在，看着没生效」，最难查的那种。
              */
-            PredictiveBackHandler(enabled = canGoBack && !selectionMode &&
+            PredictiveBackHandler(enabled = canGoBack && !selectionMode && fullSection != route &&
                 route?.startsWith("casting/") != true && route?.startsWith("recast/") != true &&
                 route?.startsWith("groups/") != true && route != "relation" &&
                 route?.startsWith("relation-graph/") != true) { progress ->
