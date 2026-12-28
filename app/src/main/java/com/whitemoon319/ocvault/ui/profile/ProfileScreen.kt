@@ -50,6 +50,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.res.stringResource
 import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.time.label
 import com.whitemoon319.ocvault.ui.theme.Spacing
 import com.whitemoon319.ocvault.ui.design.OcTopAppBar
 import com.whitemoon319.ocvault.ui.design.OcTextButtonEx
@@ -101,6 +102,7 @@ fun ProfileScreen(
      * 盖住。所以把状态报上去，让底栏让位。
      */
     onSelectionChange: (Boolean) -> Unit = {},
+    onTimeline: () -> Unit = {},
 ) {
     val ocs by vm.ocs.collectAsStateWithLifecycle()
     val projects by vm.projects.collectAsStateWithLifecycle()
@@ -120,9 +122,17 @@ fun ProfileScreen(
      * 选了某一刻之后，整页换成那一刻的全员 —— 名字、定位、角色定位、字段值
      * 都跟着走。覆盖是增量的，那一刻没提过的字段原样保留。
      */
-    var atStamp by remember(projectId) { mutableStateOf<Stamp?>(null) }
-    var showStampPicker by remember { mutableStateOf(false) }
-    val timeline by vm.timeline.collectAsStateWithLifecycle()
+    val main by vm.timeline.collectAsStateWithLifecycle()
+    val lineState by vm.projectLines.state.collectAsStateWithLifecycle()
+    val branch = lineState.book?.takeIf { it.projectId == projectId && main.projectId == projectId }?.active
+    val timeline = remember(main, branch) { branch?.axis(main) ?: main }
+    var atStamp by remember(projectId, branch?.id) {
+        val latest = if (branch?.base == null) null else timeline.events.maxByOrNull {
+            TimelineMath.orderKey(timeline.eras, it.stamp) ?: Long.MIN_VALUE
+        }?.stamp
+        mutableStateOf(latest)
+    }
+    var showStampPicker by remember(projectId, branch?.id) { mutableStateOf(false) }
     var roleMenu by remember { mutableStateOf(false) }
     /* 时刻 / 标签两个新下拉的展开状态 */
     var stampMenu by remember { mutableStateOf(false) }
@@ -416,6 +426,9 @@ fun ProfileScreen(
                 )
                 .fillMaxSize(),
         ) {
+            if (branch?.base != null) Text(tr(R.string.lines_profile),
+                modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.xs),
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             TextField(
                 value = query,
                 onValueChange = { query = it },
@@ -453,6 +466,13 @@ fun ProfileScreen(
                 horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
+                if (branch != null) {
+                    com.whitemoon319.ocvault.ui.time.StudioEntry(vm, com.whitemoon319.ocvault.ui.time.Desk.Cast)
+                    OcAssistChip(onClick = onTimeline, label = {
+                        Text(tr(R.string.trial_title) + " · " + branch.label(),
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    })
+                }
                 /* ── 时刻 ── */
                 Box {
                     OcAssistChip(
@@ -589,14 +609,37 @@ fun ProfileScreen(
                  * 现在整块连续，只有 0.5dp 的分隔线，滚动时也不会每帧重算
                  * 十几张卡片的圆角与裁剪。
                  */
+                val portrait = com.whitemoon319.ocvault.ui.theme.LocalPaper.current != null && !selecting
+                var expanded by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
                 LazyColumn(contentPadding = PaddingValues(bottom = barInset + Spacing.fabClearance)) {
+                    if (portrait) item {
+                        val subject = shown.first()
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(tr(R.string.paper_bio), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                                TextButton(tr(if (expanded) R.string.paper_fold else R.string.paper_expand), { expanded = !expanded })
+                            }
+                            if (expanded) Row(Modifier.fillMaxWidth().clickable { onOpen(subject.id) }.padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                OcAvatar(oc = subject, size = 78.dp)
+                                Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                                    Text(subject.name.ifBlank { tr(R.string.label_untitled) },
+                                        style = MaterialTheme.typography.headlineLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    val description = subject.subtitle.ifBlank { subject.role }
+                                    if (description.isNotBlank()) Text(description, style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            ListItemDivider()
+                        }
+                    }
                     itemsIndexed(shown, key = { _, oc -> oc.id }) { index, oc ->
                         OcRow(
                             oc = oc,
                             projectName = projectName[oc.projectId],
                             selecting = selecting,
                             checked = oc.id in selected,
-                            onSlice = { onSlice(oc.projectId, oc.id, atStamp) },
+                            onSlice = { onSlice(oc.projectId, oc.id, atStamp.takeIf { branch?.base == null }) },
                             onClick = {
                                 if (selecting) {
                                     if (oc.id in selected) selected.remove(oc.id) else selected.add(oc.id)
