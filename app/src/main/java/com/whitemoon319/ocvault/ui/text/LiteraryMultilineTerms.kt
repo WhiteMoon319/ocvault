@@ -253,4 +253,11 @@ internal fun MutableMap<Int, Int>.registerMultilineTerms() {
     put(R.string.trial_use_old, R.string.trial_use_old_lit)
     put(R.string.trial_user, R.string.trial_user_lit)
     put(R.string.trial_write, R.string.trial_write_lit)
+    put(R.string.lines_kind_main, R.string.lines_kind_main_lit)
+    put(R.string.lines_kind_branch, R.string.lines_kind_branch_lit)
+    put(R.string.lines_kind_independent, R.string.lines_kind_independent_lit)
+    put(R.string.lines_kind_round, R.string.lines_kind_round_lit)
+    put(R.string.lines_independent_event, R.string.lines_independent_event_lit)
+    put(R.string.lines_overview_count, R.string.lines_overview_count_lit)
+    put(R.string.lines_clipped_count, R.string.lines_clipped_count_lit)
 }

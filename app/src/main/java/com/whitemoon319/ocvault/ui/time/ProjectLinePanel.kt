@@ -57,6 +57,14 @@ internal fun ProjectLine.label(): String {
 }
 
 @Composable
+internal fun ProjectLine.kindLabel(): String = tr(when {
+    round != null -> R.string.lines_kind_round
+    independent -> R.string.lines_kind_independent
+    base != null -> R.string.lines_kind_branch
+    else -> R.string.lines_kind_main
+})
+
+@Composable
 internal fun ProjectLine.origin(): String {
     if (independent) return tr(R.string.mt_parallel_hint)
     val fork = base ?: return ""
@@ -134,7 +142,7 @@ internal fun LineHeader(vm: VaultViewModel, state: LineState, book: ProjectLines
             }
             if (line.base != null) {
                 Text(line.origin(), style = type.bodySmall, color = colors.onSurfaceVariant)
-                if (!shelf) Text(tr(R.string.lines_fixed), style = type.bodySmall, color = colors.onSurfaceVariant)
+                if (!shelf && !line.independent) Text(tr(R.string.lines_fixed), style = type.bodySmall, color = colors.onSurfaceVariant)
             } else if (!shelf) {
                 Text(tr(if (main.events.isEmpty()) R.string.lines_first else R.string.lines_start),
                     style = type.bodySmall, color = colors.onSurfaceVariant)

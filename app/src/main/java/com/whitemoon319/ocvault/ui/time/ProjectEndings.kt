@@ -91,17 +91,26 @@ internal fun DraftsDialog(line: ProjectLine, close: () -> Unit, choose: (String)
 }
 
 @Composable
-private fun Summary(line: ProjectLine, main: Timeline, modifier: Modifier = Modifier) {
+private fun Summary(line: ProjectLine, main: Timeline, modifier: Modifier = Modifier, current: Boolean = false) {
     val colors = MaterialTheme.colorScheme
-    Surface(modifier, shape = RoundedCornerShape(14.dp), color = colors.surfaceContainerHigh) {
+    Surface(modifier, shape = RoundedCornerShape(14.dp),
+        color = if (current) colors.surfaceContainerHighest else colors.surfaceContainerHigh) {
         Column(Modifier.padding(12.dp), Arrangement.spacedBy(6.dp)) {
-            Text(line.label(), style = MaterialTheme.typography.titleMedium, color = colors.primary)
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(line.kindLabel(), style = MaterialTheme.typography.labelSmall, color = colors.primary)
+                Text(line.label(), style = MaterialTheme.typography.titleMedium, color = colors.primary)
+            }
             if (line.base != null) Text(line.origin(), style = MaterialTheme.typography.bodySmall)
             val axis = line.axis(main)
             for (event in axis.chronological()) {
-                Text("· " + event.title.ifBlank { TimelineMath.timelineStampLabel(axis.eras, event.stamp) },
-                    style = MaterialTheme.typography.bodySmall)
+                val stamp = TimelineMath.timelineStampLabel(axis.eras, event.stamp)
+                val title = event.title.ifBlank { stamp }
+                Text(if (title == stamp) "· $stamp" else "· $stamp · $title", style = MaterialTheme.typography.bodySmall)
             }
+            if (line.clips.isNotEmpty()) Text(
+                "· " + tr(R.string.lines_clipped_count, line.clips.sumOf { it.events.size }),
+                style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             HorizontalDivider()
             Text(line.ending?.text ?: tr(R.string.trial_empty), style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.testTag("compared-${line.id}"))
@@ -112,20 +121,12 @@ private fun Summary(line: ProjectLine, main: Timeline, modifier: Modifier = Modi
 
 @Composable
 internal fun CompareDialog(book: ProjectLines, main: Timeline, close: () -> Unit) {
-    val others = book.lines.drop(1)
-    var selected by rememberSaveable { mutableStateOf(book.active.takeIf { it != book.main }?.id ?: others.first().id) }
-    val other = others.firstOrNull { it.id == selected } ?: others.first()
-    LineDialog(tr(R.string.trial_compare), close) {
-        if (others.size > 1) Actions {
-            for (line in others) OcFilterChip(other == line, { selected = line.id }, { Text(line.label()) })
-        }
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            if (maxWidth >= 360.dp) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Summary(book.main, main, Modifier.weight(1f))
-                Summary(other, main, Modifier.weight(1f))
-            } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Summary(book.main, main, Modifier.fillMaxWidth())
-                Summary(other, main, Modifier.fillMaxWidth())
+    LineDialog(tr(R.string.folio_compare), close) {
+        Text(tr(R.string.lines_overview_count, book.lines.size),
+            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            book.lines.forEach { line ->
+                Summary(line, main, Modifier.fillMaxWidth(), current = line.id == book.selected)
             }
         }
         ExportLines(book, main)

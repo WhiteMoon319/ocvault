@@ -71,8 +71,12 @@ import com.whitemoon319.ocvault.ui.timeline.stampText
                         Row(Modifier.horizontalScroll(scroll)) { Box(Modifier.width(118.dp * labels.size)) { Tabs(labels, index, select) } }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (book.active.base != null) tr(R.string.folio_active, fixed.size) else tr(R.string.folio_amount_events, main.events.size),
-                            Modifier.weight(1f), muted, style = face.labelMedium)
+                        val note = when {
+                            book.active.base != null && !book.active.independent && book.active.round == null -> tr(R.string.folio_active, fixed.size)
+                            book.active.round != null -> tr(R.string.mt_round, book.active.round.number) + " · " + tr(R.string.folio_amount_events, events.size)
+                            else -> tr(R.string.folio_amount_events, events.size)
+                        }
+                        Text(note, Modifier.weight(1f), muted, style = face.labelMedium)
                         Link(tr(R.string.folio_compare), Glyph.Branch) { compare = true }
                     }
                 }
@@ -88,42 +92,24 @@ import com.whitemoon319.ocvault.ui.timeline.stampText
 }
 
 @Composable private fun BranchMap(book: ProjectLines, main: Timeline) {
-    val other = book.active.takeIf { it.base != null } ?: book.lines.firstOrNull { it.base != null }
-    val red = cinnabar
-    val tint = bookInk
-    val reduced = LocalReduceMotion.current
-    val sweep = remember { Animatable(if (reduced) 1f else 0f) }
-    LaunchedEffect(reduced) { if (reduced) sweep.snapTo(1f) else sweep.animateTo(1f, tween(420)) }
-    Box(Modifier.fillMaxWidth().height(if (other != null) 109.dp else 74.dp).testTag("branch-map")) {
-        Wash(R.drawable.wash_sky, Modifier.matchParentSize(), .12f)
-        Canvas(Modifier.matchParentSize()) {
-            val y = size.height * .32f
-            val dy = size.height * .83f
-            val start = size.width * .06f
-            val end = size.width * .93f
-            val count = main.events.size.coerceIn(1, 12)
-            val split = ((other?.base?.past?.events?.size ?: 1).toFloat() / main.events.size.coerceAtLeast(1)).coerceIn(.15f, .60f)
-            val x = start + (end-start)*split
-            clipRect(right = size.width * sweep.value) {
-                drawLine(red, Offset(start,y), Offset(end,y), 1.3.dp.toPx())
-                for (i in 1..count) drawCircle(red, 2.6.dp.toPx(), Offset((if (i == 1 && other != null && count > 1) x else start + (end-start)*i/count),y))
-                if (other != null) {
-                    val curve = Path().apply {
-                        moveTo(x,y); cubicTo(x + (end-x)*.25f,y, x + (end-x)*.26f,dy, x + (end-x)*.52f,dy); lineTo(end,dy)
+    Column(Modifier.fillMaxWidth().testTag("branch-map").padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        for (line in book.lines) {
+            val active = line.id == book.selected
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.width(3.dp).height(32.dp).background(if (active) cinnabar else bookInk.copy(alpha = .35f)))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(line.kindLabel(), style = face.labelSmall, color = if (active) cinnabar else muted)
+                        Text(line.label(), style = face.bodyMedium, color = bookInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    drawPath(curve, tint, style = Stroke(1.8.dp.toPx()))
-                    drawCircle(red, 5.dp.toPx(), Offset(x,y), style = Stroke(1.4.dp.toPx()))
-                    drawCircle(tint, 4.dp.toPx(), Offset(end,dy))
+                    if (line.base != null) Text(line.origin(), style = face.bodySmall, color = muted,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                drawCircle(if (book.active.base == null) red else tint, 9.dp.toPx(),
-                    Offset(end, if (book.active.base == null) y else dy), style = Stroke(1.dp.toPx()))
+                Text(tr(R.string.folio_amount_events, line.axis(main).events.size), style = face.labelSmall, color = muted)
             }
         }
-        Text(other?.originTitle ?: main.events.firstOrNull()?.title.orEmpty(), Modifier.fillMaxWidth(.58f), style = face.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (other != null) Text(tr(if (other.base?.cut?.before == true) R.string.lines_before else R.string.folio_split), Modifier.align(Alignment.CenterStart).padding(top = 32.dp).fillMaxWidth(.37f),
-            color = muted, style = face.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(book.main.label(), Modifier.align(Alignment.TopEnd).padding(end = 12.dp), color = red, style = face.bodySmall)
-        if (other != null) Text(other.label(), Modifier.align(Alignment.CenterEnd).padding(top = 12.dp, end = 12.dp).fillMaxWidth(.42f),
-            textAlign = androidx.compose.ui.text.style.TextAlign.End, color = tint, style = face.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

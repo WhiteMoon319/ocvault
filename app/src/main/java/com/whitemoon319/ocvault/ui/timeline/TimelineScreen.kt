@@ -96,6 +96,7 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
     val timeline = remember(main, active) { active?.axis(main) ?: main }
     val cut = !active?.clips.isNullOrEmpty()
     val branch = active?.takeIf { it.base != null }
+    val forkLine = branch != null && !branch.independent && branch.round == null
     var studioEvent by rememberSaveable { mutableStateOf<String?>(null) }
     val destination by vm.projectLines.destination.collectAsStateWithLifecycle()
     androidx.compose.runtime.LaunchedEffect(destination, active?.id) {
@@ -231,6 +232,7 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
                         onPoint = { dayEvent = block.event.id },
                         onTrial = { trying = block.event.id },
                         onFork = forkHere, onStudio = studioHere, branch = branch != null || cut,
+                        independent = active?.independent == true,
                         onEdit = if (cut || branch != null && block.event !in branch.added) null
                             else ({ editing = block.event to false }),
                     )
@@ -264,6 +266,7 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
                                     onPoint = { dayEvent = ev.id },
                                     onTrial = { trying = ev.id },
                                     onFork = forkHere, onStudio = studioHere, branch = branch != null || cut,
+                                    independent = active?.independent == true,
                                     onEdit = if (cut || branch != null && ev !in branch.added) null
                                         else ({ editing = ev to false }),
                                 )
@@ -278,7 +281,7 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
     if (leaf != null) {
         com.whitemoon319.ocvault.ui.folio.Chronicle(leaf, main, state, zoom, events, cut,
             create = { editing = TimelineEvent(stamp = branch?.nextStamp() ?: Stamp(eraId = timeline.eras.firstOrNull()?.id.orEmpty(), year = 1)) to true },
-            fromMain = if (book != null && branch != null && book.main.clips.isEmpty() && !state.busy) ({ event ->
+            fromMain = if (book != null && forkLine && book.main.clips.isEmpty() && !state.busy) ({ event ->
                 vm.projectLines.run(book, done = { fork = event.id }) { it.select(book, book.main.id) }
             }) else null, options = {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),

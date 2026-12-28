@@ -59,6 +59,7 @@ internal fun EventCard(
     onFork: ((TimelineEvent) -> Unit)? = null,
     onStudio: ((TimelineEvent) -> Unit)? = null,
     branch: Boolean = false,
+    independent: Boolean = false,
 ) {
     /*
      * 这一刻相对「它之前」的变化。
@@ -104,8 +105,11 @@ internal fun EventCard(
                 style = MaterialTheme.typography.labelMedium,
                 color = ink,
             )
-            if (branch) Text(tr(if (onEdit == null) R.string.folio_inherited else R.string.lines_added),
-                style = MaterialTheme.typography.labelSmall, color = dim)
+            if (branch) Text(tr(when {
+                onEdit == null -> R.string.folio_inherited
+                independent -> R.string.lines_independent_event
+                else -> R.string.lines_added
+            }), style = MaterialTheme.typography.labelSmall, color = dim)
             else EventReigns(display, event.stamp)
             if (progress != null) Text(tr(when (progress) {
                 Progress.Active -> R.string.period_match
