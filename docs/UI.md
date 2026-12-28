@@ -4,7 +4,7 @@
 
 **让作者一眼看清正在写哪部作品、处在哪段历史、下一步能做什么。** 例如，作者在稿纸上查人物资料，回来应能接着写。在某条历史上写结局，保存前应能看清这段结局属于哪条线。
 
-本文以 Android Compose **3.0.0-alpha.1 试写版**为基准。书笺与 MIUI X 共用页面结构、内容顺序、业务数据和操作条件。下文用白话名称定位入口，雅言和英文沿用相同路径。多线功能以启用 `MULTI_TIMELINE` 的构建为准。另见[使用说明](../README.md)与[设计取舍](DESIGN.md)。
+本文以 Android Compose **3.0.0-alpha.1 预发布版**为基准。书笺与 MIUI X 共用页面结构、内容顺序、业务数据和操作条件。下文用白话名称定位入口，雅言和英文沿用相同路径。多线功能以启用 `MULTI_TIMELINE` 的构建为准。另见[使用说明](../README.md)与[设计取舍](DESIGN.md)。
 
 ## 页面选择
 
@@ -14,7 +14,7 @@
 
 | 页面 | 首先看见什么 | 在哪里操作 |
 | --- | --- | --- |
-| [书架](../app/src/main/java/com/whitemoon319/ocvault/ui/project/Library.kt) | 卷首、个人企划与折叠的示例区。空书架展示「春山」「烟水」「花鸟」和相册入口 | 点「新建企划」选画或相册图片，画作还可选「春耕」。书旁菜单可更换封面、重命名或删除。启用多线时可从书下直达时间轴 |
+| [书架](../app/src/main/java/com/whitemoon319/ocvault/ui/project/Library.kt) | 卷首和用户自己创建的企划。空书架展示「春山」「烟水」「花鸟」和相册入口 | 点「新建企划」选画或相册图片，画作还可选「春耕」。书旁菜单可更换封面、重命名或删除。启用多线时可从书下直达时间轴 |
 | [档案](../app/src/main/java/com/whitemoon319/ocvault/ui/folio/Chapters.kt) | 可收起的小传和人物录。小传右侧优先用图集首图，其次用头像 | 「添人物」直接新建。有定位时可按定位筛选，可按最近更新、名字、充实度排序。点小传或人物行进入档案，多选和标签筛选进「档案管理」 |
 | [世界](../app/src/main/java/com/whitemoon319/ocvault/ui/folio/Chapters.kt) | 画幅下半部叠放类别、标题、摘要，下方列出条目 | 「添条目」建根条目。「在下面新建」为当前条目添加子条目。[工作台](WORLD.md)从根条目打开概览，从子条目直达该条目的关系。点条目编辑，整理树结构进「层级管理」 |
 | [关系](../app/src/main/java/com/whitemoon319/ocvault/ui/folio/Connections.kt) | 简图、焦点人物与交往记录。简图最多四人，每对人物只画一条边 | 不足两人时先「添人物」，够两人后「建关系」。用「聚焦人物」或点图中人物切换焦点。关系列表保留全部记录，编辑画布和导出进「完整图与导出」 |
@@ -23,9 +23,9 @@
 | [稿纸](../app/src/main/java/com/whitemoon319/ocvault/ui/article/ArticleEditScreen.kt) | 顶部返回与企划名，其下为篇章信息、标题和正文 | 右上依次为「查资料」、预览与编辑切换、「写作工具」。预览时标题和正文只读。打开写作工具会退出预览，沿用同一份草稿 |
 | [AI 问答](../app/src/main/java/com/whitemoon319/ocvault/ui/folio/Rehearsal.kt) | 本机提示和「作品提问」「对白排演」两个选项 | 选原文核对问题，或选人物记下对白。页内另列「角色扮演」「群聊扮演」「每日一问」与「创作辅助」 |
 
-**个人企划与示例分开。** 选封面与添加示例是两条路径。展开示例区、查看书名或取消都不写入数据。选中三册示例中的一册，核对书名并点「创建」后才生成[独立企划副本](../app/src/main/java/com/whitemoon319/ocvault/ui/project/SampleBooks.kt)。示例事件按故事顺序排列，原日期文字留在事件注记。进入示例后页眉标出「示例」，书架保留最近个人企划入口。
+**书架从空开始。** 应用不预置示例企划。选封面和点「新建企划」只在确认名称后才写入一条用户自己的企划；取消或仅浏览不会建档。书架底部保留[多线副本导入](../app/src/main/java/com/whitemoon319/ocvault/ui/time/PacketPanel.kt)入口，只有选择文件并确认预览后才会新增记录，已有同标识企划会被拦截。
 
-**本机试写与模型请求分开。** 作品提问只预览所选原文的前 1600 个字符和当前问题。对白由作者选人后自行录入。问题和对白只在本次会话中保留，按企划分开存放在内存里，不联网、不调用模型。进入可调用模型的独立工具后，遵循[调用 AI 前后](#调用-ai-前后)的授权和发送规则。
+**本地预览与模型请求分开。** 作品提问只预览所选原文的前 1600 个字符和当前问题。对白由作者选人后自行录入。问题和对白只在本次会话中保留，按企划分开存放在内存里，不联网、不调用模型。进入可调用模型的独立工具后，遵循[调用 AI 前后](#调用-ai-前后)的授权和发送规则。
 
 ### 动作放在哪里
 
@@ -166,7 +166,7 @@ item {
 
 MIUI X 的 `OverlayDialog` 在退出动画期间仍可能重组。**让弹窗正文和提交回调使用打开时核对过的同一份选择。** 在组合弹窗前取出选中值，检查索引范围或按稳定 ID 找到对象，再把有效值传给内容和回调。关闭时即使外部选择已清空，动画中的内容也须能安全绘制。
 
-以[书架添加示例](../app/src/main/java/com/whitemoon319/ocvault/ui/project/Library.kt)为例，先取 `val selection = confirm`，仅在 `selection in titles.indices` 时显示弹窗。书名用 `titles[selection]`，创建用 `sample(selection)`。关闭后 `confirm` 会变成 `-1`，弹窗内禁止再用它索引书名。复制中禁用确认、取消和外部关闭，失败保留原选择并提示重试，成功才收起。对内容可能重新排序的列表，提交前还要按 ID 核对目标。
+以[书架更换封面](../app/src/main/java/com/whitemoon319/ocvault/ui/project/ProjectScreen.kt)为例，`editingCover?.let { original -> … }` 在打开时固定目标；保存回调关闭的是同一个弹窗，保存中禁用取消和关闭，失败保留弹窗并提示。退出动画即使继续重组，也只读取这份稳定的 `original`，不会因为外部列表重排而把内容写到另一部作品。对内容可能重新排序的列表，提交前还要按 ID 核对目标。
 
 页面持有草稿、保存状态和导航动作。功能专用组件留在功能目录，例如 [OcEditorBar](../app/src/main/java/com/whitemoon319/ocvault/ui/profile/OcEditorBar.kt) 接收回调，[OcMomentSelector](../app/src/main/java/com/whitemoon319/ocvault/ui/profile/OcMomentSelector.kt) 接收时刻选项。多个页面共用同一种视觉行为时，再提取到 `ui.design` 或 `ui.components`。
 
