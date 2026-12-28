@@ -86,7 +86,7 @@ class ManuscriptDialogTest {
         } }
         compose.waitForIdle()
         compose.onNodeWithText(after, substring = true).performScrollTo().performClick()
-        compose.onNodeWithText(earlier.title, substring = true).performClick()
+        compose.onNodeWithText(" · ${earlier.title}", substring = true).performClick()
         compose.onNodeWithText(save).performClick()
         compose.runOnIdle { assertEquals(EventOrder(afterId = earlier.id), result?.orderBounds) }
     }

@@ -1,0 +1,44 @@
+name: Android device check
+on:
+  push:
+    branches: [dev]
+permissions:
+  contents: read
+concurrency:
+  group: android-check-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  instrument:
+    if: contains(github.event.head_commit.message, '[device-check]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 38
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Prepare API 35 virtual devices
+        run: |
+          sudo setfacl -m u:"$USER":rw /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0' || sdkmanager 'platforms;android-37' 'build-tools;36.0.0'
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager 'emulator' 'platform-tools' "$image"
+          for name in west east; do
+            echo no | avdmanager create avd -n "$name" -k "$image" --device pixel_4
+          done
+      - name: Build with multi-timeline enabled
+        run: bash gradlew :app:assembleDebug :app:assembleDebugAndroidTest -PversionName=3.0.0-alpha.2 --stacktrace
+      - name: Run instrumentation and relay two rival edits
+        run: bash tools/check-devices.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-check-${{ github.run_number }}
+          path: device-results/*.log
+          if-no-files-found: ignore

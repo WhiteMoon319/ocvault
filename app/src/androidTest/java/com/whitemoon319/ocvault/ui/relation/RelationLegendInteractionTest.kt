@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.whitemoon319.ocvault.data.model.Relation
-import com.whitemoon319.ocvault.ui.theme.OcTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -26,7 +25,7 @@ class RelationLegendInteractionTest {
         val relation = Relation(type = "恋人")
 
         composeRule.setContent {
-            OcTheme {
+            PlainGraphTheme {
                 RelationLegend(
                     relations = listOf(relation),
                     selectedTypes = selected,

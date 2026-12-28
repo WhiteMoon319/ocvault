@@ -114,14 +114,22 @@ class MomentViewsTest {
         val literary = mutableStateOf(true)
         var writes = 0
         val edit = DayOrderChange(axis, day, listOf(listOf(meet.id), listOf(letter.id)))
-        compose.setContent { OcTheme {
-            CompositionLocalProvider(LocalMiuixUi provides design.value, LocalLiterary provides literary.value) {
-                com.whitemoon319.ocvault.ui.timeline.DayOrderConfirmation(axis, edit, {}, {}) { done ->
-                    writes++
-                    done(OrderResult.Storage)
+        compose.setContent {
+            val activity = androidx.activity.compose.LocalActivity.current as androidx.activity.ComponentActivity
+            CompositionLocalProvider(androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner provides activity) {
+                OcTheme {
+                    CompositionLocalProvider(LocalMiuixUi provides design.value, LocalLiterary provides literary.value) {
+                        val confirm = @androidx.compose.runtime.Composable {
+                            com.whitemoon319.ocvault.ui.timeline.DayOrderConfirmation(axis, edit, {}, {}) { done ->
+                                writes++
+                                done(OrderResult.Storage)
+                            }
+                        }
+                        if (design.value) com.whitemoon319.ocvault.ui.design.Scaffold { _ -> confirm() } else confirm()
+                    }
                 }
             }
-        } }
+        }
         for (miuix in listOf(true, false)) for (style in listOf(true, false)) {
             compose.runOnIdle { design.value = miuix; literary.value = style }
             button("order-save").assertIsEnabled().performClick()

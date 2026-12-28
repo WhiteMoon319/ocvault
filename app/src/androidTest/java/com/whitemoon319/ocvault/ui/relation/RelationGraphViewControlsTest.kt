@@ -30,7 +30,7 @@ class RelationGraphViewControlsTest {
         var active by mutableStateOf(DEFAULT_RELATION_GRAPH_VIEW_ID)
 
         composeRule.setContent {
-            OcTheme {
+            PlainGraphTheme {
                 RelationGraphViewControls(
                     views = views,
                     activeViewId = active,
@@ -69,7 +69,7 @@ class RelationGraphViewControlsTest {
         var active by mutableStateOf("named")
 
         composeRule.setContent {
-            OcTheme {
+            PlainGraphTheme {
                 RelationGraphViewControls(
                     views = views,
                     activeViewId = active,
@@ -118,7 +118,7 @@ class RelationGraphViewControlsTest {
         var copied: RelationGraphNamedView? = null
 
         composeRule.setContent {
-            OcTheme {
+            PlainGraphTheme {
                 RelationGraphViewControls(
                     views = views,
                     activeViewId = active,
@@ -155,4 +155,10 @@ class RelationGraphViewControlsTest {
             assertEquals(3, views.size)
         }
     }
+}
+
+// These tests select the labels of the plain Chinese UI explicitly.
+@androidx.compose.runtime.Composable
+internal fun PlainGraphTheme(content: @androidx.compose.runtime.Composable () -> Unit) {
+    OcTheme { androidx.compose.runtime.CompositionLocalProvider(com.whitemoon319.ocvault.ui.text.LocalLiterary provides false, content = content) }
 }

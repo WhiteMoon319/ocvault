@@ -86,7 +86,11 @@ class RelationUiInteractionTest {
         val reset = rule.onNodeWithContentDescription(context.getString(R.string.rel_relayout))
         rule.runOnIdle { assertEquals(0, clears); assertEquals(0, saves) }
         reset.assertIsEnabled().performClick()
-        rule.waitUntil(5_000) { export.snapshot != null && positions().isEmpty() }
+        // The old export lambda can outlive the reset click until the next composition.
+        rule.waitUntil(5_000) {
+            positions().isEmpty() &&
+                rule.onAllNodesWithText("甲方").fetchSemanticsNodes().size == 1 && export.snapshot != null
+        }
         rule.onNodeWithText("甲方").performTouchInput {
             swipe(center, center + Offset(-width * .55f, height * .15f), durationMillis = 360)
         }
@@ -99,6 +103,7 @@ class RelationUiInteractionTest {
             rule.runOnIdle { if (pass == 2) filtered = true else list = true }
             reset.assertIsNotEnabled()
             rule.runOnIdle { assertNull(export.snapshot); filtered = false; list = false }
+            rule.waitUntil(5_000) { rule.onAllNodesWithText("甲方").fetchSemanticsNodes().size == 1 && export.snapshot != null }
             rule.onNodeWithText("甲方").assertIsDisplayed()
             rule.runOnIdle {
                 assertEquals(1, clears)

@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -226,7 +227,8 @@ fun Checkbox(
             state = if (checked) androidx.compose.ui.state.ToggleableState.On
             else androidx.compose.ui.state.ToggleableState.Off,
             onClick = onCheckedChange?.let { change -> { change(!checked) } },
-            modifier = modifier,
+            // A passive indicator delegates both input and accessibility to the toggleable row.
+            modifier = if (onCheckedChange == null) modifier.clearAndSetSemantics {} else modifier,
             enabled = enabled,
         )
     } else {
