@@ -269,4 +269,9 @@ internal fun MutableMap<Int, Int>.registerWritingTerms() {
     put(R.string.work_unplaced, R.string.work_unplaced_lit)
     put(R.string.work_volume_stats, R.string.work_volume_stats_lit)
     put(R.string.work_volumes, R.string.work_volumes_lit)
+    put(R.string.art_ai_incomplete, R.string.art_ai_incomplete_lit)
+    put(R.string.art_redo, R.string.art_redo_lit)
+    put(R.string.art_undo, R.string.art_undo_lit)
+    put(R.string.find_next, R.string.find_next_lit)
+    put(R.string.find_prev, R.string.find_prev_lit)
 }

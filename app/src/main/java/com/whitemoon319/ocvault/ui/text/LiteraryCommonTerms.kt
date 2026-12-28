@@ -68,4 +68,8 @@ internal fun MutableMap<Int, Int>.registerCommonTerms() {
     put(R.string.tab_relation, R.string.tab_relation_lit)
     put(R.string.tab_timeline, R.string.tab_timeline_lit)
     put(R.string.tab_world, R.string.tab_world_lit)
+    put(R.string.app_name, R.string.app_name_lit)
+    put(R.string.moment_read_only, R.string.moment_read_only_lit)
+    put(R.string.proj_more_cd, R.string.proj_more_cd_lit)
+    put(R.string.world_moment_read_only, R.string.world_moment_read_only_lit)
 }

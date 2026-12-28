@@ -4,9 +4,11 @@ package com.whitemoon319.ocvault.ui.text
 internal object LiteraryMap {
     private val map = buildMap<Int, Int> {
         registerArchiveTerms()
+        registerFolioTerms()
         registerWorldTerms()
         registerRelationsTerms()
         registerTimelineTerms()
+        registerMultilineTerms()
         registerWritingTerms()
         registerRoleplayTerms()
         registerSettingsTerms()
