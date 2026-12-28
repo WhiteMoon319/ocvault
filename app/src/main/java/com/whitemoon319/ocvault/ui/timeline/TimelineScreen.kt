@@ -103,11 +103,8 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
     val forkLine = branch != null && !branch.independent && branch.round == null
     var studioEvent by rememberSaveable { mutableStateOf<String?>(null) }
     val destination by vm.projectLines.destination.collectAsStateWithLifecycle()
-    androidx.compose.runtime.LaunchedEffect(destination, active?.id) {
-        val at = destination ?: return@LaunchedEffect
-        if (active?.id == at.line && at.event in timeline.events) studioEvent = at.event.id
-        vm.projectLines.arrived(at)
-    }
+    val bookmark = remember(active?.history) { vm.projectLines.bookmark(active?.history) }
+    var missing by remember { mutableStateOf(false) }
     val studioHere: ((TimelineEvent) -> Unit)? = if (book == null) null else ({ studioEvent = it.id })
     if (book != null && studioEvent != null) StudioDialog(vm, book, main, focus = studioEvent) { studioEvent = null }
     val owner = if (branch == null) main.projectId else "line/${main.projectId}/${branch.id}"
@@ -177,7 +174,7 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
     val worldById = remember(worlds) { worlds.associateBy { it.id } }
     val dayIndex = remember(timeline) { DayIndex(timeline) }
     val lanes = remember(book) { book?.lanesHere().orEmpty() }
-    var filter by remember(active?.id) { mutableStateOf(emptySet<String>()) }
+    var filter by remember(active?.id) { mutableStateOf(bookmark?.lanes.orEmpty()) }
     val chosen = filter.intersect(lanes.map { it.id }.toSet())
     val events = remember(dayIndex, lanes, chosen) {
         val all = dayIndex.sorted()
@@ -202,7 +199,7 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
      * 只折叠**相邻**的：跨事件重组会让时间顺序看不出来，而时间轴的全部价值
      * 就是那个顺序。
      */
-    var onDate by androidx.compose.runtime.key(timeline.projectId) { formValue<Stamp?> { null } }
+    var onDate by androidx.compose.runtime.key(timeline.projectId) { formValue<Stamp?> { bookmark?.day } }
     val periods = remember(timeline, events) {
         val index = DurationIndex(timeline)
         events.mapNotNull { event -> index.period(event)?.let { event.id to it } }.toMap()
@@ -216,9 +213,62 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
             if (match == null || match == Progress.Outside) null else Block.Single(event, null)
         }.sortedBy { matches[it.event.id]?.ordinal }
     }
-    var expandedGroups by remember { mutableStateOf(emptySet<String>()) }
+    var expandedGroups by remember { mutableStateOf(bookmark?.groups.orEmpty()) }
+    val latestBlocks by androidx.compose.runtime.rememberUpdatedState(blocks)
+    androidx.compose.runtime.DisposableEffect(active?.history,zoom) {
+        onDispose {
+            if (active != null) {
+                val first = zoom.list.layoutInfo.visibleItemsInfo.firstOrNull()
+                val row = latestBlocks.find { it.key == first?.key }
+                val id = when (row) {
+                    is Block.Single -> row.event.id
+                    is Block.Group -> row.items.first().id
+                    null -> null
+                }
+                vm.projectLines.rememberPosition(active.history,com.whitemoon319.ocvault.ui.time.TimelinePosition(
+                    id,zoom.list.firstVisibleItemScrollOffset,expandedGroups,filter,onDate))
+            }
+        }
+    }
+    var restoring by remember { mutableStateOf(bookmark?.first) }
+    androidx.compose.runtime.LaunchedEffect(destination,active?.id,blocks,restoring) {
+        val requested = destination
+        val id = requested?.event?.id ?: restoring ?: return@LaunchedEffect
+        if (requested != null && (active?.id != requested.line || requested.event !in timeline.events)) {
+            missing = true
+            restoring = null
+            vm.projectLines.arrived(requested)
+            return@LaunchedEffect
+        }
+        val index = blocks.indexOfFirst { row -> when(row) {
+            is Block.Single -> row.event.id == id
+            is Block.Group -> row.items.any { it.id == id }
+        } }
+        if (index < 0) {
+            if (requested != null && (filter.isNotEmpty() || onDate != null)) {
+                filter=emptySet(); onDate=null
+                return@LaunchedEffect
+            }
+            restoring=null
+            if (requested != null) { missing=true; vm.projectLines.arrived(requested) }
+            return@LaunchedEffect
+        }
+        val row = blocks[index]
+        if (requested != null && row is Block.Group) expandedGroups = expandedGroups + row.key
+        androidx.compose.runtime.withFrameNanos { }
+        val count = zoom.list.layoutInfo.totalItemsCount
+        val offset = if (requested == null) bookmark?.offset ?: 0 else 0
+        zoom.list.scrollToItem((count - blocks.size).coerceAtLeast(0)+index,offset)
+        restoring=null
+        if (requested != null) {
+            missing=false
+            studioEvent=id
+            vm.projectLines.arrived(requested)
+        }
+    }
 
     val rows: LazyListScope.() -> Unit = {
+        if (missing) item("missing-target") { TextButton(tr(R.string.mt_changed), { missing=false }) }
         if (book != null && forkLine) item("parent-review") { ParentNotice(vm.projectLines, book, main, state.busy) }
         if (branch != null && timeline.pendingEvents.isNotEmpty()) item("inherited-drafts") {
             Column { Text(tr(R.string.plan_pending) + " · " + tr(R.string.lines_fixed))

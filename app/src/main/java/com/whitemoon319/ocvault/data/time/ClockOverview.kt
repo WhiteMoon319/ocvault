@@ -28,7 +28,7 @@ internal fun TimePacket.overview(main: Timeline, node: Int): ClockOverview {
         val cut = selected.anchorAt(main, pin.event, false)
         if (cut == null || line.base != null && line.base.facts == null)
             return@map ClockSlice(line.id, hours, PinStatus.Changed)
-        val local = selected.resolveAt(main, cut, if (line == book.main) live else null)
+        val local = selected.resolveAt(main, cut, if (line == book.main) live else null,node)
         val names = local.facts.people.associate { it.id to it.name }
         val events = local.events.map { Focus(line.id, it) }
         reached.addAll(events)

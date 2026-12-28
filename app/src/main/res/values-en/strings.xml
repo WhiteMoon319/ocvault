@@ -4691,7 +4691,7 @@
     <string name="mt_range_hint">Use server drafts for selected timelines and complete server actions inside the interval. Keep local changes elsewhere.</string>
     <string name="mt_range_start">First node, inclusive</string>
     <string name="mt_range_end">Last node, inclusive</string>
-    <string name="mt_range_invalid">The clocks or linked records differ, or the actions cannot be replayed. Adjust the interval or keep a complete draft.</string>
+    <string name="mt_range_invalid">Cannot replay this selection. Adjust the clock, interval or linked records, or keep a complete draft.</string>
     <string name="mt_range_apply">Apply interval merge</string>
     <string name="mt_log">Local edit history</string>
     <string name="mt_log_note">Keeps the previous 12 timeline drafts and conflict originals. A repair branch copies visible events and endings, uses current main events and leaves control and conversations unchanged.</string>
@@ -4700,7 +4700,7 @@
     <string name="mt_three_values">Each row shows the original, this draft and the new parent value. Selected fields follow the parent. Other fields stay as local edits.</string>
     <string name="mt_take_parent">Use the new parent value</string>
     <string name="mt_protect">Pause timeline editing on this device</string>
-    <string name="mt_protected">Timeline editing is paused on this device. Reading, export and account sync remain available. Resume editing in timeline files.</string>
+    <string name="mt_protected">Timeline editing is paused on this device. Reading, export, separate repair branches and account sync remain available. Resume editing in timeline files.</string>
     <string name="mt_revive">Revive</string>
     <string name="mt_return_body">Reclaim original body</string>
     <string name="mt_vacant_after">Revival leaves the body vacant. Restore a detached original mind or choose another controller separately.</string>
@@ -4710,8 +4710,8 @@
     <string name="mt_carry_role">Role</string>
     <string name="mt_carry_name">Name</string>
     <string name="mt_carry_title">Title</string>
-    <string name="mt_keep_draft">Keep choices for this session</string>
-    <string name="mt_draft_kept">Choices kept for this session</string>
+    <string name="mt_keep_draft">Save reset draft on this device</string>
+    <string name="mt_draft_kept">Reset draft saved on this device</string>
     <string name="mt_load_draft">Restore saved choices</string>
     <string name="mt_pair_cast">Compare a character across timelines</string>
     <string name="mt_single">Save as a single timeline project</string>
@@ -4720,4 +4720,28 @@
     <string name="mt_single_done">Saved to the project list. The source is unchanged.</string>
     <string name="mt_single_scope">Copies visible events including author notes, dates, pending items, basic character details and world titles. The new project syncs as ordinary records readable by 2.9. Keep a full upgrade backup separately.</string>
     <string name="mt_single_losses">Excluded · other timelines %1$d · body and mind actions %2$d · connections %3$d · clips %4$d · scene bindings %5$d. Relations, reigns, files, chapters, conversations, knowledge, carried fields, endings and edit history are excluded.</string>
+    <string name="mt_clear_draft">Delete reset draft for this timeline</string>
+    <string name="mt_reverse">Undo this operation</string>
+    <string name="mt_reverse_confirm">Undo and preserve unrelated changes</string>
+    <string name="mt_reverse_blocked">A later edit depends on this change or the corresponding version is unavailable. Save a repair branch instead.</string>
+    <string name="mt_cloud_clock">Use the complete server clock</string>
+    <string name="mt_cloud_items">Unique records on both sides are kept. Select a shared record to use its server version. Controllers and references are checked again.</string>
+    <string name="mt_external">Choose the cause or boundary on the destination timeline</string>
+    <string name="mt_keep_origin">Keep original</string>
+    <string name="mt_follow_one">Follow clip</string>
+    <string name="mt_pending_link">Reconnect later</string>
+    <string name="mt_frozen_route">Scenes, encounters and story causes can move. Frozen conversations, identities, original records and clock pins gain a navigation link only. Their content, control and grants stay unchanged.</string>
+    <string name="mt_inherit_new">Include new event</string>
+    <string name="mt_inherit_delete">Accept removal</string>
+    <string name="mt_inherit_structure">Use new date, participants and dependencies</string>
+    <string name="mt_death_note">Only this body dies. Its current minds become detached.</string>
+    <string name="mt_adopt_effects">Copy individual effects while keeping the chosen recipient</string>
+    <string name="mt_effects_checked">I have reviewed injuries, deaths and control on both sides</string>
+    <string name="mt_observer_hint">Choose the witness who used this name. Chapter reveals affect readers only.</string>
+    <string name="mt_correction">When did the witness learn the true name? Leave empty if still mistaken.</string>
+    <string name="mt_groups">Reuse the group and time increments from a named node. Choose fresh event pins.</string>
+    <string name="mt_unlimited">Repeat indefinitely until manually stopped</string>
+    <string name="mt_bounds">Set bounds for a pending event</string>
+    <string name="mt_operation_search">Find by operation ID or timeline</string>
+    <string name="mt_archive_impact">This hides the timeline from the switcher. Retained scene, meeting and inheritance links · %1$d</string>
 </resources>

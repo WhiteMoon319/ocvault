@@ -86,10 +86,11 @@ internal data class HistoryFacts(
 internal data class ChapterLink(val id: String, val event: String, val title: String)
 
 internal data class LocalHistory(val anchor: TimeAnchor, val events: List<TimelineEvent>, val facts: HistoryFacts,
-    val chapters: Set<String>, val origins: Map<String, Map<String, TimelineEvent>>)
+    val chapters: Set<String>, val origins: Map<String, Map<String, TimelineEvent>>,
+    val holdings: Map<String,List<Holding>> = emptyMap())
 
 /** Resolve exactly one history and run. Projected scenes are never used as field changes. */
-internal fun ProjectLines.resolveAt(mainAxis: Timeline, anchor: TimeAnchor, live: HistoryFacts? = null): LocalHistory {
+internal fun ProjectLines.resolveAt(mainAxis: Timeline, anchor: TimeAnchor, live: HistoryFacts? = null, node: Int = studio.end): LocalHistory {
     require(mainAxis.projectId == projectId && anchor.history == active.history)
     val axis = active.axis(mainAxis)
     val clock = SliceClock(axis, SliceAnchor(anchor.stamp, anchor.before, anchor.occurrenceId))
@@ -98,7 +99,8 @@ internal fun ProjectLines.resolveAt(mainAxis: Timeline, anchor: TimeAnchor, live
         ?: HistoryFacts(emptyList(), emptyList(), emptyList(), emptyList(), emptyList())
     val frozen = source.through(axis, anchor)
     val events = axis.chronological().filter { clock.includes(it.stamp, it.id) }
-    val visitors = visits(active.id,mainAxis,events).map { op ->
+    val presentVisits = visits(active.id,mainAxis,events,node)
+    val visitors = presentVisits.map { op ->
         val snapshot = requireNotNull(op.arrival)
         Oc(op.guestId,projectId,snapshot.publicName,role=snapshot.socialRole,createdAt=0,updatedAt=0)
     }
@@ -123,7 +125,17 @@ internal fun ProjectLines.resolveAt(mainAxis: Timeline, anchor: TimeAnchor, live
     val chapters = frozen.chapters.mapTo(linkedSetOf()) { it.id }
     studio.scenes.asSequence().filter { it.at.line == selected && visible[it.at.event.id] == it.at.event }
         .mapTo(chapters) { it.article }
-    return LocalHistory(anchor, events, withConsequences(mainAxis, events, facts), chapters, origins)
+    val claims = if (studio.acts.none { it.arrival != null } || staleActs(mainAxis).any { it.node <= node }) emptyMap() else {
+        val bodies = presentVisits.associate { it.guestId to it.bodyAtDestination(this) }
+        val frame = studio.replay(this,node)
+        ids.associateWith { id ->
+            val body = bodies[id] ?: BodyRef(active.history,id)
+            if (frame.location(body) != active.history) emptyList() else frame.holdings(body).filter { held ->
+                held.at.line != selected || held.at.event in events
+            }
+        }.filterValues { it.isNotEmpty() }
+    }
+    return LocalHistory(anchor, events, withConsequences(mainAxis, events, facts), chapters, origins,claims)
 }
 
 internal fun ProjectLines.anchorAt(mainAxis: Timeline, event: TimelineEvent?, before: Boolean): TimeAnchor? {

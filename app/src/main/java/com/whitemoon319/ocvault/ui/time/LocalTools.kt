@@ -15,7 +15,18 @@ import com.whitemoon319.ocvault.ui.timeline.stampText
     Small(tr(R.string.mt_archive_warn))
     for (other in book.lines.drop(1)) key(other.id) {
         val action = tr(if (other.local.archived) R.string.mt_unarchive else R.string.mt_archive)
-        TextButton(other.label()+" · "+action, { c.commit { book.archiveLine(other.id,!other.local.archived) } }, enabled=!c.busy)
+        var confirm by remember(other) { mutableStateOf(false) }
+        if (!confirm) TextButton(other.label()+" · "+action, {
+            if (other.local.archived) c.commit { book.archiveLine(other.id,false) } else confirm=true
+        }, enabled=!c.busy) else {
+            val references=book.studio.links.count { it.from.line==other.id || it.to.line==other.id } +
+                book.studio.scenes.count { it.at.line==other.id } + book.lines.count { it.base?.cut?.history==other.history }
+            Small(other.label()+" · "+tr(R.string.mt_archive_impact,references))
+            Actions {
+                TextButton(tr(R.string.label_cancel),{confirm=false})
+                TextButton(action,{ c.commit { book.archiveLine(other.id,true) } },enabled=!c.busy)
+            }
+        }
     }
     val base = line.base ?: return Small(tr(R.string.mt_first))
     if (line.clips.isNotEmpty()) return Small(tr(R.string.mt_cut_note))
@@ -29,8 +40,21 @@ import com.whitemoon319.ocvault.ui.timeline.stampText
     Section(tr(R.string.plan_pending))
     var text by remember(line.id,axis.pendingEvents.size) { mutableStateOf("") }
     Input(text,tr(R.string.plan_title),"local-pending") { text=it }
-    Apply(R.string.mt_local_pending,"save-pending",text.isNotBlank() && !c.busy) {
-        val draft=PendingEvent(title=text.trim())
+    var after by remember(line.id,axis.pendingEvents.size) { mutableStateOf<TimelineEvent?>(null) }
+    var before by remember(line.id,axis.pendingEvents.size) { mutableStateOf<TimelineEvent?>(null) }
+    var bounds by remember(line.id) { mutableStateOf(false) }
+    Pick(tr(R.string.mt_bounds),bounds,"pending-bounds") { bounds=!bounds }
+    if (bounds) {
+        Small(tr(R.string.mt_after))
+        EventPicks(line,c.main,after,"draft-after") { after=it.takeUnless { it==after } }
+        Small(tr(R.string.mt_before))
+        EventPicks(line,c.main,before,"draft-before") { before=it.takeUnless { it==before } }
+    }
+    val order=if (bounds) EventOrder(after?.id,before?.id) else EventOrder()
+    val valid=SceneIndex(axis).problem(order)==null
+    if (!valid) Small(tr(R.string.mt_invalid_edit))
+    Apply(R.string.mt_local_pending,"save-pending",valid && text.isNotBlank() && !c.busy) {
+        val draft=PendingEvent(title=text.trim(),order=order)
         c.commit { book.pendingLocal(draft) }
     }
     for (draft in axis.pendingEvents) key(draft.id) {

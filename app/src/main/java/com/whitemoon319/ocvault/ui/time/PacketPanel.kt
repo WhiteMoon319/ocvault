@@ -239,6 +239,10 @@ private data class Proposal(val packet: TimePacket, val expected: TimePacket?, v
                 Pick(tr(R.string.mt_all_lines), route == null) { route = null }
                 for (line in book.lines) Pick(line.label(),line.id == route) { route = line.id }
             }
+            for (row in chapters.filter { it.workId == work && it.projectId == book.projectId }) {
+                val lines = book.studio.scenes.filter { it.article == row.id }.map { it.at.line }.distinct()
+                if (lines.size > 1) Small(tr(R.string.mt_mixed) + " · " + row.title)
+            }
             Small(tr(R.string.mt_until_chapter))
             Actions { for (row in chapters.filter { it.workId == work }) Pick(row.title,row.id == through) { through = row.id.takeUnless { it == through } } }
         }

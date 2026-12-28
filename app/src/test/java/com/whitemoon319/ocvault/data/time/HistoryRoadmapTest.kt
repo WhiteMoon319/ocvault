@@ -185,4 +185,17 @@ class HistoryRoadmapTest {
         assertEquals(b.nativeMind,settled.studio.replay(settled)[b].controller)
         assertTrue(runCatching { settled.perform(Move.Reclaim,b) }.isFailure)
     }
+    @Test fun parentInsertCanBeDeclinedAndUnrelatedFieldAccepted() {
+        val story = book.fork(outage,"甲")
+        val new = TimelineEvent("injury",Stamp(year=-1),"旧伤")
+        val edited = start.copy(action="守城",updatedAt=5)
+        val incoming = read(axis.copy(events=listOf(new,edited,outage,end)))
+        val review = story.reviewParent(incoming)!!
+        assertTrue(review.fields().any { it.field.key=="add" })
+        val saved = story.decideParent(review,setOf(ParentField(start.id,"action")))
+        assertTrue(saved.active.axis(axis).events.none { it.id == new.id })
+        assertEquals("守城",saved.active.axis(axis).events.first().action)
+        assertNull(saved.reviewParent(incoming))
+        assertNotNull(saved.reviewParent(read(axis.copy(events=listOf(new.copy(title="改稿"),edited,outage,end)))))
+    }
 }

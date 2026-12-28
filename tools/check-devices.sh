@@ -73,4 +73,4 @@ run "$west" west-resolve -e class "$peer" -e relay accept-west
 adb -s "$east" emu kill
 # Keep the large history workload in a separate process from the Compose suite.
 run "$west" data -e package com.whitemoon319.ocvault.data
-run "$west" interface -e package com.whitemoon319.ocvault.ui
+run "$west" interface -e studioJourney 1 -e package com.whitemoon319.ocvault.ui

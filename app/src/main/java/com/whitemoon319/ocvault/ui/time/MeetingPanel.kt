@@ -17,6 +17,9 @@ import com.whitemoon319.ocvault.ui.timeline.stampText
         update(if (id == effect?.person) null else Consequence(id))
     } }
     if (effect == null) return
+    Input(effect.injury,tr(R.string.mt_wounds),"injury-${point.line}") { if (it.length <= 2000) update(effect.copy(injury=it)) }
+    Pick(tr(R.string.mt_death),effect.death,"death-${point.line}") { update(effect.copy(death=!effect.death)) }
+    if (effect.death) Small(tr(R.string.mt_death_note))
     Input(effect.fact,tr(R.string.mt_learned),"fact-${point.line}") { if (it.length <= 2000) update(effect.copy(fact=it)) }
     Input(effect.address,tr(R.string.mt_public_name),"identity-${point.line}") { if (it.length <= 100) update(effect.copy(address=it)) }
     Actions { for ((id,name) in names) if (id != effect.person) Pick(name,effect.peer == id) {
@@ -97,15 +100,39 @@ import com.whitemoon319.ocvault.ui.timeline.stampText
         Input(right,other.label() + " · " + tr(R.string.mt_private),"right") { right = it }
         EffectFields(c,a,fromEffect) { fromEffect = it }
         EffectFields(c,z,toEffect) { toEffect = it }
+        val source = fromEffect
+        val targetEffect = toEffect
+        if (source != null && targetEffect != null) {
+            Section(tr(R.string.mt_adopt_effects))
+            fun adopt(from: Consequence, to: Consequence, field: Int) = when (field) {
+                0 -> to.copy(fact=from.fact)
+                1 -> to.copy(address=from.address)
+                2 -> to.copy(injury=from.injury)
+                else -> to.copy(relation=from.relation)
+            }
+            val fields = listOf(R.string.mt_learned,R.string.mt_public_name,R.string.mt_wounds,R.string.mt_local_bond)
+            for ((i,id) in fields.withIndex()) if (i != 3 || source.peer != null && targetEffect.peer != null) {
+                Actions {
+                    TextButton(tr(id)+" → "+other.label(),{ toEffect=adopt(source,targetEffect,i) })
+                    TextButton(tr(id)+" → "+line.label(),{ fromEffect=adopt(targetEffect,source,i) })
+                }
+            }
+        }
     }
     val candidate = Encounter(original?.id ?: remember { newId() },a,z,image,shown.trim(),
         if (image) "" else left,if (image) "" else right,viewers,projection,
         fromEffect.takeUnless { image },toEffect.takeUnless { image })
+    var reviewed by remember(candidate) { mutableStateOf(false) }
     val valid = remember(b,c.main,c.live,candidate) { runCatching { b.reviseLink(c.main,original,candidate).checkMeeting(c.main,c.live,candidate) }.isSuccess }
     Small(line.label() + " · " + stampText(line.axis(c.main).eras,start.stamp) + " → " + other.label() + " · " + stampText(other.axis(c.main).eras,finish.stamp))
+    if (!valid && shown.isNotBlank()) Small(tr(R.string.mt_invalid_edit))
+    if (!image && candidate.bodyEffects(b).isNotEmpty()) {
+        for (effect in candidate.bodyEffects(b)) Small(c.bodyName(effect.body)+" · "+tr(moves.getValue(effect.move))+" · "+effect.note)
+        Pick(tr(R.string.mt_effects_checked),reviewed,"review-effects") { reviewed=!reviewed }
+    }
     Actions {
         TextButton(tr(R.string.label_cancel),close)
-        Apply(if (original == null) R.string.mt_connect else R.string.mt_save_link,"connect",valid && !c.busy) {
+        Apply(if (original == null) R.string.mt_connect else R.string.mt_save_link,"connect",valid && !c.busy && (candidate.bodyEffects(b).isEmpty() || reviewed)) {
             c.vm.projectLines.run(b,close) { it.applyChange(b,c.main,b.reviseLink(c.main,original,candidate)) }
         }
     }

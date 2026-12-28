@@ -47,7 +47,26 @@ import kotlinx.coroutines.withContext
         }
         Input(first,tr(R.string.mt_range_start),"merge-from") { first = it }
         Input(last,tr(R.string.mt_range_end),"merge-to") { last = it }
-        val pick = TrackSelection(first.toIntOrNull() ?: -1,last.toIntOrNull() ?: -1,chosen)
+        var remoteClock by remember(conflict) { mutableStateOf(false) }
+        var records by remember(conflict) { mutableStateOf(emptySet<String>()) }
+        if (here.studio.nodes != there.studio.nodes) {
+            Section(tr(R.string.mt_clock))
+            for (n in 0 until maxOf(here.studio.end,there.studio.end)) {
+                val localNode=here.studio.nodes.getOrNull(n)
+                val otherNode=there.studio.nodes.getOrNull(n)
+                if (localNode != otherNode) Small(tr(R.string.mt_node,n+1) + " · " +
+                    (localNode?.ticks?.values?.joinToString() ?: "—") + " → " + (otherNode?.ticks?.values?.joinToString() ?: "—"))
+            }
+            Pick(tr(R.string.mt_cloud_clock),remoteClock) { remoteClock=!remoteClock }
+        }
+        val localLabels=here.studio.recordLabels()
+        val cloudLabels=there.studio.recordLabels()
+        if (here.studio != there.studio && cloudLabels.isNotEmpty()) {
+            Small(tr(R.string.mt_cloud_items))
+            for ((id,label) in cloudLabels) if (id in localLabels) Pick(localLabels.getValue(id) + " → " + label,
+                id in records,"cloud-$id") { records = records.flip(id) } else Small("+ " + label)
+        }
+        val pick = TrackSelection(first.toIntOrNull() ?: -1,last.toIntOrNull() ?: -1,chosen,remoteClock,records)
         val combined = remember(here,there,pick) { runCatching { here.resolveRange(there,pick) }.getOrNull() }
         if (combined == null) Small(tr(R.string.mt_range_invalid)) else {
             Candidate(combined,here)

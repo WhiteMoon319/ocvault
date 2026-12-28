@@ -27,7 +27,7 @@ internal data class LineChat(val at: Focus, val node: Int, val room: GroupRoom,
         if (castChanges != book.castChanges(at.line, room.ids)) return false
         val frame = book.studio.replay(book)
         return identities.all { (id, mind) ->
-            val body = BodyRef(book.active.history, id)
+            val body = book.sceneBody(BodyRef(book.active.history, id))
             frame.location(body) == book.active.history && frame[body].controller == mind
         }
     }
@@ -46,7 +46,8 @@ internal data class LineChat(val at: Focus, val node: Int, val room: GroupRoom,
 /** A later return cannot silently re-grant permissions to a room from before a swap. */
 internal fun ProjectLines.castChanges(line: String, ids: Set<String>): List<String> {
     val history = line(line).history
-    fun involved(ref: BodyRef?) = ref?.history == history && ref.id in ids
+    val members = ids.mapTo(hashSetOf()) { sceneBody(BodyRef(history,it)) }
+    fun involved(ref: BodyRef?) = ref in members
     return studio.acts.filter { it.move != Move.Wound && it.move != Move.Act &&
         (involved(it.body) || involved(it.other)) && it.at?.let(::suspended) != true }.map { it.id }
 }
@@ -57,7 +58,7 @@ internal fun ProjectLines.openChat(mainAxis: Timeline, at: Focus, names: Map<Str
     val frame = studio.replay(this)
     val members = names.map { (id, name) -> GroupMember(id, name, null, emptyList()) }
     val identities = names.keys.associateWith { id ->
-        val body = BodyRef(active.history, id)
+        val body = sceneBody(BodyRef(active.history, id))
         require(frame.location(body) == active.history)
         requireNotNull(frame[body].controller)
     }

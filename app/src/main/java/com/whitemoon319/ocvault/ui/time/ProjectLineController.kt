@@ -7,6 +7,9 @@ import com.whitemoon319.ocvault.data.time.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
+internal data class TimelinePosition(val first: String?, val offset: Int, val groups: Set<String>,
+    val lanes: Set<String>, val day: com.whitemoon319.ocvault.data.model.Stamp?)
+
 internal data class LineState(val project: String = "", val book: ProjectLines? = null,
     val busy: Boolean = false, val problem: Int = 0, val storage: LineStorage = LineStorage.Local, val editingPaused: Boolean = false)
 
@@ -17,12 +20,11 @@ internal class ProjectLineController(private val app: OcApp, private val scope: 
     private val mutable = MutableStateFlow(LineState())
     val state = mutable.asStateFlow()
     private var generation = 0L
-    private val roundDrafts = mutableMapOf<Pair<String,String>,RoundDraft>()
-    var pendingRound: RoundDraft? = null
-    fun roundDraft(book: ProjectLines) = roundDrafts[book.projectId to book.selected]
-    fun keepRound(book: ProjectLines, value: RoundDraft?) {
-        val key = book.projectId to book.selected
-        if (value == null) roundDrafts.remove(key) else roundDrafts[key] = value
+    suspend fun roundDraft(book: ProjectLines) = store.pendingRound(book)
+    private val bookmarks = mutableMapOf<HistoryRef,TimelinePosition>()
+    fun bookmark(history: HistoryRef?) = bookmarks[history]
+    fun rememberPosition(history: HistoryRef, position: TimelinePosition) {
+        bookmarks[history] = position
     }
     private val checkpoint = MutableStateFlow<Int?>(null)
     val point = checkpoint.asStateFlow()
@@ -61,7 +63,6 @@ internal class ProjectLineController(private val app: OcApp, private val scope: 
     }
 
     private fun load(pid: String) {
-        pendingRound = null
         generation++
         checkpoint.value = null
         pending.value = null
@@ -114,6 +115,7 @@ internal class ProjectLineController(private val app: OcApp, private val scope: 
     suspend fun review(book: ProjectLines, axis: com.whitemoon319.ocvault.data.model.Timeline) =
         withContext(Dispatchers.Default) { store.review(book, axis) }
     suspend fun history(book: ProjectLines) = store.history(book)
+    suspend fun inverse(book: ProjectLines, entry: RevisionEntry) = store.inverse(book,entry)
     suspend fun version(book: ProjectLines, entry: RevisionEntry) = store.version(book,entry)
     suspend fun undoPreview(book: ProjectLines) = withContext(Dispatchers.Default) { store.undoPreview(book) }
     suspend fun exportPacket(book: ProjectLines) = store.exportPacket(book)

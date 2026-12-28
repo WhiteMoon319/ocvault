@@ -51,23 +51,26 @@ internal fun ProjectLines.readerOutline(project: Project, mainAxis: Timeline, ar
     val scenes = studio.scenes.groupBy { it.article }
     require(!scenes[chapterId].isNullOrEmpty())
     val names = mutableMapOf<Focus, Map<String, String>>()
+    fun revealed(scene: LineScene) = scene.revealed && scene.viewpoint != null && (scene.revealChapter == null ||
+        chapters.indexOfFirst { it.id == scene.revealChapter } in 0..limit)
+    val hidden = chapters.take(limit+1).flatMap { chapter -> scenes[chapter.id].orEmpty() }.filterNot(::revealed)
+    val mask = readerMask(mainAxis,people,hidden)
     return buildString {
         for (chapter in chapters.take(limit + 1)) {
             val rows = scenes[chapter.id].orEmpty().filter { route == null || it.at.line == route }
             if (rows.isEmpty()) continue
             if (isNotEmpty()) appendLine()
-            appendLine(chapter.title)
+            appendLine(mask(chapter.title))
             for ((index, scene) in rows.withIndex()) {
                 require(scene.at.current(this@readerOutline, mainAxis))
                 require(scene.original == null || scene.original in chapter.scenes)
-                append(index + 1).append(". ").append(scene.title)
-                if (scene.revealed && scene.viewpoint != null && (scene.revealChapter == null ||
-                    chapters.indexOfFirst { it.id == scene.revealChapter } in 0..limit)) {
+                append(index + 1).append(". ").append(mask(scene.title))
+                if (revealed(scene)) {
                     val cast = names.getOrPut(scene.at) {
                         localNames(mainAxis,line(scene.at.line),scene.at.event,people)
                     }
                     append(" · ").append(requireNotNull(cast[scene.viewpoint]))
-                } else if (scene.observedAs.isNotBlank()) append(" · ").append(scene.observedAs)
+                } else if (scene.observedAs.isNotBlank()) append(" · ").append(mask(scene.observedAs))
                 appendLine()
             }
         }
@@ -82,4 +85,20 @@ internal fun TimePacket.readerOutline(mainAxis: Timeline, chapterId: String, thr
     val articles = source.filter { it.kind == Kind.Article.wire }.map { trialJson.decodeFromString<Article>(it.payload) }
     val people = source.filter { it.kind == Kind.Oc.wire }.map { trialJson.decodeFromString<Oc>(it.payload) }
     return book.readerOutline(project, mainAxis, articles, people, chapterId, through, route)
+}
+
+/** Titles are authored text too. Mask known literal names on the reader surface only. */
+internal fun ProjectLines.readerMask(axis: Timeline, people: List<Oc>, hidden: List<LineScene>): (String) -> String {
+    val substitutions = linkedMapOf<String,String>()
+    for (scene in hidden) {
+        val id = scene.viewpoint ?: continue
+        val local = line(scene.at.line)
+        val names = listOfNotNull(localNames(axis,local,scene.at.event,people)[id],local.castBase(people).firstOrNull { it.id==id }?.name)
+        for (name in names.filter { it.isNotBlank() }) {
+            val alias = scene.observedAs.takeIf { it.isNotBlank() && !it.contains(name) } ?: "…"
+            substitutions[name] = if (substitutions[name]?.let { it != alias } == true) "…" else alias
+        }
+    }
+    val keys = substitutions.keys.sortedByDescending { it.length }
+    return { label -> keys.fold(label) { text,name -> text.replace(name,substitutions.getValue(name)) } }
 }

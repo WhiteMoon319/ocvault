@@ -196,6 +196,16 @@ class SyncEngine(
                         } else conflicts++
                     }
 
+                    "lineApplied" -> {
+                        val sent = batch[index]
+                        val canonical = requireNotNull(r.server)
+                        require(ops[index].payload["format"].toString() == "3" && canonical.id == sent.id &&
+                            sent.kind == com.whitemoon319.ocvault.data.model.Kind.TimeTrack.wire && canonical.kind == sent.kind && !canonical.deleted &&
+                            canonical.rev == r.rev && r.rev > sent.rev && canonical.serverSeq == r.serverSeq)
+                        // Missing pages leave the old local view dirty until pull verifies the assembly.
+                        repo.syncStore.reconcileTracks(sent,canonical)
+                        pushed++
+                    }
                     "conflict" -> {
                         val srv = checkNotNull(r.server) { "缺少冲突版本，请重试" }
                         require(srv.id == r.id && srv.kind == batch[index].kind) { "冲突记录与提交不匹配" }
@@ -237,7 +247,10 @@ class SyncEngine(
                     }
                 }
                 val base = if (v2) repo.syncStore.baseFor(row) else null
-                val op = row.toSyncOp(base)
+                val normal = row.toSyncOp(base)
+                val delta = if (base != null && row.kind == com.whitemoon319.ocvault.data.model.Kind.TimeTrack.wire && "lineEditsV1" in stat.features &&
+                    stat.canPush("timeBlock")) repo.syncStore.lineCommit(row,base) else null
+                val op = if (delta == null) normal else normal.copy(payload=delta)
                 val size = op.encodedBytes()
                 if (batch.size >= limit || bytes + size > MAX_PUSH_BYTES) {
                     flush()

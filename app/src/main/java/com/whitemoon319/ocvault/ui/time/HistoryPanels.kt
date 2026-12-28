@@ -109,22 +109,31 @@ import kotlinx.coroutines.CancellationException
                 if (before != after) Text((before?.name ?: "—") + " → " + (after?.name ?: "—"))
             }
         }
+        var repairName by remember(change) { mutableStateOf("") }
+        Input(repairName,tr(R.string.mt_repair_as),"parent-repair") { repairName=it }
+        Apply(R.string.mt_repair_copy,"copy-parent-draft",!busy && book.accepts(repairName)) {
+            val label = repairName
+            controller.run(book,{show=false}) { it.repairParent(book,main,change,label) }
+        }
         val rows = remember(change) { change.fields() }
         if (rows.isNotEmpty()) {
             var take by remember(change) { mutableStateOf(rows.filter { it.base == it.child && it.later.isEmpty() }.map { it.field }.toSet()) }
             Small(tr(R.string.mt_three_values))
             for (row in rows) {
                 val field = row.field
-                val title = change.changed.first { it.first.id == field.event }.first.title
+                val title = change.changed.firstOrNull { it.first.id == field.event }?.first?.title ?: row.base ?: row.parent.orEmpty()
                 val name = when {
                     field.target != null -> "${field.target} · ${field.key}"
+                    field.key == "add" -> tr(R.string.mt_inherit_new)
+                    field.key == "remove" -> tr(R.string.mt_inherit_delete)
+                    field.key == "structure" -> tr(R.string.mt_inherit_structure)
                     field.key == "action" -> tr(R.string.mt_act)
                     field.key == "note" -> tr(R.string.mt_note)
                     else -> tr(R.string.plan_title)
                 }
                 Section("$title · $name")
                 Text(listOf(row.base,row.child,row.parent).joinToString(" → ") { it ?: "—" })
-                for (event in row.later) Small(event.title + " · " + event.overrides[field.target]?.get(field.key))
+                for (event in row.later) Small(listOfNotNull(event.title,event.overrides[field.target]?.get(field.key)).joinToString(" · "))
                 Pick(tr(R.string.mt_take_parent),field in take) { take = if (field in take) take - field else take + field }
             }
             val allowed = remember(book,change,take) { runCatching { book.decideParent(change,take) }.isSuccess }
@@ -200,19 +209,27 @@ import kotlinx.coroutines.CancellationException
     if (!show) return
     var history by remember(book) { mutableStateOf(emptyList<RevisionEntry>()) }
     var entry by remember(book) { mutableStateOf<RevisionEntry?>(null) }
+    var inverse by remember(entry) { mutableStateOf<ProjectLines?>(null) }
     var prior by remember(entry) { mutableStateOf<ProjectLines?>(null) }
     var failed by remember(entry) { mutableStateOf(false) }
-    LaunchedEffect(book,entry) {
+    LaunchedEffect(book,entry,editingPaused) {
         try {
             history = controller.history(book)
-            entry?.let { prior = controller.version(book,it) }
+            entry?.let {
+                prior = controller.version(book,it)
+                if (it.side.isEmpty() && !editingPaused) inverse = try { controller.inverse(book,it) }
+                    catch (e: CancellationException) { throw e }
+                    catch (_: Exception) { null }
+            }
         } catch (cancel: CancellationException) { throw cancel }
           catch (_: Exception) { failed = true }
     }
     LineDialog(tr(R.string.mt_log), { show = false }) {
         Small(tr(R.string.mt_log_note))
         if (failed) Small(tr(R.string.mt_slice_error))
-        for (record in history) {
+        var query by remember { mutableStateOf("") }
+        Input(query,tr(R.string.mt_operation_search),"log-search") { query=it }
+        for (record in history.filter { r -> (r.lines + r.operations + r.id).any { it.contains(query.trim(),true) } }) {
             val side = when (record.side) {
                 "local" -> tr(R.string.mt_candidate_here)
                 "server" -> tr(R.string.mt_candidate_there)
@@ -228,8 +245,28 @@ import kotlinx.coroutines.CancellationException
                 draft.ending?.let { Text(it.text.take(240)) }
                 draft.added.takeLast(5).forEach { Small(it.title) }
                 Small(tr(R.string.mt_candidate_counts,old.lines.size,old.studio.end,old.studio.acts.size,old.studio.scenes.size))
+                Small(record.id)
+                for (id in record.operations) {
+                    val op = (book.studio.acts + old.studio.acts).find { it.id==id }
+                    if (op != null) Small(tr(moves.getValue(op.move)) + " · " + tr(R.string.mt_node,op.node) + " · " + op.body.id +
+                        (op.other?.let { " ↔ " + it.id } ?: ""))
+                    Small(id)
+                }
+                val result = inverse
+                if (!editingPaused && record.side.isEmpty()) {
+                    if (result == null) Small(tr(R.string.mt_reverse_blocked)) else {
+                        var confirm by remember(record) { mutableStateOf(false) }
+                        Small(tr(R.string.mt_undo_hint,book.lines.size,result.lines.size,book.studio.acts.size,result.studio.acts.size))
+                        if (!confirm) TextButton(tr(R.string.mt_reverse),{ confirm=true }) else Actions {
+                            TextButton(tr(R.string.trial_cancel),{ confirm=false })
+                            Apply(R.string.mt_reverse_confirm,"reverse-${record.id}",ready) {
+                                controller.run(book,{show=false}) { it.undoEntry(book,record,result) }
+                            }
+                        }
+                    }
+                }
                 Input(name,tr(R.string.mt_repair_as),"repair-name") { name = it }
-                Apply(R.string.mt_repair_copy,"repair-branch",ready && !editingPaused && book.accepts(name)) {
+                Apply(R.string.mt_repair_copy,"repair-branch",ready && book.accepts(name)) {
                     controller.run(book,{ show=false }) { it.repair(book,record,line,name) }
                 }
             }

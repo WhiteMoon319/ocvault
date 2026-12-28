@@ -1,6 +1,9 @@
 package com.whitemoon319.ocvault.data.time
 
 import com.whitemoon319.ocvault.data.model.*
+import kotlinx.serialization.encodeToString
+
+private fun ForkBase.reviewStamp() = TimeTrack.hash(trialJson.encodeToString(copy(past=past.copy(updatedAt=0))).encodeToByteArray())
 
 internal fun MainlineRead.Ready.matches(shown: Timeline) = axis == shown || version == null && shown.copy(updatedAt = 0) == axis
 
@@ -34,6 +37,7 @@ internal fun ProjectLines.reviewParent(read: MainlineRead.Ready, live: HistoryFa
     val event = axis.events.singleOrNull { it.id == (old.sourceId ?: old.cut.occurrenceId) }
     val next = event?.let { at(parent.id).freezeParent(read, it, old.cut.before, live) }
     if (next == null) return ParentReview(line, null, line.originTitle, emptyList(), emptyList(), emptyList(), false)
+    if (line.local.reviewedParent == next.reviewStamp()) return null
     if (next.copy(sourceId = old.sourceId, past = next.past.copy(updatedAt = old.past.updatedAt)) == old &&
         event.title == line.originTitle) return null
     val before = old.past.events.associateBy { it.id }
@@ -63,7 +67,12 @@ internal data class FieldReview(val field: ParentField, val base: String?, val c
 
 /** Decisions apply only to content, never to event identity, chronology or dependency edges. */
 internal fun ParentReview.fields(): List<FieldReview> = buildList {
+    for (event in added) add(FieldReview(ParentField(event.id,"add"),null,null,event.title,emptyList()))
+    for (event in removed) add(FieldReview(ParentField(event.id,"remove"),event.title,
+        original.local.replacements[event.id]?.title ?: event.title,null,original.added.filter { event.id in it.causeIds || event.id == it.duration?.endEventId }))
     for ((old,new) in changed) {
+        if (old.copy(title=new.title,action=new.action,note=new.note,overrides=new.overrides,updatedAt=new.updatedAt) != new)
+            add(FieldReview(ParentField(old.id,"structure"),old.title,old.title,new.title,emptyList()))
         val local = original.local.replacements[old.id] ?: old
         fun field(key: String, a: String?, b: String?, c: String?, target: String? = null) {
             if (a != c && b != c) add(FieldReview(ParentField(old.id,key,target),a,b,c,
@@ -85,11 +94,27 @@ internal fun ProjectLines.decideParent(review: ParentReview, take: Set<ParentFie
     val next = requireNotNull(review.next)
     val old = requireNotNull(active.base)
     require(review.original == active && review.fields().map { it.field }.containsAll(take))
-    require(review.safe || review.removed.isEmpty() && review.added.isEmpty() && old.past.eras == next.past.eras &&
-        old.past.dayOrders == next.past.dayOrders && old.cut == next.cut && review.changed.all { (a,b) ->
-            a.copy(title=b.title,action=b.action,note=b.note,overrides=b.overrides) == b
-        })
+    require(old.past.eras == next.past.eras && old.cut.history == next.cut.history)
+    val skip = review.added.filterNot { ParentField(it.id,"add") in take }.mapTo(hashSetOf()) { it.id }
+    val retain = review.removed.filterNot { ParentField(it.id,"remove") in take }
+    val held = review.changed.filter { (a,b) -> ParentField(a.id,"structure") !in take &&
+        a.copy(title=b.title,action=b.action,note=b.note,overrides=b.overrides,updatedAt=b.updatedAt) != b }.associate { it.first.id to it.first }
+    val rows = next.past.events.filterNot { it.id in skip }.map { held[it.id] ?: it } + retain
+    val ids = rows.mapTo(hashSetOf()) { it.id }
+    require(rows.all { e -> e.causeIds.all { it in ids } && e.duration?.endEventId?.let { it in ids } != false &&
+        e.orderBounds?.afterId?.let { it in ids } != false && e.orderBounds?.beforeId?.let { it in ids } != false })
+    val dates = (next.past.dayOrders + old.past.dayOrders).distinctBy { it.day }.mapNotNull { day ->
+        val groups = day.groups.map { group -> group.filter { it in ids } }.filter { it.isNotEmpty() }
+        if (groups.isEmpty()) null else day.copy(groups=groups)
+    }
+    val past = next.past.copy(events=rows,dayOrders=dates)
+    val view = past.copy(events=past.chronological())
+    require(view.events.size == rows.size && dates.all { DayIndex(view).groups(it.day) == it.groups })
+    val boundary = if (old.cut.occurrenceId in held) old.cut else next.cut
+    require(boundary.before || boundary.occurrenceId == null || boundary.occurrenceId in ids)
+    val selectedBase = next.copy(cut=boundary,past=view)
     val overrides = active.local.replacements.toMutableMap()
+    for (removed in review.removed) if (removed.id !in ids) overrides.remove(removed.id)
     for ((a,b) in review.changed) {
         val local = overrides[a.id] ?: a
         fun value(key: String, child: String, parent: String) = if (ParentField(a.id,key) in take) parent else child
@@ -101,13 +126,21 @@ internal fun ProjectLines.decideParent(review: ParentReview, take: Set<ParentFie
             if (incoming == null) map.remove(choice.key) else map[choice.key] = incoming
             if (map.isEmpty()) values.remove(target) else values[target] = map
         }
-        val merged = b.copy(title=value("title",local.title,b.title),action=value("action",local.action,b.action),
+        val source = held[a.id] ?: b
+        val proposal = source.copy(title=value("title",local.title,b.title),action=value("action",local.action,b.action),
             note=value("note",local.note,b.note),overrides=values)
+        val merged = if (proposal.copy(updatedAt=local.updatedAt)==local) local else proposal
         require(active.clips.none { it.events.any { e -> e.id == a.id && e != merged } })
         require(studio.acts.none { it.at?.line == selected && it.at.event.id == a.id && it.at.event != merged })
-        if (merged == b) overrides.remove(a.id) else overrides[a.id] = merged
+        if (merged == source) overrides.remove(a.id) else overrides[a.id] = merged
     }
-    val line = active.copy(base=next,originTitle=review.title,local=active.local.copy(replacements=overrides))
+    val line = active.copy(base=selectedBase,originTitle=review.title,local=active.local.copy(replacements=overrides,
+        reviewedParent=next.reviewStamp()))
+    val actual = line.raw(view)
+    require(active.clips.all { actual.events.containsAll(it.events) })
+    require(studio.acts.none { op -> listOfNotNull(op.at,op.arrival?.point).any { point ->
+        point.line == selected && point.event in active.raw(old.past).events && point.event !in actual.events } })
+    require(actual.pendingEvents.all { SceneIndex(actual).problem(it.order) == null })
     line.added.forEach { line.withEvent(it,it) }
     return copy(lines=lines.map { if (it.id == selected) line else it }).checked(projectId)
 }

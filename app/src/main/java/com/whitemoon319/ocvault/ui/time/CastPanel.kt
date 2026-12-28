@@ -10,15 +10,11 @@ import com.whitemoon319.ocvault.ui.design.*
 import com.whitemoon319.ocvault.ui.text.tr
 
 @Composable internal fun Lines(b: ProjectLines, id: String?, tag: String, omit: String? = null, change: (String) -> Unit) {
-    Actions {
-        for (l in b.lines) if (l.id != omit) Pick(l.label(), l.id == id, "$tag-${l.id}") { change(l.id) }
-    }
+    ChoiceList(tag,b.lines.filter { it.id != omit && (!it.local.archived || it.id == id) }.map { it.id to it.label() },setOfNotNull(id),change=change)
 }
 @Composable internal fun Names(c: DeskContext, selected: Set<String>, tag: String, change: (String) -> Unit) {
     if (c.names.isEmpty()) Small(tr(R.string.mt_people))
-    Actions {
-        for ((id, name) in c.names) Pick(name, id in selected, "$tag-$id") { change(id) }
-    }
+    ChoiceList(tag,c.names.toList(),selected,true,change)
 }
 internal fun Set<String>.flip(id: String) = if (id in this) this - id else this + id
 
@@ -55,13 +51,15 @@ internal val moves = mapOf(
     Small(tr(R.string.mt_location) + " · " + names[frame.location(a)])
     Text(tr(R.string.mt_controls) + " · " + when {
         !state.alive -> tr(R.string.mt_death)
+        state.controller == frame.native(a) -> sourceNames.getValue(a.id)
         state.controller == null -> tr(R.string.mt_vacant)
         else -> label(state.controller.origin)
     })
     if (frame.present(a).isNotEmpty()) Small(tr(R.string.mt_watch) + " · " + people(frame.present(a)))
     if (frame.resting(a).isNotEmpty()) Small(tr(R.string.mt_sleep) + " · " + people(frame.resting(a)))
-    if (frame.free(a.nativeMind)) Small(tr(R.string.mt_detached))
+    if (frame.free(frame.native(a))) Small(tr(R.string.mt_detached))
     if (state.wounds.isNotEmpty()) Text(tr(R.string.mt_wounds) + " · " + state.wounds.joinToString())
+    if (b.staleActs(c.main).none { it.node <= point }) for (claim in frame.holdings(a)) HoldingRow(claim)
     val elapsed = remember(b,a,point) { b.elapsed(a,point) }
     Small(tr(R.string.mt_elapsed))
     Small(tr(R.string.mt_body_events) + " · " + (elapsed.body?.let { tr(R.string.mt_hours,it) } ?: "?") +
@@ -71,7 +69,7 @@ internal val moves = mapOf(
         Pick(tr(R.string.mt_body_events), !personal) { personal=false }
         Pick(tr(R.string.mt_cast_events), personal) { personal=true }
     }
-    val history = frame.record.filter { deed -> if (personal) deed.controller?.origin == a || a.nativeMind in deed.heard ||
+    val history = frame.record.filter { deed -> if (personal) deed.controller == frame.native(a) || frame.native(a) in deed.heard ||
         deed.action.body == a && deed.action.move in setOf(Move.Swap,Move.Return,Move.Settle)
         else deed.action.body == a || deed.action.other == a || deed.action.guestId == a.id }
     if (history.isNotEmpty()) Section(tr(R.string.mt_changes))
@@ -158,17 +156,14 @@ internal val moves = mapOf(
         var relation by remember(a) { mutableStateOf("") }
         var ability by remember(a) { mutableStateOf("") }
         var owner by remember(a) { mutableStateOf(Belongs.Body) }
+        var abilityOwner by remember(a) { mutableStateOf(Belongs.Body) }
         Input(alias,tr(R.string.mt_guest),"guest") { if (it.length<=100) alias=it }
         Input(role,tr(R.string.mt_guest_role),"guest-role") { if (it.length<=500) role=it }
         Input(relation,tr(R.string.mt_owned_relation),"guest-relation") { if (it.length<=500) relation=it }
+        if (relation.isNotBlank()) OwnershipPicker(owner,"relation") { owner=it }
         Input(ability,tr(R.string.mt_owned_ability),"guest-ability") { if (it.length<=500) ability=it }
-        Actions { for (value in Belongs.entries) Pick(tr(when (value) {
-            Belongs.Body -> R.string.mt_body_owner
-            Belongs.Mind -> R.string.mt_mind_owner
-            Belongs.Identity -> R.string.mt_social_owner
-            Belongs.Together -> R.string.mt_together_owner
-        }),owner==value) { owner=value } }
-        visit = Arrival(Focus(to.id,requireNotNull(finish)),alias.trim(),age,role,relation,ability,owner)
+        if (ability.isNotBlank()) OwnershipPicker(abilityOwner,"ability") { abilityOwner=it }
+        visit = Arrival(Focus(to.id,requireNotNull(finish)),alias.trim(),age,role,relation,ability,owner,abilityOwner.takeIf { ability.isNotBlank() })
     }
     val allowed = remember(b, a, host, dest, move, at, visit) {
         runCatching { s.replay(b).apply(TimeAct("check", point, move, a, host, dest, "·", at = at,arrival=visit)) }.isSuccess
@@ -194,3 +189,16 @@ internal val moves = mapOf(
 }
 
 internal fun DeskContext.copyNames(values: Map<String,String>) = DeskContext(vm, book, main, live, values, articles, relations, focus, busy, leave)
+
+@Composable private fun Belongs.caption() = tr(when (this) {
+    Belongs.Body -> R.string.mt_body_owner
+    Belongs.Mind -> R.string.mt_mind_owner
+    Belongs.Identity -> R.string.mt_social_owner
+    Belongs.Together -> R.string.mt_together_owner
+})
+@Composable private fun OwnershipPicker(selected: Belongs, tag: String, change: (Belongs) -> Unit) {
+    Actions { for (value in Belongs.entries) Pick(value.caption(),selected == value,"$tag-$value") { change(value) } }
+}
+@Composable internal fun Holding.description() = listOf(tr(if (ability) R.string.mt_owned_ability else R.string.mt_owned_relation),
+    owner.caption(),value).joinToString(" · ")
+@Composable internal fun HoldingRow(claim: Holding) { Small(claim.description()) }

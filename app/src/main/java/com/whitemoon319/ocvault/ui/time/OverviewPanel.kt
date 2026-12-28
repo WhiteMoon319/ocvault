@@ -57,9 +57,10 @@ import kotlinx.coroutines.*
             val line = b.line(row.line)
             Section(line.label() + " · " + (row.cast[id] ?: unknown))
             if (id !in row.cast) continue
-            val ref = BodyRef(line.history,id)
+            val ref = b.sceneBody(BodyRef(line.history,id))
             if (frame != null) {
                 val state = frame[ref]
+                for (claim in frame.holdings(ref)) HoldingRow(claim)
                 Small(tr(R.string.mt_controls) + " · " + (state.controller?.origin?.let(::identify) ?: tr(R.string.mt_vacant)))
                 if (!state.alive) Small(tr(R.string.mt_death))
                 if (state.wounds.isNotEmpty()) Small(tr(R.string.mt_wounds) + " · " + state.wounds.joinToString())
@@ -88,7 +89,7 @@ import kotlinx.coroutines.*
             TextButton(pin.event.title.ifBlank { tr(R.string.mt_jump) }, { locate(pin) })
             val details = buildList {
                 for ((id, name) in row.cast) {
-                    val body = BodyRef(line.history, id)
+                    val body = b.sceneBody(BodyRef(line.history, id))
                     val suffix = if (frame == null) "" else {
                         val controller = frame[body].controller
                         val control = when {

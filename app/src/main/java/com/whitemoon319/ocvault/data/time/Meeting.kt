@@ -9,9 +9,15 @@ import kotlinx.serialization.Serializable
     val subject: String? = null, val identity: String = "", val expires: TimelineEvent? = null,
     val learned: Map<String, TimelineEvent> = emptyMap(), val parent: String? = null)
 
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable internal data class Consequence(val person: String, val fact: String = "", val peer: String? = null,
-    val relation: String = "", val address: String = "") {
+    val relation: String = "", val address: String = "",
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val injury: String = "",
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val death: Boolean = false) {
     fun check() {
+        require(injury.length <= 2000 && (injury.isEmpty() || injury.validStoryText()))
         require(person.isNotBlank() && fact.length <= 2000 && address.length <= 100 && relation.length <= 100)
         require(peer == null && relation.isEmpty() || peer != null && peer != person && relation.isNotBlank())
     }
@@ -55,7 +61,30 @@ internal fun ProjectLines.reviseLink(axis: Timeline, old: Encounter?, value: Enc
         require(value.from.line == selected || old?.to?.line == selected)
     }
     val items = if (old == null) studio.links + requireNotNull(value) else studio.links.mapNotNull { if (it == old) value else it }
-    return copy(studio = studio.copy(links = items)).checked(projectId)
+    val owner = requireNotNull(value?.id ?: old?.id)
+    val prior = studio.acts.filter { it.meeting == owner }
+    val planned = value?.bodyEffects(this).orEmpty()
+    val stable = prior.map { EffectAt(it.move,it.body,requireNotNull(it.at),it.note) } == planned
+    val kept = if (stable) studio.acts else studio.acts - prior.toSet()
+    var next = copy(studio = studio.copy(links=items,acts=kept))
+    if (!stable && planned.isNotEmpty()) {
+        val affected = planned.map { it.at.line }.toSet()
+        if (studio.end == 0 || affected.any { studio.tick(it) == null }) {
+            val increments = lines.associate { it.id to if (it.id in affected || studio.tick(it.id) != null) 0L else null }
+            val ticks = increments.filterValues { it != null }.keys.associateWith { id ->
+                studio.nodes.asReversed().firstNotNullOfOrNull { it.ticks[id] } ?: 0L }
+            next = next.copy(studio=next.studio.copy(nodes=next.studio.nodes + Node(ticks)))
+        }
+        val actions = planned.map { effect -> TimeAct(newId(),next.studio.end,effect.move,effect.body,
+            note=effect.note,at=effect.at,meeting=owner) }
+        next=next.copy(studio=next.studio.copy(acts=kept+actions))
+    }
+    val checked=next.checked(projectId)
+    if (!stable && prior.isNotEmpty()) {
+        val before=studio.replay(this).record.associateBy { it.action.id }
+        for (row in checked.studio.replay(checked).record) if (row.action in kept) require(before[row.action.id] == row)
+    }
+    return checked
 }
 
 /** Acknowledging a projection creates local author-visible knowledge only at the chosen event.
@@ -67,7 +96,7 @@ internal fun ProjectLines.learnImage(axis: Timeline, link: Encounter, who: Strin
 }
 
 internal fun ProjectLines.withConsequences(mainAxis: Timeline, visible: List<TimelineEvent>, facts: HistoryFacts): HistoryFacts {
-    if (studio.links.isEmpty()) return facts
+    if (studio.links.isEmpty() && studio.scenes.none { it.witness != null }) return facts
     val cast = facts.people.associateBy { it.id }
     val positions = visible.withIndex().associate { it.value.id to it.index }
     val notes = facts.notes.toMutableList()
@@ -97,12 +126,25 @@ internal fun ProjectLines.withConsequences(mainAxis: Timeline, visible: List<Tim
             if (effect.address.isNotBlank()) titles[effect.person] = effect.address
         }
     }
+    for (scene in studio.scenes) {
+        val who = scene.witness ?: continue
+        if (scene.at.line != selected || scene.at.event !in visible || who !in cast) continue
+        val correction = scene.corrected?.takeIf { it in visible && positions.getValue(it.id) > positions.getValue(scene.at.event.id) }
+        val label = if (correction == null) scene.observedAs else cast[scene.viewpoint]?.name ?: continue
+        val evidence = correction ?: scene.at.event
+        notes += KnowledgeNote("witness-${scene.id}",projectId,who,Perspective(label,evidence.stamp,
+            eventId=evidence.id,eventDigest=evidence.digest()))
+    }
     return facts.copy(notes=notes,relations=relations,people=facts.people.map { p -> titles[p.id]?.let { p.copy(subtitle=it) } ?: p })
 }
 
 internal fun ProjectLines.reviseScene(main: Timeline, old: LineScene, next: LineScene?): ProjectLines {
     require(old in studio.scenes)
-    if (next != null) require(next.id == old.id && next.article == old.article && next.at.current(this,main))
+    if (next != null) {
+        require(next.id == old.id && next.article == old.article && next.at.current(this,main))
+        val events = line(next.at.line).axis(main).chronological()
+        next.corrected?.let { require(events.indexOf(it) > events.indexOf(next.at.event)) }
+    }
     return copy(studio = studio.copy(scenes=studio.scenes.mapNotNull { if (it == old) next else it })).checked(projectId)
 }
 
@@ -123,4 +165,14 @@ internal fun ProjectLines.checkMeeting(axis: Timeline, live: List<Oc>, link: Enc
     }
     link.sourceEffect?.let { require(it.person in left && (it.peer == null || it.peer in left)) }
     link.targetEffect?.let { require(it.person in right && (it.peer == null || it.peer in right)) }
+}
+
+internal data class EffectAt(val move: Move, val body: BodyRef, val at: Focus, val note: String)
+internal fun Encounter.bodyEffects(book: ProjectLines) = buildList {
+    for ((point,effect) in listOf(from to sourceEffect,to to targetEffect)) {
+        if (effect == null) continue
+        val body = book.sceneBody(BodyRef(book.line(point.line).history,effect.person))
+        if (effect.injury.isNotEmpty()) add(EffectAt(Move.Wound,body,point,effect.injury))
+        if (effect.death) add(EffectAt(Move.Death,body,point,""))
+    }
 }

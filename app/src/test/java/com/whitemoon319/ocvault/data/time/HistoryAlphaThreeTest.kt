@@ -85,4 +85,112 @@ class HistoryAlphaThreeTest {
         assertTrue(saved.requiresParts())
         assertTrue(runCatching { main.beginReviewedRound(axis,draft.copy(kept=listOf(changes.single().copy(value="伪造")))) }.isFailure)
     }
+    @Test fun visitorMindCarriesSkillWhileBondStaysWithVesselAndSharedSkillsExpire() {
+        val a=BodyRef(main.main.history,"a")
+        val b=BodyRef(main.main.history,"b")
+        fun arrival(owner: Belongs) = main.advance(mapOf(main.selected to 1L)).perform(Move.Travel,a,destination=a.history,
+            at=Focus(main.selected,Treaty.letter),arrival=Arrival(from,"来客",22,relation="血缘",ability="观潮",abilityOwner=owner))
+        val start=arrival(Belongs.Mind)
+        val guest=BodyRef(a.history,start.studio.acts.single().guestId)
+        val shared=start.perform(Move.Share,guest,b)
+        val frame=shared.studio.replay(shared)
+        assertEquals(listOf("血缘"),frame.holdings(guest).map { it.value })
+        assertEquals(listOf("观潮"),frame.holdings(b).map { it.value })
+        assertEquals("观潮",shared.view(from).holdings.getValue("b").single().value)
+        assertTrue(frame.holdings(a).isEmpty())
+        val back=shared.perform(Move.Return,guest,b)
+        val loaded=TimeTrack.pack(back).unpack(TimeTrack.key(Treaty.project))
+        assertEquals(listOf("血缘","观潮"),loaded.studio.replay(loaded).holdings(guest).map { it.value })
+        val swapped=back.perform(Move.Swap,guest,b)
+        assertEquals("观潮",swapped.studio.replay(swapped).holdings(b).single().value)
+        val limited=arrival(Belongs.Together)
+        val visitor=BodyRef(a.history,limited.studio.acts.single().guestId)
+        val first=limited.perform(Move.Share,visitor,b)
+        assertEquals("观潮",first.studio.replay(first).holdings(b).single().value)
+        val again=first.perform(Move.Return,visitor,b).perform(Move.Share,visitor,b)
+        assertTrue(again.studio.replay(again).holdings(b).isEmpty())
+        val scene=shared.startDirect(axis,from,"b","乙")
+        val request=TimePacket(Treaty.source.sortedBy { it.id },scene).directRequest(axis,scene.studio.direct.single(),"问",null)
+        assertFalse(request.system.contains("观潮"))
+    }
+    @Test fun differentClocksCanBeReconciledWithoutDroppingUnrelatedScenes() {
+        val ticks = branch.lines.associate { it.id to 2L }
+        val here=branch.advance(ticks).bind(axis,to,Article("one",Treaty.project,"甲"),"新章",null,false)
+        val there=branch.advance(ticks.mapValues { 4L }).addLane("出发")
+        val merged=here.resolveRange(there,TrackSelection(1,1,emptySet(),true))
+        assertEquals(4L,merged.studio.tick(branch.selected))
+        assertEquals("新章",merged.studio.scenes.single().title)
+        assertEquals("出发",merged.studio.lanes.single().label)
+    }
+    @Test fun retimedMoveRebindsDependencyAndOnlyChosenScene() {
+        val other=branch.at(main.selected).branch(main.freezeParent(read,Treaty.letter,false,facts)!!,"信","北海")
+        val left=other.at(branch.selected)
+        val event=TimelineEvent("depart",Stamp(year=631),"离开",causeIds=listOf(Treaty.meeting.id))
+        val added=left.edit(left.active.withEvent(null,event))
+        val at=Focus(added.selected,added.active.added.single())
+        val attached=added.bind(axis,at,Article("one",Treaty.project,"甲"),"甲",null,false)
+            .bind(axis,at,Article("two",Treaty.project,"乙"),"乙",null,false)
+        val clip=attached.clip(axis,setOf(event.id),emptyList())
+        val moved=clip.attach(clip.active.clips.single(),other.selected,true,choices=mapOf(
+            attached.studio.scenes[0].id to ClipChoice.Follow,attached.studio.scenes[1].id to ClipChoice.Keep,
+            "external/${Treaty.meeting.id}" to ClipChoice.Pending))
+        assertTrue(moved.active.added.single().causeIds.isEmpty())
+        assertEquals(listOf(other.selected,left.selected),moved.studio.scenes.map { it.at.line })
+        val source=moved.at(left.selected)
+        val relinked=source.reconnect(source.active.clips.single(),"external/${Treaty.meeting.id}",Treaty.letter)
+        assertEquals(listOf(Treaty.letter.id),relinked.line(other.selected).added.single().causeIds)
+        assertEquals(attached,relinked.restorePiece(axis,relinked.active.clips.single()))
+    }
+    @Test fun encounterEffectsAreAtomicAndNeverGiveAnImageARealBody() {
+        val link=Encounter("storm",from,to,false,"风暴",sourceEffect=Consequence("a",injury="折臂"),targetEffect=Consequence("b",death=true))
+        val start=branch.at(main.selected)
+        val next=start.reviseLink(axis,null,link)
+        val frame=next.studio.replay(next)
+        val local=BodyRef(main.main.history,"a");val guest=BodyRef(branch.active.history,"b")
+        assertEquals(listOf("折臂"),frame[local].wounds)
+        assertTrue(frame[local].alive);assertFalse(frame[guest].alive);assertTrue(frame.free(guest.nativeMind))
+        assertEquals(2,next.studio.acts.count { it.meeting==link.id })
+        val removed=next.reviseLink(axis,link,null)
+        assertTrue(removed.studio.replay(removed)[guest].alive)
+        assertTrue(runCatching { start.reviseLink(axis,null,link.copy(projection=true)) }.isFailure)
+        assertTrue(runCatching { next.copy(studio=next.studio.copy(acts=next.studio.acts.drop(1))).checked(next.projectId) }.isFailure)
+    }
+    @Test fun witnessCorrectionIsIndependentOfReaderRevealAndNotAPlayGrant() {
+        val story=branch.bind(axis,to,Article("chapter",Treaty.project,"见闻"),"初见","a",false)
+        val scene=story.studio.scenes.single()
+        val revised=story.reviseScene(axis,scene,scene.copy(observedAs="陌客",witness="b",corrected=Treaty.letter))
+        assertEquals("陌客",revised.view(to).facts.notes.single { it.ocId=="b" }.fact.text)
+        assertEquals("甲",revised.view(later).facts.notes.single { it.ocId=="b" }.fact.text)
+        assertFalse(revised.studio.scenes.single().revealed)
+        assertTrue(runCatching { story.reviseScene(axis,scene,scene.copy(witness="b",observedAs="陌客",corrected=Treaty.meeting)) }.isFailure)
+    }
+    @Test fun visitorAndLocalSelfSpeakSeparatelyAndDepartureInvalidatesTheOldRoom() {
+        val body=BodyRef(main.main.history,"a")
+        val start=branch.advance(branch.lines.associate { it.id to 1L })
+        val travel=start.perform(Move.Travel,body,destination=branch.active.history,at=from,
+            arrival=Arrival(to,"远客",22,ability="私术"))
+        val guest=travel.studio.acts.single().guestId
+        val names=travel.localNames(axis,travel.active,Treaty.meeting,facts.people)
+        assertEquals("远客",names[guest]);assertEquals("甲",names["a"])
+        val talk=travel.startDirect(axis,to,guest,"远客").openChat(axis,to,mapOf(guest to "远客","a" to "甲"),"同行")
+        val room=talk.studio.chats.single()
+        assertEquals(body.nativeMind,room.identities[guest]); assertNotEquals(room.identities[guest],room.identities["a"])
+        val direct=talk.studio.direct.single()
+        val packet=TimePacket(Treaty.source.sortedBy { it.id },talk)
+        assertTrue(direct.available(talk,axis)); assertTrue(packet.options(axis,direct).isEmpty())
+        assertFalse(packet.directRequest(axis,direct,"问",null).system.contains("私术"))
+        val returned=talk.perform(Move.Travel,body,destination=body.history,at=to)
+        assertFalse(room.validNow(returned,axis)); assertFalse(direct.available(returned,axis))
+        assertFalse(guest in returned.localNames(axis,returned.active,Treaty.meeting,facts.people))
+    }
+    @Test fun titlesAreMaskedBeforeRevealAndAuthorCopyRemainsUnmodified() {
+        val first=Article("arrival",Treaty.project,"甲的船",order=0)
+        val second=Article("reveal",Treaty.project,"回家",order=1)
+        val bound=branch.bind(axis,to,first,"甲登船","a",true)
+        val row=bound.studio.scenes.single()
+        val story=bound.reviseScene(axis,row,row.copy(observedAs="旅客",revealChapter=second.id))
+        fun outline(limit: String) = story.readerOutline(Project(id=Treaty.project),axis,listOf(first,second),facts.people,first.id,limit)
+        assertFalse(outline(first.id).contains("甲")); assertTrue(outline(first.id).contains("旅客登船"))
+        assertTrue(outline(second.id).contains("甲登船")); assertEquals("甲登船",story.studio.scenes.single().title)
+    }
 }

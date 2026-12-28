@@ -30,8 +30,8 @@ import kotlinx.coroutines.*
     val at = event ?: return
     val frame = remember(b) { b.studio.replay(b) }
     val people = remember(b, c.main, at, c.live) { b.localNames(c.main,c.line, at, c.live).filterKeys { id ->
-        val body = BodyRef(c.line.history, id)
-        frame.location(body) == body.history && frame[body].controller != null
+        val body = b.sceneBody(BodyRef(c.line.history, id))
+        frame.location(body) == c.line.history && frame[body].controller != null
     } }
     var who by remember(at) { mutableStateOf<String?>(null) }
     Actions { for ((id, name) in people) Pick(name, id == who, "direct-person-$id") { who = id } }

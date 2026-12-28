@@ -125,15 +125,16 @@ internal fun LineHeader(vm: VaultViewModel, state: LineState, book: ProjectLines
                 if (book.lines.size > 1) TextButton(tr(R.string.trial_compare), { dialog = "compare" },
                     Modifier.testTag("lines-compare"), !state.busy)
             }
-            if (book.lines.size > 1) {
+            val visible = book.lines.filter { !it.local.archived || it.id == book.selected }
+            if (visible.size > 1) {
                 val row = rememberLazyListState()
-                LaunchedEffect(line.id) {
-                    val position = book.lines.indexOf(line)
-                    if (position > 0) row.scrollToItem(position)
+                LaunchedEffect(line.id, visible.size) {
+                    val position = visible.indexOf(line)
+                    if (position >= 0) row.scrollToItem(position)
                 }
                 LazyRow(Modifier.fillMaxWidth().testTag("lines-switch"), state = row,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(book.lines, key = { it.id }) { choice ->
+                    items(visible, key = { it.id }) { choice ->
                         OcFilterChip(selected = line == choice, onClick = {
                             if (line != choice) controller.run(book) { it.select(book, choice.id) }
                         }, label = { Text(choice.label(), maxLines = 1, overflow = TextOverflow.Ellipsis) },

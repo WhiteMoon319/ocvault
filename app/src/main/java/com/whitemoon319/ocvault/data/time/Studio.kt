@@ -37,7 +37,11 @@ internal data class LineScene(val id: String, val article: String, val at: Focus
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val revealChapter: String? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val observedAs: String = "")
+    val observedAs: String = "",
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val witness: String? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val corrected: TimelineEvent? = null)
 
 @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable
@@ -97,7 +101,12 @@ internal data class Studio(val nodes: List<Node> = emptyList(), val acts: List<T
             val target = cause.to.line to cause.to.event.id
             require(source != target && pairs.add(source to target))
         }
-        scenes.forEach { checkRef(it.at); require(ids.add(it.id) && it.article.isNotBlank() && it.title.validStoryText()) }
+        for (scene in scenes) {
+            checkRef(scene.at)
+            require(ids.add(scene.id) && scene.article.isNotBlank() && scene.title.validStoryText())
+            if (scene.witness != null) require(scene.witness.isNotBlank() && scene.viewpoint != null && scene.observedAs.validStoryText())
+            if (scene.corrected != null) require(scene.witness != null && scene.corrected.id != scene.at.event.id)
+        }
         acts.forEach { action ->
             require(ids.add(action.id))
             action.at?.let(::checkRef)
@@ -111,6 +120,11 @@ internal data class Studio(val nodes: List<Node> = emptyList(), val acts: List<T
             book.byHistory(action.body.history)
             action.other?.let { book.byHistory(it.history) }
         }
+        val effects = acts.filter { it.meeting != null }.groupBy { it.meeting }
+        require(effects.keys.all { key -> links.any { it.id == key && !it.projection } })
+        for (link in links) require(link.bodyEffects(book) == effects[link.id].orEmpty().map {
+            EffectAt(it.move,it.body,requireNotNull(it.at),it.note)
+        })
         if (acts.isNotEmpty()) replay(book)
         chats.forEach { checkRef(it.at); require(ids.add(it.room.id)); it.validate(book) }
         direct.forEach { checkRef(it.at); require(ids.add(it.id)); it.validate(book) }
@@ -118,6 +132,12 @@ internal data class Studio(val nodes: List<Node> = emptyList(), val acts: List<T
             val source = book.line(key.substringBefore('/'))
             val piece = source.clips.single { it.id == key.substringAfter('/') }
             val placed = piece.placed.ifEmpty { piece.events }
+            require(piece.routes.distinctBy { it.key }.size == piece.routes.size)
+            for (route in piece.routes) {
+                require(route.key.isNotBlank() && route.event.isNotBlank())
+                require((route.choice == ClipChoice.Follow) == (route.destination != null))
+                route.destination?.let { require(it.line == target); checkRef(it) }
+            }
             require(placed.map { it.id } == piece.events.map { it.id })
             require(target != source.id && book.line(target).added.containsAll(placed))
         }

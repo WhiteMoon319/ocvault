@@ -56,7 +56,7 @@ internal fun ProjectLines.checkBodies(axis: Timeline, live: List<Oc>, added: Lis
     }
 }
 
-internal enum class CrossingChoice { Stay, Return, Depart, Follow }
+@kotlinx.serialization.Serializable internal enum class CrossingChoice { Stay, Return, Depart, Follow }
 internal data class RunCrossing(val host: BodyRef, val guest: BodyRef, val observer: Boolean,
     val canReturn: Boolean, val canFollow: Boolean, val injury: List<String>, val travelled: Boolean)
 
@@ -72,11 +72,12 @@ internal fun ProjectLines.crossingsHere(): List<RunCrossing> {
                 continue
             }
             for (mind in state.observers + listOfNotNull(state.controller)) {
-                if ((at == here) == (mind.origin.history == here)) continue
-                val other = frame[mind.origin]
-                val paired = other.controller == body.nativeMind && state.controller == mind &&
+                val home = frame.home(mind)
+                if ((at == here) == (home.history == here)) continue
+                val other = frame[home]
+                val paired = other.controller == frame.native(body) && state.controller == mind &&
                     state.observers.isEmpty() && other.observers.isEmpty()
-                add(RunCrossing(body,mind.origin,mind in state.observers,frame.canReturn(mind.origin,body) || paired,
+                add(RunCrossing(body,home,mind in state.observers,frame.canReturn(home,body) || paired,
                     at == here,state.wounds,false))
             }
         }
@@ -121,7 +122,7 @@ internal fun ProjectLines.beginReviewedRound(axis: Timeline, draft: RoundDraft):
             }
         } else {
             if (x.observer) next = next.perform(Move.Handover,x.host)
-            require(next.studio.replay(next)[x.host].controller == x.guest.nativeMind)
+            require(next.studio.replay(next)[x.host].controller == frame.native(x.guest))
             next = next.perform(Move.Depart,x.host)
             if (choice == CrossingChoice.Follow) {
                 require(x.canFollow)

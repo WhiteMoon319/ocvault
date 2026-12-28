@@ -13,7 +13,9 @@ internal data class TimeAct(val id: String, val node: Int, val move: Move, val b
     val other: BodyRef? = null, val destination: HistoryRef? = null, val note: String = "",
     val witnesses: Boolean = false, val at: Focus? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val arrival: Arrival? = null)
+    val arrival: Arrival? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val meeting: String? = null)
 
 internal data class Deed(val action: TimeAct, val controller: MindRef?, val heard: Set<MindRef>)
 
@@ -21,6 +23,11 @@ internal data class Deed(val action: TimeAct, val controller: MindRef?, val hear
 internal class CastFrame(private val book: ProjectLines) {
     private val states = mutableMapOf<BodyRef, BodyState>()
     private val away = mutableMapOf<BodyRef, HistoryRef>()
+    private val arrivals = mutableListOf<Ownership>()
+    private val natives = mutableMapOf<BodyRef,MindRef>()
+    fun native(body: BodyRef) = natives[body] ?: body.nativeMind
+    fun home(mind: MindRef) = natives.entries.firstOrNull { it.value == mind }?.key ?: mind.origin
+    fun holdings(body: BodyRef) = arrivals.flatMap { it.forBody(body,this) }
     private val detached = mutableSetOf<MindRef>()
     private val sleeping = mutableSetOf<MindRef>()
     val record = mutableListOf<Deed>()
@@ -33,7 +40,7 @@ internal class CastFrame(private val book: ProjectLines) {
     fun canReturn(home: BodyRef, host: BodyRef): Boolean {
         val source = this[home]; val target = this[host]
         return home != host && source.alive && source.controller == null && source.observers.isEmpty() &&
-            target.alive && target.observers + listOfNotNull(target.controller) == setOf(home.nativeMind, host.nativeMind)
+            target.alive && target.observers + listOfNotNull(target.controller) == setOf(native(home),native(host))
     }
     fun apply(act: TimeAct) {
         require(act.node in 1..book.studio.end && act.id.isNotBlank())
@@ -62,18 +69,19 @@ internal class CastFrame(private val book: ProjectLines) {
                     require(act.arrival != null && act.at != null && act.at != act.arrival.point && dest == a.history)
                     val visitor = act.bodyAtDestination(book)
                     require(visitor != a && visitor !in states)
-                    put(visitor, BodyState(MindRef(speaker.origin,act.id),wounds=first.wounds))
+                    natives[visitor] = MindRef(speaker.origin,act.id)
+                    put(visitor, BodyState(native(visitor),wounds=first.wounds))
                 } else {
                     away[a] = dest
                     put(a, first)
                 }
             }
             Move.Borrow, Move.Share -> {
-                require(b != null && second != null && second.alive && speaker == a.nativeMind &&
-                    first.observers.isEmpty() && second.controller == b.nativeMind && second.observers.isEmpty())
+                require(b != null && second != null && second.alive && speaker == native(a) &&
+                    first.observers.isEmpty() && second.controller == native(b) && second.observers.isEmpty())
                 put(a, first.copy(controller = null))
-                put(b, second.copy(controller = speaker, observers = setOf(b.nativeMind)))
-                if (act.move == Move.Borrow) sleeping.add(b.nativeMind)
+                put(b, second.copy(controller = speaker, observers = setOf(native(b))))
+                if (act.move == Move.Borrow) sleeping.add(native(b))
             }
             Move.Handover -> {
                 val observer = first.observers.single()
@@ -83,9 +91,9 @@ internal class CastFrame(private val book: ProjectLines) {
             }
             Move.Return -> {
                 require(b != null && second != null && canReturn(a, b))
-                sleeping.removeAll(setOf(a.nativeMind, b.nativeMind))
-                put(a, first.copy(controller = a.nativeMind))
-                put(b, second.copy(controller = b.nativeMind, observers = emptySet()))
+                sleeping.removeAll(setOf(native(a), native(b)))
+                put(a, first.copy(controller = native(a)))
+                put(b, second.copy(controller = native(b), observers = emptySet()))
             }
             Move.Swap -> {
                 require(b != null && second != null && second.alive && speaker != null && second.controller != null &&
@@ -99,9 +107,9 @@ internal class CastFrame(private val book: ProjectLines) {
                 put(a,first.copy(alive=true))
             }
             Move.Reclaim -> {
-                require(speaker == null && first.observers.isEmpty() && a.nativeMind in detached)
-                detached.remove(a.nativeMind)
-                put(a,first.copy(controller=a.nativeMind))
+                require(speaker == null && first.observers.isEmpty() && native(a) in detached)
+                detached.remove(native(a))
+                put(a,first.copy(controller=native(a)))
             }
             Move.Death -> {
                 detached.addAll(first.observers + listOfNotNull(speaker))
@@ -116,11 +124,16 @@ internal class CastFrame(private val book: ProjectLines) {
                 put(a, first.copy(controller = next, observers = emptySet()))
             }
             Move.Settle -> {
-                require(b != null && second != null && second.alive && a.nativeMind in detached && second.observers.isEmpty())
-                detached.remove(a.nativeMind)
-                put(b, second.copy(controller = a.nativeMind, observers = setOfNotNull(second.controller)))
+                require(b != null && second != null && second.alive && native(a) in detached && second.observers.isEmpty())
+                detached.remove(native(a))
+                put(b, second.copy(controller = native(a), observers = setOfNotNull(second.controller)))
             }
             Move.Act -> { require(speaker != null && act.note.validStoryText()); put(a, first) }
+        }
+        for (claim in arrivals) claim.observe(act,this)
+        if (act.arrival != null) {
+            val holder = act.bodyAtDestination(book)
+            arrivals += Ownership(act,holder,requireNotNull(this[holder].controller)).also { it.observe(act,this) }
         }
         val owners = states.values.flatMap { it.observers + listOfNotNull(it.controller) }
         require(owners.size == owners.toSet().size && owners.none(detached::contains))

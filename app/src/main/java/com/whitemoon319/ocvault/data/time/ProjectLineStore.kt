@@ -47,7 +47,7 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
                 return if (book.lines.any { it.id == cursor }) book.at(requireNotNull(cursor)) else book
             }
             check(dao.exportIds(scope).all { it == "#cursor" || it == "#undo" || it == "#protected" ||
-                it.startsWith("#revision:") || it.startsWith("#snapshot:") || it.startsWith("#part:#snapshot:") })
+                it.startsWith("#round:") || it.startsWith("#part:#round:") || it.startsWith("#revision:") || it.startsWith("#snapshot:") || it.startsWith("#part:#snapshot:") })
             return ProjectLines.initial(pid)
         }
         check(!row.deleted && !row.dirty && row.kind == "timeIndex")
@@ -149,10 +149,23 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
         if (current(book.projectId) != book) throw TrialConflict()
         log(book.projectId).read(entry)
     }
-    suspend fun repair(book: ProjectLines, entry: RevisionEntry, line: String, name: String) = update(book) {
+    suspend fun repair(book: ProjectLines, entry: RevisionEntry, line: String, name: String) = db.withTransaction {
+        if (current(book.projectId) != book || storage(book.projectId) == LineStorage.Conflict) throw TrialConflict()
         val prior = version(book,entry).at(line)
         val read = db.readMainline(uid,book.projectId) as? MainlineRead.Ready ?: throw TrialConflict()
-        book.repairBranch(prior,read.axis,name)
+        val next = book.repairBranch(prior,read.axis,name).recordEdit(book)
+        db.timePacket(uid,next)
+        publish(book.projectId,book,next,repairOnly=true)
+    }
+
+    suspend fun inverse(book: ProjectLines, entry: RevisionEntry) = db.withTransaction {
+        if (current(book.projectId) != book) throw TrialConflict()
+        val read = db.readMainline(uid,book.projectId) as? MainlineRead.Ready ?: throw TrialConflict()
+        log(book.projectId).inverse(book,entry,read.axis).also { db.timePacket(uid,it) }
+    }
+    suspend fun undoEntry(book: ProjectLines, entry: RevisionEntry, preview: ProjectLines) = update(book) {
+        if (inverse(book,entry) != preview) throw TrialConflict()
+        preview
     }
 
     suspend fun undoPreview(shown: ProjectLines): ProjectLines? = db.withTransaction {
@@ -179,8 +192,11 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
         result
     }
 
-    private suspend fun publish(pid: String, old: ProjectLines, next: ProjectLines, remember: Boolean = true): ProjectLines {
-        if (editingPaused(pid) && old.copy(selected=next.selected) != next) throw TrialConflict()
+    private suspend fun publish(pid: String, old: ProjectLines, next: ProjectLines, remember: Boolean = true, repairOnly: Boolean = false): ProjectLines {
+        if (editingPaused(pid) && old.copy(selected=next.selected) != next) {
+            if (!repairOnly || next.lines.dropLast(1) != old.lines || next.studio != old.studio ||
+                next.active != next.lines.last()) throw TrialConflict()
+        }
         next.checked(pid)
         val scope = owner(pid)
         val enrolled = dao.get(scope, "#index") == null && dao.get(uid, TimeTrack.key(pid)) != null
@@ -211,11 +227,35 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
         publish(shown.projectId, shown, edit().recordEdit(shown))
     }
 
+    private val roundJson = kotlinx.serialization.json.Json(trialJson) { allowStructuredMapKeys = true }
+    private fun draftKey(book: ProjectLines) = "#round:${book.selected}"
+    suspend fun pendingRound(book: ProjectLines): RoundDraft? = db.withTransaction {
+        val scope = owner(book.projectId)
+        if (current(book.projectId) != book) throw TrialConflict()
+        val row = dao.get(scope,draftKey(book)) ?: return@withTransaction null
+        require(row.kind == "timeDraft")
+        roundJson.decodeFromString<RoundDraft>(LineBlocks(dao,scope).read(row))
+    }
+
+    suspend fun keepRound(book: ProjectLines, draft: RoundDraft?) = db.withTransaction {
+        if (current(book.projectId) != book || editingPaused(book.projectId)) throw TrialConflict()
+        val blocks = LineBlocks(dao,owner(book.projectId))
+        if (draft == null) blocks.remove(draftKey(book)) else {
+            val axis = (db.readMainline(uid,book.projectId) as? MainlineRead.Ready)?.axis ?: throw TrialConflict()
+            val events = book.active.axis(axis).events
+            require(draft.start in events && draft.trigger in events && draft.memories.values.all { it.length <= 2000 })
+            blocks.put(draftKey(book),"timeDraft",roundJson.encodeToString(draft))
+        }
+        book
+    }
+
     suspend fun commitRound(preview: RoundPreview) = db.withTransaction {
         val (book, axis, draft) = preview
         val fresh = facts(book, axis)
         if (fresh != preview.source || book.previewRound(axis, fresh, draft) != preview) throw TrialConflict()
-        applyChange(book, axis, book.beginReviewedRound(axis, draft))
+        val result = applyChange(book, axis, book.beginReviewedRound(axis, draft))
+        LineBlocks(dao,owner(book.projectId)).remove(draftKey(book))
+        result
     }
 
     suspend fun saveExchange(expected: TimePacket, axis: Timeline, scene: DirectScene, input: String,
@@ -249,13 +289,28 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
             child.copy(base = base.copy(facts = facts))
         }
         val result = next.copy(lines = lines).checked(shown.projectId)
+        for (cause in result.studio.causes) if (cause !in shown.studio.causes && shown.studio.causes.any { it.id == cause.id })
+            require(cause.current(result,axis))
+        val changedScenes = result.studio.scenes.filter { it.witness != null && it !in shown.studio.scenes }
+        if (changedScenes.isNotEmpty()) {
+            val live = liveFacts(read.axis).people
+            for (scene in changedScenes) {
+                val line = result.line(scene.at.line)
+                val cast = result.localNames(axis,line,scene.at.event,live)
+                require(scene.witness in cast && scene.viewpoint in cast)
+                scene.corrected?.let { event ->
+                    val order = line.axis(axis).chronological()
+                    require(order.indexOf(event) > order.indexOf(scene.at.event) && scene.witness in result.localNames(axis,line,event,live))
+                }
+            }
+        }
         val priorLinks = shown.studio.links.associateBy { it.id }
         val changedLinks = result.studio.links.filter { priorLinks[it.id] != it }
         if (changedLinks.isNotEmpty()) {
             val people = liveFacts(read.axis).people
             for (link in changedLinks) result.checkMeeting(axis,people,link)
         }
-        val added = result.studio.acts.drop(shown.studio.acts.size)
+        val added = result.studio.acts - shown.studio.acts.toSet()
         if (added.isNotEmpty()) result.checkBodies(axis, liveFacts(read.axis).people, added)
         result
     }
@@ -290,6 +345,13 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
         val read = db.readMainline(uid, shown.projectId) as? MainlineRead.Ready ?: throw TrialConflict()
         if (!read.matches(axis)) throw TrialConflict()
         shown.reviewParent(read, if (shown.active.base?.cut?.history == shown.main.history) liveFacts(read.axis) else null)
+    }
+
+    suspend fun repairParent(book: ProjectLines, axis: Timeline, expected: ParentReview, name: String) = db.withTransaction {
+        if (review(book,axis) != expected || storage(book.projectId) == LineStorage.Conflict) throw TrialConflict()
+        val next = book.repairBranch(book,axis,name).recordEdit(book)
+        db.timePacket(uid,next)
+        publish(book.projectId,book,next,repairOnly=true)
     }
 
     suspend fun chooseParent(book: ProjectLines, axis: Timeline, shown: ParentReview, take: Set<ParentField>) = update(book) {

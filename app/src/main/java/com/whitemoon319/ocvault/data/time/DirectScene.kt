@@ -22,7 +22,8 @@ import kotlinx.serialization.Serializable
             changes != book.castChanges(at.line, setOf(body.id))) return false
         if (book.staleActs(main).isNotEmpty()) return false
         val frame = book.studio.replay(book)
-        return frame.location(body) == body.history && frame[body].controller == mind
+        val physical = book.sceneBody(body)
+        return frame.location(physical) == body.history && frame[physical].controller == mind
     }
 
     // Lookup, history and summaries can see exactly this list. Never add an authorized turn to it.
@@ -35,8 +36,9 @@ internal fun ProjectLines.startDirect(main: Timeline, at: Focus, speaker: String
     require(at.line == selected && at.current(this, main) && anchorAt(main, at.event, false) != null)
     val body = BodyRef(active.history, speaker)
     val frame = studio.replay(this)
-    require(frame.location(body) == active.history)
-    val chat = DirectScene(newId(), at, studio.end, body, requireNotNull(frame[body].controller), name,
+    val physical = sceneBody(body)
+    require(frame.location(physical) == active.history)
+    val chat = DirectScene(newId(), at, studio.end, body, requireNotNull(frame[physical].controller), name,
         castChanges(selected, setOf(speaker)))
     return copy(studio = studio.copy(direct = studio.direct + chat)).checked(projectId)
 }

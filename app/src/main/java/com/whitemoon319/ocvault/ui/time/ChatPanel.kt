@@ -28,10 +28,10 @@ import kotlinx.coroutines.*
     EventPicks(c.line, c.main, at, "chat-event") { at = it }
     Input(title, tr(R.string.mt_room), "room-name") { if (it.length <= 80) title = it }
     val frame = remember(b) { b.studio.replay(b) }
-    val present = remember(c.line, c.main, c.live, at) { at?.let { b.localNames(c.main,c.line, it, c.live) }.orEmpty() }
+    val present = remember(b, c.main, c.live, at) { at?.let { b.localNames(c.main,c.line, it, c.live) }.orEmpty() }
     val eligible = present.filterKeys { id ->
-        val body = BodyRef(c.line.history, id)
-        frame[body].controller != null && frame.location(body) == body.history
+        val body = b.sceneBody(BodyRef(c.line.history, id))
+        frame[body].controller != null && frame.location(body) == c.line.history
     }
     Actions { for ((id, name) in eligible) Pick(name, id in cast, "member-$id") { cast = cast.flip(id) } }
     if (cast.size < 2) Small(tr(R.string.mt_missing_cast))
@@ -47,7 +47,7 @@ import kotlinx.coroutines.*
     val room = chat.room
     Section(room.title + " · " + chat.at.event.caption(c.line.axis(c.main)))
     for (line in chat.lines) Text(line.label(room) + " · " + line.text)
-    val available = remember(c.line, c.main, c.live, chat.at) { b.localNames(c.main,c.line, chat.at.event, c.live) }
+    val available = remember(b, c.main, c.live, chat.at) { b.localNames(c.main,c.line, chat.at.event, c.live) }
     if (!chat.validNow(b, c.main) || !available.keys.containsAll(room.ids)) return Small(tr(R.string.mt_expired))
     var who by remember { mutableStateOf(room.members.first().ocId) }
     Actions { for (id in room.ids) Pick(room.displayName(id), id == who, "speaker-$id") { who = id } }

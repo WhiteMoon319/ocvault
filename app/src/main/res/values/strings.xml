@@ -4710,7 +4710,7 @@
     <string name="mt_range_hint">选中的线路采用云端稿。区间内使用云端的整组身体与意识操作，其余保留本机稿。</string>
     <string name="mt_range_start">起始节点（含）</string>
     <string name="mt_range_end">结束节点（含）</string>
-    <string name="mt_range_invalid">时钟或关联记录不一致，或区间无法完整重放。请调整区间或保留一份完整稿。</string>
+    <string name="mt_range_invalid">无法按这组选择完整重放。请调整时钟、区间和关联记录，或保留一份完整稿。</string>
     <string name="mt_range_apply">确认合并上述区间</string>
     <string name="mt_log">本机操作记录</string>
     <string name="mt_log_note">保留最近 12 次修改前的多线稿和冲突原稿。另存时复制所选线的可见事件和结局，主线事件沿用当前原档，不重放旧主控或聊天。</string>
@@ -4719,7 +4719,7 @@
     <string name="mt_three_values">依次显示继承时、子线现稿、父线新稿。勾选的字段采用父线新稿，未选字段保留为本线改稿。</string>
     <string name="mt_take_parent">采用父线新值</string>
     <string name="mt_protect">暂停本机多线编辑</string>
-    <string name="mt_protected">本机多线编辑已暂停，可回看和导出。账号同步仍会运行。到多线文件页可恢复编辑。</string>
+    <string name="mt_protected">本机多线编辑已暂停，可回看、导出和另存独立修复线。账号同步仍会运行。到多线文件页可恢复编辑。</string>
     <string name="mt_revive">复生</string>
     <string name="mt_return_body">回到原身</string>
     <string name="mt_vacant_after">复生后身体暂空。可另行让游离的原主归位，或安排新主控。</string>
@@ -4729,8 +4729,8 @@
     <string name="mt_carry_role">身份</string>
     <string name="mt_carry_name">姓名</string>
     <string name="mt_carry_title">称号</string>
-    <string name="mt_keep_draft">暂存本次选择，离开应用后可能清除</string>
-    <string name="mt_draft_kept">已暂存本次选择</string>
+    <string name="mt_keep_draft">将重置草稿保存到本机</string>
+    <string name="mt_draft_kept">重置草稿已保存到本机</string>
     <string name="mt_load_draft">取回暂存选择</string>
     <string name="mt_pair_cast">按同一人物对照各线</string>
     <string name="mt_single">另存普通单线企划</string>
@@ -4739,4 +4739,28 @@
     <string name="mt_single_done">已另存到企划列表，原企划未改变。</string>
     <string name="mt_single_scope">复制当前线路的可见事件、日期、待定项、人物基本资料及世界条目标题。事件含作者备注。新企划会按普通档案同步，可供 2.9 读取。请另存完整升级备份。</string>
     <string name="mt_single_losses">省略其他线路 %1$d 条、身心操作 %2$d 次、跨线连接 %3$d 条、片段 %4$d 个、场景绑定 %5$d 处。也不带入关系、纪年表、附件、章节、聊天、认知、重置保留项、结局和操作历史。</string>
+    <string name="mt_clear_draft">删除本线重置草稿</string>
+    <string name="mt_reverse">撤回这次操作</string>
+    <string name="mt_reverse_confirm">确认撤回并保留无关修改</string>
+    <string name="mt_reverse_blocked">后续修改依赖这次操作，或缺少对应版本。可另存修复线。</string>
+    <string name="mt_cloud_clock">整组采用云端时钟</string>
+    <string name="mt_cloud_items">仅一方有的关联记录会保留。两侧同一条记录勾选后使用云端版本。将重新核对控制权及关联。</string>
+    <string name="mt_external">在目标线选择对应前因或边界</string>
+    <string name="mt_keep_origin">保留原处</string>
+    <string name="mt_follow_one">跟随片段</string>
+    <string name="mt_pending_link">待重连</string>
+    <string name="mt_frozen_route">场景、相遇与叙事因果可移动落点。历史对话、身份、原档与时钟只增加回查入口，不转移正文、控制权或授权。</string>
+    <string name="mt_inherit_new">纳入新增事件</string>
+    <string name="mt_inherit_delete">接受删除</string>
+    <string name="mt_inherit_structure">采用时间、参与者和依赖变化</string>
+    <string name="mt_death_note">仅结束这具身体的生命，当前意识将离体。</string>
+    <string name="mt_adopt_effects">逐项复制到另一端，目标人物保持原选项</string>
+    <string name="mt_effects_checked">已核对两端伤亡和主控去向</string>
+    <string name="mt_observer_hint">选择误认此身份的目击者。揭晓章节只影响读者，不改变目击者所知。</string>
+    <string name="mt_correction">目击者何时获知真名？留空表示仍未纠正。</string>
+    <string name="mt_groups">复用命名节点的并行组与各线增量，落点重新选择。</string>
+    <string name="mt_unlimited">无限循环，手动退出</string>
+    <string name="mt_bounds">限定待定事件的先后范围</string>
+    <string name="mt_operation_search">按操作编号或线路查找</string>
+    <string name="mt_archive_impact">归档后从切换栏收起，仍保留场景、相遇和继承引用共 %1$d 处。</string>
 </resources>

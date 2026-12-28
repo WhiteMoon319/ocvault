@@ -504,4 +504,101 @@ class TimelineSyncRoomTest {
             assertEquals(listOf(event),VaultRepo(db).loadTimeline(pid).events)
         }
     }
+    @Test fun unconfirmedRoundIsLocalDurableAndNeverCommitsOnReopen() = runBlocking<Unit> {
+        inVault { db ->
+            val store=create(db)
+            val book=store.load(pid)
+            val draft=RoundDraft(event,event,true,emptyMap(),false,"",mapOf(BodyRef(book.main.history,"x") to CrossingChoice.Stay))
+            val prior=store.packet(book)
+            store.keepRound(book,draft)
+            val other=ProjectLineStore(db,uid)
+            assertEquals(draft,other.pendingRound(book))
+            assertEquals(prior,other.packet(book))
+            val fresh=draft.copy(decisions=emptyMap())
+            other.keepRound(book,fresh)
+            val next=other.commitRound(book.previewRound(axis,other.facts(book,axis),fresh))
+            val old=other.select(next,book.selected)
+            assertNull(store.pendingRound(old))
+        }
+    }
+    @Test fun reverseByIdPreservesAnUnrelatedLaterEndingAndRepairWorksWhilePaused() = runBlocking<Unit> {
+        inVault { db ->
+            val store=create(db)
+            val repo=VaultRepo(db)
+            repo.saveOc(Oc("east",pid,"甲")); repo.saveOc(Oc("west",pid,"乙"))
+            val parallel=store.fork(store.load(pid),axis,event,false,"彼岸")
+            val ready=store.applyChange(parallel,axis,parallel.advance(parallel.lines.associate { it.id to 1L }))
+            val a=BodyRef(ready.main.history,"east"); val b=BodyRef(ready.active.history,"west")
+            val swap=store.applyChange(ready,axis,ready.perform(Move.Swap,a,b))
+            val record=store.history(swap).single { swap.studio.acts.single().id in it.operations }
+            val written=store.write(swap,ending)
+            val preview=store.inverse(written,record)
+            assertTrue(preview.studio.acts.isEmpty()); assertEquals(ending,preview.active.ending)
+            val saved=store.undoEntry(written,record,preview)
+            assertEquals(a.nativeMind,saved.studio.replay(saved)[a].controller)
+            assertEquals(b.nativeMind,saved.studio.replay(saved)[b].controller)
+            assertTrue(runCatching { store.undoEntry(saved,record,preview) }.isFailure)
+            store.protect(saved,true)
+            val repaired=store.repair(saved,record,parallel.selected,"另存")
+            assertEquals(saved.lines,repaired.lines.dropLast(1)); assertEquals(saved.studio,repaired.studio)
+            assertTrue(store.editingPaused(pid)); assertTrue(runCatching { store.write(repaired,ending) }.isFailure)
+        }
+    }
+    @Test fun perLineCommitUsesThePriorLineAndPullKeepsBothIndependentEdits() = runBlocking<Unit> {
+        inVault { db ->
+            val store=create(db); val repo=VaultRepo(db)
+            val a=store.fork(store.load(pid),axis,event,false,"甲线")
+            val b=store.fork(store.select(a,a.main.id),axis,event,false,"乙线")
+            val enrolled=store.enroll(b)
+            val initial=repo.rawItem(id)!!
+            assertTrue(repo.syncStore.adoptIfSameContent(initial,initial.asRemote(1)))
+            val local=store.event(enrolled,null,TimelineEvent(stamp=Stamp(year=20),title="乙事"))
+            val item=repo.rawItem(id)!!
+            val op=repo.syncStore.lineCommit(item,repo.syncStore.baseFor(item)!!)!!
+            assertEquals(3,op["format"]!!.jsonPrimitive.int)
+            assertEquals(b.selected,op["edits"]!!.jsonArray.single().jsonObject["id"]!!.jsonPrimitive.content)
+            assertFalse(op.toString().contains("甲线"))
+            val other=local.at(a.selected).edit(local.line(a.selected).withEvent(null,TimelineEvent(stamp=Stamp(year=21),title="甲事"))).recordEdit(local)
+            val server=trialJson.encodeToJsonElement(TimeTrack.serializer(),TimeTrack.pack(other)).jsonObject
+            assertTrue(repo.syncStore.applyRemote(initial.asRemote(3).copy(payload=server)))
+            val merged=store.load(pid)
+            assertEquals("甲事",merged.line(a.selected).added.single().title)
+            assertEquals("乙事",merged.line(b.selected).added.single().title)
+            assertFalse(repo.rawItem(id)!!.dirty)
+        }
+    }
+    @Test fun syncEngineUsesLineProtocolOnlyWhenNegotiatedAndRecoversLostReply() = runBlocking<Unit> {
+        inVault { db ->
+            val store=create(db);val repo=VaultRepo(db)
+            val a=store.fork(store.load(pid),axis,event,false,"南岸")
+            val enrolled=store.enroll(a)
+            val initial=repo.rawItem(id)!!
+            assertTrue(repo.syncStore.adoptIfSameContent(initial,initial.asRemote(1)))
+            val written=store.event(enrolled,null,TimelineEvent(stamp=Stamp(year=19),title="靠岸"))
+            val server=repo.rawItem(id)!!.asRemote(2)
+            var lost=true
+            var lines=0
+            val transport=object:SyncTransport {
+                override suspend fun capabilities() = com.whitemoon319.ocvault.data.net.SyncStatResponse(
+                    kinds=listOf("timeTrack","timeBlock"),protocols=listOf(2),features=listOf("lineEditsV1"))
+                override suspend fun push(deviceId:String,ops:List<SyncOp>):SyncPushResponse {
+                    return SyncPushResponse(ops.map { op ->
+                        if (op.id==id) {
+                            assertEquals(3,op.payload.getValue("format").jsonPrimitive.int)
+                            lines++
+                            if (lost) { lost=false; throw java.io.IOException("reply lost") }
+                            com.whitemoon319.ocvault.data.net.SyncOpResult(id,"lineApplied",2,2,false,server)
+                        } else com.whitemoon319.ocvault.data.net.SyncOpResult(op.id,"ok",1,1)
+                    })
+                }
+                override suspend fun pull(since:Long,limit:Int)=SyncPullResponse(listOf(server),2,false)
+            }
+            val engine=SyncEngine(ctx,repo,noLogin())
+            assertFalse(engine.exchange(transport,"http:line-test").ok)
+            assertTrue(repo.rawItem(id)!!.dirty)
+            val report=engine.exchange(transport,"http:line-test")
+            assertTrue(report.toString(),report.ok);assertEquals(2,lines)
+            assertEquals(written,store.load(pid));assertFalse(repo.rawItem(id)!!.dirty)
+        }
+    }
 }

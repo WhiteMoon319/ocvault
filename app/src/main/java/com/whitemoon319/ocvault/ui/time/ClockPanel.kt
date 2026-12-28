@@ -1,6 +1,8 @@
 package com.whitemoon319.ocvault.ui.time
 
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.*
@@ -55,6 +57,17 @@ import com.whitemoon319.ocvault.ui.text.tr
         for (l in tracks) put(l.id, if (s.tick(l.id) == null) "" else "1")
     } }
     val pins = remember(s.end) { mutableStateMapOf<String, TimelineEvent>() }
+    val templates = s.nodes.withIndex().filter { it.value.label.isNotBlank() }.asReversed().distinctBy { it.value.label }
+    if (templates.isNotEmpty()) {
+        Small(tr(R.string.mt_groups))
+        Actions { for ((i,preset) in templates) Pick(preset.label,false,"preset-$i") {
+            pins.clear()
+            for (line in tracks) {
+                val prior = s.nodes.take(i).asReversed().firstNotNullOfOrNull { it.ticks[line.id] } ?: 0L
+                hours[line.id] = preset.ticks[line.id]?.let { (it-prior).toString() }.orEmpty()
+            }
+        } }
+    }
     var pin by remember { mutableStateOf(false) }
     Pick(tr(R.string.mt_pin), pin) { pin = !pin }
     for (l in tracks) {
@@ -129,7 +142,11 @@ import com.whitemoon319.ocvault.ui.text.tr
         if (it.length <= 2000) memory[id] = it
     }
     Pick(tr(R.string.mt_loop), loop, "loop") { loop = !loop }
-    if (loop) Input(rule, tr(R.string.mt_rule), "exit-rule") { if (it.length <= 300) rule = it }
+    if (loop) {
+        val unlimited = tr(R.string.mt_unlimited)
+        Pick(unlimited,rule==unlimited,"repeat-until-exit") { rule = if (rule==unlimited) "" else unlimited }
+        if (rule != unlimited) Input(rule, tr(R.string.mt_rule), "exit-rule") { if (it.length <= 300) rule = it }
+    }
     val axis = l.axis(c.main)
     val past = remember(axis, start, before, trigger) {
         axis.cutAt(start, before)?.let { MainlineRead.Ready(axis, null, emptyList(), emptySet()).frozenPast(it) }
@@ -165,26 +182,36 @@ import com.whitemoon319.ocvault.ui.text.tr
         }
     }
     val draft = RoundDraft(start, trigger, before, selected, loop, if (loop) rule else "", decisions.toMap(),kept)
-    val saved = c.vm.projectLines.roundDraft(b)
-    var savedNow by remember(draft) { mutableStateOf(false) }
-    TextButton(tr(if (savedNow) R.string.mt_draft_kept else R.string.mt_keep_draft), {
-        c.vm.projectLines.keepRound(b,draft)
-        savedNow = true
-    })
-    if (!savedNow && saved != null && saved.start in c.events && saved.trigger in c.events) {
-        TextButton(tr(R.string.mt_load_draft), {
-            start=saved.start; trigger=saved.trigger; before=saved.before; loop=saved.looping; rule=saved.rule
-            memory.clear(); memory.putAll(saved.memories)
-            c.vm.projectLines.pendingRound = saved
-            savedNow = true
-        })
+    var saved by remember(b) { mutableStateOf<RoundDraft?>(null) }
+    var restore by remember(b) { mutableStateOf<RoundDraft?>(null) }
+    var loadFailed by remember(b) { mutableStateOf(false) }
+    LaunchedEffect(b) {
+        try { saved = c.vm.projectLines.roundDraft(b) }
+        catch (e: CancellationException) { throw e }
+        catch (_: Exception) { loadFailed = true }
     }
-    LaunchedEffect(start,trigger,before,savedNow) {
-        val restored = c.vm.projectLines.pendingRound
-        if (restored != null && restored.start==start && restored.trigger==trigger && restored.before==before) {
+    if (loadFailed) Small(tr(R.string.mt_slice_error))
+    val stored = saved
+    TextButton(tr(if (stored == draft) R.string.mt_draft_kept else R.string.mt_keep_draft), {
+        c.vm.projectLines.run(b,{ saved=draft; loadFailed=false }) { it.keepRound(b,draft) }
+    },Modifier.testTag("round-save"),enabled=!c.busy && stored != draft)
+    if (stored != null) {
+        if (stored.start !in c.events || stored.trigger !in c.events) Small(tr(R.string.mt_changed))
+        else if (stored != draft) TextButton(tr(R.string.mt_load_draft), {
+            start=stored.start; trigger=stored.trigger; before=stored.before; loop=stored.looping; rule=stored.rule
+            memory.clear(); memory.putAll(stored.memories.filterKeys { it in c.names })
+            restore=stored
+        },Modifier.testTag("round-load"),enabled=!c.busy)
+        TextButton(tr(R.string.mt_clear_draft), {
+            c.vm.projectLines.run(b,{ saved=null }) { it.keepRound(b,null) }
+        },enabled=!c.busy)
+    }
+    LaunchedEffect(restore,start,trigger,before) {
+        val restored=restore ?: return@LaunchedEffect
+        if (restored.start==start && restored.trigger==trigger && restored.before==before) {
             decisions.clear(); decisions.putAll(restored.decisions.filterKeys { id -> crossings.any { it.host==id } })
             kept = restored.kept.intersect(choices.toSet()).toList()
-            c.vm.projectLines.pendingRound = null
+            restore=null
         }
     }
     key(b, c.main, draft) {
@@ -219,7 +246,7 @@ import com.whitemoon319.ocvault.ui.text.tr
                 Actions {
                     TextButton(tr(R.string.mt_hold_edit), { preview = null; reviewing = false })
                     TextButton(tr(R.string.mt_new_number, nextNumber), {
-                        c.vm.projectLines.run(b, { c.vm.projectLines.keepRound(b,null); c.leave() }) { it.commitRound(shown) }
+                        c.vm.projectLines.run(b, c.leave) { it.commitRound(shown) }
                     },enabled = !c.busy)
                 }
             }

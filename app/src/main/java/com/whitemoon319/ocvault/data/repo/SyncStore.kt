@@ -49,6 +49,13 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
         true
     }
 
+    suspend fun lineCommit(item: ItemEntity, base: String) = db.withTransaction {
+        if (item.deleted || item.dirty.not() || items.get(uid,item.id) != item) return@withTransaction null
+        val prior = items.readBook(uid,item.id,base)
+        val current = items.readBook(uid,item.id,item.payload)
+        current.lineCommit(prior,trialJson.decodeFromString<TimeTrack>(item.payload))
+    }
+
     suspend fun reconcileTracks(local: ItemEntity, remote: SyncRecord): Boolean = db.withTransaction {
         if (local.kind != Kind.TimeTrack.wire || local.deleted || remote.deleted || remote.kind != local.kind ||
             local.id != remote.id || items.get(uid, local.id) != local || !local.dirty || conflicts.hasOpen(local.id) ||
@@ -174,6 +181,10 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
             onConflict()
             return@withTransaction false
         }
+        // A server can compose a newer full snapshot from concurrent per-line commits. Wait for
+        // the last block before acknowledging it, even after a lost push response or process death.
+        if (prev?.dirty == true && rec.kind == Kind.TimeTrack.wire && !rec.deleted && rec.rev > prev.rev &&
+            reconcileTracks(prev,rec)) return@withTransaction true
         when (MergePolicy.decide(prev, rec)) {
             MergeDecision.Insert -> {
                 items.upsert(

@@ -91,7 +91,10 @@ internal class ConflictStore(
                 val pid = result.projectId
                 val axis = (db.readMainline(uid,pid) as? MainlineRead.Ready)?.axis ?: return@withTransaction false
                 val live = HistoryFacts.read(axis,items.archiveCandidates(uid,pid,HistoryFacts.kinds),conflicts.openIds().toSet())
+                result.copy(studio=result.studio.copy(nodes=emptyList())).checkPins(axis,result.studio.nodes)
                 result.checkBodies(axis,live.people,result.studio.acts)
+                for (link in result.studio.links) if (link in local.studio.links && link.isCurrent(local,axis) || link in server.studio.links && link.isCurrent(server,axis))
+                    result.checkMeeting(axis,live.people,link)
                 db.timePacket(uid,result)
                 result
             } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }

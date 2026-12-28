@@ -1,6 +1,8 @@
 package com.whitemoon319.ocvault.ui.time
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,7 +36,7 @@ internal class DeskContext(val vm: VaultViewModel, val book: ProjectLines, val m
     val line get() = book.active
     val studio get() = book.studio
     val events = line.axis(main).chronological()
-    val event get() = events.firstOrNull { it.id == focus } ?: events.lastOrNull()
+    val event get() = if (focus == null) events.lastOrNull() else events.firstOrNull { it.id == focus }
     fun commit(close: Boolean = false, action: () -> ProjectLines) {
         vm.projectLines.run(book, { if (close) leave() }) { it.applyChange(book, main, action()) }
     }
@@ -59,15 +61,39 @@ internal class DeskContext(val vm: VaultViewModel, val book: ProjectLines, val m
 @Composable internal fun TimelineEvent.caption(axis: Timeline): String =
     title.ifBlank { stampText(axis.eras, stamp) }
 
+/** Bound the lazy viewport when this selector lives in a scrollable dialog. */
+@Composable internal fun ChoiceList(tag: String, labels: List<Pair<String,String>>, selected: Set<String>,
+    multiple: Boolean = false, change: (String) -> Unit) {
+    if (labels.size <= 12) {
+        Actions { for ((id,name) in labels) Pick(name,id in selected,"$tag-$id") { change(id) } }
+        return
+    }
+    var show by rememberSaveable(tag) { mutableStateOf(false) }
+    var query by rememberSaveable(tag) { mutableStateOf("") }
+    val chosen = labels.filter { it.first in selected }
+    val text = chosen.take(3).joinToString(" · ") { it.second }.ifBlank { tr(R.string.mt_slice_find) }
+    TextButton(text + "  (${chosen.size}/${labels.size})",{ show=!show },Modifier.testTag("$tag-picker"))
+    if (!show) return
+    Input(query,tr(R.string.mt_slice_find),"$tag-query") { query=it }
+    val filtered = remember(labels,query) { labels.filter { it.second.contains(query.trim(),true) } }
+    if (filtered.isEmpty()) Small(tr(R.string.mt_missing))
+    LazyColumn(Modifier.fillMaxWidth().heightIn(max=276.dp).testTag("$tag-list")) {
+        itemsIndexed(filtered,key={ _,row -> row.first }) { _,(id,name) ->
+            Box(Modifier.fillMaxWidth().heightIn(min=48.dp),contentAlignment=Alignment.CenterStart) {
+                Pick(name,id in selected,"$tag-$id") { change(id); if (!multiple) show=false }
+            }
+        }
+    }
+}
+
 @Composable internal fun EventPicks(line: ProjectLine, main: Timeline, current: TimelineEvent?, tag: String,
     click: (TimelineEvent) -> Unit) {
-    val axis = line.axis(main)
-    val options = axis.chronological()
-    if (options.isEmpty()) Small(tr(R.string.mt_no_event))
-    else Actions {
-        for ((i, event) in options.withIndex()) Pick("${i + 1} · ${event.caption(axis)}", event == current,
-            "$tag-${event.id}") { click(event) }
-    }
+    val axis = remember(line,main) { line.axis(main) }
+    val options = remember(axis) { axis.chronological() }
+    if (options.isEmpty()) return Small(tr(R.string.mt_no_event))
+    if (current != null && current !in options) Small(tr(R.string.mt_changed))
+    val labels = options.mapIndexed { i,event -> event.id to "${i+1} · ${event.caption(axis)}" }
+    ChoiceList(tag,labels,setOfNotNull(current?.id)) { id -> click(options.single { it.id == id }) }
 }
 
 @Composable internal fun StudioEntry(vm: VaultViewModel, start: Desk, article: String? = null) {
@@ -104,6 +130,7 @@ internal class DeskContext(val vm: VaultViewModel, val book: ProjectLines, val m
             if (page != Desk.Home) TextButton("‹  " + tr(R.string.mt_home), { page = Desk.Home }, Modifier.testTag("desk-home"))
             val scheme = MaterialTheme.colorScheme
             Text(book.active.label(), style = MaterialTheme.typography.titleMedium, color = scheme.primary)
+            if (focus != null && context.event == null) Small(tr(R.string.mt_changed))
             if (state.editingPaused) Small(tr(R.string.mt_protected))
             if (state.problem != 0) Small(tr(state.problem))
             if (state.busy) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())

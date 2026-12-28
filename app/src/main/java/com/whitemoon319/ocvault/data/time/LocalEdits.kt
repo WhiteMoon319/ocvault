@@ -4,12 +4,15 @@ import com.whitemoon319.ocvault.data.model.*
 import kotlinx.serialization.Serializable
 
 /** Private to one history. The frozen parent and the legacy timeline are never mutated. */
+@OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
 @Serializable internal data class LineEdits(
     val pending: List<PendingEvent>? = null,
     val days: List<DayOrder>? = null,
     val reigns: List<CountryReigns>? = null,
     val replacements: Map<String,TimelineEvent> = emptyMap(),
     val archived: Boolean = false,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val reviewedParent: String? = null,
 )
 
 internal fun ProjectLine.localFacts(): HistoryFacts? = base?.facts?.let { it.copy(reigns=local.reigns ?: it.reigns) }

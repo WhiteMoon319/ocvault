@@ -63,10 +63,10 @@ internal suspend fun ItemDao.checkBook(uid: String, key: String, raw: String, de
 
 /** Never send a feature the previous engine cannot replay through the legacy channel. */
 internal fun ProjectLines.requiresParts() = lines.any { line -> line.local != LineEdits() || !line.round?.kept.isNullOrEmpty() ||
-    line.clips.any { it.placed.isNotEmpty() || it.followed.isNotEmpty() } } ||
+    line.clips.any { it.placed.isNotEmpty() || it.followed.isNotEmpty() || it.routes.isNotEmpty() } } ||
     studio.nodes.any { it.label.isNotEmpty() } || studio.acts.any { it.arrival != null || it.move == Move.Revive || it.move == Move.Reclaim } ||
     studio.links.any { it.image != null || it.sourceEffect != null || it.targetEffect != null } ||
-    studio.scenes.any { it.revealChapter != null || it.observedAs.isNotEmpty() }
+    studio.scenes.any { it.revealChapter != null || it.observedAs.isNotEmpty() || it.witness != null }
 
 /** Align chunks to line boundaries to reuse untouched histories. */
 internal suspend fun ItemDao.stageBook(uid: String, book: ProjectLines, queue: Boolean): TimeTrack {

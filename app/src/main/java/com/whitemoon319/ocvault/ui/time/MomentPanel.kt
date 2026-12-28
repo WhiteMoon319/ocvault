@@ -92,7 +92,12 @@ internal enum class Shelf(val title: Int) {
     var local by rememberSaveable(line.id, focus) { mutableStateOf(focus) }
     var before by rememberSaveable(line.id, focus) { mutableStateOf(if (focus == null) here?.third == true else false) }
     val id = local ?: here?.second
-    val index = rows.indexOfFirst { it.id == id }.takeIf { it >= 0 } ?: rows.lastIndex
+    val index = if (id == null) rows.lastIndex else rows.indexOfFirst { it.id == id }
+    if (id != null && index < 0) {
+        Small(tr(R.string.mt_changed))
+        EventPicks(line,main,null,"moment-reselect") { local=it.id; vm.projectLines.moveTo(line.history,it.id,before) }
+        return
+    }
     val event = rows.getOrNull(index)
     fun choose(next: TimelineEvent, prior: Boolean = before) {
         local = next.id
@@ -158,6 +163,10 @@ internal enum class Shelf(val title: Int) {
     if (show(Shelf.Cast)) for (oc in facts.people) {
         row(Shelf.Cast, oc.name, (listOf(oc.role, oc.subtitle) + oc.fields.map { it.name + " · " + it.value })
             .filter(String::isNotBlank).joinToString(" · "), at.origins[oc.id].orEmpty().values.toList())
+    }
+    for ((id,claims) in at.holdings) for (claim in claims) {
+        val section = if (claim.ability) Shelf.Cast else Shelf.Bonds
+        if (show(section)) row(section,names[id] ?: id,claim.description(),listOfNotNull(claim.at.event.takeIf { claim.at.line == book.selected }))
     }
     if (show(Shelf.Worlds)) {
         for (entry in facts.worlds) row(Shelf.Worlds, entry.title,
