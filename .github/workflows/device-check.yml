@@ -36,6 +36,7 @@ jobs:
             dir="$ANDROID_AVD_HOME/$name.avd"
             echo no | avdmanager create avd -n "$name" -k "$image" --device pixel_4 --path "$dir"
             test -s "$dir/config.ini"
+            sed -i 's/^hw.keyboard=.*/hw.keyboard=yes/' "$dir/config.ini"
             printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$dir" > "$ANDROID_AVD_HOME/$name.ini"
           done
           "$ANDROID_HOME/emulator/emulator" -list-avds

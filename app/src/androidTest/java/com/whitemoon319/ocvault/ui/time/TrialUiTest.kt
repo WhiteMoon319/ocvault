@@ -37,11 +37,21 @@ class TrialUiTest {
     private fun tap(tag: String, scroll: Boolean = true) {
         val node = compose.onNodeWithTag(tag)
         if (scroll) node.performScrollTo()
-        node.assertIsEnabled().performClick()
+        node.assertIsEnabled().assertIsDisplayed().performClick()
+        if (tag == "save") {
+            compose.waitUntil(timeoutMillis = 20000) {
+                compose.runOnIdle { model.page == Page.Story && !model.busy }
+            }
+            compose.onNodeWithTag("tab-Story").assertIsDisplayed()
+        }
         await()
     }
     private fun input(tag: String, value: String) {
         compose.onNodeWithTag(tag).performScrollTo().performTextReplacement(value)
+        // Let the IME finish resizing the viewport before scrolling to a button below the editor.
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        compose.waitForIdle()
+        compose.onNodeWithTag(tag).assertTextContains(value)
     }
     private fun fork() {
         tap("fork")

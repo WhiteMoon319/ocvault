@@ -13,8 +13,11 @@ adb start-server
 trap 'for serial in "$west" "$east"; do adb -s "$serial" emu kill >/dev/null 2>&1 || true; done' EXIT
 boot() {
   local serial=$1 name=$2
+  # A runner can recreate /dev/kvm after the first emulator exits or reboots.
+  sudo setfacl -m u:"$USER":rw /dev/kvm
+  test -w /dev/kvm
   emulator -avd "$name" -port "${serial#emulator-}" -no-window -no-audio -no-boot-anim -no-snapshot \
-    -gpu swiftshader_indirect -memory 2048 -cores 2 -prop persist.sys.locale=zh-CN >"device-results/$name.log" 2>&1 &
+    -gpu swiftshader_indirect -memory 2048 -cores 2 >"device-results/$name.log" 2>&1 &
   local process=$!
   for _ in {1..90}; do
     if ! kill -0 "$process" 2>/dev/null; then tail -40 "device-results/$name.log"; return 1; fi
@@ -30,6 +33,7 @@ boot() {
     ready "$serial"
   fi
   adb -s "$serial" shell input keyevent 82
+  adb -s "$serial" shell settings put secure show_ime_with_hard_keyboard 0
   for setting in window_animation_scale transition_animation_scale animator_duration_scale; do
     adb -s "$serial" shell settings put global "$setting" 0
   done
@@ -58,8 +62,6 @@ relay() {
   adb -s "$dest" exec-out run-as "$pkg" cat files/relay/"$file" | cmp - "$RUNNER_TEMP/$file.json"
 }
 boot "$west" west
-status=0
-run "$west" suite || status=1
 boot "$east" east
 run "$west" west-create -e class "$peer" -e relay west
 relay seed "$west" "$east"
@@ -68,4 +70,7 @@ relay west "$west" "$east"
 relay east "$east" "$west"
 run "$east" east-resolve -e class "$peer" -e relay accept-east
 run "$west" west-resolve -e class "$peer" -e relay accept-west
-exit "$status"
+adb -s "$east" emu kill
+# Keep the large history workload in a separate process from the Compose suite.
+run "$west" data -e package com.whitemoon319.ocvault.data
+run "$west" interface -e package com.whitemoon319.ocvault.ui

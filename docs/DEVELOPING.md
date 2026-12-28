@@ -99,11 +99,17 @@ python3 tools/verify.py
 
 | 来源 | 版本与产物 |
 | --- | --- |
-| [dev 工作流](../.github/workflows/build-dev.yml) | 推送到 `dev` 后执行资源校验、单测和 Release 构建。当前显式传入 `0.2.0-dev.<run_number>`，下载产物名为 `dev-apk-<run_number>`。 |
+| [dev 工作流](../.github/workflows/build-dev.yml) | 推送到 `dev` 后执行资源校验、单测和 Release 构建。通常传入 `3.0.0-dev.<run_number>`，下载产物名为 `dev-apk-<run_number>`。若 `dev` 推送的最后一条提交信息含 `[alpha.2]`，则要求签名证书并生成 `3.0.0-alpha.2` 候选包，再在一次性模拟器检查签名、跨版和逐版安装启动。不会创建公开标签。 |
 | [发布工作流](../.github/workflows/build-release.yml) | 准备发布时合并到 `main` 并打 `v*` 标签。工作流也支持手动指定标签。正式 APK 命名为 `chisu-<版本>.apk`，发布说明优先采用该标签下的手写稿。 |
 | 本地 Gradle | 默认从 Git 历史推导版本。可用 `-PversionCode=N -PversionName=X` 覆盖，适合无 Git 历史的构建环境。 |
 
 开发版 CI 和本地 `assembleRelease` 使用正式应用 ID。安装到已有正式版的设备前核对签名、版本和数据备份。不要用开发版的显示版本号推断它基于哪个正式版，排查时请记录提交号与工作流运行号。
+
+### 多线验收
+
+`dev` 推送的最后一条提交信息含 `[device-check]` 时运行[双模拟器检查](../.github/workflows/device-check.yml)。使用两个独立 API 35 实例和合成企划，分别离线编辑同一主控。脚本只中转测试包生成的文件，核对字节后，双方重新打开 Room、拒绝损坏记录、试读 ZIP、比较冲突与最终主控。它不访问正式账号。随后按 `data` 和 `ui` 两个包运行 Android 仪器套件。手机上复验请使用专用测试安装，避免覆盖已有调试资料。
+
+[升级检查](../tools/check-upgrades.sh) 仅在 GitHub 托管的临时模拟器运行。校验历史 APK 摘要和证书，检查安装后 UID 与启动状态。安装流程不含用户资料，真实企划的迁移需另行核对。候选包与正式版应用 ID 相同，先备份再试装。
 
 ### 正式版发布前
 
