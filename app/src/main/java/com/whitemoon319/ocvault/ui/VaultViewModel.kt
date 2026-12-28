@@ -83,6 +83,8 @@ import kotlinx.coroutines.sync.withLock
  */
 class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
+    private val rehearsals = mutableMapOf<String, com.whitemoon319.ocvault.ui.folio.Rehearsal>()
+    internal fun rehearsal(id: String) = rehearsals.getOrPut(id) { com.whitemoon319.ocvault.ui.folio.Rehearsal() }
     private val repo = (app as OcApp).repo
     internal val dateReviews = com.whitemoon319.ocvault.data.repo.DateReviewSource((app as OcApp).db, repo.uid)
     internal val characters = com.whitemoon319.ocvault.data.roleplay.CharacterSource((app as OcApp).db, repo.uid)
@@ -609,6 +611,7 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         deletedIds += id
         scope.launch {
             repo.deleteProject(id)
+            rehearsals.remove(id)
             onDone()
         }
     }
