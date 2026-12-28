@@ -92,3 +92,27 @@ internal fun ProjectLines.advance(deltas: Map<String, Long?>, anchors: List<Focu
     require(ticks.isNotEmpty() || deltas.isNotEmpty())
     return copy(studio = studio.copy(nodes = studio.nodes + Node(ticks, anchors))).checked(projectId)
 }
+
+internal fun ProjectLines.join(mainAxis: Timeline, left: Focus, right: Focus, projection: Boolean,
+    caption: String, a: String = "", b: String = "", viewers: Set<String> = emptySet()): ProjectLines {
+    require(left.line == selected && left.current(this, mainAxis) && right.current(this, mainAxis))
+    val item = Encounter(newId(), left, right, projection, caption.trim(), a, b, viewers)
+    return copy(studio = studio.copy(links = studio.links + item)).checked(projectId)
+}
+
+internal fun ProjectLines.bind(mainAxis: Timeline, at: Focus, article: Article, title: String,
+    viewer: String?, revealed: Boolean, original: ChapterScene? = null): ProjectLines {
+    require(original == null || original in article.scenes)
+    require(article.projectId == projectId && at.line == selected && at.current(this, mainAxis))
+    val scene = LineScene(newId(), article.id, at, title.trim(), viewer, revealed, original)
+    return copy(studio = studio.copy(scenes = studio.scenes + scene)).checked(projectId)
+}
+
+internal fun ProjectLines.reorder(scene: LineScene, direction: Int): ProjectLines {
+    val items = studio.scenes.toMutableList()
+    val indices = items.indices.filter { items[it].article == scene.article }
+    val i = items.indexOf(scene)
+    val target = indices[indices.indexOf(i) + direction]
+    items[i] = items[target]; items[target] = scene
+    return copy(studio = studio.copy(scenes = items))
+}
