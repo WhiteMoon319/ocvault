@@ -4,6 +4,24 @@
 
 [2.0 预发布记录](#20-预发布记录) · [1.x](#1x) · [0.x](#0x) · [早期开发纪要](https://github.com/WhiteMoon319/ocvault/blob/v2.0.0-rc.1/CHANGELOG.md)
 
+## [v3.0.0-alpha.3](https://github.com/WhiteMoon319/ocvault/releases/tag/v3.0.0-alpha.3) · 2026-12-29 · 预发布
+
+**重来一次，谁还记得？**　[下载 APK](https://github.com/WhiteMoon319/ocvault/releases/download/v3.0.0-alpha.3/chisu-3.0.0-alpha.3.apk) · [更新说明与界面预览](docs/releases/v3.0.0-alpha.3.md)
+
+- 多线工作台显示当前线路、事件和日期。时钟、身体和跨线对照共用回看位置。归档线默认暂停推进。
+- 重置可逐人决定去向，保存本机草稿，并在开启新轮前核对记忆和保留项。来客离开后仍能回看过去的相遇。
+- 分支可独立调整待定事件、同日顺序和改元日期。片段移动可逐项选择引用，支持待重连与原位恢复。
+- 目击者认出真名的时刻和读者揭晓章分别设置。导出单线大纲时不再混入其他线路的替名。
+- 支持按操作编号撤回修改、另存修复线和普通单线企划。逐项合并不再默认恢复有争议的投影。服务端未支持分块时，新格式记录保留在本机等待同步。
+- 修复写作工具栏按钮消失、分支首页显示原档及 MIUI X 浮层切页异常。
+
+## [v3.0.0-alpha.2](https://github.com/WhiteMoon319/ocvault/releases/tag/v3.0.0-alpha.2) · 2026-12-28 · 预发布
+
+**对照不同结局。**　[该版更新说明](docs/releases/v3.0.0-alpha.2.md)
+
+- 新增跨线专题关系图、重置预览、跨时因果和此刻单聊。支持场景大纲、本线阅读稿和按企划主动接入多线同步。
+- 支持从升级 ZIP 试读并找回单个企划，也可在全新空档案中恢复整库。
+
 ## [v3.0.0-alpha.1](https://github.com/WhiteMoon319/ocvault/releases/tag/v3.0.0-alpha.1) · 2026-12-28 · 预发布
 
 本版是 3.0 首个公开预发布版，沿用正式版包名、签名和完整功能，可直接从 v2.9.0 覆盖升级。升级前请先备份；新增多线记录目前随企划副本保存和交换，不随原有账号同步或常规 JSON 导出。详见[发布说明](docs/releases/v3.0.0-alpha.1.md)与[多线创作指南](docs/LINES.md)。

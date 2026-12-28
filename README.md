@@ -21,11 +21,13 @@
 
 ## 当前版本
 
-**[v3.0.0-alpha.2 · 对照不同结局](https://github.com/WhiteMoon319/ocvault/releases/tag/v3.0.0-alpha.2)** 适用于 Android 8.0 及以上，与正式版和 Alpha.1 共用包名、签名和本机资料。升级前先保存升级 ZIP 和重要企划的独立副本，确认可以试读。安装后通常无法直接降级。
+**[v3.0.0-alpha.3 · 重来一次，谁还记得？](https://github.com/WhiteMoon319/ocvault/releases/tag/v3.0.0-alpha.3)**　Android 8.0 及以上 · 预发布 · 构建 866
 
-[下载 Alpha.2 APK](https://github.com/WhiteMoon319/ocvault/releases/download/v3.0.0-alpha.2/chisu-3.0.0-alpha.2.apk) · [预发布说明](docs/releases/v3.0.0-alpha.2.md) · [多线操作与恢复指南](docs/LINES-DEV.md) · [Alpha.1 指南](docs/LINES.md)
+[下载 Alpha.3 APK](https://github.com/WhiteMoon319/ocvault/releases/download/v3.0.0-alpha.3/chisu-3.0.0-alpha.3.apk) · [本次更新与界面预览](docs/releases/v3.0.0-alpha.3.md) · [多线操作与恢复指南](docs/LINES-DEV.md) · [全部更新日志](CHANGELOG.md)
 
-本版新增跨线专题关系图、重置预览、跨时因果、此刻单聊和升级副本恢复。官方账号服务已支持多线同步。已有本机企划默认保持本地保存，需要同步时，请先升级所有设备，再在「多线创作 → 企划副本与交换」主动接入。
+从时间轴的一件事回到过去，为每个人分别选择去向和记忆。也可以只改一条分支的纪年，把一段故事移到另一条线，或让角色先认出真相、读者几章后才揭晓。
+
+**请先备份并试读，再覆盖安装。** Alpha.3 与正式版共用应用和本机资料，通常无法直接降级。官方服务的新版分块同步尚未上线，部分改动会暂存在本机。换机前请核对目标设备已收到完整企划，并保留原设备上的资料。
 
 当前正式版仍为 v2.9.0。下文分别说明正式版和 3.0 预发布版的功能。
 
@@ -234,7 +236,7 @@
 ## 安装与升级
 
 - **正式版**适用于 Android 8.0（API 26）及以上。下载 [chisu-2.9.0.apk](https://github.com/WhiteMoon319/ocvault/releases/download/v2.9.0/chisu-2.9.0.apk)，或在 [v2.9.0 发布页](https://github.com/WhiteMoon319/ocvault/releases/tag/v2.9.0) 的 Assets 中选择同名文件。`mapping-2.9.0.zip` 供排查崩溃，`update.json` 供应用检查更新。只需安装 APK。
-- **3.0 预发布版**与正式版共用应用 ID `com.whitemoon319.ocvault`。请先备份，保留原安装并覆盖升级。Alpha.2 支持按企划接入同步，详见[保存与换设备](docs/LINES-DEV.md#多端与备份)。
+- **3.0 预发布版**与正式版共用应用 ID `com.whitemoon319.ocvault`。请先备份，保留原安装并覆盖升级。已有多线企划可在「多线创作 → 企划副本与交换」主动接入同步。先升级所有写入设备，再核对同步状态，详见[保存与换设备](docs/LINES-DEV.md#多端与备份)。
 - **开发版**供尝鲜与测试。在 [dev 构建记录](https://github.com/WhiteMoon319/ocvault/actions/workflows/build-dev.yml) 中选择成功的构建，下载 `dev-apk-构建号` 并解压。它与正式版使用相同包名，可能覆盖现有安装或因签名不同无法安装。
 - **本地调试版**使用独立的 `.dbg` 包名和数据目录，适合与正式版并存。构建步骤见[开发指南](docs/DEVELOPING.md)。
 
