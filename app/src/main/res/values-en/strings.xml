@@ -3563,7 +3563,7 @@
     <string name="mt_history">Time</string>
     <string name="mt_between">Across histories</string>
     <string name="mt_writing">Writing and backups</string>
-    <string name="mt_scope">Changes stay in this project's timeline records. Standard profile editing, chapter text and regular roleplay still use the main timeline.</string>
+    <string name="mt_scope">Changes stay in this project\'s timeline records. Standard profile editing, chapter text and regular roleplay still use the main timeline.</string>
     <string name="mt_looping">Looping</string>
     <string name="mt_restarted">Reset</string>
     <string name="mt_kept">Memories kept · %1$d</string>
