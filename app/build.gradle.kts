@@ -125,7 +125,14 @@ android {
     buildToolsVersion = "36.0.0"
 
     defaultConfig {
-        applicationId = "com.whitemoon319.ocvault"
+        // Alpha 1 is a separate installation, even when built by the tag workflow.
+        val version = project.findProperty("versionName") as String? ?: gitVersionName
+        val trial = version.startsWith("3.0.0-alpha.")
+        buildConfigField("boolean", "MULTI_TIMELINE", version.startsWith("3.").toString())
+        applicationId = if (trial) "com.whitemoon319.ocvault.alpha" else "com.whitemoon319.ocvault"
+        buildConfigField("boolean", "TIME_TRIAL", trial.toString())
+        manifestPlaceholders["vaultLabel"] = if (trial) "@string/trial_app_name" else "@string/app_name"
+        manifestPlaceholders["enableReminders"] = (!trial).toString()
         minSdk = 26
         /* Android 16。从 34 提到 36 是有意的：停在 34 等于对 15 / 16 的行为变更不表态 */
         targetSdk = 36

@@ -49,15 +49,24 @@ class OcApp : Application() {
          * 崩溃收集要抢在所有可能崩的初始化之前 —— 晚于它的崩溃抓不到。
          * 所以放在第一行，连 db 都还没建。
          */
-        CrashReporter.install(this)
+        if (!BuildConfig.TIME_TRIAL) CrashReporter.install(this)
         db = AppDb.get(this)
         repo = VaultRepo(db)
         // TokenStore 构造时会解密一次本地会话，几毫秒，放 onCreate 可以接受
-        auth = HttpAuthProvider(TokenStore(this), report = { problem ->
+        auth = if (BuildConfig.TIME_TRIAL) {
+            // Same editor and repository, but no account credentials or service login in this installation.
+            HttpAuthProvider(object : com.whitemoon319.ocvault.data.auth.LoginStore {
+                override fun load() = null
+                override fun save(login: com.whitemoon319.ocvault.data.auth.StoredLogin) = error("Local preview")
+                override fun clear() = Unit
+                override fun rebuild() = Unit
+            }, authenticate = { _, _ -> error(getString(R.string.lines_local)) })
+        } else HttpAuthProvider(TokenStore(this), report = { problem ->
             android.util.Log.w("OcSession", "${problem.step} (${problem.errorType})")
         })
         com.whitemoon319.ocvault.data.net.OcApi.auth = auth
         sync = SyncEngine(this, repo, auth)
+        if (BuildConfig.TIME_TRIAL) return
 
         /*
          * 通知渠道在进程一启动就建好，而不是等到第一次要发通知时。

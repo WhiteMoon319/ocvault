@@ -80,6 +80,7 @@ class SyncController internal constructor(
     }
 
     fun syncNow(confirmed: String? = null) = scope.launch {
+        if (com.whitemoon319.ocvault.BuildConfig.TIME_TRIAL) return@launch
         if (_syncBusy.value) return@launch
         _syncBusy.value = true
         _syncNote.value = null
@@ -102,6 +103,7 @@ class SyncController internal constructor(
      * 推上去的附加动作。同步失败不会丢一个字。
      */
     fun autoSync() {
+        if (com.whitemoon319.ocvault.BuildConfig.TIME_TRIAL) return
         if (_syncBusy.value) return
         /*
          * 能不能自动同步，取决于当前后端「准备好了没有」，而不是「登没登录」。
