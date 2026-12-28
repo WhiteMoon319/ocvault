@@ -41,7 +41,7 @@ internal fun Copies(book: TrialBook, model: TrialController) {
     }
     Panel {
         Text(tr(R.string.trial_file), style = MaterialTheme.typography.titleLarge)
-        Text(tr(R.string.trial_file_note, tr(R.string.trial_app_name), tr(R.string.app_name)))
+        Text(tr(R.string.trial_file_note))
         OutlinedButton({ write.launch("chisu-trial-${System.currentTimeMillis()}.json") },
             Modifier.fillMaxWidth(), enabled = !model.busy) { Text(tr(R.string.trial_export)) }
         OutlinedButton({ read.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },

@@ -76,13 +76,13 @@ internal class ProjectLineController(private val app: OcApp, private val scope: 
 
     suspend fun packet(book: ProjectLines) = store.packet(book)
     suspend fun importNew(packet: TimePacket) {
-        require(BuildConfig.TIME_TRIAL)
+        require(BuildConfig.MULTI_TIMELINE)
         store.install(packet, null)
     }
 
     private var copying = false
     fun sample(result: (Boolean) -> Unit) {
-        if (copying || !BuildConfig.TIME_TRIAL) return
+        if (copying || !BuildConfig.MULTI_TIMELINE) return
         copying = true
         scope.launch {
             val ok = try {

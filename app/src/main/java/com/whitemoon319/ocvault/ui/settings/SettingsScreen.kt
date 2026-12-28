@@ -203,10 +203,6 @@ fun SettingsScreen(
         ) {
             item {
                 Column {
-                    if (BuildConfig.TIME_TRIAL) {
-                        SettingsGroup { SettingRow(title = tr(R.string.lines_local)) }
-                        return@Column
-                    }
                     SectionHeader(tr(R.string.label_account))
                     /*
                      * WebDAV 模式下同步不需要登录，但 AI 命题仍然要 ——
@@ -277,60 +273,58 @@ fun SettingsScreen(
                             },
                             onClick = onOpenAi,
                         )
-                        if (!BuildConfig.TIME_TRIAL) {
-                            ListItemDivider()
-                            SettingRow(
-                                title = tr(R.string.set_reminder),
-                                description = tr(R.string.set_reminder_desc, settings.reminderHour),
-                                toggled = settings.dailyReminder,
-                                onClick = {
-                                    val turnOn = !settings.dailyReminder
-                                    val needPerm = turnOn &&
-                                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                        ContextCompat.checkSelfPermission(
-                                            ctx,
-                                            Manifest.permission.POST_NOTIFICATIONS,
-                                        ) != PackageManager.PERMISSION_GRANTED
-                                    if (needPerm) {
-                                        notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    } else {
-                                        vm.setDailyReminder(turnOn)
-                                        Reminder.applySettings(ctx, turnOn, settings.reminderHour, settings.reminderMinute)
-                                    }
-                                },
-                                trailing = {
-                                    Switch(
-                                        checked = settings.dailyReminder,
-                                        onCheckedChange = null,
-                                    )
-                                },
-                            )
-                            ListItemDivider()
-                            /*
-                             * 提醒时刻。
-                             *
-                             * 只给整点是不够的 —— 21:00 常在收拾孩子、21:30 才是自己的时间。
-                             * 点开来是系统的 TimePickerDialog；改完**立刻重排闹钟**：
-                             * 只写设置不重排，用户会以为改了没生效。
-                             */
-                            SettingRow(
-                                title = tr(R.string.set_reminder_time),
-                                description = "${settings.reminderHour.toString().padStart(2, '0')}:" +
-                                    settings.reminderMinute.toString().padStart(2, '0'),
-                                onClick = {
-                                    android.app.TimePickerDialog(
+                        ListItemDivider()
+                        SettingRow(
+                            title = tr(R.string.set_reminder),
+                            description = tr(R.string.set_reminder_desc, settings.reminderHour),
+                            toggled = settings.dailyReminder,
+                            onClick = {
+                                val turnOn = !settings.dailyReminder
+                                val needPerm = turnOn &&
+                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(
                                         ctx,
-                                        { _, h, m ->
-                                            vm.setReminderTime(h, m)
-                                            Reminder.applySettings(ctx, settings.dailyReminder, h, m)
-                                        },
-                                        settings.reminderHour,
-                                        settings.reminderMinute,
-                                        true,
-                                    ).show()
-                                },
-                            )
-                        }
+                                        Manifest.permission.POST_NOTIFICATIONS,
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                if (needPerm) {
+                                    notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    vm.setDailyReminder(turnOn)
+                                    Reminder.applySettings(ctx, turnOn, settings.reminderHour, settings.reminderMinute)
+                                }
+                            },
+                            trailing = {
+                                Switch(
+                                    checked = settings.dailyReminder,
+                                    onCheckedChange = null,
+                                )
+                            },
+                        )
+                        ListItemDivider()
+                        /*
+                         * 提醒时刻。
+                         *
+                         * 只给整点是不够的 —— 21:00 常在收拾孩子、21:30 才是自己的时间。
+                         * 点开来是系统的 TimePickerDialog；改完**立刻重排闹钟**：
+                         * 只写设置不重排，用户会以为改了没生效。
+                         */
+                        SettingRow(
+                            title = tr(R.string.set_reminder_time),
+                            description = "${settings.reminderHour.toString().padStart(2, '0')}:" +
+                                settings.reminderMinute.toString().padStart(2, '0'),
+                            onClick = {
+                                android.app.TimePickerDialog(
+                                    ctx,
+                                    { _, h, m ->
+                                        vm.setReminderTime(h, m)
+                                        Reminder.applySettings(ctx, settings.dailyReminder, h, m)
+                                    },
+                                    settings.reminderHour,
+                                    settings.reminderMinute,
+                                    true,
+                                ).show()
+                            },
+                        )
                         ListItemDivider()
                         /*
                          * 文采开关。
@@ -375,86 +369,84 @@ fun SettingsScreen(
                         ListItemDivider()
                         InfoRow(tr(R.string.set_answers), tr(R.string.set_count_answers, answers.size, settings.streak))
                         ListItemDivider()
-                        if (!BuildConfig.TIME_TRIAL) {
-                            /*
-                             * 同步入口。
-                             *
-                             * 文案分四档而不是统一一句「同步」：
-                             * 「已是最新」和「3 条待推送」是两种完全不同的处境，
-                             * 前者不该让用户点，后者他点了才知道在等什么。
-                             */
-                            SettingRow(
-                                title = tr(R.string.label_sync),
-                                description = when {
-                                    syncBusy -> tr(R.string.set_syncing)
-                                    !syncNote.isNullOrBlank() -> syncNote.orEmpty()
-                                    /*
-                                     * 失败优先于「N 条待推送」：待推送是常态，
-                                     * 失败是需要用户动手的。两个同时成立时必须先说失败。
-                                     */
-                                    !syncState?.lastError.isNullOrBlank() ->
-                                        tr(R.string.set_sync_error, syncState?.lastError.orEmpty().take(80))
-                                    dirty > 0 -> tr(R.string.set_sync_dirty, dirty)
-                                    (syncState?.lastPushAt ?: 0L) > 0L ->
-                                        tr(R.string.set_sync_at, agoText(syncState?.lastPushAt ?: 0L))
-                                    else -> tr(R.string.set_synced)
-                                },
-                                onClick = { if (!syncBusy) vm.sync.syncNow() },
-                                trailing = {
-                                    if (syncBusy) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(18.dp),
-                                            strokeWidth = 2.dp,
-                                        )
-                                    } else {
-                                        Text(
-                                            tr(R.string.label_sync),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.primary,
-                                        )
-                                    }
-                                },
-                            )
+                        /*
+                         * 同步入口。
+                         *
+                         * 文案分四档而不是统一一句「同步」：
+                         * 「已是最新」和「3 条待推送」是两种完全不同的处境，
+                         * 前者不该让用户点，后者他点了才知道在等什么。
+                         */
+                        SettingRow(
+                            title = tr(R.string.label_sync),
+                            description = when {
+                                syncBusy -> tr(R.string.set_syncing)
+                                !syncNote.isNullOrBlank() -> syncNote.orEmpty()
+                                /*
+                                 * 失败优先于「N 条待推送」：待推送是常态，
+                                 * 失败是需要用户动手的。两个同时成立时必须先说失败。
+                                 */
+                                !syncState?.lastError.isNullOrBlank() ->
+                                    tr(R.string.set_sync_error, syncState?.lastError.orEmpty().take(80))
+                                dirty > 0 -> tr(R.string.set_sync_dirty, dirty)
+                                (syncState?.lastPushAt ?: 0L) > 0L ->
+                                    tr(R.string.set_sync_at, agoText(syncState?.lastPushAt ?: 0L))
+                                else -> tr(R.string.set_synced)
+                            },
+                            onClick = { if (!syncBusy) vm.sync.syncNow() },
+                            trailing = {
+                                if (syncBusy) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                    )
+                                } else {
+                                    Text(
+                                        tr(R.string.label_sync),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            },
+                        )
+                        ListItemDivider()
+                        /*
+                         * 同步后端。默认是自建服务；换成 WebDAV 之后，
+                         * 上面那一行的行为完全不变 —— 换的只是数据往哪儿走。
+                         */
+                        SettingRow(
+                            title = tr(R.string.set_sync_backend),
+                            description = if (backendCfg.type == SyncBackendType.WebDav) {
+                                tr(R.string.set_sync_backend_dav)
+                            } else {
+                                tr(R.string.set_sync_backend_service)
+                            },
+                            onClick = onOpenSyncBackend,
+                            trailing = {
+                                Icon(
+                                    Icons.Outlined.ChevronRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            },
+                        )
+                        if (conflicts.isNotEmpty()) {
                             ListItemDivider()
                             /*
-                             * 同步后端。默认是自建服务；换成 WebDAV 之后，
-                             * 上面那一行的行为完全不变 —— 换的只是数据往哪儿走。
+                             * 可点的冲突入口。原来是只读的 InfoRow —— 看得到
+                             * 却处理不了，等于给用户看一个他不知道怎么办的数字。
                              */
                             SettingRow(
-                                title = tr(R.string.set_sync_backend),
-                                description = if (backendCfg.type == SyncBackendType.WebDav) {
-                                    tr(R.string.set_sync_backend_dav)
-                                } else {
-                                    tr(R.string.set_sync_backend_service)
-                                },
-                                onClick = onOpenSyncBackend,
+                                title = tr(R.string.set_conflicts),
+                                description = tr(R.string.set_conflicts_desc, conflicts.size),
+                                onClick = { showConflicts = true },
                                 trailing = {
                                     Icon(
                                         Icons.Outlined.ChevronRight,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        tint = MaterialTheme.colorScheme.error,
                                     )
                                 },
                             )
-                            if (conflicts.isNotEmpty()) {
-                                ListItemDivider()
-                                /*
-                                 * 可点的冲突入口。原来是只读的 InfoRow —— 看得到
-                                 * 却处理不了，等于给用户看一个他不知道怎么办的数字。
-                                 */
-                                SettingRow(
-                                    title = tr(R.string.set_conflicts),
-                                    description = tr(R.string.set_conflicts_desc, conflicts.size),
-                                    onClick = { showConflicts = true },
-                                    trailing = {
-                                        Icon(
-                                            Icons.Outlined.ChevronRight,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.error,
-                                        )
-                                    },
-                                )
-                            }
                         }
                         ListItemDivider()
                         SettingRow(
@@ -507,10 +499,8 @@ fun SettingsScreen(
                             "${BuildConfig.VERSION_NAME}（${BuildConfig.VERSION_CODE}）",
                         )
                         ListItemDivider()
-                        if (!BuildConfig.TIME_TRIAL) {
-                            UpdateRows()
-                            ListItemDivider()
-                        }
+                        UpdateRows()
+                        ListItemDivider()
                         InfoRow(tr(R.string.set_build), BuildConfig.BUILD_TYPE)
                         ListItemDivider()
                         InfoRow(tr(R.string.set_package), BuildConfig.APPLICATION_ID)

@@ -13,7 +13,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.whitemoon319.ocvault.R
-import com.whitemoon319.ocvault.BuildConfig
 import com.whitemoon319.ocvault.data.model.Timeline
 import com.whitemoon319.ocvault.data.model.TimelineMath
 import com.whitemoon319.ocvault.data.model.chronological
@@ -60,7 +59,7 @@ internal fun LineEditor(controller: ProjectLineController, book: ProjectLines, r
             label = tr(R.string.trial_field), minLines = 4, maxLines = 10, enabled = !busy)
         Text("${text.length} / 12000", style = MaterialTheme.typography.labelSmall,
             color = if (text.length > 12000) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-        if (BuildConfig.TIME_TRIAL && book.projectId == Treaty.project) Actions {
+        if (book.projectId == Treaty.project) Actions {
             OcFilterChip(death, { death = !death }, { Text(tr(R.string.trial_death)) }, enabled = !busy)
             if (line.base == null || "bond" in line.base.people["a"]?.bonds.orEmpty() || ended) {
                 OcFilterChip(ended, { ended = !ended }, { Text(tr(R.string.trial_break)) }, enabled = !busy)

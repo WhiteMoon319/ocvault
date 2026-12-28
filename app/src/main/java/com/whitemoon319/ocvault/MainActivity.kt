@@ -147,8 +147,7 @@ class MainActivity : ComponentActivity() {
                              */
                             modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding(),
                         ) {
-                            if (BuildConfig.TIME_TRIAL) VaultApp(parallax = parallax)
-                            else UpdateHost { VaultApp(parallax = parallax) }
+                            UpdateHost { VaultApp(parallax = parallax) }
                         }
                     }
                 }
