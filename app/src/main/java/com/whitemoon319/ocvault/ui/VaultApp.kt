@@ -526,11 +526,6 @@ fun VaultApp(
                     },
             ) {
                 /* 第一屏：选企划。点进去之后其余四个 Tab 才有内容 */
-                if (com.whitemoon319.ocvault.BuildConfig.TIME_TRIAL) {
-                    composable("previous-trial") {
-                        com.whitemoon319.ocvault.ui.time.TreatyTrial(onExit = { nav.popBackStack() })
-                    }
-                }
                 composable("projects") {
                     ProjectScreen(
                         vm = vm,
@@ -538,7 +533,6 @@ fun VaultApp(
                         onSearch = { nav.navigate("search") },
                         onResumeArticle = { nav.navigate("article/$it") },
                         onTimeline = { onTabClick("timeline") },
-                        onPrevious = { nav.navigate("previous-trial") },
                         onOpenSettings = { nav.navigate("settings") },
                         /* 从下拉进来的，得能退出去 */
                         onBack = { nav.popBackStack() },
@@ -598,7 +592,7 @@ fun VaultApp(
                         ProjectScreen(vm, onOpenProject = { opened = true },
                             onSearch = { nav.navigate("search") },
                             onResumeArticle = { nav.navigate("article/$it") }, onOpenSettings = { nav.navigate("settings") },
-                            onTimeline = { onTabClick("timeline") }, onPrevious = { nav.navigate("previous-trial") })
+                            onTimeline = { onTabClick("timeline") })
                         return@composable
                     }
                     androidx.activity.compose.BackHandler(enabled = !selectionMode) { opened = false }

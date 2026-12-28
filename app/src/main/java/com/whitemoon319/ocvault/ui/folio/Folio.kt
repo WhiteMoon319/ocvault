@@ -167,8 +167,6 @@ private val headings = listOf(R.string.folio_people, R.string.folio_places, R.st
             Text(project?.name?.ifBlank { tr(R.string.proj_unnamed) } ?: tr(R.string.tab_projects),
                 Modifier.weight(1f, false), bookInk, style = face.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (project != null) Mark(Glyph.Down, 14.dp, bookInk)
-            if (project?.id?.startsWith("folio-demo-") == true) Text(tr(R.string.folio_sample),
-                Modifier.border(1.dp, cinnabar.copy(.55f), actionShape).padding(horizontal = 5.dp, vertical = 2.dp), cinnabar, style = face.labelSmall)
         }
         if (zoom != null && zoom.percent != 100) {
             val reset = tr(R.string.leaf_reset)

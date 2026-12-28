@@ -101,21 +101,15 @@ internal fun Library(
     counts: (String) -> Triple<Int, Int, Int>, back: (() -> Unit)?, settings: () -> Unit,
     create: (Binding) -> Unit, open: (Project) -> Unit, resume: (Article) -> Unit,
     timeline: (Project) -> Unit, activate: (Project) -> Unit,
-    rename: (Project) -> Unit, remove: (Project) -> Unit, trial: @Composable () -> Unit,
+    rename: (Project) -> Unit, remove: (Project) -> Unit, footer: @Composable () -> Unit,
     rebind: (Project) -> Unit,
     search: () -> Unit = {}, photo: () -> Unit = { create(Binding.Hills) },
-    sample: (Int, (Boolean) -> Unit) -> Unit = { _, _ -> },
     lastBook: Project? = active,
 ) {
     val scale = LocalDensity.current.fontScale
     val palette = MaterialTheme.colorScheme
     var revealed by rememberSaveable { mutableStateOf(false) }
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    var confirm by rememberSaveable { mutableIntStateOf(-1) }
-    var copying by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
     var credits by remember { mutableStateOf(false) }
-    val titles = listOf("山川有信", "环外来客", "春日未寄")
     val context = androidx.compose.ui.platform.LocalContext.current
     if (credits) OcDialog(onDismissRequest = { credits = false }, title = { Text(tr(R.string.paper_credit)) },
         text = {
@@ -124,19 +118,6 @@ internal fun Library(
                 notes.split("\n\n").forEach { Text(it, style = face.bodySmall) }
             }
         }, confirmButton = { TextButton(tr(R.string.label_close), { credits = false }) })
-    // MIUI X keeps the closing dialog composed during its exit animation.
-    val selection = confirm
-    if (selection in titles.indices) OcDialog(onDismissRequest = { if (!copying) confirm = -1 },
-        title = { Text(tr(R.string.folio_copy)) }, text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(tr(R.string.folio_copy_note, titles[selection]))
-                if (failed) Text(tr(R.string.lines_sample_failed), color = cinnabar)
-            }
-        }, confirmButton = { TextButton(tr(R.string.proj_create), {
-            copying = true
-            sample(selection) { ok -> copying = false; failed = !ok; if (ok) confirm = -1 }
-        }, Modifier.testTag("copy-demo"), enabled = !copying) },
-        dismissButton = { TextButton(tr(R.string.label_cancel), { confirm = -1 }, enabled = !copying) })
     LazyVerticalGrid(
         columns = GridCells.Adaptive((112 * scale.coerceIn(1f, 1.7f)).dp),
         modifier = Modifier.fillMaxSize().navigationBarsPadding().testTag("library"),
@@ -152,7 +133,7 @@ internal fun Library(
             Column(Modifier.padding(horizontal = 20.dp)) {
                 if (projects.isEmpty()) {
                     Section(tr(R.string.paper_choose)) { Link(tr(R.string.folio_photo), Glyph.Go, click = photo) }
-                    Books(Binding.entries.take(3).map { tr(it.label) }, false) { create(Binding.entries[it]) }
+                    Books(Binding.entries.take(3).map { tr(it.label) }) { create(Binding.entries[it]) }
                 }
                 else Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(tr(R.string.paper_shelf), style = MaterialTheme.typography.titleLarge)
@@ -200,14 +181,6 @@ internal fun Library(
         item(span = { GridItemSpan(maxLineSpan) }) {
             Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp).padding(bottom = 20.dp)) {
                 Rule(true)
-                Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).testTag("sample-shelf").clickable { expanded = !expanded },
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text(tr(R.string.folio_samples), Modifier.weight(1f), style = face.titleMedium, fontSize = 19.sp)
-                    Text(tr(if (expanded) R.string.folio_fold else R.string.folio_expand), color = bookInk, style = face.labelLarge)
-                    Mark(if (expanded) Glyph.Up else Glyph.Down, 16.dp, bookInk)
-                }
-                if (expanded) Books(titles, true) { failed = false; confirm = it }
-                Rule()
                 Row(Modifier.fillMaxWidth().heightIn(min = 59.dp).clickable(onClick = settings), verticalAlignment = Alignment.CenterVertically) {
                     Text(tr(R.string.folio_look), Modifier.weight(1f), style = face.bodyLarge)
                     Text(if (modern) "MIUI X" else tr(if (isDark) R.string.paper_night else R.string.paper_day), style = face.bodySmall, color = muted)
@@ -219,7 +192,7 @@ internal fun Library(
                 }
             }
         }
-        item(span = { GridItemSpan(maxLineSpan) }) { trial() }
+        item(span = { GridItemSpan(maxLineSpan) }) { footer() }
     }
 }
 
@@ -308,17 +281,16 @@ internal fun BoundVolume(name: String, binding: Binding, current: Boolean, image
 }
 
 @Composable
-private fun Books(names: List<String>, demo: Boolean, choose: (Int) -> Unit) {
+private fun Books(names: List<String>, choose: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 9.dp, bottom = 14.dp).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         names.forEachIndexed { i, title ->
             val binding = Binding.entries[i]
-            Column(Modifier.weight(1f).testTag(if (demo) "sample-$i" else "binding-$i").selectable(false) { choose(i) },
+            Column(Modifier.weight(1f).testTag("binding-$i").selectable(false) { choose(i) },
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Box(Modifier.widthIn(max = 196.dp).semantics { contentDescription = title }) {
                     BoundVolume(title, binding, false, "")
                 }
-                if (demo) Text(title, Modifier.padding(top = 10.dp), style = face.bodyMedium)
             }
         }
     }

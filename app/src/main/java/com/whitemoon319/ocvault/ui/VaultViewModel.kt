@@ -491,21 +491,6 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setCurrentProject(id: String) = openInProject(id) {}
 
-    internal fun addExample(index: Int, result: (Boolean) -> Unit, open: () -> Unit) = scope.launch {
-        val example = try {
-            com.whitemoon319.ocvault.ui.project.copyExample(getApplication<OcApp>(), index)
-        } catch (cancel: kotlinx.coroutines.CancellationException) {
-            throw cancel
-        } catch (failure: Exception) {
-            android.util.Log.e("Library", "Cannot copy example", failure)
-            result(false)
-            return@launch
-        }
-        rehearsal(example.id).spoken.add(example.speaker to example.reply)
-        result(true)
-        openInProject(example.id, open)
-    }
-
     fun createProject(name: String, color: Long = 0xFF3F6B58, coverImage: String = "", onCreated: (String) -> Unit = {}) {
         val p = Project(name = name.trim().ifBlank { "未命名企划" }, colorArgb = color, coverImage = coverImage)
         scope.launch {

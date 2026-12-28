@@ -29,8 +29,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.whitemoon319.ocvault.data.model.Project
 import com.whitemoon319.ocvault.ui.VaultViewModel
 import androidx.compose.ui.platform.testTag
-import com.whitemoon319.ocvault.BuildConfig
-import com.whitemoon319.ocvault.data.time.Treaty
 
 /** Both themes use the same shelf, cover picker and project operations. */
 @Composable
@@ -41,7 +39,6 @@ fun ProjectScreen(
     /** 从下拉进来时才有；作为起始页的那一版传 null，顶栏不出现返回箭头 */
     onBack: (() -> Unit)? = null,
     onTimeline: () -> Unit = {},
-    onPrevious: () -> Unit = {},
     onResumeArticle: (String) -> Unit = {},
     onSearch: () -> Unit = {},
 ) {
@@ -74,10 +71,7 @@ fun ProjectScreen(
     val relationCount = remember(allRelations) { allRelations.groupingBy { it.projectId }.eachCount() }
 
     val articles by vm.allArticles.collectAsStateWithLifecycle()
-    val lastBook = remember(projects, current) {
-        if (current?.id?.startsWith("folio-demo-") == true) projects.find { it.id == vm.personalBookId } ?: current
-        else current
-    }
+    val lastBook = current
     val recent = remember(lastBook?.id, articles) {
         articles.asSequence().filter { it.projectId == lastBook?.id }.maxByOrNull { it.updatedAt }
     }
@@ -87,7 +81,6 @@ fun ProjectScreen(
         back = onBack, settings = onOpenSettings,
         search = onSearch,
         photo = { pickPhoto = true; cover = Binding.Hills; custom = ""; showCreate = true },
-        sample = { index, done -> vm.addExample(index, done, onOpenProject) },
         create = { pickPhoto = false; cover = it; custom = ""; showCreate = true },
         rebind = { cover = Binding.forColor(it.colorArgb); custom = it.coverImage; editingCover = it },
         open = { vm.openInProject(it.id, onOpenProject) },
@@ -96,9 +89,7 @@ fun ProjectScreen(
         activate = { vm.setCurrentProject(it.id) },
         rename = { renameId = it.id; originalName = it.name },
         remove = { pendingDelete = it },
-        trial = {
-            if (BuildConfig.TIME_TRIAL) PreviousTrial(vm, projects.none { it.id == Treaty.project }, onTimeline, onPrevious)
-        },
+        footer = { com.whitemoon319.ocvault.ui.time.ImportProject(vm, onTimeline) },
     )
 
     editingCover?.let { original ->
@@ -215,31 +206,6 @@ fun ProjectScreen(
                 },
             )
         }
-    }
-}
-
-@Composable
-private fun PreviousTrial(vm: VaultViewModel, canCopy: Boolean, timeline: () -> Unit, previous: () -> Unit) {
-    var copying by remember { mutableStateOf(false) }
-    var failed by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg, vertical = Spacing.sm),
-        verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-        Text(tr(R.string.lines_local), style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary)
-        if (canCopy) Text(tr(R.string.lines_sample_note), style = MaterialTheme.typography.bodyMedium)
-        com.whitemoon319.ocvault.ui.design.Actions {
-            if (canCopy) com.whitemoon319.ocvault.ui.design.Button(onClick = {
-                copying = true
-                vm.projectLines.sample { ok ->
-                    copying = false
-                    failed = !ok
-                    if (ok) vm.openInProject(Treaty.project, timeline)
-                }
-            }, enabled = !copying, modifier = Modifier.testTag("lines-sample")) { Text(tr(R.string.lines_sample)) }
-            TextButton(tr(R.string.lines_old), previous, Modifier.testTag("lines-previous"), enabled = !copying)
-        }
-        if (!copying) com.whitemoon319.ocvault.ui.time.ImportProject(vm, timeline)
-        if (failed) Text(tr(R.string.lines_sample_failed), color = MaterialTheme.colorScheme.error)
     }
 }
 
