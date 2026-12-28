@@ -4858,4 +4858,18 @@
     <string name="mt_view_only_lit">可见而未闻</string>
     <string name="mt_learned_at_lit">知于 %1$s</string>
     <string name="mt_author_mode_lit">执笔所见</string>
+    <string name="folio_choose_line">切换线路</string>
+    <string name="folio_choose_line_lit">择线</string>
+    <string name="folio_main_writing">当前写入主线</string>
+    <string name="folio_main_writing_lit">正书主线</string>
+    <string name="folio_split_before">事件前分叉</string>
+    <string name="folio_split_before_lit">于事前分岔</string>
+    <string name="folio_loop_line">循环</string>
+    <string name="folio_loop_line_lit">轮回</string>
+    <string name="folio_reset_line">重置</string>
+    <string name="folio_reset_line_lit">重来</string>
+    <string name="folio_parent_line">源自%1$s</string>
+    <string name="folio_parent_line_lit">承自%1$s</string>
+    <string name="folio_partial_lines">当前线路附近</string>
+    <string name="folio_partial_lines_lit">此线近旁</string>
 </resources>

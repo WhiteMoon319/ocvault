@@ -113,4 +113,11 @@ internal fun MutableMap<Int, Int>.registerFolioTerms() {
     put(R.string.paper_still_desc, R.string.paper_still_desc_lit)
     put(R.string.paper_tint, R.string.paper_tint_lit)
     put(R.string.paper_tint_desc, R.string.paper_tint_desc_lit)
+    put(R.string.folio_choose_line, R.string.folio_choose_line_lit)
+    put(R.string.folio_main_writing, R.string.folio_main_writing_lit)
+    put(R.string.folio_split_before, R.string.folio_split_before_lit)
+    put(R.string.folio_loop_line, R.string.folio_loop_line_lit)
+    put(R.string.folio_reset_line, R.string.folio_reset_line_lit)
+    put(R.string.folio_parent_line, R.string.folio_parent_line_lit)
+    put(R.string.folio_partial_lines, R.string.folio_partial_lines_lit)
 }

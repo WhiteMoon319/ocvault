@@ -4839,4 +4839,18 @@
     <string name="mt_view_only_lit">Can view, not yet learned</string>
     <string name="mt_learned_at_lit">Learned at %1$s</string>
     <string name="mt_author_mode_lit">Author view</string>
+    <string name="folio_choose_line">Switch line</string>
+    <string name="folio_choose_line_lit">Switch line</string>
+    <string name="folio_main_writing">Writing on the main line</string>
+    <string name="folio_main_writing_lit">Writing on the main line</string>
+    <string name="folio_split_before">Fork before</string>
+    <string name="folio_split_before_lit">Fork before</string>
+    <string name="folio_loop_line">Loop</string>
+    <string name="folio_loop_line_lit">Loop</string>
+    <string name="folio_reset_line">Reset</string>
+    <string name="folio_reset_line_lit">Reset</string>
+    <string name="folio_parent_line">From %1$s</string>
+    <string name="folio_parent_line_lit">From %1$s</string>
+    <string name="folio_partial_lines">Nearby lines</string>
+    <string name="folio_partial_lines_lit">Nearby lines</string>
 </resources>
