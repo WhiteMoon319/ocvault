@@ -58,11 +58,13 @@ class WebDavClient(
     baseUrl: String,
     private val username: String,
     private val password: String,
+    private val maxResponseBytes: Int? = null,
 ) : DavFiles {
     private val root: String = baseUrl.trimEnd('/')
 
     private val client: OkHttpClient = OkHttpClient.Builder()
         /* WebDAV 服务器普遍慢：PROPFIND 一个大目录可能几秒 */
+        .followRedirects(maxResponseBytes == null)
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .writeTimeout(60, TimeUnit.SECONDS)
@@ -119,7 +121,11 @@ class WebDavClient(
             when {
                 resp.code == 404 -> null
                 !resp.isSuccessful -> throw toException(resp)
-                else -> resp.body?.bytes()?.let { it to resp.header("ETag") }
+                else -> resp.body?.let { body ->
+                    if (maxResponseBytes != null && body.source().request(maxResponseBytes.toLong() + 1))
+                        throw DavException(413, "The remote file exceeds the size limit")
+                    body.bytes() to resp.header("ETag")
+                }
             }
         }
     }
