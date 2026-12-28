@@ -22,20 +22,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
-/**
- * 页面骨架。
- *
- * 两个实现的差异有两处需要处理：
- *
- *   1. miuix 版有一个 `popupHost`（默认 `{ MiuixPopupHost() }`）——它是
- *      miuix 弹出层的宿主，M3 没有对应物。只在 MIUI X 分支保留，
- *      M3 分支不传，否则 M3 模式下会多挂一个空的 miuix 宿主。
- *
- *   2. 两者的 contentWindowInsets 默认值不一样：miuix 是
- *      `systemBars ∪ displayCutout`，M3 是 `ScaffoldDefaults.contentWindowInsets`。
- *      这里统一采用 miuix 的默认值 —— 项目里 10 处调用没显式传参，
- *      保持它们现在的行为不变。
- */
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import com.whitemoon319.ocvault.R
+import com.whitemoon319.ocvault.ui.theme.LocalDarkTheme
+import com.whitemoon319.ocvault.ui.theme.LocalPaper
+
+/** The wallpaper sampler and popup host belong to MIUI X. Paper is drawn below page content. */
 @Composable
 fun Scaffold(
     modifier: Modifier = Modifier,
@@ -62,19 +58,25 @@ fun Scaffold(
             content = content,
         )
     } else {
+        val background = if (containerColor == Color.Unspecified) MaterialTheme.colorScheme.background else containerColor
+        val textured = LocalPaper.current?.plain == false && background == MaterialTheme.colorScheme.background
         androidx.compose.material3.Scaffold(
             modifier = modifier,
             topBar = topBar,
             bottomBar = bottomBar,
-            floatingActionButton = { floatingActionButton() },
-            containerColor = if (containerColor == Color.Unspecified) {
-                MaterialTheme.colorScheme.background
-            } else {
-                containerColor
-            },
+            floatingActionButton = floatingActionButton,
+            containerColor = background,
             contentWindowInsets = contentWindowInsets,
-            content = content,
-        )
+        ) { padding ->
+            Box(Modifier.fillMaxSize()) {
+                if (textured) Image(
+                    painterResource(R.drawable.folio_grain), contentDescription = null,
+                    modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop,
+                    alpha = if (LocalDarkTheme.current) .025f else .42f,
+                )
+                content(padding)
+            }
+        }
     }
 }
 
@@ -107,20 +109,14 @@ fun TopAppBar(
             color = color,
         )
     } else {
-        androidx.compose.material3.TopAppBar(
-            modifier = modifier,
-            title = { androidx.compose.material3.Text(text = title) },
-            navigationIcon = navigationIcon,
-            actions = actions,
-            colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
-                /* color 没传时取 surface，和 M3 顶栏默认一致 */
-                containerColor = if (color == Color.Unspecified) {
-                    MaterialTheme.colorScheme.surface
-                } else {
-                    color
-                },
-            ),
-        )
+        Row(modifier.fillMaxWidth().background(if (color == Color.Unspecified) MaterialTheme.colorScheme.background else color)
+            .statusBarsPadding().heightIn(min = 60.dp).padding(horizontal = Spacing.sm),
+            verticalAlignment = Alignment.CenterVertically) {
+            navigationIcon()
+            Text(title, Modifier.weight(1f).padding(start = Spacing.sm), style = MaterialTheme.typography.headlineMedium,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            actions()
+        }
     }
 }
 

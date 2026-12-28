@@ -42,7 +42,7 @@ private fun Shape.cornerRadiusDp(fallback: Dp): Dp = fallback
 @Composable
 fun Card(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(Radius.card),
+    shape: Shape = MaterialTheme.shapes.medium,
     colors: androidx.compose.material3.CardColors = androidx.compose.material3.CardDefaults.cardColors(),
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
@@ -93,7 +93,7 @@ fun Button(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = RoundedCornerShape(50),
+    shape: Shape = if (LocalMiuixUi.current) RoundedCornerShape(50) else MaterialTheme.shapes.small,
     content: @Composable RowScope.() -> Unit,
 ) {
     val buttonTextStyle = MaterialTheme.typography.titleSmall
@@ -177,7 +177,7 @@ fun OutlinedButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: Shape = RoundedCornerShape(50),
+    shape: Shape = if (LocalMiuixUi.current) RoundedCornerShape(50) else MaterialTheme.shapes.small,
     content: @Composable RowScope.() -> Unit,
 ) {
     if (LocalMiuixUi.current) {

@@ -186,7 +186,7 @@ private fun ChipSurface(
                  * 于是渲染出来是个完整胶囊。M3 的 chip（ShapeKeyTokens.CornerSmall）
                  * 是 8dp 小圆角，边界是「方中带圆」，更像标签而不是药丸。
                  */
-                .clip(RoundedCornerShape(Radius.inner))
+                .clip(if (LocalMiuixUi.current) RoundedCornerShape(Radius.inner) else MaterialTheme.shapes.small)
                 .background(bg)
                 .clickable(enabled = enabled, onClick = onClick)
                 .heightIn(min = 32.dp)
@@ -249,6 +249,19 @@ fun OcExtendedFab(
      * 高度取自 LocalFloatingBarInset：只有带悬浮底栏的页面才非 0，
      * 企划、设置这些没有底栏的页面自动保持原位。
      */
+    if (!LocalMiuixUi.current) {
+        androidx.compose.material3.Surface(
+            onClick = onClick, modifier = modifier, shape = MaterialTheme.shapes.small,
+            color = containerColor, contentColor = contentColor, shadowElevation = 2.dp,
+        ) {
+            Row(Modifier.heightIn(min = minHeight).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                icon()
+                text()
+            }
+        }
+        return
+    }
     top.yukonga.miuix.kmp.basic.FloatingActionButton(
         onClick = onClick,
         modifier = modifier,
@@ -313,6 +326,14 @@ fun OcDropdownMenu(
      *   2. OpaqueTheme 换回不透明配色（玻璃模式下 surface 族是 0.82 透明度，
      *      菜单会透出底下的内容，和页面糊成一片）。
      */
+    if (!LocalMiuixUi.current) {
+        androidx.compose.material3.DropdownMenu(
+            expanded = expanded, onDismissRequest = onDismissRequest, modifier = modifier,
+            shape = MaterialTheme.shapes.small, containerColor = MaterialTheme.colorScheme.surface,
+            content = content,
+        )
+        return
+    }
     val menuShape = RoundedCornerShape(Radius.menu)
     OpaqueTheme {
         top.yukonga.miuix.kmp.overlay.OverlayListPopup(

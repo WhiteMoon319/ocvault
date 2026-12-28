@@ -9,7 +9,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.MaterialTheme
-import com.whitemoon319.ocvault.ui.design.Surface
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,7 +55,7 @@ class MainActivity : ComponentActivity() {
         /* 背景图偏好同理：只看有没有图 / 透明度 / 模糊 / 压暗，图片本身异步解码 */
         Backdrop.attach(this)
         /*
-         * 设计语言（Material 3 / MIUI X）。
+         * 设计语言（书笺 / MIUI X）。
          *
          * 和文风、背景图一样在这里读一次 —— 它有持久化，重进 App 要回到
          * 用户上次选的那一套；但切换本身走 StateFlow，不需要重建 Activity。
@@ -92,7 +93,10 @@ class MainActivity : ComponentActivity() {
                 val monetOn by Backdrop.monet.collectAsStateWithLifecycle()
 
                 /* 图在 IO 线程读，别卡首帧 */
-                LaunchedEffect(Unit) { Backdrop.loadImage(this@MainActivity) }
+                val paper = com.whitemoon319.ocvault.ui.theme.LocalPaper.current
+                LaunchedEffect(paper == null) {
+                    if (paper == null) Backdrop.loadImage(this@MainActivity)
+                }
 
                 /*
                  * 视差信号。
@@ -107,7 +111,7 @@ class MainActivity : ComponentActivity() {
                 androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                     motionPreference.value = reduceMotion(this@MainActivity)
                 }
-                val reduceMotionOn = motionPreference.value
+                val reduceMotionOn = motionPreference.value || paper?.reducedMotion == true
 
                 CompositionLocalProvider(
                     LocalLiterary provides literary,
@@ -121,14 +125,15 @@ class MainActivity : ComponentActivity() {
                      * 这就是 MAA-Meow 的 customBackgroundEnabled 语义。
                      */
                     AppBackgroundHost(
-                        image = if (enabledOn) bitmap else null,
+                        image = if (paper == null && enabledOn) bitmap else null,
                         imageAlpha = imageAlpha,
                         scrimAlpha = scrimAmount,
                         blurRadius = MaxBackgroundBlur * blurAmount,
                         monetFromWallpaper = monetOn,
                         parallax = parallax,
                     ) {
-                        Surface(
+                        // Keep the navigation controller mounted when the component family changes.
+                        Box(
                             /*
                              * imePadding 挂在这里，而不是每个编辑页各写一遍。
                              *
@@ -140,10 +145,10 @@ class MainActivity : ComponentActivity() {
                              * 各屏的 Scaffold 都写着 contentWindowInsets = 0，是为了让
                              * 背景铺到状态栏下面，副作用是也不替你让出键盘的高度。
                              */
-                            modifier = Modifier.fillMaxSize().imePadding(),
-                            color = MaterialTheme.colorScheme.background,
+                            modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding(),
                         ) {
-                            UpdateHost { VaultApp(parallax = parallax) }
+                            if (BuildConfig.TIME_TRIAL) VaultApp(parallax = parallax)
+                            else UpdateHost { VaultApp(parallax = parallax) }
                         }
                     }
                 }
