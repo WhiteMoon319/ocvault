@@ -1,5 +1,13 @@
 package com.whitemoon319.ocvault.ui.article
 
+import com.whitemoon319.ocvault.ui.folio.*
+import com.whitemoon319.ocvault.ui.theme.LocalPaper
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -25,15 +33,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Info
 import com.whitemoon319.ocvault.ui.design.OcDialog
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.whitemoon319.ocvault.ui.design.HorizontalDivider
@@ -44,7 +46,6 @@ import com.whitemoon319.ocvault.ui.design.TextField
 import com.whitemoon319.ocvault.ui.design.Scaffold
 import com.whitemoon319.ocvault.ui.design.Text
 import com.whitemoon319.ocvault.ui.design.TextButton
-import com.whitemoon319.ocvault.ui.design.OcTopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -107,6 +108,7 @@ fun ArticleEditScreen(
     onOpenOc: (String) -> Unit = {},
     onHub: (String) -> Unit = {},
     openPolish: Boolean = false,
+    previewInitially: Boolean = false,
 ) {
     val saves = remember(id) { ArticleSaves() }
     var draft by remember(id) { mutableStateOf<Article?>(null) }
@@ -335,223 +337,86 @@ fun ArticleEditScreen(
                 })
             })
     }
+    var reading by rememberSaveable(id) { mutableStateOf(previewInitially) }
+    var tools by rememberSaveable(id) { mutableStateOf(false) }
+    val simple = !tools
+    val preview = simple && reading
+    val chapterNumber = ordinal(remember(allArticles, id) {
+        (allArticles.sortedBy { it.order }.indexOfFirst { it.id == id } + 1).coerceAtLeast(1)
+    })
     val bodyWords = remember(a.body) { a.wordCount }
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            OcTopAppBar(
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = tr(R.string.ed_back))
+            Column(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 13.dp)) {
+                Row(Modifier.heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Tool(Glyph.Back, tr(R.string.ed_back), onBack)
+                    Text(project?.name.orEmpty(), Modifier.weight(1f), style = face.titleSmall, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Tool(Glyph.Profile, tr(R.string.folio_reference)) { showCast = true }
+                    Tool(if (preview) Glyph.Ink else Glyph.Eyes, tr(if (preview) R.string.folio_edit else R.string.folio_preview)) {
+                        reading = !preview; tools = false
                     }
-                },
-                title = "",
-                actions = {
-                    IconButton(onClick = { showOutline = true }) {
-                        Icon(
-                            Icons.AutoMirrored.Outlined.MenuBook,
-                            contentDescription = tr(R.string.outline_title),
-                        )
-                    }
-                    IconButton(onClick = { showFind = !showFind }) {
-                        Icon(
-                            Icons.Outlined.Search,
-                            contentDescription = tr(R.string.find_title),
-                        )
-                    }
-                    IconButton(onClick = { showExport = true }) {
-                        Icon(
-                            Icons.Outlined.IosShare,
-                            contentDescription = tr(R.string.art_export),
-                        )
-                    }
-                    IconButton(onClick = { showInfo = true }) {
-                        Icon(
-                            Icons.Outlined.Info,
-                            contentDescription = tr(R.string.art_info),
-                        )
-                    }
-                    IconButton(onClick = { confirmDelete = true }) {
-                        Icon(
-                            Icons.Outlined.DeleteOutline,
-                            contentDescription = tr(R.string.art_delete),
-                            tint = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                },
-            )
+                    Tool(Glyph.Settings, tr(R.string.folio_more)) { tools = !tools; reading = false }
+                }
+                Rule(true)
+                if (tools) Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    Tool(Glyph.Map, tr(R.string.outline_title)) { showOutline = true }
+                    Tool(Glyph.Search, tr(R.string.find_title)) { showFind = !showFind }
+                    Link(tr(R.string.art_export)) { showExport = true }
+                    Spacer(Modifier.size(14.dp))
+                    Link(tr(R.string.art_info)) { showInfo = true }
+                    Spacer(Modifier.size(14.dp))
+                    Link(tr(R.string.art_delete), color = cinnabar) { confirmDelete = true }
+                }
+            }
         },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
-            val path = a.pathIn(project)
-            Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg),
-                verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f).clickable { showChapter = true }) {
-                    if (path.isNotBlank()) Text(path, style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                    ChapterLinks(a, timeline, links, names)
-                }
-                OcTextButtonEx(tr(R.string.scene_count, a.scenes.size), onClick = { showScenes = true },
-                    enabled = timeline.projectId == a.projectId)
-                OcTextButtonEx(tr(R.string.chapter_links), onClick = { showChapter = true })
-            }
-            a.scenes.singleOrNull { it.id == sceneId && timeline.projectId == a.projectId }?.let { pinned ->
-                key(id, pinned.id, pinned.eventId) { SceneReference(vm, timeline, pinned, a.linkedOcIds, { sceneId = null }, onHub) }
-            }
-            /* ── 标题 ── */
-            val titleStyle = MaterialTheme.typography.headlineSmall.copy(
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            BasicTextField(
-                value = a.title,
-                onValueChange = { draft = draft?.copy(title = it) },
-                textStyle = titleStyle,
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                singleLine = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Spacing.lg, vertical = Spacing.snug),
-                decorationBox = { inner ->
-                    Box {
-                        if (a.title.isEmpty()) {
-                            Text(
-                                tr(R.string.art_untitled),
-                                style = titleStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                            )
+        Box(Modifier.padding(pad).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 830.dp).navigationBarsPadding().fillMaxSize().imePadding()) {
+                if (simple) {
+                    Text(if (preview) tr(R.string.folio_preview) else tr(R.string.folio_draft, chapterNumber),
+                        Modifier.padding(start = 23.dp, top = 22.dp, bottom = 6.dp), cinnabar, style = face.bodySmall)
+                } else {
+                    com.whitemoon319.ocvault.ui.time.StudioEntry(vm, com.whitemoon319.ocvault.ui.time.Desk.Scene, a.id)
+                    val path = a.pathIn(project)
+                    Row(Modifier.fillMaxWidth().padding(horizontal = Spacing.lg),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).clickable { showChapter = true }) {
+                            if (path.isNotBlank()) Text(path, style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            ChapterLinks(a, timeline, links, names)
                         }
-                        inner()
+                        OcTextButtonEx(tr(R.string.scene_count, a.scenes.size), onClick = { showScenes = true },
+                            enabled = timeline.projectId == a.projectId)
+                        OcTextButtonEx(tr(R.string.chapter_links), onClick = { showChapter = true })
                     }
-                },
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-
-            /* ── 查找替换 ── */
-            if (showFind) {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.xs),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextField(
-                            value = findQ,
-                            onValueChange = {
-                                findQ = it
-                                /* 换关键词就从头数，否则「3/5」会指到新结果的中段 */
-                                findIndex = 0
-                            },
-                            label = tr(R.string.find_placeholder),
-
-                            useLabelAsPlaceholder = true,
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            when {
-                                findQ.isEmpty() -> ""
-                                matches.isEmpty() -> tr(R.string.find_none)
-                                else -> tr(
-                                    R.string.find_count,
-                                    findIndex.coerceIn(0, matches.lastIndex) + 1,
-                                    matches.size,
-                                )
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.outline,
-                            modifier = Modifier.padding(horizontal = Spacing.tight),
-                        )
-                        IconButton(
-                            onClick = { gotoMatch(findIndex - 1) },
-                            enabled = matches.isNotEmpty(),
-                        ) {
-                            Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = tr(R.string.find_prev))
-                        }
-                        IconButton(
-                            onClick = { gotoMatch(findIndex + 1) },
-                            enabled = matches.isNotEmpty(),
-                        ) {
-                            Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = tr(R.string.find_next))
-                        }
-                        IconButton(onClick = { showFind = false }) {
-                            Icon(Icons.Outlined.Close, contentDescription = tr(R.string.label_close))
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextField(
-                            value = replaceQ,
-                            onValueChange = { replaceQ = it },
-                            label = tr(R.string.find_replace_hint),
-
-                            useLabelAsPlaceholder = true,
-                            singleLine = true,
-                            modifier = Modifier.weight(1f),
-                        )
-                        OcTextButtonEx(tr(R.string.find_replace), onClick = { replaceCurrent() }, enabled = matches.isNotEmpty())
-                        OcTextButtonEx(tr(R.string.find_replace_all), onClick = { replaceAllMatches() }, enabled = matches.isNotEmpty())
+                    a.scenes.singleOrNull { it.id == sceneId && timeline.projectId == a.projectId }?.let { pinned ->
+                        key(id, pinned.id, pinned.eventId) { SceneReference(vm, timeline, pinned, a.linkedOcIds, { sceneId = null }, onHub) }
                     }
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-            }
-
-            /* ── 正文 ── */
-            /*
-             * 正文排版。
-             *
-             * 缩进用 `TextIndent(firstLine = 2.em)` —— `em` 是相对字号算的，
-             * 调大字号时缩进跟着放大，两格始终是「两个字」，不用跟着改单位。
-             *
-             * 字号三档而不是滑杆：写作时要的是「看着舒服」，不是调参。
-             */
-            val bodySize = when (settings.articleFontScale) {
-                0 -> 15.sp
-                2 -> 20.sp
-                else -> 17.sp
-            }
-            val bodyStyle: TextStyle = TextStyle(
-                fontSize = bodySize,
-                lineHeight = bodySize * 1.8f,
-                color = MaterialTheme.colorScheme.onSurface,
-                textIndent = TextIndent(
-                    firstLine = if (settings.articleIndent) 2.em else 0.em,
-                ),
-            )
-            Column(
-                Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = Spacing.lg, vertical = Spacing.md),
-            ) {
+                /* ── 标题 ── */
+                val titleStyle = face.titleMedium.copy(
+                    fontSize = 28.sp, lineHeight = 42.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
                 BasicTextField(
-                    value = field,
-                    onTextLayout = { layout = it },
-                    onValueChange = { nv ->
-                        val before = field.text
-                        editBody(nv, typing = true)
-                        /*
-                         * 刚打出一个 @ 就直接弹角色选择器。
-                         *
-                         * 判据是「长度 +1 且光标本前那个字符是 @」—— 粘一大段
-                         * 含 @ 文字的进来不该弹，那不是要引用谁。
-                         */
-                        val caret = nv.selection.start
-                        if (nv.text.length == before.length + 1 &&
-                            caret in 1..nv.text.length &&
-                            nv.text[caret - 1] == '@'
-                        ) {
-                            mentionAt = caret
-                            showMention = true
-                        }
-                    },
-                    textStyle = bodyStyle,
+                    value = a.title,
+                    readOnly = preview,
+                    onValueChange = { draft = draft?.copy(title = it) },
+                    textStyle = titleStyle,
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                    modifier = Modifier.fillMaxWidth().bringIntoViewRequester(bringBody),
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 23.dp, vertical = Spacing.snug),
                     decorationBox = { inner ->
                         Box {
-                            if (field.text.isEmpty()) {
+                            if (a.title.isEmpty()) {
                                 Text(
-                                    tr(R.string.art_body_hint),
-                                    style = bodyStyle,
+                                    tr(R.string.art_untitled),
+                                    style = titleStyle,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                                 )
                             }
@@ -559,69 +424,234 @@ fun ArticleEditScreen(
                         }
                     },
                 )
-                /* 末尾留白：不然最后一行永远贴着底栏 */
-                Spacer(Modifier.height(80.dp))
-            }
+                if (!simple) HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
 
-            /* ── 状态条 ── */
-            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = Spacing.listHorizontal, vertical = Spacing.xs),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-            ) {
-                IconButton(enabled = history.canUndo, onClick = { editBody(history.undo(field), replay = true) }) {
-                    Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = tr(R.string.art_undo))
-                }
-                IconButton(enabled = history.canRedo, onClick = { editBody(history.redo(field), replay = true) }) {
-                    Icon(Icons.AutoMirrored.Outlined.Redo, contentDescription = tr(R.string.art_redo))
-                }
-                OcTextButtonEx(tr(R.string.art_mention), onClick = { mentionAt = null; showMention = true })
-                /*
-                 * 校对入口放状态条而不是顶栏：顶栏已经挤了导出、信息、删除三个图标，
-                 * 再塞一个就变成一排小点。状态条本来就在讲「这篇现在什么状态」，
-                 * 校对也是状态的一部分。
-                 */
-                val task = polishState
-                OcTextButtonEx(tr(when {
-                    task?.busy == true -> R.string.art_ai_running
-                    task?.done == true -> R.string.art_ai_result
-                    else -> R.string.art_ai
-                }), onClick = { showAi = true })
-                /*
-                 * 设定速查。
-                 *
-                 * 移动端做不了「正文里悬停看卡片」—— BasicTextField 不支持点击
-                 * 文本内的某个词。所以退一步：把本篇涉及的角色和世界列出来，
-                 * 点一下跳过去看。写作时忘设定是真实痛点，但解决它不必推翻
-                 * 纯文本架构。
-                 */
-                OcTextButtonEx(tr(R.string.art_cast), onClick = { showCast = true })
-                OcTextButtonEx(tr(R.string.body_archive), onClick = {
-                    if (!openingVersions && !stale && !editorDialogs.saving.value) {
-                        draft?.let { submit(it, preview = true) }
+                /* ── 查找替换 ── */
+                if (showFind && !simple) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = Spacing.md, vertical = Spacing.xs),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextField(
+                                value = findQ,
+                                onValueChange = {
+                                    findQ = it
+                                    /* 换关键词就从头数，否则「3/5」会指到新结果的中段 */
+                                    findIndex = 0
+                                },
+                                label = tr(R.string.find_placeholder),
+
+                                useLabelAsPlaceholder = true,
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                when {
+                                    findQ.isEmpty() -> ""
+                                    matches.isEmpty() -> tr(R.string.find_none)
+                                    else -> tr(
+                                        R.string.find_count,
+                                        findIndex.coerceIn(0, matches.lastIndex) + 1,
+                                        matches.size,
+                                    )
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.outline,
+                                modifier = Modifier.padding(horizontal = Spacing.tight),
+                            )
+                            IconButton(
+                                onClick = { gotoMatch(findIndex - 1) },
+                                enabled = matches.isNotEmpty(),
+                            ) {
+                                Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = tr(R.string.find_prev))
+                            }
+                            IconButton(
+                                onClick = { gotoMatch(findIndex + 1) },
+                                enabled = matches.isNotEmpty(),
+                            ) {
+                                Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = tr(R.string.find_next))
+                            }
+                            IconButton(onClick = { showFind = false }) {
+                                Icon(Icons.Outlined.Close, contentDescription = tr(R.string.label_close))
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextField(
+                                value = replaceQ,
+                                onValueChange = { replaceQ = it },
+                                label = tr(R.string.find_replace_hint),
+
+                                useLabelAsPlaceholder = true,
+                                singleLine = true,
+                                modifier = Modifier.weight(1f),
+                            )
+                            OcTextButtonEx(tr(R.string.find_replace), onClick = { replaceCurrent() }, enabled = matches.isNotEmpty())
+                            OcTextButtonEx(tr(R.string.find_replace_all), onClick = { replaceAllMatches() }, enabled = matches.isNotEmpty())
+                        }
                     }
-                })
-                Text(
-                    tr(R.string.art_words_n, bodyWords),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                }
+
+                /* ── 正文 ── */
+                /*
+                 * 正文排版。
+                 *
+                 * 缩进用 `TextIndent(firstLine = 2.em)` —— `em` 是相对字号算的，
+                 * 调大字号时缩进跟着放大，两格始终是「两个字」，不用跟着改单位。
+                 *
+                 * 字号三档而不是滑杆：写作时要的是「看着舒服」，不是调参。
+                 */
+                val bodySize = when (settings.articleFontScale) {
+                    0 -> 15.sp
+                    2 -> 20.sp
+                    else -> 17.sp
+                }
+                val bodyStyle: TextStyle = TextStyle(
+                    fontFamily = MaterialTheme.typography.bodyLarge.fontFamily,
+                    fontSize = bodySize,
+                    letterSpacing = .018.em,
+                    lineHeight = bodySize * 2.2f,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textIndent = TextIndent(
+                        firstLine = if (settings.articleIndent && !field.text.startsWith("　　")) 2.em else 0.em,
+                    ),
                 )
-                Text(
-                    tr(R.string.art_autosave),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.outline,
-                )
-                if (bodyWords > SOFT_LIMIT) {
-                    Text(
-                        tr(R.string.art_too_long),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(end = Spacing.sm),
+                val ruling = muted.copy(alpha = .29f)
+                val ruled = LocalPaper.current?.plain != true
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .padding(horizontal = 23.dp, vertical = Spacing.md)
+                        .verticalScroll(rememberScrollState())
+                        .fillMaxSize()
+                        .drawBehind {
+                            if (ruled) {
+                                val gap = bodyStyle.lineHeight.toPx()
+                                var y = gap - 1.dp.toPx()
+                                while (y < size.height) {
+                                    drawLine(ruling, Offset(0f, y), Offset(size.width, y), .7.dp.toPx())
+                                    y += gap
+                                }
+                            }
+                        },
+                ) {
+                    BasicTextField(
+                        value = field,
+                        readOnly = preview,
+                        onTextLayout = { layout = it },
+                        onValueChange = { nv ->
+                            val before = field.text
+                            editBody(nv, typing = true)
+                            /*
+                             * 刚打出一个 @ 就直接弹角色选择器。
+                             *
+                             * 判据是「长度 +1 且光标本前那个字符是 @」—— 粘一大段
+                             * 含 @ 文字的进来不该弹，那不是要引用谁。
+                             */
+                            val caret = nv.selection.start
+                            if (nv.text.length == before.length + 1 &&
+                                caret in 1..nv.text.length &&
+                                nv.text[caret - 1] == '@'
+                            ) {
+                                mentionAt = caret
+                                showMention = true
+                            }
+                        },
+                        textStyle = bodyStyle,
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.fillMaxWidth().testTag("manuscript").bringIntoViewRequester(bringBody),
+                        decorationBox = { inner ->
+                            Box {
+                                if (field.text.isEmpty()) {
+                                    Text(
+                                        tr(R.string.art_body_hint),
+                                        style = bodyStyle,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                    )
+                                }
+                                inner()
+                            }
+                        },
                     )
+                    /* 末尾留白：不然最后一行永远贴着底栏 */
+                    Spacer(Modifier.height(80.dp))
+                }
+
+                if (simple) Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    Rule()
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(tr(R.string.art_words_n, bodyWords), Modifier.weight(1f), muted, style = face.bodySmall)
+                        Link(tr(R.string.folio_reference)) { showCast = true }
+                        Link(tr(if (preview) R.string.folio_edit else R.string.folio_preview_short)) { reading = !reading }
+                        Link(tr(R.string.folio_back), Glyph.Go, click = onBack)
+                    }
+                    Rule()
+                    Text(tr(if (bodyWords > SOFT_LIMIT) R.string.art_too_long else R.string.art_autosave),
+                        Modifier.align(Alignment.CenterHorizontally).padding(vertical = 7.dp), muted, style = face.labelSmall)
+                } else {
+                    /* ── 状态条 ── */
+                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = Spacing.listHorizontal, vertical = Spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    ) {
+                        IconButton(enabled = history.canUndo, onClick = { editBody(history.undo(field), replay = true) }) {
+                            Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = tr(R.string.art_undo))
+                        }
+                        IconButton(enabled = history.canRedo, onClick = { editBody(history.redo(field), replay = true) }) {
+                            Icon(Icons.AutoMirrored.Outlined.Redo, contentDescription = tr(R.string.art_redo))
+                        }
+                        OcTextButtonEx(tr(R.string.art_mention), onClick = { mentionAt = null; showMention = true })
+                        /*
+                         * 校对入口放状态条而不是顶栏：顶栏已经挤了导出、信息、删除三个图标，
+                         * 再塞一个就变成一排小点。状态条本来就在讲「这篇现在什么状态」，
+                         * 校对也是状态的一部分。
+                         */
+                        val task = polishState
+                        OcTextButtonEx(tr(when {
+                            task?.busy == true -> R.string.art_ai_running
+                            task?.done == true -> R.string.art_ai_result
+                            else -> R.string.art_ai
+                        }), onClick = { showAi = true })
+                        /*
+                         * 设定速查。
+                         *
+                         * 移动端做不了「正文里悬停看卡片」—— BasicTextField 不支持点击
+                         * 文本内的某个词。所以退一步：把本篇涉及的角色和世界列出来，
+                         * 点一下跳过去看。写作时忘设定是真实痛点，但解决它不必推翻
+                         * 纯文本架构。
+                         */
+                        OcTextButtonEx(tr(R.string.art_cast), onClick = { showCast = true })
+                        OcTextButtonEx(tr(R.string.body_archive), onClick = {
+                            if (!openingVersions && !stale && !editorDialogs.saving.value) {
+                                draft?.let { submit(it, preview = true) }
+                            }
+                        })
+                        Text(
+                            tr(R.string.art_words_n, bodyWords),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            tr(R.string.art_autosave),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline,
+                        )
+                        if (bodyWords > SOFT_LIMIT) {
+                            Text(
+                                tr(R.string.art_too_long),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.padding(end = Spacing.sm),
+                            )
+                        }
+                    }
                 }
             }
         }
