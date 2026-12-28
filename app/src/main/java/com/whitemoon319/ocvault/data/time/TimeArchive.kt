@@ -55,10 +55,10 @@ internal data class TimePacket(val source: List<SourceRow>, val book: ProjectLin
         require(original is MainlineRead.Ready)
         book.checked(pid)
         val index = LineIndex(book.lines.map { it.id }, book.selected, book.studio)
-        if (trialJson.encodeToString(index).toByteArray().size > TrialArchive.limit) throw TrialFull()
+        if (trialJson.encodeToString(index).toByteArray().size > TimeArchive.limit) throw TrialFull()
         for (line in book.lines) {
             require(line.id.matches(Regex("[A-Za-z0-9_-]{1,64}")))
-            require(trialJson.encodeToString(line).toByteArray().size <= TrialArchive.limit)
+            require(trialJson.encodeToString(line).toByteArray().size <= TimeArchive.limit)
             val axis = line.raw(original.axis)
             require(axis.eras.isNotEmpty() && axis.events.all { it.stamp.reignRange(axis.eras) != null })
             require(line.clips.all { piece -> piece.events.all { it in axis.events } })

@@ -49,11 +49,13 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
             return ProjectLines.initial(pid)
         }
         check(!row.deleted && !row.dirty && row.kind == "timeIndex")
-        val index = trialJson.decodeFromString<LineIndex>(row.payload)
+        val blocks = LineBlocks(dao, scope)
+        val index = trialJson.decodeFromString<LineIndex>(blocks.read(row))
+        require(index.ids.distinct().size == index.ids.size && index.ids.none { it.startsWith('#') })
         val lines = index.ids.map { id ->
             val item = checkNotNull(dao.get(scope, id))
             check(!item.deleted && !item.dirty && item.kind == "timeTrack")
-            trialJson.decodeFromString<ProjectLine>(item.payload).also { check(it.id == id) }
+            trialJson.decodeFromString<ProjectLine>(blocks.read(item)).also { check(it.id == id) }
         }
         return ProjectLines(lines, index.selected, index.studio).checked(pid)
     }
@@ -112,7 +114,8 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
             if (!row.dirty && row.rev == 0) dao.upsert(row.copy(dirty = true, clientUpdatedAt = nowMs()))
         }
         saveHead(next)
-        for (id in shown.lines.map { it.id } + "#index") dao.removeLocal(owner(pid), id)
+        val blocks = LineBlocks(dao, owner(pid))
+        for (id in shown.lines.map { it.id } + "#index") blocks.remove(id)
         cursor(next)
         current(pid).also { check(it == next) }
     }
@@ -152,23 +155,28 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
             cursor(next)
             return current(pid).also { check(it == next) }
         }
-        suspend fun put(id: String, kind: String, text: String) {
-            if (text.toByteArray().size > TrialArchive.limit) throw TrialFull()
-            dao.upsert(ItemEntity(owner(pid), id, kind, payload = text, dirty = false))
-        }
+        val blocks = LineBlocks(dao, scope)
         val previous = old.lines.associateBy { it.id }
-        for (id in previous.keys - next.lines.map { it.id }.toSet()) dao.removeLocal(scope, id)
+        for (id in previous.keys - next.lines.map { it.id }.toSet()) blocks.remove(id)
         for (line in next.lines) {
             if (previous[line.id] != line || dao.get(owner(pid), line.id) == null)
-                put(line.id, "timeTrack", trialJson.encodeToString(line))
+                blocks.put(line.id, "timeTrack", trialJson.encodeToString(line))
         }
-        put("#index", "timeIndex", trialJson.encodeToString(LineIndex(next.lines.map { it.id }, next.selected, next.studio)))
+        blocks.put("#index", "timeIndex", trialJson.encodeToString(LineIndex(next.lines.map { it.id }, next.selected, next.studio)))
         return current(pid).also { check(it == next) }
     }
 
     private suspend fun update(shown: ProjectLines, edit: suspend () -> ProjectLines) = db.withTransaction {
         if (current(shown.projectId) != shown) throw TrialConflict()
         publish(shown.projectId, shown, edit().recordEdit(shown))
+    }
+
+    suspend fun commitRound(preview: RoundPreview) = db.withTransaction {
+        val (book, axis, draft) = preview
+        val fresh = facts(book, axis)
+        if (fresh != preview.source || book.previewRound(axis, fresh, draft) != preview) throw TrialConflict()
+        val (start, trigger, before, memories, loop, rule) = draft
+        applyChange(book, axis, book.rewind(axis, start, trigger, before, memories, loop, rule))
     }
 
     suspend fun saveExchange(expected: TimePacket, axis: Timeline, scene: DirectScene, input: String,
@@ -212,8 +220,7 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
         val index = dao.get(owner(pid), "#index")
         if (index == null) cursor(next) else {
             val text = trialJson.encodeToString(LineIndex(next.lines.map { it.id }, id, next.studio))
-            if (text.encodeToByteArray().size > TrialArchive.limit) throw TrialFull()
-            dao.upsert(index.copy(payload = text, updatedAt = nowMs()))
+            LineBlocks(dao, owner(pid)).put("#index", "timeIndex", text)
         }
         next
     }

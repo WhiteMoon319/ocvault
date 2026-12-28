@@ -217,4 +217,58 @@ class HistoryFactsTest {
         assertTrue(clipped.links.isEmpty())
         assertEquals(before.rows, packet.overview(axis, 1).rows)
     }
+
+    @Test fun graphUsesScopedEndpointsAndHidesMissingPinsStaleEventsAndPrivateText() {
+        val branch = main.branchAt(Treaty.meeting, "镜海")
+        val left = Focus(main.selected, Treaty.letter)
+        val right = Focus(branch.selected, Treaty.meeting)
+        val hours = branch.lines.associate { it.id to 1L }
+        val book = branch.at(main.selected).join(axis, left, right, false, "会面", "左侧私记", "右侧私记")
+            .connectCause(axis, left, right, "不公开的原文").advance(hours, listOf(left)).advance(hours, listOf(left, right))
+            .perform(Move.Share, BodyRef(main.main.history, "a"), BodyRef(branch.active.history, "b"))
+        val packet = TimePacket(Treaty.source.sortedBy { it.id }, book)
+        val early = packet.overview(axis, 1).graph(book)
+        assertTrue(early.edges.all { it.kind == ClockEdgeKind.Bond })
+        val now = packet.overview(axis, 2)
+        val graph = now.graph(book)
+        assertEquals(2, graph.labels.keys.count { it.person && it.key == "a" })
+        assertEquals(2, graph.edges.count { it.kind == ClockEdgeKind.Bond })
+        val controller = graph.edges.single { it.kind == ClockEdgeKind.Control }
+        assertEquals(left, graph.at(controller.source, now))
+        assertEquals(right, graph.at(controller.target, now))
+        val edge = graph.edges.single { it.kind == ClockEdgeKind.Cause }
+        assertEquals(left, graph.at(edge.source, now))
+        assertEquals(right, graph.at(edge.target, now))
+        assertEquals("会面", graph.edges.single { it.kind == ClockEdgeKind.Meeting }.label)
+        for (secret in listOf("私记", "不公开的原文", "密约")) assertFalse(secret in graph.toString())
+        val clipped = book.at(branch.selected).clip(axis, setOf(right.event.id), emptyList())
+        val after = packet.copy(book = clipped).overview(axis, 2).graph(clipped)
+        assertTrue(after.edges.all { it.kind == ClockEdgeKind.Bond && it.source.line == main.selected })
+    }
+
+    @Test fun legacySameDayNamesEndOfBondAndUnknownEraKeepTheirOriginalBoundaries() {
+        val first = Treaty.meeting.copy(overrides = mapOf("a" to mapOf("name" to "甲一")))
+        val second = Treaty.letter.copy(overrides = mapOf("a" to mapOf("name" to "甲二")))
+        val legacy = axis.copy(events = listOf(second, first))
+        val relation = live.relations.single().copy(endEventId = second.id)
+        val facts = live.copy(relations = listOf(relation), notes = emptyList())
+        fun slice(before: Boolean) = main.resolveAt(legacy, main.anchorAt(legacy, second, before)!!, facts)
+        val early = slice(true)
+        assertEquals("甲一", early.facts.people.first { it.id == "a" }.name)
+        assertEquals(first, early.origins["a"]?.get("name"))
+        assertEquals("同盟", early.facts.relations.single().type)
+        val late = slice(false)
+        assertEquals("甲二", late.facts.people.first { it.id == "a" }.name)
+        assertEquals(second, late.origins["a"]?.get("name"))
+        assertTrue(late.facts.relations.isEmpty())
+        val coarse = Stamp(year = 630)
+        val yearly = legacy.copy(events = listOf(first.copy(stamp = coarse)), dayOrders = emptyList())
+        val anchor = main.anchorAt(yearly, yearly.events.single(), false)!!
+        assertEquals(coarse, anchor.stamp)
+        assertNull(anchor.occurrenceId)
+        assertEquals(0, main.resolveAt(yearly, anchor, facts).events.single().stamp.day)
+        assertThrows(IllegalArgumentException::class.java) {
+            main.resolveAt(yearly, anchor.copy(stamp = coarse.copy(eraId = "missing")), facts)
+        }
+    }
 }

@@ -75,15 +75,20 @@ jobs:
         run: ./gradlew :app:testDebugUnitTest --stacktrace
 
       - name: 编译 release 包
+        env:
+          CANDIDATE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && contains(github.event.head_commit.message, '[alpha.2]') }}
         run: |
-          # dev 包的 versionName 带构建号，便于和 tag 出来的正式包区分
-          ./gradlew :app:assembleRelease -PversionName="3.0.0-dev.${{ github.run_number }}" --stacktrace
-
-      - name: 重命名产物
-        run: |
+          version="3.0.0-dev.${{ github.run_number }}"
+          filename="chisu-dev-${{ github.run_number }}"
+          if [[ "$CANDIDATE" == true ]]; then
+            test -f keystore.properties
+            version=3.0.0-alpha.2
+            filename="chisu-$version"
+          fi
+          ./gradlew :app:assembleRelease -PversionName="$version" --stacktrace
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk "out/chisu-dev-${{ github.run_number }}.apk"
-          ls -lh out/
+          cp app/build/outputs/apk/release/app-release.apk "out/$filename.apk"
+          sha256sum out/*.apk
 
       - uses: actions/upload-artifact@v4
         with:
@@ -99,3 +104,26 @@ jobs:
             app/build/reports/
             app/build/outputs/mapping/release/
           if-no-files-found: ignore
+
+  upgrade:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && contains(github.event.head_commit.message, '[alpha.2]')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: dev-apk-${{ github.run_number }}
+          path: out
+      - name: 验签并在干净模拟器逐版和跨版升级
+        run: bash tools/check-upgrades.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: upgrade-report-${{ github.run_number }}
+          path: migration/

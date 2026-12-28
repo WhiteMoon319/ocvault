@@ -54,7 +54,7 @@ internal val discardBytes = object : OutputStream() {
 
 private fun CopyBlock.ownerAllowed(owner: String, kind: String, dirty: String): Boolean {
     if (this == CopyBlock.Conflicts || owner == VaultRepo.LOCAL_UID) return true
-    return this == CopyBlock.Items && dirty == "0" && kind in setOf("timeIndex", "timeTrack", "timeUndo", "timeCursor") &&
+    return this == CopyBlock.Items && dirty == "0" && kind in setOf("timeIndex", "timeTrack", "timeUndo", "timeCursor", "timeChunk") &&
         owner.matches(Regex("${VaultRepo.LOCAL_UID}/project-lines/[A-Za-z0-9_-]{1,64}"))
 }
 
@@ -118,7 +118,7 @@ private fun ZipFile.index(): CopyIndex {
     return index
 }
 
-private suspend fun CopyBlock.decode(zip: ZipFile, info: BlockInfo, db: SupportSQLiteDatabase) {
+private suspend fun CopyBlock.decode(zip: ZipFile, info: BlockInfo, db: SupportSQLiteDatabase, detached: Boolean = false) {
     val hash = MessageDigest.getInstance("SHA-256")
     val input = java.security.DigestInputStream(zip.getInputStream(zip.getEntry(entry)), hash)
     DataInputStream(input.buffered()).use { data ->
@@ -133,6 +133,20 @@ private suspend fun CopyBlock.decode(zip: ZipFile, info: BlockInfo, db: SupportS
                 ByteArray(size).also(data::readFully).decodeToString(throwOnInvalidSequence = true)
             }
             require(ownerAllowed(args[0].toString(), args[2].toString(), args.getOrNull(9).toString()))
+            if (detached) {
+                // Keep the installation's settings, including its first-launch activity record.
+                if (this == CopyBlock.Items && args[0] == VaultRepo.LOCAL_UID) {
+                    if (args[1] == VaultRepo.SETTINGS_ID) {
+                        require(args[2] == "setting")
+                        return@repeat
+                    }
+                    require(args[2] != "setting")
+                    args[3] = "0" // no revision, sequence or pending write on a different server
+                    args[4] = "0"
+                    args[9] = "0"
+                }
+                if (this == CopyBlock.Versions && args[1] == VaultRepo.SETTINGS_ID) return@repeat
+            }
             db.execSQL(insert, args)
         }
         require(left == 0L && data.read() == -1)
@@ -142,20 +156,20 @@ private suspend fun CopyBlock.decode(zip: ZipFile, info: BlockInfo, db: SupportS
 
 /** Only accepts the selected document and a cache directory. No handle to the live vault or sync engine. */
 internal suspend fun rehearseUpgrade(context: Context, input: InputStream): CopyReport =
-    readUpgrade(context, input) { _, report -> report }
+    readUpgrade(context, input) { _, report, _ -> report }
 
 /** Document providers may return different bytes after preview. Recheck all blocks in a new database
  * and detach just the selected packet. No target, server revisions or pending uploads are inherited. */
 internal suspend fun recoverProject(context: Context, input: InputStream, shown: CopyReport, pid: String): TimePacket {
     require(shown.problemCount == 0 && shown.conflicts == 0 && shown.recoverable.any { it.id == pid })
-    return readUpgrade(context, input) { trial, actual ->
+    return readUpgrade(context, input) { trial, actual, _ ->
         require(actual == shown)
         val store = ProjectLineStore(trial, VaultRepo.LOCAL_UID)
         store.packet(store.load(pid))
     }
 }
 
-private suspend fun <T> readUpgrade(context: Context, input: InputStream, read: suspend (AppDb, CopyReport) -> T): T =
+private suspend fun <T> readUpgrade(context: Context, input: InputStream, read: suspend (AppDb, CopyReport, File) -> T): T =
     withContext(Dispatchers.IO) {
     val folder = File(context.cacheDir, "rehearsal-${UUID.randomUUID()}")
     check(folder.mkdir())
@@ -198,7 +212,38 @@ private suspend fun <T> readUpgrade(context: Context, input: InputStream, read: 
             }
             if (bad.isNotEmpty()) throw DamagedCopy(bad)
             val report = trial.inspectCopy(index.created, CopyBlock.entries.associateWith { index.blocks.getValue(it.entry).rows })
-            read(trial, report.copy(blockHashes = CopyBlock.entries.map { index.blocks.getValue(it.entry).sha256 }))
+            read(trial, report.copy(blockHashes = CopyBlock.entries.map { index.blocks.getValue(it.entry).sha256 }), archive)
         } finally { trial.close() }
     } finally { folder.deleteRecursively() }
+}
+
+
+/** Populate a fresh library only. Never replace the active database, even after a successful preview. */
+internal suspend fun AppDb.restoreLibrary(context: Context, input: InputStream, shown: CopyReport) {
+    require(shown.projects > 0 && shown.conflicts == 0 && shown.problemCount == 0)
+    readUpgrade(context, input) { _, actual, file ->
+        require(actual == shown)
+        ZipFile(file).use { zip ->
+            val index = zip.index()
+            withTransaction {
+                val live = openHelper.writableDatabase
+                for (block in CopyBlock.entries) {
+                    val filter = when (block) {
+                        CopyBlock.Items -> " WHERE NOT (ownerUid = ? AND id = 'settings' AND kind = 'setting' AND deleted = 0)"
+                        CopyBlock.Versions -> " WHERE NOT (ownerUid = ? AND itemId = 'settings')"
+                        else -> ""
+                    }
+                    val args = if (filter.isEmpty()) emptyArray() else arrayOf(VaultRepo.LOCAL_UID)
+                    live.query("SELECT 1 FROM ${block.table}$filter LIMIT 1", args).use { check(!it.moveToFirst()) }
+                }
+                for (block in listOf(CopyBlock.Items, CopyBlock.Bodies, CopyBlock.Versions)) {
+                    block.decode(zip, index.blocks.getValue(block.entry), live, detached = true)
+                }
+                val result = inspectCopy(actual.created, actual.counts)
+                check(result.problemCount == 0 && result.projects == actual.projects && result.people == actual.people &&
+                    result.orders == actual.orders && result.revisions == actual.revisions && result.samples == actual.samples &&
+                    result.sessions == actual.sessions && result.attachments == actual.attachments && result.recoverable == actual.recoverable)
+            }
+        }
+    }
 }

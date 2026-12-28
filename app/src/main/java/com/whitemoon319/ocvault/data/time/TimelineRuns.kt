@@ -131,3 +131,28 @@ internal fun ProjectLines.recordEdit(prior: ProjectLines): ProjectLines {
     return copy(lines = updated, studio = if (studio == prior.studio) studio
         else studio.copy(revisions = prior.studio.revisions + newId()))
 }
+
+/** A preview is ephemeral. A new run never changes earlier bodies, scenes or clock readings. */
+internal data class RoundDraft(val start: TimelineEvent, val trigger: TimelineEvent, val before: Boolean,
+    val memories: Map<String, String>, val looping: Boolean, val rule: String)
+
+internal data class RoundPreview(val book: ProjectLines, val main: Timeline, val draft: RoundDraft,
+    val source: HistoryFacts?, val retained: Int, val crossing: Int, val participants: Map<String, String>)
+
+internal fun ProjectLines.previewRound(mainAxis: Timeline, facts: HistoryFacts?, draft: RoundDraft): RoundPreview {
+    val (start, trigger, before, memories, loop, rule) = draft
+    require(!loop || rule.isNotBlank())
+    val round = rewind(mainAxis, start, trigger, before, memories, loop, rule)
+    val base = requireNotNull(round.active.base)
+    val atCut = resolveAt(mainAxis, base.cut, facts)
+    val participants = atCut.facts.people.associate { it.id to it.name }
+    require(memories.keys.all { it in participants })
+    val frame = studio.replay(this)
+    val crossing = frame.bodies().count { body ->
+        val state = frame[body]
+        val local = body.history == active.history
+        val here = frame.location(body) == active.history
+        local != here || (state.observers + listOfNotNull(state.controller)).any { (it.origin.history == active.history) != here }
+    }
+    return RoundPreview(this, mainAxis, draft.copy(memories = memories.toMap()), facts, base.past.events.size, crossing, participants)
+}

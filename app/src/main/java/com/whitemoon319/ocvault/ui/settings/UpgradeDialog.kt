@@ -107,7 +107,7 @@ internal fun rememberUpgradeDialog(vm: VaultViewModel): () -> Unit {
         scope.launch {
             try {
                 work()
-                message = null
+                if (message == R.string.copy_working) message = null
             } catch (e: CancellationException) { throw e }
             catch (e: DamagedCopy) { message = R.string.copy_damaged; damaged = e.blocks }
             catch (_: Exception) {
@@ -122,6 +122,33 @@ internal fun rememberUpgradeDialog(vm: VaultViewModel): () -> Unit {
         val reviewed = report
         val uri = selected
         if (BuildConfig.MULTI_TIMELINE && reviewed != null && uri != null && !busy) {
+            if (recovery == null && reviewed.projects > 0 && reviewed.problemCount == 0 && reviewed.conflicts == 0) {
+                var confirm by remember(reviewed, uri) { mutableStateOf(false) }
+                if (!confirm) TextButton(tr(R.string.mt_restore_library), { confirm = true }, Modifier.testTag("library-restore"))
+                else {
+                    Text(tr(R.string.mt_restore_library_scope))
+                    Actions {
+                        TextButton(tr(R.string.label_cancel), { confirm = false })
+                        TextButton(tr(R.string.mt_restore_library_confirm), {
+                            confirm = false
+                            recover {
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        checkNotNull(ctx.contentResolver.openInputStream(uri)).use {
+                                            (ctx as com.whitemoon319.ocvault.OcApp).db.restoreLibrary(ctx, it, reviewed)
+                                        }
+                                    }
+                                } catch (cancel: CancellationException) { throw cancel }
+                                catch (bad: DamagedCopy) { throw bad }
+                                catch (_: Exception) { message = R.string.mt_restore_library_failed; return@recover }
+                                selected = null
+                                report = null
+                                message = R.string.mt_restore_library_done
+                            }
+                        }, Modifier.testTag("library-confirm"))
+                    }
+                }
+            }
             RecoveryPanel(reviewed, recovery, { pid ->
                 if (pid == null) { recovery = null; message = null }
                 else recover {

@@ -1,6 +1,7 @@
 package com.whitemoon319.ocvault.ui.time
 
 import androidx.compose.runtime.*
+import kotlinx.coroutines.*
 import com.whitemoon319.ocvault.R
 import com.whitemoon319.ocvault.data.model.*
 import com.whitemoon319.ocvault.data.time.*
@@ -113,8 +114,38 @@ import com.whitemoon319.ocvault.ui.text.tr
     Small(if (past == null) tr(R.string.mt_invalid) else tr(R.string.mt_review, past.events.size))
     val selected = memory.mapValues { it.value.trim() }
     Small(tr(R.string.mt_kept, selected.size))
-    Apply(R.string.mt_start, "start-round", !c.busy && past != null && selected.values.none { it.isBlank() } &&
-        c.names.keys.containsAll(selected.keys) && (!loop || rule.isNotBlank())) {
-        c.commit(true) { b.rewind(c.main, start, trigger, before, selected, loop, if (loop) rule else "") }
+    val draft = RoundDraft(start, trigger, before, selected, loop, if (loop) rule else "")
+    key(b, c.main, draft) {
+        var reviewing by remember { mutableStateOf(false) }
+        var preview by remember { mutableStateOf<RoundPreview?>(null) }
+        var problem by remember { mutableIntStateOf(0) }
+        if (!reviewing) {
+            if (problem != 0) Small(tr(problem))
+            Apply(R.string.mt_reset_check, "preview-round", !c.busy && past != null && selected.values.none { it.isBlank() } &&
+                c.names.keys.containsAll(selected.keys) && (!loop || rule.isNotBlank())) { reviewing = true }
+        } else {
+            LaunchedEffect(Unit) {
+                try {
+                    val facts = c.vm.projectLines.facts(b, c.main)
+                    preview = withContext(Dispatchers.Default) { b.previewRound(c.main, facts, draft) }
+                } catch (cancel: CancellationException) { throw cancel }
+                catch (e: Exception) {
+                    problem = if (e is IllegalArgumentException) R.string.mt_reset_unavailable else R.string.lines_changed
+                    reviewing = false
+                }
+            }
+            val shown = preview
+            if (shown == null) LinearProgressIndicator() else {
+                Section(l.label() + " · " + trigger.caption(axis) + " → " + start.caption(axis))
+                Small(tr(R.string.mt_reset_border, shown.crossing))
+                for ((id, text) in shown.draft.memories) Text(shown.participants.getValue(id) + " · " + text)
+                Actions {
+                    TextButton(tr(R.string.label_cancel), { preview = null; reviewing = false })
+                    Apply(R.string.mt_start, "start-round", !c.busy) {
+                        c.vm.projectLines.run(b, c.leave) { it.commitRound(shown) }
+                    }
+                }
+            }
+        }
     }
 }

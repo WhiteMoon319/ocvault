@@ -38,6 +38,9 @@ import kotlinx.coroutines.*
     val unknown = tr(R.string.mt_not_set)
     fun identify(ref: BodyRef) = names[ref.history] + " · " + (index[ref.history]?.cast?.get(ref.id) ?: unknown)
     if (frame == null) Small(tr(R.string.mt_overview_missing))
+    var graph by remember { mutableStateOf(false) }
+    Pick(tr(R.string.mt_graph), graph, "clock-graph") { graph = !graph }
+    if (graph) ClockGraphPanel(c, result, query)
     fun hit(value: String) = value.contains(query, ignoreCase = true)
     fun locate(focus: Focus) = c.vm.projectLines.locate(b, focus, c.leave)
     for (row in result.rows) key(row.line) {

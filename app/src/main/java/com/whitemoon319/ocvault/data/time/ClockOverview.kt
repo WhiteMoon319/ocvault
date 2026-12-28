@@ -5,8 +5,10 @@ import com.whitemoon319.ocvault.data.model.*
 internal enum class PinStatus { Unaligned, Unpinned, Changed, Ready }
 internal data class ClockSlice(val line: String, val tick: Long?, val status: PinStatus,
     val pin: Focus? = null, val cast: Map<String, String> = emptyMap(), val places: List<String> = emptyList(),
-    val bonds: List<String> = emptyList(), val events: List<Focus> = emptyList())
-internal data class ClockOverview(val rows: List<ClockSlice>, val frame: CastFrame?, val links: List<Encounter>)
+    val bonds: List<String> = emptyList(), val events: List<Focus> = emptyList(),
+    val relations: List<ClockEdge> = emptyList())
+internal data class ClockOverview(val rows: List<ClockSlice>, val frame: CastFrame?, val links: List<Encounter>,
+    val causes: List<Pair<Focus, Focus>> = emptyList())
 
 /** An hour count has no calendar meaning. Only explicit event pins can supply an as-of snapshot.
  * Neither the search index nor the display model retains notes, dialogue or private knowledge. */
@@ -33,9 +35,13 @@ internal fun TimePacket.overview(main: Timeline, node: Int): ClockOverview {
         ClockSlice(line.id, hours, PinStatus.Ready, pin, names, local.facts.worlds.map { it.title },
             local.facts.relations.map { bond ->
                 listOf(names.getValue(bond.fromId), bond.typeList.joinToString(" / "), names.getValue(bond.toId)).joinToString(" · ")
-            }, events)
+            }, events, local.facts.relations.map { bond ->
+                ClockEdge(ClockVertex(line.id, bond.fromId, true), ClockVertex(line.id, bond.toId, true),
+                    ClockEdgeKind.Bond, bond.typeList.joinToString(" / "))
+            })
     }
     val valid = studio.acts.none { it.node <= node && it.at != null && !it.at.current(book, main) }
     return ClockOverview(rows, if (valid) studio.replay(book, node) else null,
-        studio.links.filter { it.from in reached && it.to in reached })
+        studio.links.filter { it.from in reached && it.to in reached },
+        studio.causes.filter { it.from in reached && it.to in reached && it.current(book, main) }.map { it.from to it.to })
 }
