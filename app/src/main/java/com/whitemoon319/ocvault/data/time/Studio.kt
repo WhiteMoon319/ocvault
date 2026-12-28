@@ -27,7 +27,7 @@ internal data class LineScene(val id: String, val article: String, val at: Focus
 @Serializable
 internal data class Studio(val nodes: List<Node> = emptyList(), val acts: List<TimeAct> = emptyList(),
     val links: List<Encounter> = emptyList(), val scenes: List<LineScene> = emptyList(),
-    val transfers: Map<String, String> = emptyMap(),
+    val chats: List<LineChat> = emptyList(), val transfers: Map<String, String> = emptyMap(),
     val revisions: List<String> = emptyList()) {
     val end get() = nodes.size
     fun tick(id: String, index: Int = end): Long? = if (index == 0) 0 else nodes[index - 1].ticks[id]
@@ -58,6 +58,7 @@ internal data class Studio(val nodes: List<Node> = emptyList(), val acts: List<T
             action.other?.let { book.byHistory(it.history) }
         }
         if (acts.isNotEmpty()) replay(book)
+        chats.forEach { checkRef(it.at); require(ids.add(it.room.id)); it.validate(book) }
         for ((key, target) in transfers) {
             val source = book.line(key.substringBefore('/'))
             val piece = source.clips.single { it.id == key.substringAfter('/') }
