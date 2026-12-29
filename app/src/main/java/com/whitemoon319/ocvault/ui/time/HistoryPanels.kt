@@ -63,7 +63,7 @@ import kotlinx.coroutines.CancellationException
     }
 }
 
-@Composable internal fun ParentNotice(controller: ProjectLineController, book: ProjectLines, main: Timeline, busy: Boolean) {
+@Composable internal fun ParentNotice(controller: ProjectLineController, book: ProjectLines, main: Timeline, state: LineState) {
     var review by remember(book, main) { mutableStateOf<ParentReview?>(null) }
     var failed by remember(book, main) { mutableStateOf(false) }
     LaunchedEffect(book, main) {
@@ -111,7 +111,7 @@ import kotlinx.coroutines.CancellationException
         }
         var repairName by remember(change) { mutableStateOf("") }
         Input(repairName,tr(R.string.mt_repair_as),"parent-repair") { repairName=it }
-        Apply(R.string.mt_repair_copy,"copy-parent-draft",!busy && book.accepts(repairName)) {
+        Apply(R.string.mt_repair_copy,"copy-parent-draft",!state.busy && state.storage != LineStorage.Conflict && book.accepts(repairName)) {
             val label = repairName
             controller.run(book,{show=false}) { it.repairParent(book,main,change,label) }
         }
@@ -138,13 +138,13 @@ import kotlinx.coroutines.CancellationException
             }
             val allowed = remember(book,change,take) { runCatching { book.decideParent(change,take) }.isSuccess }
             if (!allowed) Small(tr(R.string.mt_parent_blocked))
-            Apply(R.string.mt_parent_update,"adopt-parent",!busy && allowed) {
+            Apply(R.string.mt_parent_update,"adopt-parent",state.canWrite && allowed) {
                 val chosen = take
                 controller.run(book,{ show=false }) { it.chooseParent(book,main,change,chosen) }
             }
         } else {
             Small(tr(if (change.safe) R.string.mt_parent_hint else R.string.mt_parent_blocked))
-            if (change.safe) Apply(R.string.mt_parent_update, "adopt-parent", !busy) {
+            if (change.safe) Apply(R.string.mt_parent_update, "adopt-parent", state.canWrite) {
                 controller.run(book, { show = false }) { it.refresh(book, main, change) }
             }
         }

@@ -39,6 +39,14 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
     suspend fun adoptIfSameContent(local: ItemEntity, server: SyncRecord): Boolean = db.withTransaction {
         if (items.get(uid, local.id) != local || local.id != server.id || local.deleted != server.deleted ||
             local.kind != server.kind) return@withTransaction false
+        // Retried deletion after a lost acknowledgement. A remote tombstone may be empty or
+        // retain an older manifest. Preserve the local trash payload and its deletion batch.
+        if (local.deleted && local.kind == Kind.TimeTrack.wire && server.rev >= local.rev) {
+            TimeTrack.validate(server.id, server.payload.toString(), true)
+            items.clearBase(uid, local.id)
+            items.upsert(local.copy(rev = server.rev, serverSeq = server.serverSeq, dirty = false))
+            return@withTransaction true
+        }
         if (!identical(local.payload, server.payload.toString())) {
             if (local.kind != Kind.RelationView.wire || local.rev != 0 || !local.toSyncOp(null).sameInitialView(server))
                 return@withTransaction false
@@ -104,7 +112,7 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
                 }
             } else {
                 val ack = MergePolicy.acknowledge(sent, current, result.rev, result.serverSeq)
-                if (ack.dirty) ack else ack.copy(payload = wire)
+                if (ack.dirty || sent.deleted && sent.kind == Kind.TimeTrack.wire) ack else ack.copy(payload = wire)
             }
             if (accepted.dirty && !sent.deleted && !accepted.deleted) {
                 val base = if (result.merged) requireNotNull(result.server).payload.toString() else wire
@@ -113,6 +121,35 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
             items.upsert(accepted)
             true
         }
+
+    private suspend fun detachOrphanTracks() {
+        val pending = items.pendingTrackIds(uid)
+        if (pending.isEmpty()) return
+        val live = items.transferableTracks(uid, pendingOnly = true).heads
+        for (key in pending) if (key !in live) {
+            val head = items.get(uid, key) ?: continue
+            items.upsert(head.copy(dirty = false))
+        }
+    }
+
+    // Also repair unsent Alpha.3 heads written before retired IDs required format 2.
+    internal suspend fun prepareTrackUploads(): Set<String> {
+        val live = items.transferableTracks(uid, pendingOnly = true).heads
+        val detached = items.pendingTrackIds(uid).toSet() - live
+        for (id in live) {
+            val row = items.get(uid, id) ?: continue
+            if (conflicts.hasOpen(id)) continue
+            val head = trialJson.decodeFromString<TimeTrack>(row.payload)
+            if (head.format != 1) continue
+            val book = head.unpack(id)
+            if (book.requiresParts()) {
+                val migrated = items.stageBook(uid, book, true)
+                items.upsert(row.copy(payload = trialJson.encodeToString(migrated)))
+            }
+        }
+        items.refreshBlockQueue(uid)
+        return detached
+    }
 
     suspend fun partsReady(head: ItemEntity) = db.withTransaction {
         if (items.get(uid, head.id) != head) return@withTransaction false
@@ -175,8 +212,13 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
         }
         // An independent fork has never been sent. Preserve the local project until the
         // author explicitly accepts the peer deletion or keeps this copy.
-        if (prev != null && !prev.deleted && rec.deleted && rec.kind == Kind.Project.wire &&
-            prev.kind == rec.kind && rec.rev > prev.rev && items.get("$uid/project-lines/${rec.id}", "#index")?.deleted == false) {
+        val owner = when (rec.kind) {
+            Kind.Project.wire -> rec.id
+            Kind.Timeline.wire -> rec.id.takeIf { it.startsWith("timeline-") }?.removePrefix("timeline-")
+            else -> null
+        }
+        if (owner != null && prev != null && !prev.deleted && rec.deleted && prev.kind == rec.kind &&
+            rec.rev > prev.rev && items.get("$uid/project-lines/$owner", "#index")?.deleted == false) {
             recordConflict(prev, rec)
             onConflict()
             return@withTransaction false
@@ -229,7 +271,10 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
                             rev = rec.rev,
                             serverSeq = rec.serverSeq,
                             deleted = rec.deleted,
-                            payload = remotePayload,
+                            // WebDAV publishes an empty tombstone. Keep the verified local
+                            // manifest for a later restore of this same project deletion batch.
+                            payload = if (rec.deleted && rec.kind == Kind.TimeTrack.wire && rec.payload.isEmpty())
+                                base.payload else remotePayload,
                             clientUpdatedAt = rec.clientUpdatedAt,
                             updatedAt = rec.updatedAt,
                             dirty = false,
@@ -263,6 +308,7 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
                 localPayload = local.payload,
                 localDeleted = local.deleted,
                 serverDeleted = server.deleted,
+                serverDeletedAt = if (server.deleted) server.clientUpdatedAt else 0L,
                 serverPayload = server.payload.toString(),
                 serverRev = server.rev,
                 serverSeq = server.serverSeq,
@@ -281,6 +327,8 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
             check(conflicts.listOpen().isEmpty()) { "请先回到原同步服务处理冲突" }
             items.clearBases(uid)
             items.rebaseForNewTarget(uid)
+            detachOrphanTracks()
+            items.refreshBlockQueue(uid)
         }
         // Legacy cursors could contain WebDAV timestamps even for HTTP accounts.
         syncState.upsert(SyncStateEntity(ownerUid = uid, target = target))
@@ -319,5 +367,6 @@ internal fun ConflictEntity.withRemote(record: SyncRecord): ConflictEntity {
     require(record.id == itemId && record.kind == kind) { "冲突记录类型不匹配" }
     if (record.rev <= serverRev) return this
     return copy(serverRev = record.rev, serverSeq = record.serverSeq,
-        serverPayload = record.payload.toString(), serverDeleted = record.deleted)
+        serverPayload = record.payload.toString(), serverDeleted = record.deleted,
+        serverDeletedAt = if (record.deleted) record.clientUpdatedAt else 0L)
 }

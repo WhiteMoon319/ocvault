@@ -62,11 +62,12 @@ internal suspend fun ItemDao.checkBook(uid: String, key: String, raw: String, de
 }
 
 /** Never send a feature the previous engine cannot replay through the legacy channel. */
-internal fun ProjectLines.requiresParts() = lines.any { line -> line.local != LineEdits() || !line.round?.kept.isNullOrEmpty() ||
+internal fun ProjectLines.requiresParts() = studio.retired.isNotEmpty() || lines.any { line ->
+    !line.base?.carries.isNullOrEmpty() || line.local != LineEdits() || !line.round?.kept.isNullOrEmpty() ||
     line.clips.any { it.placed.isNotEmpty() || it.followed.isNotEmpty() || it.routes.isNotEmpty() } } ||
     studio.nodes.any { it.label.isNotEmpty() } || studio.acts.any { it.arrival != null || it.move == Move.Revive || it.move == Move.Reclaim } ||
     studio.links.any { it.image != null || it.sourceEffect != null || it.targetEffect != null } ||
-    studio.scenes.any { it.revealChapter != null || it.observedAs.isNotEmpty() || it.witness != null }
+    studio.scenes.any { it.revealChapter != null || it.observedAs.isNotEmpty() || it.witness != null || it.corrected != null }
 
 /** Align chunks to line boundaries to reuse untouched histories. */
 internal suspend fun ItemDao.stageBook(uid: String, book: ProjectLines, queue: Boolean): TimeTrack {
@@ -100,4 +101,32 @@ internal suspend fun ItemDao.stageBook(uid: String, book: ProjectLines, queue: B
         from = until
     }
     return TimeTrack(TimeTrack.key(pid),pid,2,raw.size,TimeTrack.hash(raw),ids.joinToString(","))
+}
+
+/** Blocks are retained for undo, trash and merge bases. Only a live manifest owns an export
+ * or upload. Read one header at a time so a collection of large inline books stays bounded. */
+internal data class TrackSelectionForTransfer(val heads: Set<String>, val blocks: Set<String>)
+
+internal suspend fun ItemDao.transferableTracks(uid: String, pendingOnly: Boolean): TrackSelectionForTransfer {
+    val heads = hashSetOf<String>()
+    val result = hashSetOf<String>()
+    val keys = if (pendingOnly) pendingTrackIds(uid) else idsByKind(uid, Kind.TimeTrack.wire)
+    for (key in keys) {
+        val row = get(uid, key) ?: continue
+        val head = trialJson.decodeFromString<TimeTrack>(row.payload)
+        val project = get(uid, head.projectId)
+        if (project?.kind != Kind.Project.wire || project.deleted) continue
+        require(head.id == key && TimeTrack.key(project.id) == key)
+        heads.add(key)
+        if (head.format == 2) result.addAll(head.parts(key))
+    }
+    return TrackSelectionForTransfer(heads, result)
+}
+
+/** Called in the transaction that changes the target or prepares a push. No payload is erased. */
+internal suspend fun ItemDao.refreshBlockQueue(uid: String) {
+    val pending = queuedBlocks(uid).toSet()
+    val needed = transferableTracks(uid, pendingOnly = true).blocks
+    for (ids in (pending - needed).chunked(400)) setBlockQueue(uid, ids, false)
+    for (ids in (needed - pending).chunked(400)) setBlockQueue(uid, ids, true)
 }

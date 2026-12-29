@@ -19,7 +19,25 @@ internal data class ForkBase(val cut: TimeAnchor, val past: Timeline, val people
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
     val sourceId: String? = null,
     @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
-    val facts: HistoryFacts? = null)
+    val facts: HistoryFacts? = null,
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val carries: List<IdentityBoundary> = emptyList())
+
+/** Null means a reset before the first event. Keep the effective position, not just the final
+ * identity, so looking back before the reset still gives the earlier name and role. */
+@Serializable internal data class IdentityBoundary(val after: String?, val fields: List<CarriedField>)
+
+internal fun ProjectLine.freezeIdentities(past: Timeline): List<IdentityBoundary> {
+    val inherited = base?.carries.orEmpty()
+    val kept = round?.kept.orEmpty()
+    if (inherited.isEmpty() && kept.isEmpty()) return emptyList()
+    val visible = past.events.mapTo(hashSetOf()) { it.id }
+    val result = inherited.filter { it.after == null || it.after in visible }
+    if (kept.isEmpty()) return result
+    val prefix = requireNotNull(base).past.events
+    if (prefix.any { it.id !in visible }) return result
+    return result + IdentityBoundary(prefix.lastOrNull()?.id, kept)
+}
 
 /** Freeze a confirmed prefix, including complete simultaneous groups. The original IDs stay local
  * to their new history. Drafts remain drafts. An unresolved cause or endpoint blocks the operation. */

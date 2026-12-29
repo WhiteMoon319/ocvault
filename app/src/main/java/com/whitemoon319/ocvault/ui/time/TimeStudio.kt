@@ -122,7 +122,7 @@ internal class DeskContext(val vm: VaultViewModel, val book: ProjectLines, val m
     val names = book.active.castBase(ocs).associate { it.id to it.name.ifBlank { it.id.take(8) } }
     val context = DeskContext(vm, book, main, ocs, names, articles.filter { it.projectId == book.projectId },
         if (book.active == book.main) edges.filter { it.projectId == book.projectId } else book.active.base?.facts?.relations.orEmpty(),
-        focus, state.busy || state.editingPaused, dismiss)
+        focus, !state.canWrite, dismiss)
     val selectedPage = rememberSaveable { mutableStateOf(start) }
     // MIUI X composes the overlay separately. Capture one immutable page for the title,
     // body and action slots so a new page cannot run with the previous page’s selection.

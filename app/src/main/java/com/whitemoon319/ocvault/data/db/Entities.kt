@@ -65,6 +65,8 @@ data class ConflictEntity(
     val resolved: Boolean = false,
     @androidx.room.ColumnInfo(defaultValue = "0") val localDeleted: Boolean = false,
     @androidx.room.ColumnInfo(defaultValue = "0") val serverDeleted: Boolean = false,
+    // Originating device timestamp links a project deletion to its timeline across pull pages.
+    @androidx.room.ColumnInfo(defaultValue = "0") val serverDeletedAt: Long = 0,
 )
 
 /** 同步游标。单行表，ownerUid 是主键 */

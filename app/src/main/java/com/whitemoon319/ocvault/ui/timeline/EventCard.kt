@@ -31,6 +31,8 @@ import com.whitemoon319.ocvault.data.model.WorldEntry
 import com.whitemoon319.ocvault.data.model.WorldSection
 import com.whitemoon319.ocvault.data.model.pathIn
 import com.whitemoon319.ocvault.data.roleplay.actorLabels
+import com.whitemoon319.ocvault.data.roleplay.eventCast
+import com.whitemoon319.ocvault.data.time.ProjectLine
 import com.whitemoon319.ocvault.ui.design.HorizontalDivider
 import com.whitemoon319.ocvault.ui.design.Text
 import com.whitemoon319.ocvault.ui.text.tr
@@ -44,7 +46,6 @@ internal fun EventCard(
     event: TimelineEvent,
     prev: TimelineEvent?,
     index: DayIndex,
-    events: List<TimelineEvent>,
     eras: List<Era>,
     articles: List<Article>,
     project: com.whitemoon319.ocvault.data.model.Project?,
@@ -59,8 +60,7 @@ internal fun EventCard(
     onEdit: (() -> Unit)?,
     onFork: ((TimelineEvent) -> Unit)? = null,
     onStudio: ((TimelineEvent) -> Unit)? = null,
-    branch: Boolean = false,
-    independent: Boolean = false,
+    active: ProjectLine? = null,
 ) {
     /*
      * 这一刻相对「它之前」的变化。
@@ -69,8 +69,11 @@ internal fun EventCard(
      * 「谁变了、变成什么」。原始数据在角色页 / 世界页按时间点录入。
      */
     val prior = remember(index, event) { index.boundary(event.stamp, event.id, before = true) }
-    val changes = remember(event, events, eras, prior) {
-        TimelineMath.changesBefore(eras, events, event, prior)
+    val history = index.orderedEvents
+    val restricted = active?.base != null || !active?.clips.isNullOrEmpty()
+    val cast = remember(index, event, ocById, active) { index.eventCast(event, ocById, history, active) }
+    val changes = remember(event, history, eras, prior) {
+        TimelineMath.changesBefore(eras, history, event, prior)
             /* `_free` 是没有归属的自由补充（老数据），它不对应任何条目，不参与摘要 */
             .filter { it.targetId != "_free" }
     }
@@ -106,9 +109,10 @@ internal fun EventCard(
                 style = MaterialTheme.typography.labelMedium,
                 color = ink,
             )
-            if (branch) Text(tr(when {
-                onEdit == null -> R.string.folio_inherited
-                independent -> R.string.lines_independent_event
+            if (restricted) Text(tr(when {
+                active.base == null -> R.string.mt_cut_original
+                active.independent -> R.string.lines_independent_event
+                event !in active.added -> R.string.folio_inherited
                 else -> R.string.lines_added
             }), style = MaterialTheme.typography.labelSmall, color = dim)
             else EventReigns(display, event.stamp)
@@ -134,7 +138,7 @@ internal fun EventCard(
              */
             if (event.actorIds.isNotEmpty() || event.action.isNotBlank()) {
                 Spacer(Modifier.height(2.dp))
-                val who = remember(index, event, ocById, events) { index.actorLabels(event, ocById, events) }
+                val who = index.actorLabels(event, cast)
                 Text(
                     buildString {
                         if (who.isNotEmpty()) append(who.joinToString("、"))
@@ -155,7 +159,7 @@ internal fun EventCard(
              */
             if (event.causeIds.isNotEmpty()) {
                 val causeNames = event.causeIds.mapNotNull { id ->
-                    events.firstOrNull { it.id == id }?.let { c ->
+                    history.firstOrNull { it.id == id }?.let { c ->
                         c.title.ifBlank { TimelineMath.timelineStampLabel(eras, c.stamp) }
                     }
                 }
@@ -169,7 +173,7 @@ internal fun EventCard(
                 }
             }
             changes.take(8).forEach { ch ->
-                val who = ocById[ch.targetId]?.name?.ifBlank { null }
+                val who = cast[ch.targetId]?.name?.ifBlank { null }
                     ?: worldById[ch.targetId]?.title?.ifBlank { null }
                     ?: tr(R.string.ed_untitled)
                 val label = when {
@@ -222,9 +226,9 @@ internal fun EventCard(
              * 不放正文摘要 —— 时间轴是「看全局」的地方，把正文塞进来会让每张
              * 事件卡拉成三屏，一眼扫不出这条线上发生过什么。
              */
-            if (!branch) com.whitemoon319.ocvault.ui.world.BacklinkRows(hubIndex, event.id, event.stamp,
+            if (!restricted) com.whitemoon319.ocvault.ui.world.BacklinkRows(hubIndex, event.id, event.stamp,
                 event.overrides.keys.toList() + articles.flatMap { it.linkedWorldIds }, onHub)
-            if (!branch || onStudio != null) {
+            if (!restricted || onStudio != null) {
                 val controls = LocalTimelineControls.current ?: LocalDensity.current
                 CompositionLocalProvider(LocalDensity provides controls) {
                     FlowRow(Modifier.fillMaxWidth().padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -236,7 +240,7 @@ internal fun EventCard(
                             }
                         }
                         if (onFork != null) action(R.string.leaf_fork, "fork-${event.id}", Glyph.Branch) { onFork(event) }
-                        if (!branch) {
+                        if (!restricted) {
                             action(R.string.point_title, "point-${event.id}", Glyph.Time, onPoint)
                             Box {
                                 action(R.string.leaf_event, "event-menu-${event.id}", Glyph.Tools) { menu = true }

@@ -1,6 +1,8 @@
 package com.whitemoon319.ocvault.data.roleplay
 
 import com.whitemoon319.ocvault.data.model.*
+import com.whitemoon319.ocvault.data.time.ProjectLine
+import com.whitemoon319.ocvault.data.time.castAt
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.security.MessageDigest
@@ -177,13 +179,25 @@ internal fun CharacterArchive.resolve(anchor: SliceAnchor?, scopedCast: Map<Stri
 }
 
 /** Actor names and ages for the author, after the whole group or after the whole day. */
-internal fun DayIndex.actorLabels(event: TimelineEvent, people: Map<String, Oc>, ordered: List<TimelineEvent>): List<String> {
+internal fun DayIndex.eventCast(event: TimelineEvent, people: Map<String, Oc>, ordered: List<TimelineEvent>,
+    line: ProjectLine? = null): Map<String, Oc> {
     val boundary = boundary(event.stamp, event.id, before = false)
     val anchor = SliceAnchor(event.stamp, eventId = event.id.takeIf { boundary != null })
     val clock = SliceClock(axis.eras, anchor, boundary)
-    val cast = event.actorIds.distinct().mapNotNull { people[it] }.filter { it.projectId == axis.projectId }
-    val actors = TimelineMath.castThrough(cast, ordered.filter { clock.includes(it.stamp, it.id) })
-    return actors.filter { it.name.isNotBlank() }.map { oc ->
+    val cast = (event.actorIds + event.overrides.keys).distinct().mapNotNull { people[it] }.filter { it.projectId == axis.projectId }
+    if (cast.isEmpty()) return emptyMap()
+    val history = ordered.filter { clock.includes(it.stamp, it.id) }
+    return (line?.castAt(cast, history) ?: TimelineMath.castThrough(cast, history)).associateBy { it.id }
+}
+
+internal fun DayIndex.actorLabels(event: TimelineEvent, people: Map<String, Oc>, ordered: List<TimelineEvent>): List<String> =
+    actorLabels(event, eventCast(event, people, ordered))
+
+internal fun DayIndex.actorLabels(event: TimelineEvent, cast: Map<String, Oc>): List<String> {
+    val boundary = boundary(event.stamp, event.id, before = false)
+    val anchor = SliceAnchor(event.stamp, eventId = event.id.takeIf { boundary != null })
+    val clock = SliceClock(axis.eras, anchor, boundary)
+    return event.actorIds.distinct().mapNotNull { cast[it] }.filter { it.name.isNotBlank() }.map { oc ->
         val age = clock.ageAt(oc)
         if (age == null) oc.name else "${oc.name}（$age）"
     }

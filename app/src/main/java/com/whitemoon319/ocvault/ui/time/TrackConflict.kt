@@ -19,7 +19,13 @@ private enum class Resolution { Review, Local, Server }
 @Composable internal fun TrackConflict(conflict: ConflictEntity, local: () -> Unit, remote: () -> Unit, merge: (String) -> Unit = {}) {
     var sides by remember(conflict) { mutableStateOf<Pair<ProjectLines?, ProjectLines?>?>(null) }
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as? com.whitemoon319.ocvault.OcApp
-    LaunchedEffect(conflict) {
+    var retry by remember(conflict) { mutableIntStateOf(0) }
+    val blocks = remember(app) { app?.db?.items()?.observeBlockCount(app.repo.uid) }
+    val count = blocks?.collectAsState(initial = -1)?.value
+    LaunchedEffect(conflict, count, retry) {
+        val loaded = sides
+        if (loaded != null && (loaded.first != null || conflict.localDeleted) &&
+            (loaded.second != null || conflict.serverDeleted)) return@LaunchedEffect
         sides = withContext(Dispatchers.Default) {
             suspend fun decode(text: String) = runCatching {
                 if (app == null) TimeTrack.read(conflict.itemId,text) else app.db.items().readBook(app.repo.uid,conflict.itemId,text)
@@ -42,6 +48,11 @@ private enum class Resolution { Review, Local, Server }
         Text(tr(R.string.mt_candidate_there),style=MaterialTheme.typography.titleMedium)
         if (conflict.serverDeleted) Small(tr(R.string.conf_deleted_remote))
         if (there != null) Candidate(there, here) else if (!conflict.serverDeleted) Small(tr(R.string.mt_slice_error))
+    }
+    if ((!conflict.localDeleted && here == null) || (!conflict.serverDeleted && there == null)) {
+        Small(tr(R.string.mt_pending_blocks))
+        TextButton(tr(R.string.trial_retry), { retry++ }, Modifier.testTag("retry-candidates"))
+        return
     }
     Small(tr(R.string.mt_both_saved))
     var mode by remember(conflict) { mutableStateOf<Resolution?>(null) }

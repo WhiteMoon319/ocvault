@@ -74,6 +74,7 @@ fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
     var restoring by remember { mutableStateOf<TrashItem?>(null) }
     val scope = rememberCoroutineScope()
     restoring?.let { row ->
+        val project = row.kind == Kind.Project.wire
         val relation = row.kind == Kind.Relation.wire
         val note = row.kind == Kind.WorldNote.wire
         val file = row.kind == Kind.WorldFile.wire
@@ -85,63 +86,73 @@ fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
         }
         var failed by remember(row) { mutableStateOf(false) }
         var saving by remember(row) { mutableStateOf(false) }
-        OcDialog(
-            onDismissRequest = { if (!saving) restoring = null },
-            title = { Text(tr(R.string.trash_restore)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    if (singleTurn) {
-                        parent?.let { chat ->
-                            Text(tr(R.string.rp_chat_source, chat.title.ifBlank { chat.persona.name }))
-                            Text(listOfNotNull(chat.persona.name, chat.identity.contact?.name, moment(chat)).joinToString(" · "))
-                        }
-                        Text(row.title)
-                    }
-                    if (row.kind == Kind.GroupRoom.wire) {
-                        Text(if (failed) tr(R.string.rp_restore_failed) else tr(R.string.gp_restore, row.title, row.turnIds.size))
-                    } else if (relation) {
-                        Text(row.title)
-                        Text(tr(if (failed) R.string.trash_relation_failed else R.string.trash_relation_hint))
-                    } else if (note) {
-                        Text(row.title)
-                        Text(tr(if (failed) R.string.hub_note_restore_fail else R.string.hub_note_restore))
-                    } else if (file) {
-                        Text(row.title)
-                        Text(tr(if (failed) R.string.hub_file_failed else R.string.hub_file_restore))
-                    } else if (world) {
-                        Text(row.title.ifBlank { tr(R.string.label_untitled) })
-                        Text(tr(if (failed) R.string.world_restore_failed else R.string.world_restore_hint))
-                        com.whitemoon319.ocvault.ui.design.OcFilterChip(asRoot, {
-                            asRoot = !asRoot
-                            failed = false
-                        }, { Text(tr(R.string.hub_root)) })
-                    } else Text(if (failed) tr(if (singleTurn) R.string.rp_restore_turn_failed else R.string.rp_restore_failed)
-                        else if (singleTurn) tr(R.string.rp_restore_turn)
-                        else tr(R.string.rp_restore, row.title.ifBlank { tr(R.string.label_untitled) }, row.turnIds.size))
-                }
-            },
-            confirmButton = {
-                TextButton(tr(R.string.trash_restore), onClick = {
-                    saving = true
-                    scope.launch {
-                        failed = !runCatching {
-                            when {
-                                row.kind == Kind.GroupRoom.wire -> vm.groups.restore(row)
-                                relation -> vm.restoreTrashedRelation(row)
-                                note -> vm.restoreWorldNote(row)
-                                file -> vm.worldFiles.restore(row)
-                                world -> vm.restoreWorld(row, asRoot)
-                                singleTurn -> vm.roleplay.restoreTurn(row)
-                                else -> vm.roleplay.restore(row)
+        com.whitemoon319.ocvault.ui.theme.OpaqueTheme {
+            OcDialog(
+                onDismissRequest = { if (!saving) restoring = null },
+                title = { Text(tr(R.string.trash_restore)) },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        if (singleTurn) {
+                            parent?.let { chat ->
+                                Text(tr(R.string.rp_chat_source, chat.title.ifBlank { chat.persona.name }))
+                                Text(listOfNotNull(chat.persona.name, chat.identity.contact?.name, moment(chat)).joinToString(" · "))
                             }
-                        }.getOrDefault(false)
-                        saving = false
-                        if (!failed) restoring = null
+                            Text(row.title)
+                        }
+                        if (project) {
+                            Text(row.title.ifBlank { tr(R.string.label_untitled) })
+                            Text(tr(when {
+                                row.missingTrack -> R.string.trash_project_no_track
+                                failed -> R.string.trash_project_incomplete
+                                else -> R.string.trash_project_check
+                            }))
+                        } else if (row.kind == Kind.GroupRoom.wire) {
+                            Text(if (failed) tr(R.string.rp_restore_failed) else tr(R.string.gp_restore, row.title, row.turnIds.size))
+                        } else if (relation) {
+                            Text(row.title)
+                            Text(tr(if (failed) R.string.trash_relation_failed else R.string.trash_relation_hint))
+                        } else if (note) {
+                            Text(row.title)
+                            Text(tr(if (failed) R.string.hub_note_restore_fail else R.string.hub_note_restore))
+                        } else if (file) {
+                            Text(row.title)
+                            Text(tr(if (failed) R.string.hub_file_failed else R.string.hub_file_restore))
+                        } else if (world) {
+                            Text(row.title.ifBlank { tr(R.string.label_untitled) })
+                            Text(tr(if (failed) R.string.world_restore_failed else R.string.world_restore_hint))
+                            com.whitemoon319.ocvault.ui.design.OcFilterChip(asRoot, {
+                                asRoot = !asRoot
+                                failed = false
+                            }, { Text(tr(R.string.hub_root)) })
+                        } else Text(if (failed) tr(if (singleTurn) R.string.rp_restore_turn_failed else R.string.rp_restore_failed)
+                            else if (singleTurn) tr(R.string.rp_restore_turn)
+                            else tr(R.string.rp_restore, row.title.ifBlank { tr(R.string.label_untitled) }, row.turnIds.size))
                     }
-                }, enabled = !saving && !failed)
-            },
-            dismissButton = { TextButton(tr(R.string.label_cancel), onClick = { restoring = null }, enabled = !saving) },
-        )
+                },
+                confirmButton = {
+                    TextButton(tr(R.string.trash_restore), onClick = {
+                        saving = true
+                        scope.launch {
+                            failed = !runCatching {
+                                when {
+                                    row.kind == Kind.GroupRoom.wire -> vm.groups.restore(row)
+                                    project -> vm.restoreTrashedProject(row)
+                                    relation -> vm.restoreTrashedRelation(row)
+                                    note -> vm.restoreWorldNote(row)
+                                    file -> vm.worldFiles.restore(row)
+                                    world -> vm.restoreWorld(row, asRoot)
+                                    singleTurn -> vm.roleplay.restoreTurn(row)
+                                    else -> vm.roleplay.restore(row)
+                                }
+                            }.getOrDefault(false)
+                            saving = false
+                            if (!failed) restoring = null
+                        }
+                    }, enabled = !saving && !failed && !row.missingTrack)
+                },
+                dismissButton = { TextButton(tr(R.string.label_cancel), onClick = { restoring = null }, enabled = !saving) },
+            )
+        }
     }
 
     SettingsPageScaffold(
@@ -196,7 +207,7 @@ fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
             }
             items(rows, key = { it.id }) { row ->
                 TrashRow(row = row, onRestore = {
-                    if (row.kind == Kind.Relation.wire || row.kind == Kind.GroupRoom.wire ||
+                    if (row.kind == Kind.Project.wire || row.kind == Kind.Relation.wire || row.kind == Kind.GroupRoom.wire ||
                         row.kind == Kind.WorldNote.wire || row.kind == Kind.WorldFile.wire ||
                         row.kind == Kind.World.wire || row.kind == Kind.RoleplaySession.wire || row.kind == Kind.RoleplayTurn.wire)
                         restoring = row else vm.restoreFromTrash(row.id)
@@ -250,7 +261,7 @@ private fun TrashRow(row: TrashItem, onRestore: () -> Unit) {
             )
         }
         Spacer(Modifier.width(Spacing.sm))
-        TextButton(tr(R.string.trash_restore), onClick = onRestore)
+        TextButton(tr(if (row.missingTrack) R.string.trash_project_help else R.string.trash_restore), onClick = onRestore)
     }
 }
 

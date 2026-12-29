@@ -131,7 +131,10 @@ private fun ConflictBlock(
             )
         }
 
-        if (changed == 0) {
+        if (c.serverDeleted && !c.localDeleted && c.kind == "project") {
+            Text(tr(R.string.mt_project_delete_pair), style = MaterialTheme.typography.bodyMedium)
+        }
+        if (changed == 0 && c.serverDeleted == c.localDeleted) {
             /*
              * 内容完全一致、只有 rev 不同。少见但不是不可能（比如两台设备
              * 都点了保存而没改动）。说明白，别让人盯着空白发愣。

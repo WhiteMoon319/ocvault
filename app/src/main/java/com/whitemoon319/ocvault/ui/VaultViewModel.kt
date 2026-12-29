@@ -767,6 +767,12 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun restoreFromTrash(id: String) = scope.launch { if (repo.restoreItem(id)) deletedIds.remove(id) }
 
+    internal suspend fun restoreTrashedProject(row: TrashItem): Boolean {
+        if (row.kind != Kind.Project.wire || row.missingTrack || !repo.restoreItem(row.id, row.at)) return false
+        deletedIds.remove(row.id)
+        return true
+    }
+
     internal suspend fun restoreTrashedRelation(row: TrashItem): Boolean {
         if (row.kind != Kind.Relation.wire || !repo.restoreItem(row.id, row.at)) return false
         deletedIds.remove(row.id)

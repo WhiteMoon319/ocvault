@@ -59,7 +59,7 @@ internal fun ProjectLines.repairBranch(prior: ProjectLines, axis: Timeline, name
     val line = prior.active
     val view = line.axis(axis)
     val cut = line.base?.cut?.stamp ?: view.events.lastOrNull()?.stamp ?: Stamp()
-    val base = ForkBase(TimeAnchor(main.history,cut),view,emptyMap(),facts=line.localFacts())
+    val base = ForkBase(TimeAnchor(main.history,cut),view,emptyMap(),facts=line.localFacts(),carries=line.freezeIdentities(view))
     var branch = at(main.id).branch(base,line.name.ifBlank { line.id },name)
     for (version in line.versions) branch = branch.write(version.value)
     return branch

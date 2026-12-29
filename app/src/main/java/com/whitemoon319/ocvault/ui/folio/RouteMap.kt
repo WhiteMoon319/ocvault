@@ -118,16 +118,20 @@ internal fun ProjectLines.routeRows(mainAxis: Timeline): List<RouteRow> {
         BranchMap(book,rows,busy,select)
         val tabs=rows.map { it.line }.filter { !it.local.archived || it.id==book.selected }
         val labels=tabs.map { it.label() }
-        if (visible.size<=3 && visible.size==tabs.size && labels.all { it.length<=10 }) {
-            Tabs(labels,tabs.indexOf(book.active)) { index -> if (!busy && tabs[index].id!=book.selected) select(tabs[index].id) }
-        } else {
-            Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable(role=Role.Button) { picker=true },
-                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                Text(book.active.label(),Modifier.weight(1f),cinnabar,style=face.titleSmall,maxLines=2,overflow=TextOverflow.Ellipsis)
-                Text(tr(R.string.folio_choose_line),color=bookInk,style=face.labelLarge)
-                Mark(Glyph.Down,15.dp,bookInk)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val measure = androidx.compose.ui.text.rememberTextMeasurer()
+            val style = face.bodyLarge
+            val available = with(LocalDensity.current) { (maxWidth - 8.dp).roundToPx() } / tabs.size.coerceAtLeast(1)
+            if (visible.size <= 3 && visible.size == tabs.size && labels.all {
+                    measure.measure(it, style, maxLines = 1).size.width <= available
+                }) {
+                Tabs(labels, tabs.indexOf(book.active)) { index ->
+                    if (!busy && tabs[index].id != book.selected) select(tabs[index].id)
+                }
+            } else Column {
+                Link(tr(R.string.folio_choose_line), Glyph.Down) { picker = true }
+                Rule()
             }
-            Rule()
         }
         val line=book.active
         val caption=when {

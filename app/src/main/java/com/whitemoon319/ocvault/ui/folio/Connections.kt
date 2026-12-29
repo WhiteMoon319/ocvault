@@ -85,11 +85,11 @@ import com.whitemoon319.ocvault.ui.theme.LocalReduceMotion
     }
 }
 
-@Composable private fun Diagram(nodes: List<Oc>, ties: List<Relation>, focus: String, select: (String) -> Unit) {
+@Composable internal fun Diagram(nodes: List<Oc>, ties: List<Relation>, focus: String, select: (String) -> Unit) {
     val positions = when (nodes.size) {
         2 -> listOf(Offset(.24f,.5f),Offset(.76f,.5f))
         3 -> listOf(Offset(.5f,.2f),Offset(.21f,.72f),Offset(.79f,.72f))
-        else -> listOf(Offset(.5f,.18f),Offset(.15f,.49f),Offset(.5f,.79f),Offset(.85f,.49f))
+        else -> listOf(Offset(.18f,.18f),Offset(.82f,.18f),Offset(.18f,.79f),Offset(.82f,.79f))
     }
     val points = nodes.mapIndexed { i, person -> person.id to positions[i] }.toMap()
     val visible = ties.filter { it.fromId in points && it.toId in points && it.fromId != it.toId }
@@ -99,38 +99,76 @@ import com.whitemoon319.ocvault.ui.theme.LocalReduceMotion
     val reduced = LocalReduceMotion.current
     val sweep = remember { Animatable(if (reduced) 1f else 0f) }
     LaunchedEffect(reduced) { if (reduced) sweep.snapTo(1f) else sweep.animateTo(1f, tween(460)) }
-    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 322.dp, max = 480.dp).aspectRatio(1.05f).panel().testTag("connections")) {
-        Wash(R.drawable.wash_shore, Modifier.matchParentSize(), .20f)
-        val w = maxWidth
-        val h = maxHeight
-        Text(tr(R.string.folio_bonds) + " · " + tr(R.string.folio_amount_people, nodes.size), Modifier.padding(9.dp), muted, style = face.labelMedium)
-        Canvas(Modifier.matchParentSize()) {
-            visible.forEach { edge ->
-                val start = points.getValue(edge.fromId)
-                val end = points.getValue(edge.toId)
-                val t = sweep.value
-                val chosen = edge.fromId == focus || edge.toId == focus
-                drawLine(if (chosen) red else shade.copy(.5f), Offset(start.x * size.width, start.y * size.height),
-                    Offset((start.x + t * (end.x - start.x)) * size.width, (start.y + t * (end.y - start.y)) * size.height),
-                    (if (chosen) 1.4f else .85f).dp.toPx())
+    Column(Modifier.fillMaxWidth().panel().testTag("connections")) {
+        Text(tr(R.string.folio_bonds) + " · " + tr(R.string.folio_amount_people, nodes.size),
+            Modifier.padding(9.dp), muted, style = face.labelMedium)
+        // Keep the title out of the drawing. Reserve a full name line under each portrait.
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val measure = androidx.compose.ui.text.rememberTextMeasurer()
+        val nameStyle = face.labelLarge
+        val labelStyle = face.bodySmall
+        val nameHeight = with(density) {
+            nodes.maxOf { measure.measure(it.name.ifBlank { "字" }, nameStyle, maxLines = 1).size.height }.toDp()
+        }
+        val nodeHeight = 62.dp + nameHeight
+        val height = if (nodes.size == 4) (nodeHeight + 12.dp) * 3 else (nodeHeight + 24.dp) * 2
+        BoxWithConstraints(Modifier.fillMaxWidth().height(maxOf(268.dp, height))) {
+            Wash(R.drawable.wash_shore, Modifier.matchParentSize(), .20f)
+            val w = maxWidth
+            val h = maxHeight
+            val nodeWidth = minOf(104.dp, w * .34f)
+            val centres = points.mapValues { (_, point) ->
+                val left = (w * point.x - nodeWidth / 2).coerceIn(0.dp, w - nodeWidth)
+                val top = ((h - nodeHeight) * ((point.y - .18f) / .61f).coerceIn(0f, 1f))
+                with(density) { Offset((left + nodeWidth / 2).toPx(), (top + 31.dp).toPx()) }
             }
-        }
-        visible.forEach { edge ->
-            val from = points.getValue(edge.fromId)
-            val to = points.getValue(edge.toId)
-            val ratio = if (nodes.size == 4 && from.x == to.x) .35f else .5f
-            val middle = from + (to - from) * ratio
-            Text(edge.type, Modifier.offset(w * middle.x - 31.dp, h * middle.y - 10.dp).width(62.dp)
-                .background(paper.copy(.89f)), style = face.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-        }
-        nodes.forEach { person ->
-            val point = points.getValue(person.id)
-            Column(Modifier.offset(w * point.x - 42.dp, h * point.y - 31.dp).width(84.dp)
-                .clickable { select(person.id) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                Disc(person, person.id == focus, 62)
-                Text(person.name, Modifier.background(paper.copy(.82f)), color = if (person.id == focus) red else ink,
-                    style = face.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Canvas(Modifier.matchParentSize()) {
+                visible.forEach { edge ->
+                    val start = centres.getValue(edge.fromId)
+                    val end = centres.getValue(edge.toId)
+                    val chosen = edge.fromId == focus || edge.toId == focus
+                    drawLine(if (chosen) red else shade.copy(.5f), start,
+                        start + (end - start) * sweep.value,
+                        (if (chosen) 1.4f else .85f).dp.toPx())
+                }
+            }
+            // Prefer labels on edges incident to the focus. Skip colliding labels only in the
+            // drawing; the full type and both endpoints remain accessible in the list below.
+            val half = with(density) { nodeWidth.toPx() / 2 }
+            val radius = with(density) { 31.dp.toPx() }
+            val gap = with(density) { 4.dp.toPx() }
+            val occupied = centres.values.map { c ->
+                androidx.compose.ui.geometry.Rect(c.x - half, c.y - radius, c.x + half,
+                    c.y + radius + with(density) { nameHeight.toPx() })
+            }.toMutableList()
+            for (edge in visible.sortedByDescending { it.fromId == focus || it.toId == focus }) {
+                val from = centres.getValue(edge.fromId)
+                val to = centres.getValue(edge.toId)
+                val size = measure.measure(edge.type, labelStyle, maxLines = 1).size
+                val width = size.width + gap * 2
+                val diagonal = nodes.size == 4 && from.x != to.x && from.y != to.y
+                val ratios = if (diagonal) listOf(.36f, .64f) else listOf(.5f, .38f, .62f)
+                val bounds = ratios.firstNotNullOfOrNull { ratio ->
+                    val middle = from + (to - from) * ratio
+                    val rect = androidx.compose.ui.geometry.Rect(middle.x - width / 2, middle.y - size.height / 2f,
+                        middle.x + width / 2, middle.y + size.height / 2f)
+                    rect.takeIf { it.left >= 0 && it.top >= 0 && it.right <= constraints.maxWidth &&
+                        it.bottom <= constraints.maxHeight && occupied.none { area -> area.overlaps(rect.inflate(gap)) } }
+                } ?: continue
+                occupied.add(bounds)
+                Text(edge.type, Modifier.offset(with(density) { bounds.left.toDp() }, with(density) { bounds.top.toDp() })
+                    .width(with(density) { width.toDp() }).background(paper.copy(.89f)).testTag("edge-${edge.id}"),
+                    style = labelStyle, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
+            nodes.forEach { person ->
+                val point = centres.getValue(person.id)
+                Column(Modifier.offset(with(density) { (point.x - half).toDp() }, with(density) { (point.y - radius).toDp() })
+                    .width(nodeWidth).testTag("person-${person.id}").clickable { select(person.id) },
+                    horizontalAlignment = Alignment.CenterHorizontally) {
+                    Disc(person, person.id == focus, 62)
+                    Text(person.name, Modifier.background(paper.copy(.82f)), color = if (person.id == focus) red else ink,
+                        style = nameStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }

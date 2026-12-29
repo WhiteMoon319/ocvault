@@ -39,15 +39,39 @@ internal class ConflictStore(
     private fun ItemEntity.acceptServer(conflict: ConflictEntity) = copy(
         rev = conflict.serverRev, serverSeq = conflict.serverSeq, payload = conflict.serverPayload,
         deleted = conflict.serverDeleted, dirty = false, updatedAt = nowMs(),
+        clientUpdatedAt = conflict.serverDeletedAt.takeIf {
+            conflict.serverDeleted && it > 0 && kind in setOf(Kind.Project.wire, Kind.Timeline.wire, Kind.TimeTrack.wire)
+        } ?: clientUpdatedAt,
     )
 
-    private suspend fun archive(c: ConflictEntity) {
-        for ((side,payload) in listOf("local" to c.localPayload,"server" to c.serverPayload)) {
-            if (if (side == "local") c.localDeleted else c.serverDeleted) continue
-            val book = try { items.readBook(uid,c.itemId,payload) }
-                catch (_: IllegalArgumentException) { continue }
-            RevisionLog(items,uid,book.projectId).append(book,null,side)
-        }
+    // Do not write either archive until both live sides have been assembled. A push can
+    // return the manifest before the pull containing its blocks has completed.
+    private suspend fun archive(c: ConflictEntity): Boolean {
+        val books = try {
+            listOfNotNull(
+                if (c.localDeleted) null else "local" to items.readBook(uid, c.itemId, c.localPayload),
+                if (c.serverDeleted) null else "server" to items.readBook(uid, c.itemId, c.serverPayload),
+            )
+        } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+          catch (_: Exception) { return false }
+        for ((side, book) in books) RevisionLog(items, uid, book.projectId).append(book, null, side)
+        return true
+    }
+
+    /** A peer tombstones project and timeline independently, possibly on different pages.
+     * Only pair unchanged local rows with deletion conflicts. Never consume an edit conflict. */
+    private suspend fun resolveTimelineDeletion(project: ItemEntity, batch: Long, keep: Boolean): Boolean {
+        val id = "timeline-${project.id}"
+        val c = conflicts.openFor(id) ?: return true
+        if (!c.serverDeleted || c.localDeleted || c.kind != Kind.Timeline.wire) return true
+        if (batch <= 0 || c.serverDeletedAt != batch) return true
+        val axis = currentConflictRow(c, null) ?: return false
+        val next = if (keep) axis.copy(rev = c.serverRev, serverSeq = c.serverSeq, dirty = true)
+            else axis.acceptServer(c).copy(clientUpdatedAt = project.clientUpdatedAt, payload = axis.payload)
+        items.clearBase(uid, id)
+        items.upsert(next)
+        conflicts.markResolved(c.id)
+        return true
     }
 
     /** 冲突处置：留本地版本（覆盖服务端）或留服务端版本（丢弃本地改动） */
@@ -55,16 +79,29 @@ internal class ConflictStore(
         val prev = currentConflictRow(conflict, localRev) ?: return@withTransaction false
         val recovered = if (keepLocal) conflict.groupRecovery() else null
         if (recovered != null && !groups.preserve(recovered)) return@withTransaction false
+        if (!keepLocal && conflict.serverDeleted && prev.kind == Kind.Timeline.wire) {
+            val pid = prev.id.removePrefix("timeline-")
+            // Do not let an individual decision discard the source while the author is
+            // still choosing whether to keep its independent project.
+            if (items.get("$uid/project-lines/$pid", "#index")?.deleted == false &&
+                conflicts.openFor(pid)?.serverDeleted == true) return@withTransaction false
+        }
         val next = if (keepLocal && recovered == null) {
             prev.copy(rev = conflict.serverRev, serverSeq = conflict.serverSeq, dirty = true, updatedAt = nowMs())
+        } else if (conflict.serverDeleted && !prev.deleted &&
+            (prev.kind == Kind.Project.wire || prev.kind == Kind.Timeline.wire ||
+                prev.kind == Kind.TimeTrack.wire && conflict.serverPayload == "{}")) {
+            prev.acceptServer(conflict).copy(payload = prev.payload)
         } else prev.acceptServer(conflict)
-        if (next.kind == Kind.TimeTrack.wire && runCatching {
-                items.checkBook(uid,next.id, next.payload, next.deleted)
-            }.isFailure) return@withTransaction false
-        if (next.kind == Kind.Project.wire && next.deleted && !prev.deleted)
-            items.setLocalDeleted("$uid/project-lines/${next.id}", true, next.clientUpdatedAt)
-        if (next.kind == Kind.TimeTrack.wire) archive(conflict)
+        if (next.kind == Kind.Project.wire && conflict.serverDeleted && !prev.deleted) {
+            val scope = "$uid/project-lines/${next.id}"
+            if (items.get(scope, "#index")?.deleted == false && !resolveTimelineDeletion(next, conflict.serverDeletedAt, keepLocal))
+                return@withTransaction false
+            if (next.deleted) items.setLocalDeleted(scope, true, next.clientUpdatedAt)
+        }
+        if (next.kind == Kind.TimeTrack.wire && !archive(conflict)) return@withTransaction false
         items.upsert(next)
+        if (next.kind == Kind.TimeTrack.wire) items.refreshBlockQueue(uid)
         conflicts.markResolved(conflict.id)
         true
     }
@@ -99,7 +136,7 @@ internal class ConflictStore(
                 result
             } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
               catch (_: Exception) { return@withTransaction false }
-            archive(conflict)
+            if (!archive(conflict)) return@withTransaction false
             val head = items.stageBook(uid,merged,true)
             val ts = nowMs()
             items.upsert(prev.copy(rev=conflict.serverRev,serverSeq=conflict.serverSeq,payload=trialJson.encodeToString(head),

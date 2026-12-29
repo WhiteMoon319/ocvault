@@ -4,6 +4,16 @@
 
 [2.0 预发布记录](#20-预发布记录) · [1.x](#1x) · [0.x](#0x) · [早期开发纪要](https://github.com/WhiteMoon319/ocvault/blob/v2.0.0-rc.1/CHANGELOG.md)
 
+## v3.0.0-alpha.4 · 预发布候选
+
+[更新说明和升级注意事项](docs/releases/v3.0.0-alpha.4.md)
+
+- 时间轴按真实来源绘制分支、独立线和轮次，可点选线路或搜索来源事件。
+- 修正剧情轨筛选后姓名、身份和前因的显示，保留重置身份在后续分叉中的生效位置。
+- 改善两套主题的大字号布局、关系简图、底栏切换、剪切状态及暂停编辑提示。
+- 核对分块稿件的导出、换目标、恢复和冲突重试。企划与主时间轴分批收到删除记录时保留同批关联，回收站提示原稿缺失。
+- 安装前请先在应用外保存并试读升级 ZIP。多端写入前请统一升级，确认服务支持分块并核对目标端资料。
+
 ## [v3.0.0-alpha.3](https://github.com/WhiteMoon319/ocvault/releases/tag/v3.0.0-alpha.3) · 2026-12-29 · 预发布
 
 **重来一次，谁还记得？**　[下载 APK](https://github.com/WhiteMoon319/ocvault/releases/download/v3.0.0-alpha.3/chisu-3.0.0-alpha.3.apk) · [更新说明与界面预览](docs/releases/v3.0.0-alpha.3.md)

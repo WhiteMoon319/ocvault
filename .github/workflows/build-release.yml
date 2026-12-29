@@ -126,9 +126,20 @@ jobs:
         if: steps.gate.outputs.buildable == 'true'
         run: |
           APK=app/build/outputs/apk/release/app-release.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" \
-            | grep -E "Signer #1 certificate DN|SHA-256 digest"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$APK" | head -1
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/apksigner" verify --verbose --print-certs "$APK" > signature.txt
+          "$tools/aapt2" dump badging "$APK" > package.txt
+          grep -E "Signer #1 certificate DN|SHA-256 digest" signature.txt
+          head -1 package.txt
+          # 预发布版不生成正式更新清单，出包时单独核对签名、应用 ID 和标签。
+          if [[ "$VERSION" == 3.*-* ]]; then
+            test "$(grep -cE '^Signer #[0-9]+ certificate SHA-256 digest:' signature.txt)" = 1
+            grep -Fx 'Signer #1 certificate SHA-256 digest: 0fe306f66bc438b541986a90259634dccc271dae8eb31506514983f6446c6d75' signature.txt
+            grep -E '^Verified using v2 scheme .*true$' signature.txt
+            grep -F "package: name='com.whitemoon319.ocvault' versionCode='$VERSION_CODE' versionName='$VERSION'" package.txt
+            if grep -qE '^application-debuggable|testOnly' package.txt; then exit 1; fi
+            "$tools/zipalign" -c -P 16 4 "$APK"
+          fi
 
       - name: 整理产物
         if: steps.gate.outputs.buildable == 'true'

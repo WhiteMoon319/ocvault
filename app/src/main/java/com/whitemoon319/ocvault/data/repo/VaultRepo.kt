@@ -3,6 +3,8 @@ package com.whitemoon319.ocvault.data.repo
 import androidx.room.withTransaction
 import com.whitemoon319.ocvault.data.time.TimeTrack
 import com.whitemoon319.ocvault.data.time.readBook
+import com.whitemoon319.ocvault.data.time.transferableTracks
+import com.whitemoon319.ocvault.data.time.refreshBlockQueue
 import com.whitemoon319.ocvault.data.time.ProjectLineStore
 import com.whitemoon319.ocvault.data.db.AppDb
 import com.whitemoon319.ocvault.data.time.MainAccess
@@ -1195,7 +1197,13 @@ class VaultRepo(
      * 原文最忠实，而且导出文件本身就能被别的工具直接读。
      */
     internal suspend fun exportAll(out: java.io.Writer) = db.withTransaction {
-        val ids = items.exportIds(uid)
+        val live = items.transferableTracks(uid, pendingOnly = false)
+        val heads = items.idsByKind(uid, Kind.TimeTrack.wire).toHashSet()
+        val blocks = items.idsByKind(uid, Kind.TimeBlock.wire).toHashSet()
+        check(blocks.containsAll(live.blocks))
+        val ids = items.exportIds(uid).filter {
+            (it !in heads || it in live.heads) && (it !in blocks || it in live.blocks)
+        }
         val prefix = "$uid/project-lines/"
         val locals = items.localLineOwners(prefix).map { it.removePrefix(prefix) }.sorted()
         out.write("{\"app\":\"ocvault\",\"format\":1,\"exportedAt\":${nowMs()},\"count\":${ids.size + locals.size},\"items\":[")
@@ -1262,20 +1270,30 @@ class VaultRepo(
             val key = TimeTrack.key(id)
             val head = items.get(uid, key)
             if (conflicts.hasOpen(id) || conflicts.hasOpen(key)) return@withTransaction false
-            if (head?.deleted == true && head.kind == Kind.TimeTrack.wire && head.clientUpdatedAt == cur.clientUpdatedAt) {
-                if (runCatching { items.readBook(uid,key,head.payload) }.isFailure) return@withTransaction false
-                items.upsert(head.copy(deleted = false, dirty = true, clientUpdatedAt = ts, updatedAt = ts))
-            }
+            val axis = items.get(uid, timelineId(id))
             val scope = "$uid/project-lines/$id"
             val index = items.get(scope, "#index") ?: items.get(scope, "#cursor")
-            if (index?.deleted == true && index.updatedAt == cur.clientUpdatedAt) items.setLocalDeleted(scope, false, ts)
-            val axis = items.get(uid, timelineId(id))
-            if (axis?.kind == Kind.Timeline.wire && axis.deleted && axis.clientUpdatedAt == cur.clientUpdatedAt &&
-                axis.payload != "{}" && !conflicts.hasOpen(axis.id)) {
+            // Validate all dependencies before the first write. Returning false still commits a Room transaction.
+            if (conflicts.hasOpen(timelineId(id)) || axis != null && axis.kind != Kind.Timeline.wire ||
+                axis?.deleted == true && (axis.clientUpdatedAt != cur.clientUpdatedAt || axis.payload == "{}") ||
+                index?.deleted == true && index.updatedAt != cur.clientUpdatedAt) return@withTransaction false
+            if (head != null) {
+                if (head.kind != Kind.TimeTrack.wire || head.deleted && head.clientUpdatedAt != cur.clientUpdatedAt)
+                    return@withTransaction false
+                try { items.readBook(uid, key, head.payload) }
+                catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+                catch (_: Exception) { return@withTransaction false }
+                if (head.deleted || head.rev == 0 && !head.dirty) {
+                    items.upsert(head.copy(deleted = false, dirty = true, clientUpdatedAt = ts, updatedAt = ts))
+                }
+            }
+            if (index?.deleted == true) items.setLocalDeleted(scope, false, ts)
+            if (axis?.deleted == true) {
                 items.upsert(axis.copy(deleted = false, dirty = true, clientUpdatedAt = ts, updatedAt = ts))
             }
         }
         items.upsert(cur.copy(deleted = false, dirty = true, clientUpdatedAt = ts, updatedAt = ts))
+        if (cur.kind == Kind.Project.wire) items.refreshBlockQueue(uid)
         true
     }
 
@@ -1442,6 +1460,7 @@ class VaultRepo(
             if (reader.decodeNote(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
         }
         items.tombstone(uid, projectId, batch)
+        if (track != null) items.refreshBlockQueue(uid)
     }
 
     /* ------------------------- 每日一问 ------------------------- */
@@ -1472,8 +1491,22 @@ class VaultRepo(
     /* ------------------------- 同步（M3） ------------------------- */
 
     /** 待推送的本地改动，按 updatedAt 升序 —— 先改的先推，冲突时行为更可预期 */
-    internal suspend fun dirtyIds() = items.dirtyIds(uid)
-    internal suspend fun dirtyPage(ids: List<String>) = items.dirtyPage(uid, ids)
+    internal suspend fun dirtyIds() = db.withTransaction {
+        val detached = syncStore.prepareTrackUploads()
+        items.dirtyIds(uid).filterNot { it in detached }
+    }
+    internal suspend fun dirtyPage(ids: List<String>) = db.withTransaction {
+        val rows = items.dirtyPage(uid, ids)
+        if (rows.none { !it.deleted && (it.kind == Kind.TimeTrack.wire || it.kind == Kind.TimeBlock.wire) })
+            return@withTransaction rows
+        // A deletion or edit can land between the initial ID snapshot and this batch.
+        val live = items.transferableTracks(uid, pendingOnly = true)
+        rows.filter { row -> row.deleted || when (row.kind) {
+            Kind.TimeTrack.wire -> row.id in live.heads
+            Kind.TimeBlock.wire -> row.id in live.blocks
+            else -> true
+        } }
+    }
 
     /** 取原始行（不解码成领域对象）。同步层要的是 payload 字符串本身 */
     suspend fun rawItem(id: String): ItemEntity? = items.get(uid, id)

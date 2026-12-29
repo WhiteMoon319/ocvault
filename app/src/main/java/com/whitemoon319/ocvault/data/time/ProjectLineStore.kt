@@ -98,9 +98,19 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
         if (db.conflicts().hasOpen(key) || old?.deleted == true || old != null && old.kind != Kind.TimeTrack.wire)
             throw TrialConflict()
         val detached = old != null && old.rev == 0 && !old.dirty
-        val payload = trialJson.encodeToString(dao.stageBook(uid,next,enroll || !detached))
+        val head = dao.stageBook(uid, next, enroll || !detached)
+        val payload = trialJson.encodeToString(head)
         if (old?.payload == payload && !(detached && enroll)) return
-        if (old != null) SyncStore(db, uid).rememberBeforeEdit(old)
+        if (old != null) {
+            SyncStore(db, uid).rememberBeforeEdit(old)
+            // IDs are project-scoped. Keep superseded bytes for local history, off the queue.
+            val prior = trialJson.decodeFromString<TimeTrack>(old.payload)
+            if (prior.format == 2) {
+                val live = if (head.format == 2) head.parts(key).toSet() else emptySet()
+                val obsolete = prior.parts(key) - live
+                if (obsolete.isNotEmpty()) dao.setBlockQueue(uid, obsolete, false)
+            }
+        }
         val ts = nowMs()
         dao.upsert(ItemEntity(uid, key, Kind.TimeTrack.wire, rev = old?.rev ?: 0, serverSeq = old?.serverSeq ?: 0,
             payload = payload, updatedAt = ts, clientUpdatedAt = ts, dirty = enroll || !detached))

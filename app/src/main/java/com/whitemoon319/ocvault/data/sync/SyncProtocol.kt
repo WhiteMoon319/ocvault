@@ -32,7 +32,9 @@ internal fun SyncStatResponse.pushProtocol(): Int = when {
 }
 
 internal fun ItemEntity.toSyncOp(baseJson: String?): SyncOp {
-    val local = Json.parseToJsonElement(payload).jsonObject
+    // A tombstone must not publish the draft or require uploading its private blocks first.
+    val local = if (deleted && kind == Kind.TimeTrack.wire) JsonObject(emptyMap())
+        else Json.parseToJsonElement(payload).jsonObject
     val dialogue = kind == Kind.GroupRoom.wire || kind == Kind.GroupLine.wire ||
         kind == Kind.RoleplaySession.wire || kind == Kind.RoleplayTurn.wire
     // An era change can reverse a concurrent event interval. The server otherwise merges

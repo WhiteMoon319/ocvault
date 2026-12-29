@@ -98,28 +98,30 @@ fun ProjectScreen(
         var saving by remember { mutableStateOf(false) }
         var failed by remember { mutableStateOf(false) }
         val close = { if (!importing && !saving) editingCover = null }
-        OcDialog(
-            onDismissRequest = close,
-            title = { Text(tr(R.string.paper_rebind)) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    CoverChooser(cover, custom, { selected, image -> cover = selected; custom = image }, { importing = it })
-                    if (failed) Text(tr(R.string.work_changed), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            confirmButton = {
-                TextButton(tr(R.string.action_save), enabled = !importing && !saving, onClick = {
-                    saving = true
-                    val color = if (custom.isNotEmpty()) original.colorArgb else cover.color
-                    vm.bindProject(original, color, custom) { ok ->
-                        saving = false
-                        failed = !ok
-                        if (ok) editingCover = null
+        OpaqueTheme {
+            OcDialog(
+                onDismissRequest = close,
+                title = { Text(tr(R.string.paper_rebind)) },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        CoverChooser(cover, custom, { selected, image -> cover = selected; custom = image }, { importing = it })
+                        if (failed) Text(tr(R.string.work_changed), color = MaterialTheme.colorScheme.error)
                     }
-                })
-            },
-            dismissButton = { TextButton(tr(R.string.label_cancel), close, enabled = !importing && !saving) },
-        )
+                },
+                confirmButton = {
+                    TextButton(tr(R.string.action_save), enabled = !importing && !saving, onClick = {
+                        saving = true
+                        val color = if (custom.isNotEmpty()) original.colorArgb else cover.color
+                        vm.bindProject(original, color, custom) { ok ->
+                            saving = false
+                            failed = !ok
+                            if (ok) editingCover = null
+                        }
+                    })
+                },
+                dismissButton = { TextButton(tr(R.string.label_cancel), close, enabled = !importing && !saving) },
+            )
+        }
     }
 
     val targetId = renameId
@@ -190,12 +192,25 @@ fun ProjectScreen(
     pendingDelete?.let { p ->
         val ocs = ocCount[p.id] ?: 0
         val worlds = worldCount[p.id] ?: 0
+        val multiline = com.whitemoon319.ocvault.BuildConfig.MULTI_TIMELINE
+        val counts by androidx.compose.runtime.produceState<Triple<Int,Int,Int>?>(null, p.id) {
+            if (multiline) value = vm.projectLines.deletionSummary(p.id)
+        }
         OpaqueTheme {
             OcDialog(
                 onDismissRequest = { pendingDelete = null },
                 title = { Text(tr(R.string.proj_delete_title, displayName(p))) },
                 text = {
-                    Text(tr(R.string.proj_delete_body, ocs, worlds))
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        Text(tr(R.string.proj_delete_body, ocs, worlds))
+                        if (multiline) {
+                            counts?.let { (histories, rounds, drafts) ->
+                                if (histories > 1 || rounds > 0 || drafts > 0)
+                                    Text(tr(R.string.proj_delete_counts, histories, rounds, drafts))
+                            }
+                            Text(tr(R.string.proj_delete_lines))
+                        }
+                    }
                 },
                 confirmButton = {
                     OcTextButtonEx(tr(R.string.label_delete), onClick = {

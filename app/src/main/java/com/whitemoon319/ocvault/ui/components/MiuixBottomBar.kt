@@ -27,7 +27,7 @@ data class NavBarItem(
 /**
  * 悬浮胶囊底栏的调用层。
  *
- * 底栏本体是**逐行照抄**的 compose-miuix-ui 示例
+ * 底栏本体改自 compose-miuix-ui 示例
  * （`example/.../component/liquid/LiquidGlassNavigationBar.kt`，Apache 2.0）。
  * 这里只负责三件事：
  *
@@ -42,7 +42,7 @@ data class NavBarItem(
  * 底下那条栏的几何（64/56/4dp）、模糊（4dp）、底色透明度（0.4f）、
  * 每项内部结构（Icon 22dp + Text 11sp + weight(1f)）是一整套配套数值。
  * 之前把它们逐项「优化」过一次，结果是胶囊里出现直角色块、指示器缩成正圆。
- * 要调观感只改这里的颜色，不要改那边的尺寸。
+ * 保留胶囊高度。窄屏先缩减左右边距，文字放不下时用短标签。
  */
 @Composable
 fun MiuixFloatingBar(
@@ -70,6 +70,7 @@ fun MiuixFloatingBar(
          * 宽度就等于高度，圆角半径到顶，指示器立刻退化成正圆。
          */
         items = items.map { NavigationItem(tr(it.labelRes), it.icon) },
+        labelIds = items.map { it.labelRes },
         selectedIndex = selectedIndex,
         onItemClick = { index -> items.getOrNull(index)?.let(onSelect) },
         backdrop = backdrop ?: fallback,

@@ -1,6 +1,7 @@
 package com.whitemoon319.ocvault.data.repo
 
 import com.whitemoon319.ocvault.data.db.ItemEntity
+import com.whitemoon319.ocvault.data.time.TimeTrack
 import com.whitemoon319.ocvault.data.model.Kind
 import com.whitemoon319.ocvault.data.model.Oc
 import com.whitemoon319.ocvault.data.model.Relation
@@ -16,6 +17,8 @@ import kotlinx.serialization.json.contentOrNull
 internal fun VaultReader.observeTrash(): Flow<List<TrashItem>> =
     items.observeDeleted(uid)
         .map { rows ->
+            val emptyHeads = rows.filter { it.kind == Kind.TimeTrack.wire && it.payload == "{}" }
+                .mapTo(hashSetOf()) { it.id }
             val groups = deletedChats(rows) + deletedGroupChats(rows)
             val grouped = groups.values.flatten().mapTo(hashSetOf()) { it.id }
             // Resolve only referenced people, including names still present in local tombstones.
@@ -28,7 +31,9 @@ internal fun VaultReader.observeTrash(): Flow<List<TrashItem>> =
                 val bond = bonds[row.id]
                 val item = if (bond == null) trashOf(row) else TrashItem(row.id, row.kind, bond.type,
                     relationTrashLabel(bond, people), row.updatedAt)
-                groups[row.id]?.let { turns ->
+                if (row.kind == Kind.Project.wire && TimeTrack.key(row.id) in emptyHeads) {
+                    item.copy(missingTrack = true)
+                } else groups[row.id]?.let { turns ->
                     item.copy(turnIds = turns.mapTo(mutableSetOf()) { it.id })
                 } ?: item
             }
@@ -89,4 +94,5 @@ data class TrashItem(
     val subtitle: String,
     val at: Long,
     val turnIds: Set<String> = emptySet(),
+    val missingTrack: Boolean = false,
 )

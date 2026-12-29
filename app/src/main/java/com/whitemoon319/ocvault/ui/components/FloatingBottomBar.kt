@@ -233,12 +233,12 @@ fun IosLiquidGlassNavigationBar(
      * 在自定义背景图下调过明度的颜色。默认值保证「不传 = 与上游完全一致」。
      */
     surfaceContainer: Color = MiuixTheme.colorScheme.surfaceContainer,
+    labelIds: List<Int> = emptyList(),
 ) {
     val isDark = LocalDarkTheme.current
     val pillShape = remember { CircleShape }
     val accentColor = MiuixTheme.colorScheme.primary
     val tabContentColor = MiuixTheme.colorScheme.onSurface
-    val surfaceContainer = MiuixTheme.colorScheme.surfaceContainer
     val containerColor = if (isBlurActive) surfaceContainer.copy(alpha = 0.4f) else surfaceContainer
 
     val tabsBackdrop = rememberLayerBackdrop()
@@ -275,7 +275,9 @@ fun IosLiquidGlassNavigationBar(
             .coerceIn(0, tabsCount - 1)
     }
 
-    val dampedDrag = remember(animationScope, tabsCount, density, isLtr) {
+    val slop = androidx.compose.ui.platform.LocalViewConfiguration.current.touchSlop
+    val dampedDrag = remember(animationScope, tabsCount, density, isLtr, slop) {
+        var distance = 0f
         DampedDragAnimation(
             animationScope = animationScope,
             initialValue = selectedIndex.toFloat(),
@@ -287,11 +289,12 @@ fun IosLiquidGlassNavigationBar(
                 position.x in 0f..totalWidthPx
             },
             onDragStarted = { position ->
+                distance = 0f
                 updateValue(indexAt(position.x).toFloat())
             },
             onDragStopped = {
                 val targetIndex = targetValue.roundToInt().coerceIn(0, tabsCount - 1)
-                if (currentIndex != targetIndex) {
+                if (currentIndex != targetIndex || distance < slop) {
                     currentIndex = targetIndex
                     onItemClickUpdated(targetIndex)
                 }
@@ -307,6 +310,7 @@ fun IosLiquidGlassNavigationBar(
                 }
             },
             onDrag = { _, dragAmount ->
+                distance += dragAmount.getDistance()
                 if (tabWidthPx > 0f && dragAmount.x != 0f) {
                     updateValue(
                         (targetValue + dragAmount.x / tabWidthPx * if (isLtr) 1f else -1f)
@@ -328,10 +332,8 @@ fun IosLiquidGlassNavigationBar(
     }
 
     fun activateTab(index: Int) {
-        if (currentIndex != index) {
-            currentIndex = index
-            onItemClickUpdated(index)
-        }
+        currentIndex = index
+        onItemClickUpdated(index)
         dampedDrag.animateToValue(index.toFloat())
     }
 
@@ -359,10 +361,11 @@ fun IosLiquidGlassNavigationBar(
     val combinedBackdrop = backdrop?.let { rememberCombinedBackdrop(it, tabsBackdrop) }
 
     val navBarBottomPadding = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
-    /* 上游这里是 platform() 分支（IOS / 其它）。本项目只有 Android，
-       直接取 else 那一支，数值与上游完全一致。 */
-    val bottomPaddingValue =
-        if (navBarBottomPadding != 0.dp) 8.dp + navBarBottomPadding else 36.dp
+    val bottomPaddingValue = floatingBarGap(navBarBottomPadding)
+    val labelStyle = androidx.compose.ui.text.TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Normal)
+    val labels = items.mapIndexed { index, item ->
+        bottomLabel(labelIds.getOrNull(index) ?: 0, item.label, tabWidthPx, labelStyle)
+    }
 
     val tabsContent: @Composable RowScope.() -> Unit = {
         val tabScale = LocalFloatingBottomBarTabScale.current
@@ -408,8 +411,7 @@ fun IosLiquidGlassNavigationBar(
                     )
                 }
                 Text(
-                    text = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f &&
-                        item.label.length == 4 && item.label.all { it.code in 0x4e00..0x9fff }) item.label.take(2) else item.label,
+                    text = labels[index],
                     modifier = Modifier.clearAndSetSemantics { contentDescription = item.label },
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Normal,
@@ -420,10 +422,12 @@ fun IosLiquidGlassNavigationBar(
         }
     }
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        // Preserve a 48 dp slot where the window permits, keeping room for both 4 dp insets.
+        val gutter = ((maxWidth - 8.dp - 48.dp * tabsCount) / 2).coerceIn(0.dp, 24.dp)
         Box(
             modifier = Modifier
-                .padding(bottom = bottomPaddingValue, start = 24.dp, end = 24.dp)
+                .padding(bottom = bottomPaddingValue, start = gutter, end = gutter)
                 .fillMaxWidth(),
             contentAlignment = Alignment.CenterStart,
         ) {

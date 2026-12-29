@@ -43,7 +43,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
-import kotlin.math.roundToInt
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
@@ -273,8 +272,8 @@ fun VaultApp(
     }
 
     /* 悬浮胶囊要自己避开系统导航栏，它不像 NavigationBar 那样自动吃 inset */
-    val navBarInsetDp = with(LocalDensity.current) {
-        WindowInsets.navigationBars.getBottom(this).toDp().value.roundToInt()
+    val navBarInset = with(LocalDensity.current) {
+        WindowInsets.navigationBars.getBottom(this).toDp()
     }
 
     /*
@@ -369,7 +368,7 @@ fun VaultApp(
      * 600dp 是 Material 的断点，平板横屏、折叠屏展开、分屏的一半都在它之上。
      *
      * 到了这个宽度，底部导航栏是最浪费的一种排法：它占掉整条屏宽（1200dp）
-     * 却只放 5 个图标，而内容本来可以往两边长。换成左侧 NavigationRail 之后
+     * 却只放 6 个图标，而内容本来可以往两边长。换成左侧 NavigationRail 之后
      * 内容宽度几乎不变（rail 只吃 80dp），但高度全归内容 —— 平板上一屏能多
      * 看十几行字段。
      */
@@ -411,11 +410,11 @@ fun VaultApp(
      * 让人不知道自己按的是返回还是误触。
      *
      * 这里只用缩进量这一个信号：整块内容跟着手势缩小，取消就复位。不用水平位移，
-     * 因为本项目的五个 Tab 是平级的，横移会暗示「左右还有页」，而实际上
+     * 因为本项目的六个 Tab 是平级的，横移会暗示「左右还有页」，而实际上
      * 没有。
      *
      * 出场条件 `nav.previousBackStackEntry != null`：
-     *   - 五个 Tab 的根页面 → 手势交给系统，系统自己播「退回桌面」的动画
+     *   - 六个 Tab 的根页面 → 手势交给系统，系统自己播「退回桌面」的动画
      *   - 详情 / 编辑 / 设置页 → 由下面那个 handler 接管
      */
     val canGoBack = nav.previousBackStackEntry != null
@@ -445,7 +444,7 @@ fun VaultApp(
          * 胶囊底下，玻璃才有东西可透。
          */
         val miuixBar = showBar && !wide && designLanguage == DesignLanguage.Miuix
-        val barReserve = if (miuixBar) 64.dp + 8.dp + navBarInsetDp.dp else 0.dp
+        val barReserve = if (miuixBar) 64.dp + com.whitemoon319.ocvault.ui.components.floatingBarGap(navBarInset) else 0.dp
         val navHostBottom = if (miuixBar) 0.dp else padding.calculateBottomPadding()
         /*
          * 把这个高度发给页面：页面里任何「浮在底栏上方」的东西
@@ -916,7 +915,7 @@ fun VaultApp(
                      * 这里**不能再加底部 padding**。
                      *
                      * 上游 IosLiquidGlassNavigationBar 内部已经写死了
-                     *     bottomPaddingValue = 8.dp + navigationBars 下边距
+                     *     bottomPaddingValue = floatingBarGap(系统底部边距)
                      * 并把它当作 Box 的 padding(bottom=...)。外面再加一份
                      * 同样的量，栏就会被顶高一倍 —— 表现是「底栏太靠上，
                      * 而且 FAB 让位算出来的位置正好落进栏里」。

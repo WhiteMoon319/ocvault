@@ -121,6 +121,9 @@ internal class DayIndex(val axis: Timeline) {
         }
     }
 
+    /** All events on this axis. Display-only filters must not change the history of an event. */
+    val orderedEvents by lazy { sorted() }
+
     fun sorted(): List<TimelineEvent> {
         if (axis.dayOrders.isEmpty()) return TimelineMath.sorted(axis.eras, axis.events)
         return axis.events.sortedWith(compareBy({ TimelineMath.orderKey(axis.eras, it.stamp) ?: Long.MAX_VALUE },

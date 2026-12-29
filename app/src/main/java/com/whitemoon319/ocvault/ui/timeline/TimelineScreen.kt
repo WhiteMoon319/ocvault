@@ -100,6 +100,7 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
     val timeline = remember(main, active) { active?.axis(main) ?: main }
     val cut = !active?.clips.isNullOrEmpty()
     val branch = active?.takeIf { it.base != null }
+    val locked = branch != null && !state.canWrite
     val forkLine = branch != null && !branch.independent && branch.round == null
     var studioEvent by rememberSaveable { mutableStateOf<String?>(null) }
     val destination by vm.projectLines.destination.collectAsStateWithLifecycle()
@@ -109,11 +110,11 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
     if (book != null && studioEvent != null) StudioDialog(vm, book, main, focus = studioEvent) { studioEvent = null }
     val owner = if (branch == null) main.projectId else "line/${main.projectId}/${branch.id}"
     var fork by forkEvent
-    val forkHere: ((TimelineEvent) -> Unit)? = if (book != null) ({ fork = it.id }) else null
+    val forkHere: ((TimelineEvent) -> Unit)? = if (book != null && state.canWrite) ({ fork = it.id }) else null
     if (book != null) {
         LineNotices(vm.projectLines, state)
         timeline.events.firstOrNull { it.id == fork }?.let { event ->
-            ForkDialog(vm.projectLines, book, main, event, state.busy) { fork = null }
+            ForkDialog(vm.projectLines, book, main, event, !state.canWrite) { fork = null }
         }
     }
     val liveCast by vm.ocs.collectAsStateWithLifecycle()
@@ -176,8 +177,10 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
     val lanes = remember(book) { book?.lanesHere().orEmpty() }
     var filter by remember(active?.id) { mutableStateOf(bookmark?.lanes.orEmpty()) }
     val chosen = filter.intersect(lanes.map { it.id }.toSet())
-    val events = remember(dayIndex, lanes, chosen) {
-        val all = dayIndex.sorted()
+    // A lane changes list membership, never the source of names, prior values or causes.
+    val historyEvents = dayIndex.orderedEvents
+    val events = remember(historyEvents, lanes, chosen) {
+        val all = historyEvents
         if (chosen.isEmpty()) all else {
             val ids = lanes.filter { it.id in chosen }.flatMapTo(hashSetOf()) { it.occurrenceIds }
             all.filter { it.id in ids }
@@ -269,7 +272,7 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
 
     val rows: LazyListScope.() -> Unit = {
         if (missing) item("missing-target") { TextButton(tr(R.string.mt_changed), { missing=false }) }
-        if (book != null && forkLine) item("parent-review") { ParentNotice(vm.projectLines, book, main, state.busy) }
+        if (book != null && forkLine) item("parent-review") { ParentNotice(vm.projectLines, book, main, state) }
         if (branch != null && timeline.pendingEvents.isNotEmpty()) item("inherited-drafts") {
             Column { Text(tr(R.string.plan_pending) + " · " + tr(R.string.lines_fixed))
                 for (draft in timeline.pendingEvents) Text("· " + draft.title) }
@@ -299,7 +302,6 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
                         event = block.event, index = dayIndex, display = display, period = periods[block.event.id],
                         progress = matches?.get(block.event.id),
                         prev = block.prev,
-                        events = events,
                         eras = timeline.eras,
                         articles = articlesByEvent[block.event.id].orEmpty(),
                         project = project, onWrite = writeHere,
@@ -308,9 +310,8 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
                         worldById = worldById,
                         onPoint = { dayEvent = block.event.id },
                         onTrial = { trying = block.event.id },
-                        onFork = forkHere, onStudio = studioHere, branch = branch != null || cut,
-                        independent = active?.independent == true,
-                        onEdit = if (cut || branch != null && block.event !in branch.added) null
+                        onFork = forkHere, onStudio = studioHere, active = active,
+                        onEdit = if (cut || locked || branch != null && block.event !in branch.added) null
                             else ({ editing = block.event to false }),
                     )
 
@@ -333,7 +334,6 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
                                 EventCard(
                                     event = ev, index = dayIndex, display = display, period = periods[ev.id],
                                     prev = if (j == 0) block.prev else block.items[j - 1],
-                                    events = events,
                                     eras = timeline.eras,
                                     articles = articlesByEvent[ev.id].orEmpty(),
                                     project = project, onWrite = writeHere,
@@ -342,9 +342,8 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
                                     worldById = worldById,
                                     onPoint = { dayEvent = ev.id },
                                     onTrial = { trying = ev.id },
-                                    onFork = forkHere, onStudio = studioHere, branch = branch != null || cut,
-                                    independent = active?.independent == true,
-                                    onEdit = if (cut || branch != null && ev !in branch.added) null
+                                    onFork = forkHere, onStudio = studioHere, active = active,
+                                    onEdit = if (cut || locked || branch != null && ev !in branch.added) null
                                         else ({ editing = ev to false }),
                                 )
                             }
@@ -356,9 +355,9 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
     }
     val leaf = com.whitemoon319.ocvault.ui.folio.LocalLeaf.current
     if (leaf != null) {
-        com.whitemoon319.ocvault.ui.folio.Chronicle(leaf, main, state, zoom, events, cut,
+        com.whitemoon319.ocvault.ui.folio.Chronicle(leaf, main, state, zoom, events, cut, chosen.isNotEmpty(),
             create = { editing = TimelineEvent(stamp = branch?.nextStamp() ?: Stamp(eraId = timeline.eras.firstOrNull()?.id.orEmpty(), year = 1)) to true },
-            fromMain = if (book != null && forkLine && book.main.clips.isEmpty() && !state.busy) ({ event ->
+            fromMain = if (book != null && forkLine && book.main.clips.isEmpty() && state.canWrite) ({ event ->
                 vm.projectLines.run(book, done = { fork = event.id }) { it.select(book, book.main.id) }
             }) else null, options = {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 8.dp),
@@ -388,7 +387,7 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
                             Icon(Icons.Outlined.DateRange, contentDescription = tr(R.string.tl_eras))
                         }
                     }
-                    if (!cut) IconButton(onClick = {
+                    if (!cut && !locked) IconButton(onClick = {
                         editing = TimelineEvent(
                             stamp = branch?.nextStamp() ?: Stamp(eraId = timeline.eras.firstOrNull()?.id.orEmpty(), year = 1)
                         ) to true
@@ -452,7 +451,7 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
             events = timeline.events,
             worlds = worlds,
             onDismiss = { editing = null },
-            saving = dialogs.saving.value || state.busy,
+            saving = dialogs.saving.value || state.busy || locked,
             onSave = ::persist,
             onDelete = if (creating) null else { { persist(null) } },
         )

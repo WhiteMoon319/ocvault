@@ -17,7 +17,7 @@ internal class TrialStore(private val db: AppDb) : AutoCloseable {
         private const val manifest = "treaty_index"
         private const val backup = "treaty_backup"
         fun open(context: Context) = TrialStore(Room.databaseBuilder(context.applicationContext,
-            AppDb::class.java, "treaty-alpha1.db").build())
+            AppDb::class.java, "treaty-alpha1.db").addMigrations(AppDb.MIGRATION_5_6).build())
 
         /** Exercise the same schema and read path in isolation before offering a restore. */
         suspend fun stage(context: Context, book: TrialBook): TrialBook =

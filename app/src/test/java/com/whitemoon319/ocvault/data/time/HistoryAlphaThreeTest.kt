@@ -85,6 +85,30 @@ class HistoryAlphaThreeTest {
         assertTrue(saved.requiresParts())
         assertTrue(runCatching { main.beginReviewedRound(axis,draft.copy(kept=listOf(changes.single().copy(value="伪造")))) }.isFailure)
     }
+    @Test fun carriedIdentityIsFrozenOnlyAtAndAfterTheResetInNestedForks() {
+        val first = TimelineEvent("first", Stamp(year=1), "入港")
+        val trigger = TimelineEvent("trigger", Stamp(year=8), "受命",
+            overrides=mapOf("a" to mapOf("role" to "盟使")))
+        val start = TimelineEvent("start", Stamp(year=4), "风起")
+        val later = TimelineEvent("again", Stamp(year=6), "重逢")
+        val end = TimelineEvent("end", Stamp(year=7), "退居", overrides=mapOf("a" to mapOf("role" to "隐士")))
+        val clock = Timeline(Treaty.project, events=listOf(first,start,trigger))
+        val source = MainlineRead.Ready(clock, null, emptyList(), emptySet())
+        val fields = main.main.carryOptions(clock,start,trigger,false)
+        val round = main.beginReviewedRound(clock,RoundDraft(start,trigger,false,emptyMap(),false,"",kept=fields))
+        val local = round.active
+        val people = HistoryFacts(facts.people.map { it.copy(birth=null) }, emptyList(), emptyList(), emptyList(), emptyList())
+        val parent = round.copy(lines=round.lines.dropLast(1)+local.copy(added=listOf(later,end),base=local.base!!.copy(facts=people)))
+        fun ProjectLines.child(event: TimelineEvent, name: String) = branch(freezeParent(source,event,false)!!,event.title,name)
+        fun ProjectLines.role(event: TimelineEvent) = resolveAt(clock,anchorAt(clock,event,false)!!).facts.people.single { it.id=="a" }.role
+        val branch = parent.child(end,"再会")
+        assertEquals("书记", parent.child(first,"早年").role(first))
+        assertEquals("书记", branch.role(first))
+        assertEquals("盟使", branch.role(start))
+        assertEquals("盟使", branch.child(later,"重逢后").role(later))
+        assertEquals("隐士", branch.role(end))
+        assertEquals(branch,trialJson.decodeFromString<ProjectLines>(trialJson.encodeToString(ProjectLines.serializer(),branch)).checked(Treaty.project))
+    }
     @Test fun visitorMindCarriesSkillWhileBondStaysWithVesselAndSharedSkillsExpire() {
         val a=BodyRef(main.main.history,"a")
         val b=BodyRef(main.main.history,"b")

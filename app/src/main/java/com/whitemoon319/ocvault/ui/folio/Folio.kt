@@ -93,9 +93,11 @@ private val headings = listOf(R.string.folio_people, R.string.folio_places, R.st
 }
 
 @Composable internal fun Section(label: String, right: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f).padding(end = 8.dp), ink, style = face.titleMedium, fontSize = 19.sp)
-        right()
+    FlowRow(Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(min = 48.dp),
+        horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.Center) {
+        Text(label, Modifier.padding(end = 8.dp).align(Alignment.CenterVertically), ink,
+            style = face.titleMedium, fontSize = 19.sp)
+        Box(Modifier.align(Alignment.CenterVertically)) { right() }
     }
 }
 
@@ -126,7 +128,8 @@ private val headings = listOf(R.string.folio_people, R.string.folio_places, R.st
             Column(Modifier.weight(1f).clip(actionShape)
                 .then(if (selected && segmented) Modifier.background(sheetColors.surface) else Modifier).selectable(selected, role = Role.Tab) { action(i) },
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(label, Modifier.padding(vertical = if (segmented) 9.dp else 14.dp), if (selected) cinnabar else ink, style = face.bodyLarge)
+                Text(label, Modifier.padding(vertical = if (segmented) 9.dp else 14.dp), if (selected) cinnabar else ink, style = face.bodyLarge,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
                 if (!segmented) Spacer(Modifier.fillMaxWidth(if (selected) .75f else 1f).height(1.5.dp)
                     .background(if (selected) cinnabar else ink.copy(alpha = .15f)))
             }

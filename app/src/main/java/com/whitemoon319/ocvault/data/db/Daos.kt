@@ -24,8 +24,20 @@ interface ItemDao {
     suspend fun clearBases(uid: String)
 
 
-    @Query("UPDATE oc_item SET rev = 0, serverSeq = 0, dirty = CASE WHEN deleted = 0 AND (rev > 0 OR dirty = 1) THEN 1 ELSE 0 END WHERE ownerUid = :uid")
+    @Query("UPDATE oc_item SET rev = 0, serverSeq = 0, dirty = CASE WHEN deleted = 0 AND kind != 'timeBlock' AND (rev > 0 OR dirty = 1) THEN 1 ELSE 0 END WHERE ownerUid = :uid")
     suspend fun rebaseForNewTarget(uid: String)
+
+    @Query("SELECT id FROM oc_item WHERE ownerUid = :uid AND kind = 'timeBlock' AND dirty = 1")
+    suspend fun queuedBlocks(uid: String): List<String>
+
+    @Query("SELECT id FROM oc_item WHERE ownerUid = :uid AND kind = 'timeTrack' AND dirty = 1 AND deleted = 0")
+    suspend fun pendingTrackIds(uid: String): List<String>
+
+    @Query("UPDATE oc_item SET dirty = :queue WHERE ownerUid = :uid AND id IN (:ids) AND kind = 'timeBlock' AND deleted = 0 AND (rev = 0 OR :queue = 0) AND dirty != :queue")
+    suspend fun setBlockQueue(uid: String, ids: List<String>, queue: Boolean)
+
+    @Query("SELECT COUNT(*) FROM oc_item WHERE ownerUid = :uid AND kind = 'timeBlock' AND deleted = 0")
+    fun observeBlockCount(uid: String): Flow<Int>
 
 
     /**
@@ -240,7 +252,7 @@ interface ConflictDao {
     @Query("""
         SELECT c.id, c.itemId, c.kind, COALESCE(i.payload, c.localPayload) AS localPayload,
                COALESCE(i.deleted, c.localDeleted) AS localDeleted, c.serverPayload,
-               c.serverDeleted, c.serverRev, c.serverSeq, c.createdAt, c.resolved,
+               c.serverDeleted, c.serverDeletedAt, c.serverRev, c.serverSeq, c.createdAt, c.resolved,
                COALESCE(i.rev, -1) AS localRev
         FROM oc_conflict c LEFT JOIN oc_item i
           ON i.ownerUid = :uid AND i.id = c.itemId AND i.kind = c.kind

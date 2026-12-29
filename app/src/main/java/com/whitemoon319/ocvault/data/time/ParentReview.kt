@@ -20,7 +20,8 @@ internal fun ProjectLines.freezeParent(read: MainlineRead.Ready, event: Timeline
     } else if (active.base?.past?.events?.all { prior -> past.events.any { it.id == prior.id } } == true)
         active.base?.people.orEmpty() else emptyMap()
     val sourceFacts = if (active == main) live else active.localFacts()
-    return ForkBase(cut.copy(history = active.history), past, people, event.id, sourceFacts?.through(axis, cut))
+    return ForkBase(cut.copy(history = active.history), past, people, event.id, sourceFacts?.through(axis, cut),
+        active.freezeIdentities(past))
 }
 
 internal data class ParentReview(val original: ProjectLine, val next: ForkBase?, val title: String,

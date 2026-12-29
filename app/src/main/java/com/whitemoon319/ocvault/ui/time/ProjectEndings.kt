@@ -40,7 +40,7 @@ internal fun EndingEffects(value: Outcome) {
 
 @Composable
 internal fun LineEditor(controller: ProjectLineController, book: ProjectLines, revision: String?,
-    busy: Boolean, close: () -> Unit) {
+    busy: Boolean, writable: Boolean, close: () -> Unit) {
     val line = book.active
     val seed = line.versions.find { it.id == revision }?.value ?: line.ending ?: Outcome("", false, false, false)
     var text by rememberSaveable { mutableStateOf(seed.text) }
@@ -53,10 +53,10 @@ internal fun LineEditor(controller: ProjectLineController, book: ProjectLines, r
     LineDialog(line.label(), leave, confirm = {
         TextButton(tr(R.string.trial_save, line.label()), {
             controller.run(book, close) { it.write(book, value) }
-        }, Modifier.testTag("lines-save"), !busy && value != line.ending && text.validStoryText() && text.length <= 12000)
+        }, Modifier.testTag("lines-save"), writable && value != line.ending && text.validStoryText() && text.length <= 12000)
     }) {
         TextField(text, { text = it }, Modifier.fillMaxWidth().testTag("lines-text"),
-            label = tr(R.string.trial_field), minLines = 4, maxLines = 10, enabled = !busy)
+            label = tr(R.string.trial_field), minLines = 4, maxLines = 10, enabled = writable)
         Text("${text.length} / 12000", style = MaterialTheme.typography.labelSmall,
             color = if (text.length > 12000) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
         if (book.projectId == Treaty.project) Actions {
@@ -76,14 +76,14 @@ internal fun LineEditor(controller: ProjectLineController, book: ProjectLines, r
 }
 
 @Composable
-internal fun DraftsDialog(line: ProjectLine, close: () -> Unit, choose: (String) -> Unit) {
+internal fun DraftsDialog(line: ProjectLine, close: () -> Unit, writable: Boolean, choose: (String) -> Unit) {
     LineDialog(line.label() + " · " + tr(R.string.trial_history), close) {
         for (i in line.versions.indices.reversed()) {
             val draft = line.versions[i]
             Text(tr(R.string.trial_revision, i + 1), style = MaterialTheme.typography.titleSmall)
             Text(draft.value.text, style = MaterialTheme.typography.bodyMedium)
             EndingEffects(draft.value)
-            if (i != line.versions.lastIndex) TextButton(tr(R.string.trial_use_old), { choose(draft.id) },
+            if (writable && i != line.versions.lastIndex) TextButton(tr(R.string.trial_use_old), { choose(draft.id) },
                 Modifier.testTag("draft-$i"))
             HorizontalDivider()
         }

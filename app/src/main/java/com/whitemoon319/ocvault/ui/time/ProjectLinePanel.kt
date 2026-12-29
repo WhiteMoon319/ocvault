@@ -3,6 +3,7 @@ package com.whitemoon319.ocvault.ui.time
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -84,6 +85,18 @@ internal fun ShelfEndings(vm: VaultViewModel, main: Timeline) {
 }
 
 @Composable
+internal fun CurrentLineActions(line: ProjectLine, writable: Boolean, edit: () -> Unit, studio: () -> Unit) {
+    FlowRow(Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(line.label(), Modifier.testTag("current-line").align(Alignment.CenterVertically),
+            style = MaterialTheme.typography.titleMedium)
+        TextButton(tr(if (line.ending == null) R.string.trial_write else R.string.trial_edit),
+            edit, Modifier.testTag("lines-edit"), writable)
+        TextButton(tr(R.string.mt_home), studio, Modifier.testTag("desk-entry-Home"))
+    }
+}
+
+@Composable
 internal fun LineHeader(vm: VaultViewModel, state: LineState, book: ProjectLines,
     main: Timeline, shelf: Boolean = false, inline: Boolean = false) {
     val controller = vm.projectLines
@@ -93,15 +106,14 @@ internal fun LineHeader(vm: VaultViewModel, state: LineState, book: ProjectLines
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val dismiss = { dialog = "" }
+    if (state.editingPaused) {
+        Small(tr(R.string.mt_protected))
+        StudioEntry(vm, Desk.File)
+    } else if (state.storage == LineStorage.Conflict) Small(tr(R.string.mt_stop_legacy))
     if (inline) {
         Column(Modifier.fillMaxWidth().testTag("lines-panel")) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text(line.label(), Modifier.weight(1f), style = type.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                TextButton(tr(if (line.ending == null) R.string.trial_write else R.string.trial_edit),
-                    { revision = null; dialog = "edit" }, Modifier.testTag("lines-edit"), !state.busy)
-                TextButton(tr(R.string.mt_home), { dialog = "studio" }, Modifier.testTag("desk-entry-Home"))
-            }
+            CurrentLineActions(line, state.canWrite,
+                edit = { revision = null; dialog = "edit" }, studio = { dialog = "studio" })
             if (line.base != null && !main.projectId.startsWith("folio-demo-")) Small(line.origin(book))
             LineExtras(book, main)
             line.ending?.let { ending ->
@@ -157,7 +169,7 @@ internal fun LineHeader(vm: VaultViewModel, state: LineState, book: ProjectLines
             }
             Actions {
                 Button(onClick = { revision = null; dialog = "edit" }, modifier = Modifier.testTag("lines-edit"),
-                    enabled = !state.busy) {
+                    enabled = state.canWrite) {
                     Text(tr(if (line.ending == null) R.string.trial_write else R.string.trial_edit))
                 }
                 TextButton(tr(if (shelf) R.string.mt_scene else R.string.mt_home), { dialog = "studio" },
@@ -176,8 +188,8 @@ internal fun LineHeader(vm: VaultViewModel, state: LineState, book: ProjectLines
     }
     when (dialog) {
         "studio" -> StudioDialog(vm, book, main, if (shelf) Desk.Scene else Desk.Home, dismiss = dismiss)
-        "edit" -> LineEditor(controller, book, revision, state.busy, dismiss)
-        "drafts" -> DraftsDialog(line, dismiss) { revision = it; dialog = "edit" }
+        "edit" -> LineEditor(controller, book, revision, state.busy, state.canWrite, dismiss)
+        "drafts" -> DraftsDialog(line, dismiss, state.canWrite) { revision = it; dialog = "edit" }
         "compare" -> CompareDialog(book, main, dismiss)
         "people" -> LineDialog(tr(R.string.lines_base), dismiss) {
             Text(line.origin(book), style = type.bodySmall)

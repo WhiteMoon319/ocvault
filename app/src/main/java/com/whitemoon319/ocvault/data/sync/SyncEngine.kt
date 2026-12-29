@@ -235,7 +235,7 @@ class SyncEngine(
             for (page in dirty.chunked(12)) for (row in repo.dirtyPage(page)) {
                 if (row.isGroupCheckpoint()) continue
                 if (!stat.canPush(row.kind)) { deferred++; continue }
-                if (row.kind == com.whitemoon319.ocvault.data.model.Kind.TimeTrack.wire && row.payload != "{}") {
+                if (!row.deleted && row.kind == com.whitemoon319.ocvault.data.model.Kind.TimeTrack.wire && row.payload != "{}") {
                     val head = com.whitemoon319.ocvault.data.time.trialJson.decodeFromString<com.whitemoon319.ocvault.data.time.TimeTrack>(row.payload)
                     if (head.format == 2) {
                         flush()
@@ -265,7 +265,7 @@ class SyncEngine(
                 val row = repo.dirtyPage(listOf(id)).singleOrNull() ?: continue
                 if (row.kind != com.whitemoon319.ocvault.data.model.Kind.TimeTrack.wire) continue
                 val head = com.whitemoon319.ocvault.data.time.trialJson.decodeFromString<com.whitemoon319.ocvault.data.time.TimeTrack>(row.payload)
-                if (head.format == 2 && (!stat.canPush(com.whitemoon319.ocvault.data.model.Kind.TimeBlock.wire) || !repo.syncStore.partsReady(row))) {
+                if (!row.deleted && head.format == 2 && (!stat.canPush(com.whitemoon319.ocvault.data.model.Kind.TimeBlock.wire) || !repo.syncStore.partsReady(row))) {
                     deferred++
                     continue
                 }

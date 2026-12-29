@@ -245,4 +245,8 @@ internal fun MutableMap<Int, Int>.registerSettingsTerms() {
     put(R.string.unreadable_record, R.string.unreadable_record_lit)
     put(R.string.ver_restore_failed, R.string.ver_restore_failed_lit)
     put(R.string.ver_unavailable, R.string.ver_unavailable_lit)
+    put(R.string.trash_project_no_track, R.string.trash_project_no_track_lit)
+    put(R.string.trash_project_incomplete, R.string.trash_project_incomplete_lit)
+    put(R.string.trash_project_check, R.string.trash_project_check_lit)
+    put(R.string.trash_project_help, R.string.trash_project_help_lit)
 }

@@ -169,15 +169,26 @@ internal fun ProjectLine.namesAt(main: Timeline, event: TimelineEvent, live: Lis
         .associate { it.id to it.name.ifBlank { it.id.take(8) } }
 }
 
-private fun ProjectLine.castAt(present: List<Oc>, events: List<TimelineEvent>): List<Oc> {
+internal fun ProjectLine.castAt(present: List<Oc>, events: List<TimelineEvent>): List<Oc> {
+    val boundaries = base?.carries.orEmpty()
     val kept = round?.kept.orEmpty()
-    return if (kept.isEmpty()) TimelineMath.castThrough(present,events) else {
-        val prefix = requireNotNull(base).past.events.mapTo(hashSetOf()) { it.id }
-        val (past,future) = events.partition { it.id in prefix }
-        val inherited = TimelineMath.castThrough(present,past)
-        val carried = if (future.isEmpty() && past.size < prefix.size) inherited else inherited.map { person ->
-            TimelineMath.applyOverrides(person,kept.filter { it.person == person.id }.associate { it.key to it.value })
+    if (boundaries.isEmpty() && kept.isEmpty()) return TimelineMath.castThrough(present, events)
+    val steps = if (kept.isEmpty()) boundaries else boundaries +
+        IdentityBoundary(requireNotNull(base).past.events.lastOrNull()?.id, kept)
+    val byEvent = steps.groupBy { it.after }
+    var people = present
+    var start = 0
+    fun applyAt(key: String?, end: Int) {
+        val rows = byEvent[key] ?: return
+        people = TimelineMath.castThrough(people, events.subList(start, end))
+        val fields = rows.flatMap { it.fields }.groupBy { it.person }
+        people = people.map { oc ->
+            val values = fields[oc.id] ?: return@map oc
+            TimelineMath.applyOverrides(oc, values.associate { it.key to it.value })
         }
-        TimelineMath.castThrough(carried,future)
+        start = end
     }
+    applyAt(null, 0)
+    events.forEachIndexed { index, event -> applyAt(event.id, index + 1) }
+    return TimelineMath.castThrough(people, events.subList(start, events.size))
 }

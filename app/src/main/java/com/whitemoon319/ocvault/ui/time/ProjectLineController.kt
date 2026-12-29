@@ -11,7 +11,9 @@ internal data class TimelinePosition(val first: String?, val offset: Int, val gr
     val lanes: Set<String>, val day: com.whitemoon319.ocvault.data.model.Stamp?)
 
 internal data class LineState(val project: String = "", val book: ProjectLines? = null,
-    val busy: Boolean = false, val problem: Int = 0, val storage: LineStorage = LineStorage.Local, val editingPaused: Boolean = false)
+    val busy: Boolean = false, val problem: Int = 0, val storage: LineStorage = LineStorage.Local, val editingPaused: Boolean = false) {
+    val canWrite get() = !busy && !editingPaused && storage != LineStorage.Conflict
+}
 
 /** Activity lifetime like the regular TimelineEditor, shared by the shelf, profiles and timeline. */
 internal class ProjectLineController(private val app: OcApp, private val scope: CoroutineScope,
@@ -20,6 +22,13 @@ internal class ProjectLineController(private val app: OcApp, private val scope: 
     private val mutable = MutableStateFlow(LineState())
     val state = mutable.asStateFlow()
     private var generation = 0L
+    suspend fun deletionSummary(pid: String): Triple<Int, Int, Int>? = try {
+        val lines = store.load(pid).lines
+        val rounds = lines.count { it.round != null }
+        Triple(lines.size - rounds, rounds, lines.sumOf { it.versions.size })
+    } catch (cancel: CancellationException) { throw cancel }
+      catch (_: Exception) { null }
+
     suspend fun roundDraft(book: ProjectLines) = store.pendingRound(book)
     private val bookmarks = mutableMapOf<HistoryRef,TimelinePosition>()
     fun bookmark(history: HistoryRef?) = bookmarks[history]

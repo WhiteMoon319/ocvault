@@ -27,6 +27,8 @@ internal enum class CopyBlock(val table: String, columns: String, private val or
     Items("oc_item", "ownerUid,id,kind,rev,serverSeq,deleted,payload,clientUpdatedAt,updatedAt,dirty", "id,ownerUid"),
     Bodies("oc_body_version", "ownerUid,articleId,projectId,slot,createdAt,label,body", "articleId,projectId,slot"),
     Versions("oc_item_version", "ownerUid,itemId,seq,serverRev,anchor,data,template,createdAt", "itemId,seq"),
+    // Keep the v1 wire layout. serverDeletedAt is only needed by the live resolver.
+    // Open conflicts prevent restore and conflict rows never enter the restored library.
     Conflicts("oc_conflict", "id,itemId,kind,localPayload,serverPayload,serverRev,serverSeq,createdAt,resolved,localDeleted,serverDeleted", "id"),
     Bases("oc_sync_base", "ownerUid,id,rev,payload", "id"),
     Progress("oc_sync_state", "ownerUid,since,lastPullAt,lastPushAt", "ownerUid");

@@ -162,6 +162,12 @@ internal data class ProjectLines(val lines: List<ProjectLine>, val selected: Str
                 if (base.cut.history !in parents) lines.invalidParent(line)
                 require(base.past.projectId == pid)
                 line.localFacts()?.checked(pid)
+                for (boundary in base.carries) {
+                    require(boundary.after == null || base.past.events.any { it.id == boundary.after })
+                    require(boundary.fields.isNotEmpty() && boundary.fields.all {
+                        it.person.isNotBlank() && it.event.isNotBlank() && it.key in setOf("name", "role", "subtitle")
+                    })
+                }
                 require(line.local.replacements.all { (id,e) -> id==e.id && base.past.events.any { it.id == id && it.stamp == e.stamp } })
                 line.local.pending?.let { draft ->
                     val used = (base.past.events + line.added).mapTo(hashSetOf()) { it.id }
