@@ -21,13 +21,13 @@
 
 ## 当前版本
 
-**[v3.0.0-beta.1 · 换一台设备，接着写下去](https://github.com/WhiteMoon319/ocvault/releases/tag/v3.0.0-beta.1)**　Android 8.0 及以上 · 预发布 · 构建 871
+**[v3.0.0-rc.1 · 此刻，万千可能](https://github.com/WhiteMoon319/ocvault/releases/tag/v3.0.0-rc.1)**　Android 8.0 及以上 · 发布候选 · 构建 874
 
-[下载 Beta.1 APK](https://github.com/WhiteMoon319/ocvault/releases/download/v3.0.0-beta.1/chisu-3.0.0-beta.1.apk) · [更新与升级说明](docs/releases/v3.0.0-beta.1.md) · [多线操作与恢复指南](docs/LINES-DEV.md) · [全部更新日志](CHANGELOG.md)
+[下载 RC.1 APK](https://github.com/WhiteMoon319/ocvault/releases/download/v3.0.0-rc.1/chisu-3.0.0-rc.1.apk) · [RC.1 发布说明](docs/releases/v3.0.0-rc.1.md) · [3.0.0 正式版发布说明](docs/releases/v3.0.0.md) · [多线操作与恢复指南](docs/LINES-DEV.md) · [全部更新日志](CHANGELOG.md)
 
-角色改稿、历史回答和企划删除会先核对当前版本。换机时可以选择一并迁移世界附件，回收站会检查分支和主线是否齐全。两台设备分别写作时，新增字数按天汇总。
+同一企划可以拥有多条实际展开的历史。主线、分支和轮次保留各自的事件、人物状态和结局；可以在分叉点继续写，也可以回到当时的视角检查角色与关系。
 
-**请先备份并试读，再覆盖安装。** Beta.1 与正式版共用本机资料。从较早版本升级会更新数据库。请将升级 ZIP 保存在应用外，不要卸载回退。多设备写作请统一升级，并在目标端核对原稿、分支和附件后再换机。
+**请先备份并试读，再覆盖安装。** RC.1 与正式版共用本机资料。升级会更新数据库。请将升级 ZIP 保存在应用外，不要卸载回退。多设备写作请统一升级服务和所有写入端，目标设备应打开并核对主线、分支和附件。
 
 当前正式版仍为 v2.9.0。下文分别说明正式版和 3.0 预发布版的功能。
 

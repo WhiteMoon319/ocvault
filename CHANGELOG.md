@@ -4,6 +4,16 @@
 
 [2.0 预发布记录](#20-预发布记录) · [1.x](#1x) · [0.x](#0x) · [早期开发纪要](https://github.com/WhiteMoon319/ocvault/blob/v2.0.0-rc.1/CHANGELOG.md)
 
+## 3.0 预发布记录
+
+RC.1 为发布候选。正式版条目将在正式公开后替换为标签、发布日期与正式下载附件。
+
+### [v3.0.0-rc.1](https://github.com/WhiteMoon319/ocvault/releases/tag/v3.0.0-rc.1) · 2026-12-31 · 发布候选
+
+- 企划删除冲突按同一删除批次、父项版本与子项归属复核。父项删除被拒绝时，角色、章节、世界资料、附件和会话等关联记录不会继续误删；采用云端企划后，本机未发送的新稿仍留在本机并继续排队。自建服务从 `v3.0.0-rc.1` 开始声明 `projectDeleteV1`，含重试回执和父项恢复在内的后续关联删除也会重新核对。
+- 增补服务端 `projectDeleteV1` 能力声明。RC.1 客户端通过 Beta.1 与 RC.1 两套 Android 真实 HTTP 载荷接入验证，覆盖批次跨页、响应重试、父项恢复、附件块和另一设备重开。
+- 增加从公开 Beta.1 的安装、签名和升级路径。覆盖安装不会因本次同步字段而增加数据库结构迁移。
+
 ## [v3.0.0-beta.1](https://github.com/WhiteMoon319/ocvault/releases/tag/v3.0.0-beta.1) · 2026-12-30 · 预发布
 
 **换一台设备，接着写下去**　[下载 APK](https://github.com/WhiteMoon319/ocvault/releases/download/v3.0.0-beta.1/chisu-3.0.0-beta.1.apk) · [更新说明和升级注意事项](docs/releases/v3.0.0-beta.1.md)
