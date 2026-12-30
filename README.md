@@ -21,13 +21,13 @@
 
 ## 当前版本
 
-**[v3.0.0-alpha.4 · 沿着一条线，找回故事的来处](https://github.com/WhiteMoon319/ocvault/releases/tag/v3.0.0-alpha.4)**　Android 8.0 及以上 · 预发布 · 构建 869
+**[v3.0.0-beta.1 · 换一台设备，接着写下去](https://github.com/WhiteMoon319/ocvault/releases/tag/v3.0.0-beta.1)**　Android 8.0 及以上 · 预发布 · 构建 871
 
-[下载 Alpha.4 APK](https://github.com/WhiteMoon319/ocvault/releases/download/v3.0.0-alpha.4/chisu-3.0.0-alpha.4.apk) · [更新与升级说明](docs/releases/v3.0.0-alpha.4.md) · [多线操作与恢复指南](docs/LINES-DEV.md) · [全部更新日志](CHANGELOG.md)
+[下载 Beta.1 APK](https://github.com/WhiteMoon319/ocvault/releases/download/v3.0.0-beta.1/chisu-3.0.0-beta.1.apk) · [更新与升级说明](docs/releases/v3.0.0-beta.1.md) · [多线操作与恢复指南](docs/LINES-DEV.md) · [全部更新日志](CHANGELOG.md)
 
-点线路图切换分支、独立线和轮次。只看某条剧情轨时，事件卡仍会显示人物当时的姓名、身份变化和前因。重置后再分叉，带回的身份也会从生效位置延续下去。
+角色改稿、历史回答和企划删除会先核对当前版本。换机时可以选择一并迁移世界附件，回收站会检查分支和主线是否齐全。两台设备分别写作时，新增字数按天汇总。
 
-**请先备份并试读，再覆盖安装。** Alpha.4 与正式版共用本机资料，升级会更新数据库。请将升级 ZIP 保存在应用外，不要卸载回退。多设备写作请统一升级，确认同步服务支持分块，并在目标端核对完整原稿后再换机。
+**请先备份并试读，再覆盖安装。** Beta.1 与正式版共用本机资料。从较早版本升级会更新数据库。请将升级 ZIP 保存在应用外，不要卸载回退。多设备写作请统一升级，并在目标端核对原稿、分支和附件后再换机。
 
 当前正式版仍为 v2.9.0。下文分别说明正式版和 3.0 预发布版的功能。
 

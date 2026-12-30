@@ -4,6 +4,16 @@
 
 [2.0 预发布记录](#20-预发布记录) · [1.x](#1x) · [0.x](#0x) · [早期开发纪要](https://github.com/WhiteMoon319/ocvault/blob/v2.0.0-rc.1/CHANGELOG.md)
 
+## [v3.0.0-beta.1](https://github.com/WhiteMoon319/ocvault/releases/tag/v3.0.0-beta.1) · 2026-12-30 · 预发布
+
+**换一台设备，接着写下去**　[下载 APK](https://github.com/WhiteMoon319/ocvault/releases/download/v3.0.0-beta.1/chisu-3.0.0-beta.1.apk) · [更新说明和升级注意事项](docs/releases/v3.0.0-beta.1.md)
+
+- 角色编辑保留双方独立修改，旧回答在保存和删除前核对原稿。解决删除冲突后可继续编辑。
+- 企划及多线历史按批核对删除和恢复。移动角色和调整同日事件时，提前提示受影响的引用与顺序。
+- 整库恢复后可选择迁移世界附件。修正 WebDAV 路径、专题图日期和同名恢复问题。
+- 两端写作分别累计，Word 导出保留空段和分页。每日一问支持找回本次运行中的草稿，并核对 AI 出题依据和提醒排程。
+- 安装前请在应用外保存并试读升级 ZIP。参与写作的设备请一起升级。
+
 ## [v3.0.0-alpha.4](https://github.com/WhiteMoon319/ocvault/releases/tag/v3.0.0-alpha.4) · 2026-12-30 · 预发布
 
 **沿着一条线，找回故事的来处**　[下载 APK](https://github.com/WhiteMoon319/ocvault/releases/download/v3.0.0-alpha.4/chisu-3.0.0-alpha.4.apk) · [更新说明和升级注意事项](docs/releases/v3.0.0-alpha.4.md)
