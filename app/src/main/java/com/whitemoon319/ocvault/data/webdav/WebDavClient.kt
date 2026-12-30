@@ -288,19 +288,29 @@ class WebDavClient(
      * href 可能是绝对 URL（`https://host/dav/oc/a.json`）、也可能已经是
      * 相对路径（`/dav/oc/a.json`），还可能带 URL 编码（中文文件名）。
      */
-    private fun relPathOf(href: String): String {
-        var h = href
-        val rootPath = root.substringAfter("://", "").substringAfter('/', "")
-        if (h.startsWith("http://") || h.startsWith("https://")) {
-            h = h.substringAfter("://").substringAfter('/', "")
-        } else {
-            h = h.trimStart('/')
+    internal fun relPathOf(href: String): String {
+        // Percent-decode each path segment once. A literal plus in a DAV path is not a space.
+        fun segments(raw: String): List<String> = raw.trim('/').split('/').filter { it.isNotEmpty() }.map {
+            java.net.URLDecoder.decode(it.replace("+", "%2B"), "UTF-8").also { part ->
+                require(part != "." && part != ".." && '/' !in part && '\\' !in part)
+            }
         }
-        h = runCatching { java.net.URLDecoder.decode(h, "UTF-8") }.getOrDefault(h)
-        if (rootPath.isNotEmpty() && h.startsWith(rootPath)) {
-            h = h.removePrefix(rootPath)
+        return try {
+            val base = java.net.URI(root.replace(" ", "%20"))
+            val link = java.net.URI(href.replace(" ", "%20"))
+            if (link.isOpaque || link.rawAuthority != null && !base.rawAuthority.equals(link.rawAuthority, true)) return ""
+            val prefix = segments(base.rawPath)
+            val parts = segments(link.rawPath)
+            when {
+                parts.take(prefix.size) == prefix -> parts.drop(prefix.size).joinToString("/")
+                link.isAbsolute || link.rawPath.startsWith('/') -> ""
+                else -> parts.joinToString("/")
+            }
+        } catch (_: java.net.URISyntaxException) {
+            ""
+        } catch (_: IllegalArgumentException) {
+            ""
         }
-        return h.trim('/')
     }
 
     private fun parseHttpDate(s: String): Long {

@@ -151,6 +151,7 @@ fun ProfileScreen(
     LaunchedEffect(selecting) { onSelectionChange(selecting) }
     DisposableEffect(Unit) { onDispose { onSelectionChange(false) } }
     val selected = remember(projectId) { mutableStateListOf<String>() }
+    var moveTarget by remember(projectId) { mutableStateOf<String?>(null) }
     androidx.activity.compose.BackHandler(enabled = selecting) {
         selected.clear()
         selecting = false
@@ -398,10 +399,8 @@ fun ProfileScreen(
                                     OcDropdownMenuItem(
                                         text = { Text(p.name.ifBlank { tr(R.string.proj_unnamed) }) },
                                         onClick = {
-                                            vm.moveOcsTo(selected.toList(), p.id)
                                             bulkMoveMenu = false
-                                            selecting = false
-                                            selected.clear()
+                                            if (p.id != projectId) moveTarget = p.id
                                         },
                                     )
                                 }
@@ -660,32 +659,22 @@ fun ProfileScreen(
             }
         }
     }
-    /*
-     * 批量删除确认。
-     *
-     * 不做「长按即删」：批量删除的代价是成片消失，必须有一次明确的确认。
-     * 文案里写清「可以去回收站恢复」，让人敢按下去 —— 也让人知道自己随时能反悔。
-     */
-    if (confirmBulkDelete) {
-        OpaqueTheme {
-            OcDialog(
-                onDismissRequest = { confirmBulkDelete = false },
-                title = { Text(tr(R.string.bulk_delete)) },
-                text = { Text(tr(R.string.bulk_delete_confirm, selected.size)) },
-                confirmButton = {
-                    OcTextButtonEx(tr(R.string.label_delete), onClick = {
-                        val ids = selected.toList()
-                        confirmBulkDelete = false
-                        selecting = false
-                        selected.clear()
-                        vm.deleteOcs(ids)
-                    }, contentColor = MaterialTheme.colorScheme.error)
-                },
-                dismissButton = {
-                    TextButton(tr(R.string.label_cancel), onClick = { confirmBulkDelete = false })
-                },
-            )
+    if (confirmBulkDelete || moveTarget != null) {
+        val target = moveTarget
+        val people = remember(target, confirmBulkDelete) {
+            ocs.filter { it.id in selected }.takeIf { it.size == selected.size }.orEmpty()
         }
+        CastChangeDialog(vm, people, target,
+            title = tr(if (target == null) R.string.bulk_delete else R.string.bulk_move),
+            message = if (target == null) tr(R.string.bulk_delete_confirm, people.size)
+                else projects.firstOrNull { it.id == target }?.name.orEmpty(),
+            dismiss = { confirmBulkDelete = false; moveTarget = null },
+            saved = {
+                confirmBulkDelete = false
+                moveTarget = null
+                selecting = false
+                selected.clear()
+            })
     }
 }
 

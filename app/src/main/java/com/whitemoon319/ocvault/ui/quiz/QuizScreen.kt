@@ -1,6 +1,9 @@
 package com.whitemoon319.ocvault.ui.quiz
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Arrangement
@@ -100,6 +103,22 @@ fun QuizScreen(vm: VaultViewModel, onBack: () -> Unit) {
     val aiNote by vm.ai.aiNote.collectAsStateWithLifecycle()
     /* 正在改的那条回答（点任意一条记录打开） */
     var editingAnswer by remember { mutableStateOf<AnswerLog?>(null) }
+    var reviewing by remember(projectId) { mutableStateOf<AnswerDraftKey?>(null) }
+    reviewing?.let { key ->
+        drafts.snapshot(key)?.let { saved ->
+            OcDialog(onDismissRequest = { reviewing = null }, title = { Text(tr(R.string.quiz_drafts)) },
+                text = {
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                            Text(listOf(key.date, saved.who.ifBlank { key.ocId ?: tr(R.string.quiz_any) }).joinToString(" · "))
+                            Text(saved.prompt)
+                            Spacer(Modifier.height(Spacing.sm))
+                            Text(saved.text)
+                        }
+                    }
+                }, confirmButton = { TextButton(tr(R.string.label_close), { reviewing = null }) })
+        }
+    }
     /*
      * 今天被「换一题」排掉几道。
      *
@@ -115,7 +134,7 @@ fun QuizScreen(vm: VaultViewModel, onBack: () -> Unit) {
      * 作者点了那一行，就是要用这道题作答 —— 如果还让本地题库盖在上面，
      * 他会以为点了没反应。清掉选择（再点一次同一道 / 收起）才回到本地题。
      */
-    val prompt = when {
+    val prompt = drafts.snapshot(draftKey)?.prompt?.takeIf { it.isNotBlank() } ?: when {
         aiPicked != null -> aiPicked.text
         q != null -> QuizBank.render(q.text, pickedOc)
         else -> ""
@@ -156,6 +175,26 @@ fun QuizScreen(vm: VaultViewModel, onBack: () -> Unit) {
             ),
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
+            val unfinished = drafts.unfinished(projectId, day).filter {
+                q == null || it != draftKey && (it.generated == null || it.generated !in aiQuestions || it.ocId != it.generated.targetOcId)
+            } + drafts.previousDays(projectId, day)
+            if (unfinished.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                        Text(tr(R.string.quiz_drafts), style = MaterialTheme.typography.labelMedium)
+                        unfinished.forEach { key ->
+                            val saved = drafts.snapshot(key) ?: return@forEach
+                            val label = listOf(key.date, saved.who.ifBlank { key.ocId.orEmpty() }, saved.prompt)
+                                .filter { it.isNotBlank() }.joinToString(" · ")
+                            if (key.generated != null && key.date == day && q != null) {
+                                OcTextButtonEx(label.take(80) + " · " + saved.text.take(24), { drafts.select(key) })
+                            } else {
+                                OcTextButtonEx(label.take(80) + " · " + saved.text.take(24), { reviewing = key })
+                            }
+                        }
+                    }
+                }
+            }
             /* ------------------------ 今天的问题 ------------------------ */
             if (q != null) {
                 item {
@@ -253,21 +292,6 @@ fun QuizScreen(vm: VaultViewModel, onBack: () -> Unit) {
                 if (aiPicked != null && aiPicked !in aiQuestions) {
                     item { OcTextButtonEx(tr(R.string.quiz_today_pick), { select(null, null) }) }
                 }
-                val unfinished = drafts.unfinished(projectId, day).filter {
-                    it != draftKey && (it.generated !in aiQuestions || it.ocId != it.generated?.targetOcId)
-                }
-                if (unfinished.isNotEmpty()) {
-                    item {
-                        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                            Text(tr(R.string.quiz_drafts), style = MaterialTheme.typography.labelMedium)
-                            unfinished.forEach { key ->
-                                OcTextButtonEx(key.generated!!.text.take(50) + " · " + drafts[key].take(24), {
-                                    drafts.select(key)
-                                })
-                            }
-                        }
-                    }
-                }
                 if (missing) {
                     item { Text(tr(R.string.quiz_missing_oc), color = MaterialTheme.colorScheme.error) }
                 }
@@ -314,7 +338,7 @@ fun QuizScreen(vm: VaultViewModel, onBack: () -> Unit) {
                 item {
                     TextField(
                         value = answerText,
-                        onValueChange = { drafts.edit(draftKey, it) },
+                        onValueChange = { drafts.edit(draftKey, it, prompt, pickedOc?.name.orEmpty()) },
                         enabled = drafts.pending != draftKey,
                         modifier = Modifier.fillMaxWidth(),
                         label = tr(R.string.quiz_answer_hint),
@@ -487,8 +511,7 @@ fun QuizScreen(vm: VaultViewModel, onBack: () -> Unit) {
         AnswerEditDialog(
             log = log,
             onDismiss = { editingAnswer = null },
-            onSave = { vm.updateAnswer(log, it); editingAnswer = null },
-            onDelete = { vm.deleteAnswer(log.id); editingAnswer = null },
+            onCommit = { text, result -> vm.editAnswer(log, text, result) },
         )
     }
 }
@@ -593,13 +616,27 @@ private fun AnswerRow(log: AnswerLog, highlighted: Boolean, onClick: () -> Unit)
 private fun AnswerEditDialog(
     log: AnswerLog,
     onDismiss: () -> Unit,
-    onSave: (String) -> Unit,
-    onDelete: () -> Unit,
+    onCommit: (String?, (Boolean, AnswerLog?) -> Unit) -> Unit,
 ) {
     var text by remember(log.id) { mutableStateOf(log.answer) }
     var confirming by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var current by remember { mutableStateOf<AnswerLog?>(null) }
+    fun commit(value: String?) {
+        if (pending) return
+        pending = true
+        onCommit(value) { saved, latest ->
+            pending = false
+            if (saved) onDismiss() else {
+                confirming = false
+                failed = true
+                current = latest
+            }
+        }
+    }
     OcDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!pending) onDismiss() },
         title = { Text(tr(R.string.ans_edit_title)) },
         text = {
             Column {
@@ -615,7 +652,12 @@ private fun AnswerEditDialog(
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 4,
                     maxLines = 12,
+                    enabled = !pending,
                 )
+                if (failed) {
+                    Text(tr(R.string.answer_changed), color = MaterialTheme.colorScheme.error)
+                    current?.let { Text(it.answer, modifier = Modifier.heightIn(max = 140.dp).verticalScroll(rememberScrollState())) }
+                }
                 if (confirming) {
                     Spacer(Modifier.height(Spacing.tight))
                     Text(
@@ -627,10 +669,10 @@ private fun AnswerEditDialog(
             }
         },
         confirmButton = {
-            TextButton(tr(R.string.ans_save), onClick = { onSave(text) }, enabled = text.isNotBlank())
+            TextButton(tr(R.string.ans_save), onClick = { commit(text) }, enabled = !pending && text.isNotBlank())
         },
         dismissButton = {
-            OcTextButtonEx(if (confirming) tr(R.string.ans_delete_yes) else tr(R.string.ans_delete), onClick = { if (confirming) onDelete() else confirming = true }, contentColor = MaterialTheme.colorScheme.error)
+            OcTextButtonEx(if (confirming) tr(R.string.ans_delete_yes) else tr(R.string.ans_delete), onClick = { if (confirming) commit(null) else if (!pending) confirming = true }, contentColor = MaterialTheme.colorScheme.error)
         },
     )
 }

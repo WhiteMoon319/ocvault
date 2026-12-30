@@ -3,6 +3,7 @@ package com.whitemoon319.ocvault.ui.text
 import com.whitemoon319.ocvault.R
 
 internal fun MutableMap<Int, Int>.registerSettingsTerms() {
+    put(R.string.sync_history_counts, R.string.sync_history_counts_lit)
     put(R.string.about_quote, R.string.about_quote_lit)
     put(R.string.ai_lint_moment, R.string.ai_lint_moment_lit)
     put(R.string.ai_lint_timeline, R.string.ai_lint_timeline_lit)

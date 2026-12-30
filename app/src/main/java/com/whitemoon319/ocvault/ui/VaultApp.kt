@@ -638,10 +638,10 @@ fun VaultApp(
                                 "article" -> "article/$id"
                                 else -> null
                             }
-                            if (route != null) vm.openInProject(projectId) { nav.navigate(route) }
+                            if (route != null) vm.openInProject(projectId, kind, id) { nav.navigate(route) }
                         },
                         onOpenGraph = { id, projectId ->
-                            vm.openInProject(projectId) { nav.navigate("relation-graph/$id") }
+                            vm.openInProject(projectId, "oc", id) { nav.navigate("relation-graph/$id") }
                         },
                     )
                 }

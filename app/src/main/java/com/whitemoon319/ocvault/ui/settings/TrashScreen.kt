@@ -71,6 +71,8 @@ import java.util.Date
 @Composable
 fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
     val rows by vm.trash.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val restoreHint = tr(R.string.trash_parent_first)
     var restoring by remember { mutableStateOf<TrashItem?>(null) }
     val scope = rememberCoroutineScope()
     restoring?.let { row ->
@@ -80,6 +82,9 @@ fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
         val file = row.kind == Kind.WorldFile.wire
         val world = row.kind == Kind.World.wire
         var asRoot by remember(row) { mutableStateOf(false) }
+        val existingFile by produceState<String?>(null, row) {
+            if (file) value = vm.worldFiles.existingCopy(row)
+        }
         val singleTurn = row.kind == Kind.RoleplayTurn.wire
         val parent by produceState<RoleplaySession?>(null, row) {
             if (singleTurn) value = vm.roleplay.turnParent(row)
@@ -116,7 +121,9 @@ fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
                             Text(tr(if (failed) R.string.hub_note_restore_fail else R.string.hub_note_restore))
                         } else if (file) {
                             Text(row.title)
-                            Text(tr(if (failed) R.string.hub_file_failed else R.string.hub_file_restore))
+                            val name = existingFile
+                            if (name != null) Text(tr(R.string.trash_file_duplicate, name))
+                            else Text(tr(if (failed) R.string.hub_file_failed else R.string.hub_file_restore))
                         } else if (world) {
                             Text(row.title.ifBlank { tr(R.string.label_untitled) })
                             Text(tr(if (failed) R.string.world_restore_failed else R.string.world_restore_hint))
@@ -148,7 +155,7 @@ fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
                             saving = false
                             if (!failed) restoring = null
                         }
-                    }, enabled = !saving && !failed && !row.missingTrack)
+                    }, enabled = !saving && !failed && !row.missingTrack && existingFile == null)
                 },
                 dismissButton = { TextButton(tr(R.string.label_cancel), onClick = { restoring = null }, enabled = !saving) },
             )
@@ -210,7 +217,9 @@ fun TrashScreen(vm: VaultViewModel, onBack: () -> Unit) {
                     if (row.kind == Kind.Project.wire || row.kind == Kind.Relation.wire || row.kind == Kind.GroupRoom.wire ||
                         row.kind == Kind.WorldNote.wire || row.kind == Kind.WorldFile.wire ||
                         row.kind == Kind.World.wire || row.kind == Kind.RoleplaySession.wire || row.kind == Kind.RoleplayTurn.wire)
-                        restoring = row else vm.restoreFromTrash(row.id)
+                        restoring = row else vm.restoreFromTrash(row) {
+                            android.widget.Toast.makeText(context, restoreHint, android.widget.Toast.LENGTH_LONG).show()
+                        }
                 })
                 ListItemDivider()
             }

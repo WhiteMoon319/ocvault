@@ -56,8 +56,7 @@ internal fun textOfAll(articles: List<Article>): String = buildString {
  * ── 段落怎么分 ──────────────────────────────────────────────
  *
  * 正文是纯文本，作者用换行分段，所以按 `\n` 切开、一行一个 `<w:p>`。
- * 空行不输出段落 —— 否则每两段之间会凭空多出一个空段，Word 里看是
- * 一大片留白。
+ * 保留空段。分页符写成 Word 的分页元素，不能直接放入 XML 文本。
  */
 internal fun docxOfAll(articles: List<Article>): ByteArray {
     val body = StringBuilder()
@@ -77,7 +76,10 @@ internal fun docxOfAll(articles: List<Article>): ByteArray {
             if (firstLineIndent) body.append("<w:ind w:firstLine=\"480\"/>")
             body.append("</w:pPr>")
         }
-        run(text)
+        text.split('\u000C').forEachIndexed { index, part ->
+            if (index > 0) body.append("<w:r><w:br w:type=\"page\"/></w:r>")
+            run(part)
+        }
         body.append("</w:p>")
     }
 
@@ -85,9 +87,7 @@ internal fun docxOfAll(articles: List<Article>): ByteArray {
         if (book.isNotEmpty()) para(book, style = "Heading1")
         list.forEach { a ->
             para(a.title.trim().ifBlank { "未命名" }, style = "Heading2")
-            a.body.split('\n').forEach { line ->
-                if (line.isNotBlank()) para(line, firstLineIndent = true)
-            }
+            a.body.lineSequence().forEach { line -> para(line, firstLineIndent = true) }
         }
     }
 
@@ -114,7 +114,15 @@ internal fun docxOfAll(articles: List<Article>): ByteArray {
     return out.toByteArray()
 }
 
-private fun xmlEsc(s: String): String = s
+private fun xmlEsc(s: String): String = buildString(s.length) {
+    var i = 0
+    while (i < s.length) {
+        val cp = Character.codePointAt(s, i)
+        i += Character.charCount(cp)
+        if (cp == 9 || cp == 10 || cp == 13 || cp in 0x20..0xD7FF || cp in 0xE000..0xFFFD || cp in 0x10000..0x10FFFF)
+            appendCodePoint(cp) else append('\uFFFD')
+    }
+}
     .replace("&", "&amp;")
     .replace("<", "&lt;")
     .replace(">", "&gt;")

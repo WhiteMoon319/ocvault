@@ -55,7 +55,7 @@ enum class Kind(val wire: String) {
     Article("article"),
 
     /**
-     * 写作统计。一个企划一天一条，见 [WritingLog]。
+     * 写作统计。按企划和日期汇总各次写作记录，见 [WritingLog]。
      *
      * 服务端的 `KIND_ALLOWED` 必须同步加，否则整批 push 会被 400 打回。
      */

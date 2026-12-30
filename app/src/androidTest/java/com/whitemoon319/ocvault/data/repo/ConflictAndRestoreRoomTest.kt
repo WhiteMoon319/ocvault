@@ -41,8 +41,13 @@ class ConflictAndRestoreRoomTest {
     private fun trash(reason: String) = exercise { db ->
         if (reason == "project") deleteProject("p") else assertTrue(deleteRelation(requireNotNull(getRelation("r"))))
         when (reason) {
-            "missing" -> delete("b")
-            "moved" -> { saveProject(Project("q")); saveOc(requireNotNull(getOc("b")).copy(projectId = "q")) }
+            // Seed legacy dangling references directly. Current user edits reject these states.
+            "missing" -> db.items().tombstone(uid, "b", nowMs())
+            "moved" -> {
+                saveProject(Project("q"))
+                val moved = requireNotNull(getOc("b")).copy(projectId = "q")
+                db.items().upsert(requireNotNull(rawItem("b")).copy(payload = Json.encodeToString(moved)))
+            }
             "conflict" -> open(db, "r", Json.encodeToString(r.copy(type = "远端")))
             "endpointConflict" -> open(db, "b", Json.encodeToString(Oc("b", "p", "远端乙")))
             "timeline" -> open(db, "timeline-p", Json.encodeToString(axis.copy(events = emptyList())))
@@ -76,7 +81,7 @@ class ConflictAndRestoreRoomTest {
         val a = requireNotNull(getOc("a"))
         val c = open(db, "a", Json.encodeToString(a.copy(name = "远端甲")))
         val edit = "冲突之后的新批注"
-        if (choice == "delete") delete("a") else { saveOc(a.copy(subtitle = edit)); assertEquals(edit, getOc("a")?.subtitle) }
+        if (choice == "delete") db.items().tombstone(uid, "a", nowMs()) else { saveOc(a.copy(subtitle = edit)); assertEquals(edit, getOc("a")?.subtitle) }
         val before = requireNotNull(rawItem("a"))
         fun merge(snapshot: ConflictEntity) = ConflictMerge.merge(snapshot.localPayload, snapshot.serverPayload, setOf("/subtitle"))
         suspend fun applyChoice(snapshot: ConflictEntity): Boolean = when (choice) {
@@ -125,7 +130,7 @@ class ConflictAndRestoreRoomTest {
 
     @Test fun identicalOldSnapshotsCannotAutoCloseAfterDeletion() = exercise { db ->
         val c = open(db, "a", requireNotNull(rawItem("a")).payload)
-        delete("a")
+        db.items().tombstone(uid, "a", nowMs())
         assertEquals(0, syncStore.purgeIdenticalConflicts())
         assertEquals(c, db.conflicts().openFor("a"))
         assertTrue(observeOpenConflicts().first().single().snapshot.localDeleted)

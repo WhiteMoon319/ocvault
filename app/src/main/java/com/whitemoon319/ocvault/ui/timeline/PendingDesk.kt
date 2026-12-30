@@ -159,6 +159,10 @@ private fun PendingForm(vm: VaultViewModel, shown: Timeline, live: Timeline, old
     confirm?.takeIf { !stale && it.links == references && old != null }?.let { request ->
         val saved = requireNotNull(old)
         val promote = request.promote
+        val affectedDays = remember(shown, saved, promote, date) {
+            if (!promote) emptyList() else PendingEdit(shown, saved, saved, date).apply(shown)
+                ?.let { shown.invalidatedDays(it) }.orEmpty()
+        }
         val cancel = { if (!saving) confirm = null }
         OcDialog(onDismissRequest = cancel, title = { Text(saved.title + " · #" + saved.id.takeLast(8)) }, text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -167,13 +171,14 @@ private fun PendingForm(vm: VaultViewModel, shown: Timeline, live: Timeline, old
                     Text(tr(R.string.plan_remove, links.size))
                     if (changed || date != null) ReignHint(tr(R.string.remove_draft), true)
                 }
+                OrderWarning(shown.eras, affectedDays)
                 OrderLabels(saved.order, labels)
                 if (promote) ReignHint(tr(R.string.plan_links, links.size))
                 links.forEach { ReignHint(it.title.ifBlank { tr(R.string.art_untitled) }) }
             }
         }, confirmButton = { TextButton(tr(if (promote) R.string.plan_promote else R.string.tl_delete), {
             if (promote) save(saved, date) else save(null, null)
-        }, enabled = !saving) }, dismissButton = { TextButton(tr(R.string.cancel), cancel, enabled = !saving) })
+        }, enabled = !saving && affectedDays.isEmpty()) }, dismissButton = { TextButton(tr(R.string.cancel), cancel, enabled = !saving) })
     }
 }
 

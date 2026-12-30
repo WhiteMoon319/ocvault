@@ -181,8 +181,12 @@ interface ItemDao {
     @Query("SELECT DISTINCT ownerUid FROM oc_item WHERE substr(ownerUid,1,length(:prefix)) = :prefix AND deleted = 0 AND id = '#index'")
     suspend fun localLineOwners(prefix: String): List<String>
 
-    @Query("DELETE FROM oc_item WHERE substr(ownerUid,1,length(:prefix)) = :prefix AND deleted = 1 AND dirty = 0 AND updatedAt < :cutoff")
-    suspend fun purgeLocalLines(prefix: String, cutoff: Long): Int
+    // Run after the parent purge. Dirty and conflicted projects still own their private history.
+    @Query("""DELETE FROM oc_item WHERE substr(ownerUid,1,length(:prefix)) = :prefix
+        AND deleted = 1 AND dirty = 0 AND updatedAt < :cutoff
+        AND NOT EXISTS (SELECT 1 FROM oc_item AS parent WHERE parent.ownerUid = :uid
+            AND parent.id = substr(oc_item.ownerUid, length(:prefix) + 1))""")
+    suspend fun purgeLocalLines(uid: String, prefix: String, cutoff: Long): Int
 
     /** 物理删除只给「清空本地库」用，常规删除一律走墓碑 */
     @Query("DELETE FROM oc_item WHERE ownerUid = :uid")
@@ -199,7 +203,11 @@ interface ItemDao {
     @Query(
         "DELETE FROM oc_item WHERE ownerUid = :uid AND deleted = 1 " +
             "AND dirty = 0 AND updatedAt < :cutoff " +
-            "AND NOT EXISTS (SELECT 1 FROM oc_conflict WHERE itemId = oc_item.id AND resolved = 0)"
+            "AND NOT EXISTS (SELECT 1 FROM oc_conflict WHERE itemId = oc_item.id AND resolved = 0) " +
+            "AND (kind NOT IN ('timeline','timeTrack') OR NOT EXISTS (SELECT 1 FROM oc_item AS parent " +
+            "WHERE parent.ownerUid = :uid AND parent.kind = 'project' AND parent.deleted = 1 " +
+            "AND parent.clientUpdatedAt = oc_item.clientUpdatedAt AND (parent.dirty = 1 OR parent.updatedAt >= :cutoff " +
+            "OR EXISTS (SELECT 1 FROM oc_conflict WHERE itemId = parent.id AND resolved = 0))))"
     )
     suspend fun purgeTombstones(uid: String, cutoff: Long): Int
 
@@ -220,10 +228,10 @@ interface ItemDao {
     )
     suspend fun countOrphans(uid: String, kind: String): Int
 
-    @Query("SELECT id FROM oc_item WHERE ownerUid = :uid AND dirty = 1 AND NOT EXISTS (SELECT 1 FROM oc_conflict WHERE itemId=oc_item.id AND resolved=0) ORDER BY CASE WHEN kind='timeTrack' THEN 1 ELSE 0 END, updatedAt ASC")
+    @Query("SELECT id FROM oc_item WHERE ownerUid = :uid AND dirty = 1 AND NOT EXISTS (SELECT 1 FROM oc_conflict WHERE itemId=oc_item.id AND resolved=0) ORDER BY CASE kind WHEN 'timeTrack' THEN 2 WHEN 'worldFile' THEN 1 ELSE 0 END, updatedAt ASC")
     suspend fun dirtyIds(uid: String): List<String>
 
-    @Query("SELECT * FROM oc_item WHERE ownerUid = :uid AND id IN (:ids) AND dirty = 1 AND NOT EXISTS (SELECT 1 FROM oc_conflict WHERE itemId=oc_item.id AND resolved=0) ORDER BY CASE WHEN kind='timeTrack' THEN 1 ELSE 0 END, updatedAt ASC")
+    @Query("SELECT * FROM oc_item WHERE ownerUid = :uid AND id IN (:ids) AND dirty = 1 AND NOT EXISTS (SELECT 1 FROM oc_conflict WHERE itemId=oc_item.id AND resolved=0) ORDER BY CASE kind WHEN 'timeTrack' THEN 2 WHEN 'worldFile' THEN 1 ELSE 0 END, updatedAt ASC")
     suspend fun dirtyPage(uid: String, ids: List<String>): List<ItemEntity>
 
     @Query("SELECT COUNT(*) FROM oc_item WHERE ownerUid = :uid AND dirty = 1")

@@ -81,7 +81,8 @@ class RelationRoomTest {
             val restored = requireNotNull(repo.restoreRelationVersion(edit, 1, payload, shifted))
             assertEquals("", restored.fromAddress)
             assertNull(repo.restoreRelationVersion(edit, 2, payload, shifted))
-            repo.delete("b")
+            // Simulate a missing endpoint from an older client.
+            db.items().tombstone(repo.uid, "b", nowMs())
             assertNull(repo.updateRelation(restored, restored.copy(note = "旧"), shifted))
             assertFalse(repo.createRelation(r.copy(id = "r2")))
             assertTrue(repo.deleteRelation(restored))

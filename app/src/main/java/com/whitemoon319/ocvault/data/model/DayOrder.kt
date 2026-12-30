@@ -166,3 +166,16 @@ internal class DayOrderChange(val shown: Timeline, val day: Stamp, groups: List<
 }
 
 internal enum class OrderResult { Saved, Stale, Conflict, Storage }
+
+/** Report the original dates so the author can review them before a move or an era merge.
+ * These edits keep the declarations in their original list order, even when dates change. */
+internal fun Timeline.invalidatedDays(next: Timeline): List<Stamp> {
+    if (dayOrders.isEmpty()) return emptyList()
+    val before = DayIndex(this)
+    val after = DayIndex(next)
+    return dayOrders.mapIndexedNotNull { index, old ->
+        val moved = next.dayOrders.getOrNull(index)
+        old.day.takeIf { before.groups(old.day) == old.groups &&
+            (moved == null || after.groups(moved.day) != moved.groups) }
+    }.distinct()
+}

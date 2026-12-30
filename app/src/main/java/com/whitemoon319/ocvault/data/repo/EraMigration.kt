@@ -29,6 +29,7 @@ internal class EraMigration(private val original: Timeline, private val removed:
     fun migrate(n: WorldNote) = n.copy(since = n.since?.let(::move), until = n.until?.let(::move))
     fun migrate(r: Relation) = r.copy(since = r.since?.let(::move), until = r.until?.let(::move),
         phases = r.phases.map { it.copy(since = it.since?.let(::move)) })
+    fun migrate(view: RelationView) = view.copy(atStamp = view.atStamp?.let(::move))
     fun migrate(w: WorldEntry) = w.copy(founded = w.founded?.let(::move), ended = w.ended?.let(::move))
     fun migrate(a: Article) = a.copy(stamp = a.stamp?.let(::move))
     // 来源事件发生变化时保留原摘要，仍需作者复核。
@@ -56,6 +57,8 @@ internal class EraChange private constructor(
             return EraChange(shown, migration.timeline(), migration)
         }
     }
+
+    val affectedDays by lazy { shown.invalidatedDays(next) }
 
     data class Problems(val events: List<TimelineEvent>, val relations: List<Relation>) {
         val empty get() = events.isEmpty() && relations.isEmpty()

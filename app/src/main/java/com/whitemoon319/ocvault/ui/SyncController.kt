@@ -35,8 +35,9 @@ class SyncController internal constructor(
      * 不做成弹窗/toast：同步是后台行为，成功不需要打断用户。
      * 失败时这行字会留在设置页，他什么时候看都行。
      */
-    private val _syncNote = MutableStateFlow<String?>(null)
-    val syncNote: StateFlow<String?> = _syncNote.asStateFlow()
+    data class Result(val report: com.whitemoon319.ocvault.data.sync.SyncReport, val at: Long)
+    private val _syncNote = MutableStateFlow<Result?>(null)
+    val syncNote = _syncNote.asStateFlow()
     /**
      * 同步状态：上次成功的时间、上次失败的原因。
      *
@@ -66,7 +67,7 @@ class SyncController internal constructor(
         val before = _timeline.value
         try {
             val report = syncEngine.syncNow(confirmed)
-            _syncNote.value = report.summary
+            _syncNote.value = Result(report, System.currentTimeMillis())
             if (manual) _pendingTarget.value = report.pendingTarget
             if (report.pushed > 0 || report.pulled > 0) reloadSettings()
             val project = _currentProjectId.value

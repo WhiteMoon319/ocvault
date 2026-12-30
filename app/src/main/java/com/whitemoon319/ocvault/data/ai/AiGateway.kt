@@ -6,6 +6,7 @@ import com.whitemoon319.ocvault.data.net.LintResponse
 import com.whitemoon319.ocvault.data.net.OcApi
 import com.whitemoon319.ocvault.data.net.PolishRequest
 import com.whitemoon319.ocvault.data.net.PolishResponse
+import com.whitemoon319.ocvault.data.net.verifiedAgainst
 import com.whitemoon319.ocvault.data.net.QuizRequest
 import com.whitemoon319.ocvault.data.net.QuizResponse
 import com.whitemoon319.ocvault.data.net.StructureResponse
@@ -32,9 +33,11 @@ object AiGateway {
     private fun requireToken(token: String?): String =
         token?.takeIf { it.isNotBlank() } ?: throw IllegalStateException("请先登录账号")
 
-    suspend fun quiz(ctx: Context, token: String?, req: QuizRequest): QuizResponse =
-        if (AiConfig.isActive()) OpenAiClient.quiz(ctx, req)
-        else OcApi.quiz(requireToken(token), req)
+    suspend fun quiz(ctx: Context, token: String?, req: QuizRequest): QuizResponse {
+        val response = if (AiConfig.isActive()) OpenAiClient.quiz(ctx, req)
+            else OcApi.quiz(requireToken(token), req)
+        return response.verifiedAgainst(req)
+    }
 
     suspend fun structure(ctx: Context, token: String?, rawText: String): StructureResponse =
         if (AiConfig.isActive()) OpenAiClient.structure(ctx, rawText)

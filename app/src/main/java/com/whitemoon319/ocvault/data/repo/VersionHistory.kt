@@ -1,6 +1,11 @@
 package com.whitemoon319.ocvault.data.repo
 import com.whitemoon319.ocvault.data.db.AppDb
 import com.whitemoon319.ocvault.data.model.nowMs
+import com.whitemoon319.ocvault.data.model.Kind
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import com.whitemoon319.ocvault.data.db.ItemEntity
 import com.whitemoon319.ocvault.data.db.ItemVersionEntity
 import com.whitemoon319.ocvault.data.sync.PayloadDelta
@@ -58,10 +63,22 @@ class VersionHistory internal constructor(
      */
     suspend fun restoreVersion(itemId: String, seq: Int, expectedPayload: String): Boolean = db.withTransaction {
         val chain = versions.list(uid, itemId)
-        val target = replay(chain, seq)?.second ?: return@withTransaction false
+        val historical = replay(chain, seq)?.second ?: return@withTransaction false
         val prev = items.get(uid, itemId) ?: return@withTransaction false
         // 预览期间可能已经发生同步、自动保存或删除。
         if (!prev.canRestoreFromPreview(expectedPayload)) return@withTransaction false
+        val target = if (prev.kind == Kind.Oc.wire) {
+            val current = Json.parseToJsonElement(prev.payload).jsonObject
+            val past = Json.parseToJsonElement(historical).jsonObject
+            val pid = (current["projectId"] as? JsonPrimitive)?.content ?: return@withTransaction false
+            val owner = items.get(uid, pid) ?: return@withTransaction false
+            if (owner.deleted || owner.kind != Kind.Project.wire || db.conflicts().hasOpen(pid) ||
+                db.conflicts().hasOpen(itemId) || current["id"] != JsonPrimitive(itemId) || past["id"] != current["id"])
+                return@withTransaction false
+            // Replaying content is not a move or a change of current visibility permissions.
+            val protected = setOf("projectId", "playVisibility")
+            JsonObject((past - protected) + current.filterKeys { it in protected }).toString()
+        } else historical
         if (prev.payload == target) return@withTransaction true
 
         syncStore.rememberBeforeEdit(prev)

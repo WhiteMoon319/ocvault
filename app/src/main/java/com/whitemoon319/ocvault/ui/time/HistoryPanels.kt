@@ -181,10 +181,30 @@ import kotlinx.coroutines.CancellationException
     if (status in setOf(LineStorage.Local, LineStorage.Separate, LineStorage.Restored)) {
         if (!confirm) TextButton(tr(R.string.mt_enroll), { confirm = true }, enabled = ready)
         else {
+            var plan by remember(book) { mutableStateOf<EnrollmentPreview?>(null) }
+            var failed by remember(book) { mutableStateOf(false) }
+            var files by remember(book) { mutableStateOf(false) }
+            LaunchedEffect(book) {
+                try { plan = controller.enrollmentPreview(book) }
+                catch (cancel: CancellationException) { throw cancel }
+                catch (_: Exception) { failed = true }
+            }
             Small(tr(R.string.mt_enroll_hint))
+            val shown = plan
+            if (shown == null) Small(tr(if (failed) R.string.hub_changed else R.string.ed_loading))
+            else {
+                Small(tr(R.string.enroll_scope, book.lines.size, shown.packet.source.size,
+                    shown.files.size, shown.files.sumOf { it.count }))
+                if (shown.files.isNotEmpty()) {
+                    Pick(tr(R.string.enroll_files), files, "enroll-files") { if (ready) files = !files }
+                }
+            }
             Actions {
                 TextButton(tr(R.string.trial_cancel), { confirm = false })
-                Apply(R.string.mt_enroll_confirm, "time-enroll", ready) { controller.run(book) { it.enroll(book) } }
+                Apply(R.string.mt_enroll_confirm, "time-enroll", ready && shown != null) {
+                    val include = files
+                    controller.run(book) { it.enroll(book, requireNotNull(shown), include) }
+                }
             }
         }
     }

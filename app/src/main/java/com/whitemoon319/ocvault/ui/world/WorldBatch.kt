@@ -36,6 +36,9 @@ internal fun WorldBatch(vm: VaultViewModel, index: WorldIndex, packet: WorldPack
     fun created(type: ApprovalKind) = chosen.filter { it.type == type }.associate { it.id to it.label }
     val names = remember(index) { TargetKind.entries.associateWith(index::names) }
     val batch = remember(index,chosen) { runCatching { packet.approve(index, chosen) }.getOrNull() }
+    val affectedDays = remember(batch) {
+        batch?.let { it.axis.invalidatedDays(it.axis.copy(events = it.axis.events + it.events)) }.orEmpty()
+    }
     OpaqueTheme {
         OcDialog(onDismissRequest = { if (!busy) close() }, title = { Text(tr(R.string.hub_batch)) },
             text = {
@@ -93,6 +96,7 @@ internal fun WorldBatch(vm: VaultViewModel, index: WorldIndex, packet: WorldPack
                             }
                         }
                     }
+                    if (batch != null) com.whitemoon319.ocvault.ui.timeline.OrderWarning(batch.axis.eras, affectedDays)
                     if (error) Text(tr(R.string.hub_changed),color=MaterialTheme.colorScheme.error)
                     if (selected.isNotEmpty() && batch == null) Hint(tr(R.string.hub_batch_invalid))
                     if (busy) Hint(tr(R.string.slice_loading))
@@ -109,7 +113,7 @@ internal fun WorldBatch(vm: VaultViewModel, index: WorldIndex, packet: WorldPack
                     catch (_: Exception) { error = true }
                     finally { busy = false }
                 }
-            },enabled = batch != null && !busy) },
+            },enabled = batch != null && affectedDays.isEmpty() && !busy) },
             dismissButton = { TextButton(tr(R.string.label_cancel),close,enabled = !busy) })
     }
 }

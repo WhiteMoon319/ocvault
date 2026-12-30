@@ -58,19 +58,49 @@ internal class ConflictStore(
         return true
     }
 
-    /** A peer tombstones project and timeline independently, possibly on different pages.
-     * Only pair unchanged local rows with deletion conflicts. Never consume an edit conflict. */
-    private suspend fun resolveTimelineDeletion(project: ItemEntity, batch: Long, keep: Boolean): Boolean {
-        val id = "timeline-${project.id}"
-        val c = conflicts.openFor(id) ?: return true
-        if (!c.serverDeleted || c.localDeleted || c.kind != Kind.Timeline.wire) return true
-        if (batch <= 0 || c.serverDeletedAt != batch) return true
-        val axis = currentConflictRow(c, null) ?: return false
-        val next = if (keep) axis.copy(rev = c.serverRev, serverSeq = c.serverSeq, dirty = true)
-            else axis.acceptServer(c).copy(clientUpdatedAt = project.clientUpdatedAt, payload = axis.payload)
-        items.clearBase(uid, id)
-        items.upsert(next)
-        conflicts.markResolved(c.id)
+    /** Check all previewed rows before writing. Returning false does not roll back a Room transaction. */
+    private suspend fun resolveHistoryDeletion(project: ItemEntity, batch: Long, keep: Boolean): Boolean {
+        if (batch <= 0) return true
+        val pair = mutableListOf<Pair<ConflictEntity, ItemEntity>>()
+        for (id in listOf("timeline-${project.id}", TimeTrack.key(project.id))) {
+            val c = conflicts.openFor(id) ?: continue
+            if (!c.serverDeleted || c.localDeleted || c.serverDeletedAt != batch) continue
+            val row = currentConflictRow(c, null) ?: return false
+            if (row.historyOwner() != project.id || row.payload != c.localPayload) return false
+            pair.add(c to row)
+        }
+        for ((c, row) in pair) {
+            val next = if (keep) row.copy(rev = c.serverRev, serverSeq = c.serverSeq, dirty = true)
+                else row.acceptServer(c).copy(clientUpdatedAt = project.clientUpdatedAt, payload = row.payload)
+            items.clearBase(uid, row.id)
+            items.upsert(next)
+            conflicts.markResolved(c.id)
+        }
+        return true
+    }
+
+    // The server rejected a local project deletion. Cancel only matching deletion conflicts
+    // whose remote content is unchanged. Independently edited histories keep their own previews.
+    private suspend fun cancelHistoryDeletion(parent: ItemEntity): Boolean {
+        val store = ProjectLineStore(db, uid)
+        if (!store.restorable(parent.id, parent.clientUpdatedAt)) return false
+        val scope = "$uid/project-lines/${parent.id}"
+        val index = items.get(scope, "#index") ?: items.get(scope, "#cursor")
+        if (index?.deleted == true && index.updatedAt != parent.clientUpdatedAt) return false
+        for (id in listOf("timeline-${parent.id}", TimeTrack.key(parent.id))) {
+            val c = conflicts.openFor(id) ?: continue
+            val row = currentConflictRow(c, null) ?: continue
+            if (!row.deleted || row.clientUpdatedAt != parent.clientUpdatedAt || c.serverDeleted ||
+                c.localPayload != row.payload || row.historyOwner() != parent.id ||
+                json.parseToJsonElement(c.serverPayload) != json.parseToJsonElement(row.payload)) continue
+            items.upsert(row.acceptServer(c))
+            items.clearBase(uid, id)
+            conflicts.markResolved(c.id)
+        }
+        if (index?.deleted == true) {
+            items.removeLocal(scope, "#trash-index")
+            items.setLocalDeleted(scope, false, nowMs())
+        }
         return true
     }
 
@@ -79,12 +109,10 @@ internal class ConflictStore(
         val prev = currentConflictRow(conflict, localRev) ?: return@withTransaction false
         val recovered = if (keepLocal) conflict.groupRecovery() else null
         if (recovered != null && !groups.preserve(recovered)) return@withTransaction false
-        if (!keepLocal && conflict.serverDeleted && prev.kind == Kind.Timeline.wire) {
-            val pid = prev.id.removePrefix("timeline-")
-            // Do not let an individual decision discard the source while the author is
-            // still choosing whether to keep its independent project.
-            if (items.get("$uid/project-lines/$pid", "#index")?.deleted == false &&
-                conflicts.openFor(pid)?.serverDeleted == true) return@withTransaction false
+        if (prev.kind == Kind.Timeline.wire || prev.kind == Kind.TimeTrack.wire) {
+            val deleting = if (keepLocal) prev.deleted else conflict.serverDeleted
+            val pid = prev.historyOwner()
+            if (deleting && pid != null && items.get(uid, pid)?.deleted == false) return@withTransaction false
         }
         val next = if (keepLocal && recovered == null) {
             prev.copy(rev = conflict.serverRev, serverSeq = conflict.serverSeq, dirty = true, updatedAt = nowMs())
@@ -93,15 +121,15 @@ internal class ConflictStore(
                 prev.kind == Kind.TimeTrack.wire && conflict.serverPayload == "{}")) {
             prev.acceptServer(conflict).copy(payload = prev.payload)
         } else prev.acceptServer(conflict)
+        if (next.kind == Kind.Project.wire && prev.deleted && !next.deleted && !cancelHistoryDeletion(prev))
+            return@withTransaction false
         if (next.kind == Kind.Project.wire && conflict.serverDeleted && !prev.deleted) {
-            val scope = "$uid/project-lines/${next.id}"
-            if (items.get(scope, "#index")?.deleted == false && !resolveTimelineDeletion(next, conflict.serverDeletedAt, keepLocal))
-                return@withTransaction false
-            if (next.deleted) items.setLocalDeleted(scope, true, next.clientUpdatedAt)
+            if (!resolveHistoryDeletion(next, conflict.serverDeletedAt, keepLocal)) return@withTransaction false
+            if (next.deleted) ProjectLineStore(db, uid).trashLocal(next.id, next.clientUpdatedAt)
         }
         if (next.kind == Kind.TimeTrack.wire && !archive(conflict)) return@withTransaction false
         items.upsert(next)
-        if (next.kind == Kind.TimeTrack.wire) items.refreshBlockQueue(uid)
+        if (next.kind == Kind.TimeTrack.wire || next.kind == Kind.Project.wire) items.refreshBlockQueue(uid)
         conflicts.markResolved(conflict.id)
         true
     }

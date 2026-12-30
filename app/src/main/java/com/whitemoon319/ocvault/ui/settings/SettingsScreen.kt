@@ -98,24 +98,19 @@ fun SettingsScreen(
     val ai by com.whitemoon319.ocvault.data.ai.AiConfig.state.collectAsStateWithLifecycle()
     var designPickerOpen by remember { mutableStateOf(false) }
 
-    /*
-     * 通知权限请求。
-     *
-     * Android 13+ 发通知要运行时权限。没授予就打开开关，结果是「开关是开的
-     * 但一条通知都收不到」—— 用户会以为功能坏了，而且不会想到是权限问题。
-     *
-     * 所以：申请 ─ 用户拒绝 ─ 把开关退回 false。宁可让他知道「没开成」，
-     * 也不要留一个假的开着状态。
-     */
+    var permitted by remember { mutableStateOf(Reminder.permitted(ctx)) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        permitted = Reminder.permitted(ctx)
+    }
     val notifPerm = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        vm.setDailyReminder(granted)
-        Reminder.applySettings(
-            ctx, granted,
-            vm.settings.value.reminderHour, vm.settings.value.reminderMinute,
-        )
+        permitted = Reminder.permitted(ctx)
+        // Permission denial is local and must not disable reminders on other devices.
+        if (granted) vm.setDailyReminder(true)
     }
+    val activeReminder = permitted && settings.dailyReminder
+    val reminderTime = "${settings.reminderHour.toString().padStart(2, '0')}:${settings.reminderMinute.toString().padStart(2, '0')}"
     val allOcs by vm.allOcs.collectAsStateWithLifecycle()
     val allWorlds by vm.allWorlds.collectAsStateWithLifecycle()
     val allRelations by vm.allRelations.collectAsStateWithLifecycle()
@@ -276,10 +271,11 @@ fun SettingsScreen(
                         ListItemDivider()
                         SettingRow(
                             title = tr(R.string.set_reminder),
-                            description = tr(R.string.set_reminder_desc, settings.reminderHour),
-                            toggled = settings.dailyReminder,
+                            description = if (permitted) tr(R.string.set_reminder_desc, reminderTime)
+                                else tr(R.string.reminder_blocked),
+                            toggled = activeReminder,
                             onClick = {
-                                val turnOn = !settings.dailyReminder
+                                val turnOn = !activeReminder
                                 val needPerm = turnOn &&
                                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                                     ContextCompat.checkSelfPermission(
@@ -288,14 +284,14 @@ fun SettingsScreen(
                                     ) != PackageManager.PERMISSION_GRANTED
                                 if (needPerm) {
                                     notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else {
-                                    vm.setDailyReminder(turnOn)
-                                    Reminder.applySettings(ctx, turnOn, settings.reminderHour, settings.reminderMinute)
-                                }
+                                } else if (!permitted) {
+                                    ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+                                } else vm.setDailyReminder(turnOn)
                             },
                             trailing = {
                                 Switch(
-                                    checked = settings.dailyReminder,
+                                    checked = activeReminder,
                                     onCheckedChange = null,
                                 )
                             },
@@ -310,14 +306,12 @@ fun SettingsScreen(
                          */
                         SettingRow(
                             title = tr(R.string.set_reminder_time),
-                            description = "${settings.reminderHour.toString().padStart(2, '0')}:" +
-                                settings.reminderMinute.toString().padStart(2, '0'),
+                            description = reminderTime,
                             onClick = {
                                 android.app.TimePickerDialog(
                                     ctx,
                                     { _, h, m ->
                                         vm.setReminderTime(h, m)
-                                        Reminder.applySettings(ctx, settings.dailyReminder, h, m)
                                     },
                                     settings.reminderHour,
                                     settings.reminderMinute,
@@ -369,29 +363,10 @@ fun SettingsScreen(
                         ListItemDivider()
                         InfoRow(tr(R.string.set_answers), tr(R.string.set_count_answers, answers.size, settings.streak))
                         ListItemDivider()
-                        /*
-                         * 同步入口。
-                         *
-                         * 文案分四档而不是统一一句「同步」：
-                         * 「已是最新」和「3 条待推送」是两种完全不同的处境，
-                         * 前者不该让用户点，后者他点了才知道在等什么。
-                         */
+                        val error = syncNote?.report?.error ?: syncState?.lastError?.takeIf { it.isNotBlank() && syncNote == null }
                         SettingRow(
                             title = tr(R.string.label_sync),
-                            description = when {
-                                syncBusy -> tr(R.string.set_syncing)
-                                !syncNote.isNullOrBlank() -> syncNote.orEmpty()
-                                /*
-                                 * 失败优先于「N 条待推送」：待推送是常态，
-                                 * 失败是需要用户动手的。两个同时成立时必须先说失败。
-                                 */
-                                !syncState?.lastError.isNullOrBlank() ->
-                                    tr(R.string.set_sync_error, syncState?.lastError.orEmpty().take(80))
-                                dirty > 0 -> tr(R.string.set_sync_dirty, dirty)
-                                (syncState?.lastPushAt ?: 0L) > 0L ->
-                                    tr(R.string.set_sync_at, agoText(syncState?.lastPushAt ?: 0L))
-                                else -> tr(R.string.set_synced)
-                            },
+                            description = syncStatus(syncBusy, error, dirty),
                             onClick = { if (!syncBusy) vm.sync.syncNow() },
                             trailing = {
                                 if (syncBusy) {
@@ -408,6 +383,17 @@ fun SettingsScreen(
                                 }
                             },
                         )
+                        val result = syncNote
+                        val last = result?.at ?: maxOf(syncState?.lastPushAt ?: 0L, syncState?.lastPullAt ?: 0L)
+                        if (last > 0L) {
+                            val time = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,
+                                java.text.DateFormat.SHORT).format(java.util.Date(last))
+                            val report = result?.report
+                            val summary = if (report == null) tr(R.string.set_sync_at, agoText(last)) else if (report.error != null) time else
+                                tr(R.string.sync_history_counts, time, report.pushed, report.pulled, report.conflicts, report.deferred)
+                            Text(summary, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         ListItemDivider()
                         /*
                          * 同步后端。默认是自建服务；换成 WebDAV 之后，
@@ -617,3 +603,10 @@ private fun agoText(at: Long): String {
         else -> tr(R.string.sync_day_ago, minutes / (60L * 24L))
     }
 }
+
+@Composable
+internal fun syncStatus(busy: Boolean, error: String?, dirty: Int): String = listOfNotNull(
+    if (busy) tr(R.string.set_syncing) else null,
+    if (!busy && !error.isNullOrBlank()) tr(R.string.set_sync_error, error.take(80)) else null,
+    if (dirty > 0) tr(R.string.set_sync_dirty, dirty) else null,
+).joinToString(" · ").ifBlank { tr(R.string.set_synced) }

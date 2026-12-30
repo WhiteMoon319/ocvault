@@ -77,6 +77,7 @@ internal fun EraDialog(
     }
     @Composable fun preview(change: EraChange?) {
         if (change == null) return
+        OrderWarning(change.shown.eras, change.affectedDays)
         val impacts = remember(change, book, articles, relations, tables) { change.impact(book, articles, relations, tables) }
         if (impacts.isEmpty()) return
         var limit by remember(change) { mutableStateOf(10) }
@@ -131,7 +132,7 @@ internal fun EraDialog(
                 showProblems(problems)
             } },
             confirmButton = { TextButton(tr(R.string.tl_delete), { save(requireNotNull(change)) },
-                enabled = !saving && !stale && problems?.empty == true) },
+                enabled = !saving && !stale && problems?.empty == true && change?.affectedDays?.isEmpty() == true) },
             dismissButton = { TextButton(tr(R.string.tl_cancel), { pending = null }, enabled = !saving) })
         return
     }
@@ -213,7 +214,7 @@ internal fun EraDialog(
                         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                             TextButton(tr(R.string.tl_cancel), { editing = null }, enabled = !saving)
                             TextButton(tr(R.string.tl_save), { save(requireNotNull(change)) },
-                                enabled = !saving && !stale && problems?.empty == true)
+                                enabled = !saving && !stale && problems?.empty == true && change?.affectedDays?.isEmpty() == true)
                         }
                     }
                 }

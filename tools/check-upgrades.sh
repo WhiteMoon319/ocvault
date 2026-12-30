@@ -6,7 +6,7 @@ export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/c
 export ANDROID_AVD_HOME="$RUNNER_TEMP/migration-avd"
 mkdir -p "$ANDROID_AVD_HOME" migration
 pkg=com.whitemoon319.ocvault
-file=out/chisu-3.0.0-alpha.4.apk
+file=out/chisu-3.0.0-beta.1.apk
 cert=0fe306f66bc438b541986a90259634dccc271dae8eb31506514983f6446c6d75
 check_apk() {
   apksigner verify --print-certs "$1" > migration/signature.txt
@@ -17,7 +17,7 @@ check_apk() {
 sudo setfacl -m u:"$USER":rw /dev/kvm
 image='system-images;android-35;google_apis;x86_64'
 sdkmanager 'emulator' 'platform-tools' 'build-tools;36.0.0' "$image"
-check_apk "$file" 3.0.0-alpha.4
+check_apk "$file" 3.0.0-beta.1
 dir="$ANDROID_AVD_HOME/upgrade.avd"
 echo no | avdmanager create avd -n upgrade -k "$image" --device pixel_4 --path "$dir"
 test -s "$dir/config.ini"
@@ -42,6 +42,7 @@ done <<'VERSIONS'
 3.0.0-alpha.1 1c258bfd648ebf3ced42a2a61927c2a308807650b27dff02d76ffff31ad36498
 3.0.0-alpha.2 5720fa22dbd37313603b1bd38ab53c7a6f34b70789f539ba86df3243ffe0b38d
 3.0.0-alpha.3 67dd255dd0e88172668182f82cdf81c5c9981c3817cd6c3d5e97bb8103bcdca7
+3.0.0-alpha.4 f9be894f82438dcee8a087cf60ccebd7383cec271318d38fffaef6c0664e9a8c
 VERSIONS
 timeout 180 adb -s "$serial" wait-for-device
 for _ in {1..120}; do [[ $(adb_ci shell getprop sys.boot_completed | tr -d '\r') == 1 ]] && break; sleep 2; done
@@ -67,7 +68,7 @@ upgrade() {
   adb_ci install -r "$file"
   launch
   [[ $(adb_ci shell pm list packages -U "$pkg") == "$original" ]]
-  echo "PASS $* -> 3.0.0-alpha.4" | tee -a migration/routes.log
+  echo "PASS $* -> 3.0.0-beta.1" | tee -a migration/routes.log
   adb_ci uninstall "$pkg"
 }
 upgrade 2.3.1
@@ -75,4 +76,5 @@ upgrade 2.9.0
 upgrade 3.0.0-alpha.1
 upgrade 3.0.0-alpha.2
 upgrade 3.0.0-alpha.3
-upgrade 2.3.1 2.4.0 2.5.0 2.6.0 2.7.0 2.8.0 2.9.0 3.0.0-alpha.1 3.0.0-alpha.2 3.0.0-alpha.3
+upgrade 3.0.0-alpha.4
+upgrade 2.3.1 2.4.0 2.5.0 2.6.0 2.7.0 2.8.0 2.9.0 3.0.0-alpha.1 3.0.0-alpha.2 3.0.0-alpha.3 3.0.0-alpha.4

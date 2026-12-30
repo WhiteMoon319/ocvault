@@ -235,7 +235,9 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      */
     private var searchJob: Job? = null
 
+    private var lastQuery = ""
     fun search(keyword: String) {
+        lastQuery = keyword
         searchJob?.cancel()
         val q = keyword.trim()
         if (q.isEmpty()) {
@@ -477,11 +479,19 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     }
     internal val personalBookId get() = reading.getString("last:${repo.uid}", null)
 
-    fun openInProject(id: String, onReady: () -> Unit) = scope.launch {
+    fun openInProject(id: String, onReady: () -> Unit) = openInProject(id, null, null, onReady)
+
+    internal fun openInProject(id: String, kind: String?, itemId: String?, onReady: () -> Unit) = scope.launch {
         val request = ++projectRequest
-        if (id.isNotBlank() && id != _currentProjectId.value) {
-            val loaded = timelineEditor.load(id)
-            if (request != projectRequest) return@launch
+        val loaded = if (id.isNotBlank() && id != _currentProjectId.value) timelineEditor.load(id) else null
+        val valid = repo.canOpen(id, kind, itemId)
+        if (request != projectRequest) return@launch
+        if (!valid) {
+            search(lastQuery)
+            android.widget.Toast.makeText(getApplication<Application>(), R.string.search_stale, android.widget.Toast.LENGTH_LONG).show()
+            return@launch
+        }
+        if (loaded != null) {
             val last = if (id.startsWith("folio-demo-")) _currentProjectId.value else id
             if (last.isNotBlank() && !last.startsWith("folio-demo-")) {
                 reading.edit { putString("last:${repo.uid}", last) }
@@ -521,18 +531,10 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      * 用 synchronizedSet：登记在 UI 线程（点击时同步加），查询在 IO 线程的
      * 协程里，两边都不是同一个调度器。
      *
-     * id 不做清理：App 没有「恢复已删记录」这个功能，而在副本类操作
-     * （keepBoth）里新记录拿的是新 id。集合大小等于本次进程内删过的条数，
-     * 几十个字符串，不值得为它写回收逻辑。
+     * 回收站恢复或解决冲突后，按落库结果更新删除标记。
      */
     private val deletedIds: MutableSet<String> =
         java.util.Collections.synchronizedSet(mutableSetOf<String>())
-
-    /** 保存的统一入口：登记的删除 id 一律不落库 */
-    private fun saveGuarded(id: String, block: suspend () -> Unit) = scope.launch {
-        if (id in deletedIds) return@launch
-        block()
-    }
 
     internal fun bindProject(previous: Project, color: Long, image: String, done: (Boolean) -> Unit) = scope.launch {
         done(previous.id !in deletedIds && repo.editDirectory(previous.id) { latest ->
@@ -637,7 +639,22 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
 
     /* --------------------------- OC --------------------------- */
 
-    fun saveOc(oc: Oc) = saveGuarded(oc.id) { repo.saveOc(oc) }
+    internal data class ProfileDraft(val base: Oc, val draft: Oc)
+    private val profileDrafts = mutableMapOf<String, ProfileDraft>()
+    internal fun profileDraft(id: String) = profileDrafts[id]
+    internal fun retainProfile(base: Oc, draft: Oc) { profileDrafts[base.id] = ProfileDraft(base, draft) }
+    internal fun forgetProfile(id: String) { profileDrafts.remove(id) }
+
+    internal fun saveOc(base: Oc, draft: Oc, done: (Oc?) -> Unit) = scope.launch {
+        val saved = try {
+            if (base.id in deletedIds || base.projectId in deletedIds) null else repo.editOc(base, draft)
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            null
+        }
+        done(saved)
+    }
 
     internal fun createWorkOc(pid: String, workId: String, result: (String?) -> Unit) = scope.launch {
         val id = if (pid == _currentProjectId.value) repo.createWorkOc(pid, workId) else null
@@ -741,22 +758,15 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
             !repo.reorderArticles(expected, orderedIds)) failed()
     }
 
-    /**
-     * 删除角色。
-     *
-     * [onDone] 在**落库之后**才触发，调用方靠它决定什么时候 onBack()。
-     *
-     * 原来是「先 onBack 再删」：列表立刻重组，那条记录还在、几十毫秒后
-     * 又消失，肉眼看得见闪一下。更要命的是那一刻 onDispose 的
-     * 「离开前保存」和删除在抢同一个 id，谁后落库谁赢 —— 保存后到
-     * 就把 deleted 写回 false，记录当场复活。
-     */
-    fun deleteOc(id: String, onDone: () -> Unit = {}) {
-        deletedIds += id
-        scope.launch {
-            repo.delete(id)
-            onDone()
+    internal suspend fun ocReferences(expected: List<Oc>) = repo.ocReferences(expected)
+
+    internal fun changeCast(expected: List<Oc>, destination: String?, result: (Boolean) -> Unit) = scope.launch {
+        val saved = expected.firstOrNull()?.projectId == _currentProjectId.value && repo.changeCast(expected, destination)
+        if (saved && destination == null) for (oc in expected) {
+            deletedIds.add(oc.id)
+            forgetProfile(oc.id)
         }
+        result(saved)
     }
 
     /**
@@ -765,7 +775,9 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
      * 走 [VaultRepo.restoreItem]，不是 save* —— 后者会被「墓碑一律拒写」挡掉。
      * 恢复成功后解除当前 ViewModel 的保存限制。
      */
-    fun restoreFromTrash(id: String) = scope.launch { if (repo.restoreItem(id)) deletedIds.remove(id) }
+    internal fun restoreFromTrash(row: TrashItem, rejected: () -> Unit) = scope.launch {
+        if (repo.restoreItem(row.id, row.at)) deletedIds.remove(row.id) else rejected()
+    }
 
     internal suspend fun restoreTrashedProject(row: TrashItem): Boolean {
         if (row.kind != Kind.Project.wire || row.missingTrack || !repo.restoreItem(row.id, row.at)) return false
@@ -790,42 +802,6 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
     internal suspend fun writeUpgradeCopy(file: java.io.File) = repo.writeUpgradeCopy(file)
 
     internal suspend fun exportAll(out: java.io.Writer) = repo.exportAll(out)
-
-    /* --------------------------- 批量 --------------------------- */
-
-    /**
-     * 批量移动企划。
-     *
-     * 逐条读、逐条走 [VaultRepo.saveOc]，不拼批量 SQL —— 每条都要改历史版本、
-     * 更新时间戳、置 dirty，这些逻辑全在 saveOc 里；绕过它写批量 UPDATE 等于把
-     * 同步相关的四个字段各实现一遍，而且历史版本会静默丢掉。
-     *
-     * 已经在该企划里的跳过：否则 updatedAt 白白变新，记录被顶到列表最上面，
-     * 用户会以为内容变了。
-     */
-    fun moveOcsTo(ids: Collection<String>, projectId: String) = scope.launch {
-        if (projectId.isBlank()) return@launch
-        ids.forEach { id ->
-            val oc = repo.getOc(id) ?: return@forEach
-            if (oc.projectId == projectId) return@forEach
-            repo.saveOc(oc.copy(projectId = projectId, updatedAt = nowMs()))
-        }
-    }
-
-    /**
-     * 批量删除。
-     *
-     * 逐条走 [repo.delete]（打墓碑），并且先把 id 全部塞进 `deletedIds` ——
-     * 那个黑名单是防「已删记录被迟到的保存写回来」的第二道闸。批量删如果绕过
-     * 它，返回栈里还留着的那几页编辑页一旦触发 onDispose，就会把其中几条救回来。
-     */
-    fun deleteOcs(ids: Collection<String>, onDone: () -> Unit = {}) {
-        ids.forEach { deletedIds += it }
-        scope.launch {
-            ids.forEach { repo.delete(it) }
-            onDone()
-        }
-    }
 
     /* -------------------------- 世界 -------------------------- */
 
@@ -1037,21 +1013,16 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         commitSettings(next)
     }
 
-    /**
-     * 改一条已有回答。
-     *
-     * 走 `saveAnswer` 的 upsert 路径（id 不变），所以版本链、同步、冲突处理
-     * 全都是现成的 —— 不需要为此新造一条「编辑」通路。
-     */
-    fun updateAnswer(log: AnswerLog, text: String) {
-        val body = text.trim()
-        if (body.isEmpty() || body == log.answer) return
-        scope.launch { repo.saveAnswer(log.copy(answer = body)) }
-    }
-
-    fun deleteAnswer(id: String) {
-        deletedIds += id
-        scope.launch { repo.deleteAnswer(id) }
+    internal fun editAnswer(log: AnswerLog, text: String?, done: (Boolean, AnswerLog?) -> Unit) = scope.launch {
+        try {
+            val saved = repo.editAnswer(log, text)
+            if (saved && text == null) deletedIds += log.id
+            done(saved, if (saved) null else repo.currentAnswer(log.id))
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            done(false, null)
+        }
     }
 
     /* -------------------------- 设置 -------------------------- */
@@ -1061,12 +1032,6 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         commitSettings(next)
     }
 
-    /**
-     * 改提醒时刻（时 + 分）。
-     *
-     * 只写设置，不碰闹钟 —— 重排闹钟在 UI 层（`SettingsScreen` 拿到 Context 之后
-     * 调 `Reminder.applySettings`）。VM 里没有 Context，也不该有。
-     */
     fun setReminderTime(hour: Int, minute: Int) = scope.launch {
         val next = _settings.value.copy(
             reminderHour = hour.coerceIn(0, 23),
@@ -1154,6 +1119,8 @@ class VaultViewModel(app: Application) : AndroidViewModel(app) {
         val before = _timeline.value
         val project = _currentProjectId.value
         if (!resolve()) return@launch onRejected()
+        val id = conflict.snapshot.itemId
+        if (repo.rawItem(id)?.deleted == false) deletedIds.remove(id) else deletedIds.add(id)
         when (conflict.snapshot.kind) {
             Kind.Setting.wire -> reloadSyncedSettings()
             Kind.Timeline.wire -> if (conflict.snapshot.itemId == "timeline-$project") {

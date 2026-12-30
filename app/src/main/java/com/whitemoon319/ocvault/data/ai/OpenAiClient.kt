@@ -9,7 +9,7 @@ import com.whitemoon319.ocvault.data.net.LintRequest
 import com.whitemoon319.ocvault.data.net.LintResponse
 import com.whitemoon319.ocvault.data.net.PolishRequest
 import com.whitemoon319.ocvault.data.net.PolishResponse
-import com.whitemoon319.ocvault.data.net.QuizQuestion
+import com.whitemoon319.ocvault.data.net.quizQuestions
 import com.whitemoon319.ocvault.data.net.QuizRequest
 import com.whitemoon319.ocvault.data.net.QuizResponse
 import com.whitemoon319.ocvault.data.net.StructureResponse
@@ -264,25 +264,9 @@ object OpenAiClient {
         val (content, truncated) = chat(ctx, Prompts.QUIZ_SYSTEM, user, budget)
         val parsed = requireParsed(content, truncated)
 
-        val list = objects(parsed, "questions")
-
-        /*
-         * anchor 校验：整个 AI 环节唯一必须硬卡的地方。
-         * anchor 为空 = 模型在编，留着只会让作者以为「档案里有这个设定」。
-         */
-        val kept = mutableListOf<QuizQuestion>()
-        for (q in list) {
-            val text = str(q, "text").trim()
-            val anchor = str(q, "anchor").trim()
-            if (text.isEmpty() || anchor.isEmpty()) continue
-            kept += QuizQuestion(
-                text = text.take(300),
-                scope = str(q, "scope").ifBlank { "OC" }.uppercase().take(16),
-                targetOcId = str(q, "targetOcId").take(64).ifBlank { null },
-                anchor = anchor.take(200),
-                difficulty = int(q, "difficulty").coerceIn(1, 5),
-            )
-        }
+        val list = parsed?.get("questions") as? kotlinx.serialization.json.JsonArray
+            ?: throw ApiException(502, "ai_format", "AI 返回格式错误，无法读取 questions")
+        val kept = quizQuestions(list)
 
         return QuizResponse(
             questions = kept.take(count),

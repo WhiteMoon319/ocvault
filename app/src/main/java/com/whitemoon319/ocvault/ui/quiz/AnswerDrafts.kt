@@ -17,17 +17,20 @@ internal data class AnswerDraftKey(
 
 /** Kept alongside AI questions in the ViewModel, never restored without their source. */
 internal class AnswerDrafts {
-    private val texts = mutableStateMapOf<AnswerDraftKey, String>()
+    data class Snapshot(val prompt: String, val who: String, val text: String)
+    private val drafts = mutableStateMapOf<AnswerDraftKey, Snapshot>()
     private var picked by mutableStateOf<AnswerDraftKey?>(null)
     var pending by mutableStateOf<AnswerDraftKey?>(null)
         private set
     var failed by mutableStateOf<AnswerDraftKey?>(null)
         private set
 
-    operator fun get(key: AnswerDraftKey) = texts[key].orEmpty()
+    operator fun get(key: AnswerDraftKey) = drafts[key]?.text.orEmpty()
+    fun snapshot(key: AnswerDraftKey) = drafts[key]
 
-    fun edit(key: AnswerDraftKey, text: String) {
-        if (text.isEmpty()) texts.remove(key) else texts[key] = text
+    fun edit(key: AnswerDraftKey, text: String, prompt: String = key.generated?.text.orEmpty(), who: String = "") {
+        if (text.isEmpty()) drafts.remove(key)
+        else drafts[key] = drafts[key]?.copy(text = text) ?: Snapshot(prompt, who, text)
         if (failed == key) failed = null
     }
 
@@ -39,19 +42,22 @@ internal class AnswerDrafts {
         return AnswerDraftKey(project, date, if (generated == null) question else null, generated, selected?.ocId)
     }
 
-    fun unfinished(project: String, date: String) = texts.keys
-        .filter { it.projectId == project && it.date == date && it.generated != null }
+    fun unfinished(project: String, date: String) = drafts.keys
+        .filter { it.projectId == project && it.date == date }
+
+    fun previousDays(project: String, date: String) = drafts.keys
+        .filter { it.projectId == project && it.date != date }.sortedByDescending { it.date }
 
     suspend fun submit(key: AnswerDraftKey, text: String, persist: suspend () -> Boolean) {
-        if (pending != null || text.isBlank() || texts[key] != text) return
+        if (pending != null || text.isBlank() || this[key] != text) return
         pending = key
         failed = null
         val selection = picked
         try {
             if (!persist()) {
                 failed = key
-            } else if (texts[key] == text) {
-                texts.remove(key)
+            } else if (this[key] == text) {
+                drafts.remove(key)
                 if (picked == selection) picked = null
             }
         } catch (e: CancellationException) {

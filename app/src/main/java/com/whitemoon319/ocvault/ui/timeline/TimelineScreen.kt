@@ -443,7 +443,7 @@ private fun TimelineContent(vm: VaultViewModel, main: Timeline, state: LineState
             }
         }
         TimelineEditDialog(
-            pendingEvents = timeline.pendingEvents, tables = if (branch == null) tables else emptyList(),
+            dayOrders = timeline.dayOrders, pendingEvents = timeline.pendingEvents, tables = if (branch == null) tables else emptyList(),
             relations = relations.filter { branch == null && it.projectId == timeline.projectId },
             initial = ev,
             eras = timeline.eras,

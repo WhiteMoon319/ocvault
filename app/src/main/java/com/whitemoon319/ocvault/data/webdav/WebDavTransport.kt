@@ -100,7 +100,15 @@ class WebDavTransport internal constructor(
             val existingEtag = response?.second
 
             val binary = op.kind == Kind.WorldFile.wire || op.kind == Kind.WorldPart.wire
-            if (existing != null && (existing.rev != op.baseRev ||
+            // SyncEngine sends the project first. A failed conditional PUT must not be followed
+            // by a successful deletion of either history file on this non-transactional target.
+            val parentFailed = op.deleted && (op.kind == Kind.Timeline.wire || op.kind == Kind.TimeTrack.wire) &&
+                ops.any { parent -> parent.kind == Kind.Project.wire && parent.deleted &&
+                    (op.id == "timeline-${parent.id}" || op.id == TimeTrack.key(parent.id)) &&
+                    results.none { it.id == parent.id && it.status == "ok" || it.id == parent.id &&
+                        it.server?.deleted == true && it.server.clientUpdatedAt == parent.clientUpdatedAt } }
+            if (parentFailed && existing == null) throw DavException(409, "企划删除未确认，已保留历史")
+            if (existing != null && (parentFailed || existing.rev != op.baseRev ||
                     binary && existing.payload.isNotEmpty() && existing.payload != op.payload)) {
                 /*
                  * 版本对不上。这和自建后端返回 conflict 是一样的处境：

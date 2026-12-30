@@ -4,6 +4,7 @@ import androidx.core.content.edit
 import android.content.Context
 import com.whitemoon319.ocvault.data.auth.HttpAuthProvider
 import com.whitemoon319.ocvault.data.db.ItemEntity
+import com.whitemoon319.ocvault.data.model.Kind
 import com.whitemoon319.ocvault.data.model.nowMs
 import com.whitemoon319.ocvault.data.net.SyncOp
 import com.whitemoon319.ocvault.data.net.friendlyMessage
@@ -28,18 +29,6 @@ data class SyncReport(
 ) {
     val ok: Boolean get() = error == null && deferred == 0
 
-    /** 一句话摘要，给设置页那行 InfoRow 用 */
-    val summary: String
-        get() = if (error != null) {
-            error.orEmpty()
-        } else {
-            buildList {
-                if (pushed > 0) add("推 $pushed")
-                if (pulled > 0) add("拉 $pulled")
-                if (conflicts > 0) add("冲突 $conflicts")
-                if (deferred > 0) add("服务端待升级，$deferred 条记录仍留在本机待推送")
-            }.joinToString(" · ").ifEmpty { "已是最新" }
-        }
 }
 
 /**
@@ -231,9 +220,27 @@ class SyncEngine(
 
         withContext(Dispatchers.Default) {
             var bytes = 0L
+            val grouped = hashSetOf<String>()
+            val history = setOf(Kind.Project.wire, Kind.Timeline.wire, Kind.TimeTrack.wire)
             // Keep file chunks out of the initial in-memory dirty snapshot.
             for (page in dirty.chunked(12)) for (row in repo.dirtyPage(page)) {
-                if (row.isGroupCheckpoint()) continue
+                if (row.isGroupCheckpoint() || row.id in grouped) continue
+                if (row.deleted && row.kind in history) {
+                    flush()
+                    bytes = 0
+                    val group = repo.syncStore.deletionGroup(row)
+                    val deletes = group.map { it.toSyncOp(null) }
+                    grouped.addAll(group.map { it.id })
+                    if (group.isEmpty() || group.size > limit || group.any { !stat.canPush(it.kind) } ||
+                        deletes.sumOf { it.encodedBytes().toLong() } > MAX_PUSH_BYTES) {
+                        deferred += group.size.coerceAtLeast(1)
+                        continue
+                    }
+                    batch.addAll(group)
+                    ops.addAll(deletes)
+                    flush()
+                    continue
+                }
                 if (!stat.canPush(row.kind)) { deferred++; continue }
                 if (!row.deleted && row.kind == com.whitemoon319.ocvault.data.model.Kind.TimeTrack.wire && row.payload != "{}") {
                     val head = com.whitemoon319.ocvault.data.time.trialJson.decodeFromString<com.whitemoon319.ocvault.data.time.TimeTrack>(row.payload)
@@ -315,6 +322,7 @@ class SyncEngine(
      * 原来这里是静默吞掉的，清理一直不成功也没人知道。
      */
     suspend fun housekeeping() {
+        runCatching { repo.syncStore.reviewPartialDeletions() }
         runCatching { repo.syncStore.purgeIdenticalConflicts() }
             .onFailure { android.util.Log.w(TAG, "清理假冲突失败", it) }
         runCatching { repo.purgeOldTombstones() }

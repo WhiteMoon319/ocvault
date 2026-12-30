@@ -161,6 +161,7 @@ data class QuizQuestion(
 
 @Serializable
 data class QuizResponse(
+    @Serializable(with = QuizListSerializer::class)
     val questions: List<QuizQuestion> = emptyList(),
     val requested: Int = 0,
     /** 被服务端丢掉的题数（缺 anchor 或空文本）。>0 说明模型在编。 */

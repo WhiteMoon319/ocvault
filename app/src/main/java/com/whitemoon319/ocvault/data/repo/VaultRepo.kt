@@ -24,11 +24,13 @@ import com.whitemoon319.ocvault.data.model.CountryReigns
 import com.whitemoon319.ocvault.data.model.DateChange
 import com.whitemoon319.ocvault.data.model.DateResult
 import com.whitemoon319.ocvault.data.model.DayOrderChange
+import com.whitemoon319.ocvault.data.model.invalidatedDays
 import com.whitemoon319.ocvault.data.model.DialogueLink
 import com.whitemoon319.ocvault.data.model.DialogueSource
 import com.whitemoon319.ocvault.data.model.EventLinks
 import com.whitemoon319.ocvault.data.model.Kind
 import com.whitemoon319.ocvault.data.model.Oc
+import com.whitemoon319.ocvault.data.model.mergeEdit
 import com.whitemoon319.ocvault.data.model.PendingEdit
 import com.whitemoon319.ocvault.data.model.PlayVisibility
 import com.whitemoon319.ocvault.data.model.Project
@@ -36,6 +38,8 @@ import com.whitemoon319.ocvault.data.model.Question
 import com.whitemoon319.ocvault.data.model.ReignIndex
 import com.whitemoon319.ocvault.data.model.Relation
 import com.whitemoon319.ocvault.data.model.RelationView
+import com.whitemoon319.ocvault.data.model.RelationGraphViewSet
+import com.whitemoon319.ocvault.data.model.toNamedView
 import com.whitemoon319.ocvault.data.model.SceneIndex
 import com.whitemoon319.ocvault.data.model.Settings
 import com.whitemoon319.ocvault.data.model.Stamp
@@ -354,7 +358,8 @@ class VaultRepo(
         blank.id
     }
 
-    suspend fun getOc(id: String): Oc? = items.get(uid, id)?.let { reader.decodeOc(it) }
+    suspend fun getOc(id: String): Oc? = items.get(uid, id)
+        ?.takeIf { !it.deleted && it.kind == Kind.Oc.wire }?.let(reader::decodeOc)?.takeIf { it.id == id }
 
     suspend fun getRelation(id: String): Relation? = items.get(uid, id)
         ?.takeIf { !it.deleted && it.kind == Kind.Relation.wire }?.let(reader::decodeRelation)?.takeIf { it.id == id }
@@ -370,18 +375,28 @@ class VaultRepo(
     }
 
     // Only explicit visibility edits and era migration own these rules.
-    suspend fun saveOc(oc: Oc) = db.withTransaction {
+    suspend fun saveOc(oc: Oc) = db.withTransaction<Unit> {
         val current = items.get(uid, oc.id)
         if (current == null) writeOc(oc)
         else if (!current.deleted && current.kind == Kind.Oc.wire) {
             val stored = reader.decodeOc(current) ?: return@withTransaction
+            if (stored.projectId != oc.projectId && stored.projectId.isNotBlank() &&
+                (!liveProject(oc.projectId) || ocReferences(listOf(stored))?.isEmpty() != true)) return@withTransaction
             writeOc(oc.withStoredVisibility(stored))
         }
     }
 
-    private suspend fun writeOc(oc: Oc) {
+    internal suspend fun editOc(base: Oc, draft: Oc): Oc? = db.withTransaction {
+        if (conflicts.hasOpen(base.id) || !liveProject(base.projectId)) return@withTransaction null
+        val current = getOc(base.id) ?: return@withTransaction null
+        val merged = current.mergeEdit(base, draft) ?: return@withTransaction null
+        if (merged == current) current else writeOc(merged)
+    }
+
+    private suspend fun writeOc(oc: Oc): Oc? {
         val next = oc.copy(updatedAt = nowMs())
-        write(next.id, Kind.Oc, json.encodeToString(Oc.serializer(), next))
+        if (!write(next.id, Kind.Oc, json.encodeToString(Oc.serializer(), next))) return null
+        return getOc(next.id)
     }
 
     internal suspend fun changeVisibility(
@@ -455,32 +470,30 @@ class VaultRepo(
 
     /* ------------------------ 写作统计 ------------------------ */
 
-    /**
-     * 给「今天」加字数。
-     *
-     * 一个企划一天一条：当天每次保存都要读旧值再加，所以是同一条记录上
-     * 反复累加。没有并发问题 —— 所有写入都在同一个 viewModelScope 里，
-     * 而 saveArticle 本身是一次一个 await 的。
-     */
+    // Only this local writing session advances its counter. A restart, ZIP restore or deletion
+    // starts a different row. Sync retries keep the original row ID and never add the total twice.
+    private val writingSessions = mutableMapOf<Pair<String, String>, String>()
+
     private suspend fun addWritingWords(projectId: String, delta: Int) {
         if (projectId.isBlank() || delta <= 0) return
         val day = todayKey()
-        val id = logId(projectId, day)
-        val cur = getWritingLog(id)
-        val next = (cur ?: WritingLog(id = id, projectId = projectId, day = day))
-            .copy(words = (cur?.words ?: 0) + delta)
-        write(id, Kind.WritingLog, json.encodeToString(WritingLog.serializer(), next))
+        val key = projectId to day
+        val current = writingSessions[key]?.let { id ->
+            items.get(uid, id)?.takeIf { !it.deleted && it.kind == Kind.WritingLog.wire && !conflicts.hasOpen(id) }
+                ?.let(reader::decodeWritingLog)?.takeIf { it.id == id && it.projectId == projectId && it.day == day }
+        } ?: WritingLog(id = com.whitemoon319.ocvault.data.model.newId(), projectId = projectId, day = day)
+        val next = current.copy(words = current.words + delta)
+        check(write(next.id, Kind.WritingLog, json.encodeToString(WritingLog.serializer(), next), history = false))
+        writingSessions[key] = next.id
     }
 
-    private suspend fun getWritingLog(id: String): WritingLog? =
-        rawItem(id)?.let { reader.decodeWritingLog(it) }
-
-    /** 某个企划的所有日统计，按日期升序 */
+    /** Include legacy daily totals once, alongside independent counters produced by newer clients. */
     fun observeWritingLogs(projectId: String): Flow<List<WritingLog>> =
         items.observeKind(uid, Kind.WritingLog.wire).map { rows ->
-            rows.mapNotNull { reader.decodeWritingLog(it) }
-                .filter { it.projectId == projectId }
-                .sortedBy { it.day }
+            rows.mapNotNull { reader.decodeWritingLog(it) }.filter { it.projectId == projectId }
+                .groupBy { it.day }.toSortedMap().map { (day, entries) ->
+                    WritingLog(logId(projectId, day), projectId, day, entries.sumOf { it.words })
+                }
         }
 
     suspend fun saveWorld(entry: WorldEntry) {
@@ -768,8 +781,21 @@ class VaultRepo(
         write(answer.id, Kind.Answer, json.encodeToString(AnswerLog.serializer(), answer))
     }
 
-    suspend fun saveAnswer(answer: AnswerLog) {
-        write(answer.id, Kind.Answer, json.encodeToString(AnswerLog.serializer(), answer))
+    internal suspend fun currentAnswer(id: String): AnswerLog? = items.get(uid, id)
+        ?.takeIf { !it.deleted && it.kind == Kind.Answer.wire }?.let(reader::decodeAnswer)?.takeIf { it.id == id }
+
+    /** A null replacement means the user confirmed deletion of this exact snapshot. */
+    internal suspend fun editAnswer(expected: AnswerLog, replacement: String?): Boolean = db.withTransaction {
+        if (conflicts.hasOpen(expected.id) || currentAnswer(expected.id) != expected ||
+            expected.projectId.isNotBlank() && !liveProject(expected.projectId)) return@withTransaction false
+        if (replacement == null) {
+            items.tombstone(uid, expected.id, nowMs())
+            return@withTransaction true
+        }
+        val body = replacement.trim()
+        if (body.isEmpty()) return@withTransaction false
+        body == expected.answer || write(expected.id, Kind.Answer,
+            json.encodeToString(AnswerLog.serializer(), expected.copy(answer = body)))
     }
 
     /** Validate all inputs before the first write. Never let a stale preview select new rows. */
@@ -922,6 +948,7 @@ class VaultRepo(
             val axis = batch.axis
             val next = if (batch.events.isEmpty()) axis else
                 axis.copy(events = axis.events + batch.events, updatedAt = nowMs())
+            if (axis.invalidatedDays(next).isNotEmpty()) return@withTransaction null
             // Throw after the first write so even the last failed reference rolls back the entire batch.
             for (entry in batch.entries) check(createWorld(entry))
             for (person in batch.actors) writeOc(person)
@@ -1005,10 +1032,11 @@ class VaultRepo(
         if (current.copy(updatedAt = expected.updatedAt) != expected) return@withTransaction null
         val migration = change.migration
         val kinds = if (migration == null) listOf(Kind.Relation) else
-            listOf(Kind.Oc, Kind.Relation, Kind.World, Kind.Article, Kind.Knowledge, Kind.WorldNote)
+            listOf(Kind.Oc, Kind.Relation, Kind.RelationView, Kind.World, Kind.Article, Kind.Knowledge, Kind.WorldNote)
         val rows = items.archiveCandidates(uid, pid, kinds.map { it.wire })
         val relations = rows.filter { it.kind == Kind.Relation.wire }.mapNotNull(reader::decodeRelation)
         if (!change.problems(relations).empty) return@withTransaction null
+        if (change.affectedDays.isNotEmpty()) return@withTransaction null
         val nextAxis = change.next.copy(updatedAt = nowMs())
         if (migration == null) {
             saveTimeline(nextAxis)
@@ -1025,6 +1053,10 @@ class VaultRepo(
                 Kind.Relation.wire -> reader.decodeRelation(row)?.takeIf { it.projectId == pid }?.let {
                     val next = migration.migrate(it)
                     if (next != it) writes += { saveRelation(next) }
+                }
+                Kind.RelationView.wire -> reader.decodeRelationView(row)?.takeIf { it.projectId == pid }?.let {
+                    val next = migration.migrate(it)
+                    if (next != it) writes += { saveRelationView(next) }
                 }
                 Kind.World.wire -> reader.decodeWorld(row)?.takeIf { it.projectId == pid }?.let {
                     val next = migration.migrate(it)
@@ -1084,6 +1116,7 @@ class VaultRepo(
         if (!liveProject(pid)) return@withTransaction null
         val live = editableTimeline(pid) ?: return@withTransaction null
         val next = change.apply(live) ?: return@withTransaction null
+        if (live.invalidatedDays(next).isNotEmpty()) return@withTransaction null
         saveTimeline(next)
         next
     }
@@ -1107,6 +1140,7 @@ class VaultRepo(
                     live.relations.values).isNotEmpty()) return@withTransaction null
         }
         val next = timeline.replaceWorkEvent(original, event) ?: return@withTransaction null
+        if (timeline.invalidatedDays(next).isNotEmpty()) return@withTransaction null
         val project = items.get(uid, pid)?.takeIf { !it.deleted && it.kind == Kind.Project.wire }
             ?.let(reader::decodeProject) ?: return@withTransaction null
         if (pinTo != null) {
@@ -1172,7 +1206,7 @@ class VaultRepo(
         if (keepDays <= 0) return 0
         val cutoff = nowMs() - keepDays * 24L * 3600 * 1000
         return db.withTransaction {
-            items.purgeLocalLines("$uid/project-lines/", cutoff) + items.purgeTombstones(uid, cutoff)
+            items.purgeTombstones(uid, cutoff) + items.purgeLocalLines(uid, "$uid/project-lines/", cutoff)
         }
     }
 
@@ -1258,7 +1292,28 @@ class VaultRepo(
                 .any { it.cover && it.rootId == n.rootId }) return@withTransaction false
         }
         if (!cur.deleted) return@withTransaction true
-        if (cur.payload == "{}") return@withTransaction false
+        if (cur.payload == "{}" || conflicts.hasOpen(id)) return@withTransaction false
+        val parent = when (cur.kind) {
+            Kind.Oc.wire -> reader.decodeOc(cur)?.takeIf { it.id == id }?.projectId ?: return@withTransaction false
+            Kind.Article.wire -> reader.decodeArticle(cur)?.takeIf { it.id == id }?.projectId ?: return@withTransaction false
+            Kind.Answer.wire -> reader.decodeAnswer(cur)?.takeIf { it.id == id }?.projectId ?: return@withTransaction false
+            Kind.RelationView.wire -> reader.decodeRelationView(cur)?.takeIf { it.id == id }?.projectId ?: return@withTransaction false
+            Kind.WritingLog.wire -> reader.decodeWritingLog(cur)?.projectId ?: return@withTransaction false
+            Kind.Timeline.wire -> id.removePrefix("timeline-")
+            else -> null
+        }
+        if (parent != null && !(parent.isBlank() && cur.kind == Kind.Answer.wire) && !liveProject(parent))
+            return@withTransaction false
+        if (cur.kind == Kind.RelationView.wire) {
+            val view = reader.decodeRelationView(cur) ?: return@withTransaction false
+            val names = RelationGraphViewSet(views = items.listKind(uid, cur.kind).mapNotNull(reader::decodeRelationView)
+                .filter { it.projectId == view.projectId }.map { it.toNamedView() })
+            val name = names.suggestCopyName(view.name, "")
+            val ts = nowMs()
+            val payload = json.encodeToString(RelationView.serializer(), view.copy(name = name, updatedAt = ts))
+            items.upsert(cur.copy(deleted = false, dirty = true, payload = payload, clientUpdatedAt = ts, updatedAt = ts))
+            return@withTransaction true
+        }
         if (cur.kind == Kind.Relation.wire) {
             val r = reader.decodeRelation(cur) ?: return@withTransaction false
             if (r.id != id || conflicts.hasOpen(id) || !livePair(r)) return@withTransaction false
@@ -1273,6 +1328,7 @@ class VaultRepo(
             val axis = items.get(uid, timelineId(id))
             val scope = "$uid/project-lines/$id"
             val index = items.get(scope, "#index") ?: items.get(scope, "#cursor")
+            if (!ProjectLineStore(db, uid).restorable(id, cur.clientUpdatedAt)) return@withTransaction false
             // Validate all dependencies before the first write. Returning false still commits a Room transaction.
             if (conflicts.hasOpen(timelineId(id)) || axis != null && axis.kind != Kind.Timeline.wire ||
                 axis?.deleted == true && (axis.clientUpdatedAt != cur.clientUpdatedAt || axis.payload == "{}") ||
@@ -1287,7 +1343,10 @@ class VaultRepo(
                     items.upsert(head.copy(deleted = false, dirty = true, clientUpdatedAt = ts, updatedAt = ts))
                 }
             }
-            if (index?.deleted == true) items.setLocalDeleted(scope, false, ts)
+            if (index?.deleted == true) {
+                items.removeLocal(scope, "#trash-index")
+                items.setLocalDeleted(scope, false, ts)
+            }
             if (axis?.deleted == true) {
                 items.upsert(axis.copy(deleted = false, dirty = true, clientUpdatedAt = ts, updatedAt = ts))
             }
@@ -1336,7 +1395,52 @@ class VaultRepo(
     }
 
     /** 删除 = 墓碑。绝不留一个 DELETE 让人手滑 */
-    suspend fun delete(id: String) = items.tombstone(uid, id, nowMs())
+    suspend fun delete(id: String) = db.withTransaction {
+        if (items.get(uid, id)?.kind == Kind.Oc.wire) {
+            val person = getOc(id) ?: return@withTransaction
+            if (ocReferences(listOf(person))?.isEmpty() != true) return@withTransaction
+        }
+        items.tombstone(uid, id, nowMs())
+    }
+
+    /** Null means a stale selection or an unreadable dependency. A nonempty list blocks the operation. */
+    internal suspend fun ocReferences(expected: List<Oc>): List<String>? = db.withTransaction {
+        val pid = expected.firstOrNull()?.projectId ?: return@withTransaction null
+        val ids = expected.mapTo(hashSetOf()) { it.id }
+        if (!liveProject(pid) || ids.size != expected.size || expected.any {
+                it.projectId != pid || conflicts.hasOpen(it.id) || getOc(it.id) != it
+            }) return@withTransaction null
+        val axis = editableTimeline(pid) ?: return@withTransaction null
+        val affected = linkedSetOf<String>()
+        val book = try { ProjectLineStore(db, uid).load(pid) }
+            catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+            catch (_: Exception) { return@withTransaction null }
+        for (line in book.lines) {
+            for (event in line.raw(axis).events) {
+                if (event.actorIds.any { it in ids } || event.overrides.keys.any { it in ids }) {
+                    affected += listOf(line.name, event.title, "#${event.id.take(8)}").filter { it.isNotBlank() }.joinToString(" · ")
+                }
+            }
+        }
+        for (row in items.archiveCandidates(uid, pid, listOf(Kind.Relation.wire))) {
+            val bond = reader.decodeRelation(row) ?: return@withTransaction null
+            if (bond.projectId == pid && (bond.fromId in ids || bond.toId in ids)) {
+                affected += "${getOc(bond.fromId)?.name.orEmpty()} — ${bond.type} → ${getOc(bond.toId)?.name.orEmpty()} · #${bond.id.take(8)}"
+            }
+        }
+        affected.toList()
+    }
+
+    internal suspend fun changeCast(expected: List<Oc>, destination: String?): Boolean = db.withTransaction {
+        if (destination != null && !liveProject(destination)) return@withTransaction false
+        if (ocReferences(expected)?.isEmpty() != true) return@withTransaction false
+        val now = nowMs()
+        for (oc in expected) {
+            if (destination == null) items.tombstone(uid, oc.id, now)
+            else if (destination != oc.projectId) checkNotNull(writeOc(oc.copy(projectId = destination)))
+        }
+        true
+    }
 
     /**
      * 题目的删除是例外：内置题不进库，自定义题删了就该消失。
@@ -1345,7 +1449,6 @@ class VaultRepo(
     suspend fun deleteQuestion(id: String) = items.tombstone(uid, id, nowMs())
 
     /** 删一条回答。和题库一样走墓碑，否则下次同步会把它从服务端又拉回来 */
-    suspend fun deleteAnswer(id: String) = items.tombstone(uid, id, nowMs())
 
     suspend fun resolveConflict(conflict: ConflictEntity, keepLocal: Boolean, localRev: Int? = null): Boolean =
         conflictStore.resolveConflict(conflict, keepLocal, localRev)
@@ -1359,6 +1462,20 @@ class VaultRepo(
     suspend fun listProjects(): List<Project> = reader.listProjects()
 
     suspend fun listWorlds(): List<WorldEntry> = reader.listWorlds()
+
+    internal suspend fun canOpen(pid: String, kind: String?, id: String?): Boolean = db.withTransaction {
+        val project = items.get(uid, pid) ?: return@withTransaction false
+        if (project.deleted || project.kind != Kind.Project.wire || reader.decodeProject(project)?.id != pid)
+            return@withTransaction false
+        if (id == null) return@withTransaction kind == null
+        when (kind) {
+            Kind.Oc.wire -> getOc(id)?.projectId
+            Kind.World.wire -> getWorld(id)?.projectId
+            Kind.Relation.wire -> getRelation(id)?.projectId
+            Kind.Article.wire -> getArticle(id)?.takeIf { it.id == id }?.projectId
+            else -> null
+        } == pid
+    }
 
     suspend fun searchAll(keyword: String, limitPerKind: Int = 30): List<SearchHit> =
         reader.searchAll(keyword, limitPerKind)
@@ -1416,7 +1533,7 @@ class VaultRepo(
         val key = TimeTrack.key(projectId)
         val track = items.get(uid, key)
         if (track?.kind == Kind.TimeTrack.wire && !track.deleted) items.tombstone(uid, key, batch)
-        items.setLocalDeleted("$uid/project-lines/$projectId", true, batch)
+        ProjectLineStore(db, uid).trashLocal(projectId, batch)
         worldFiles.deleteProject(projectId)
         groups.deleteProject(projectId)
         roleplay.deleteProject(projectId)

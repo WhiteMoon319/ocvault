@@ -11,6 +11,8 @@ import com.whitemoon319.ocvault.data.sync.SyncEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * 手写依赖注入：三个单例，不值得为它引 Hilt。
@@ -67,12 +69,16 @@ class OcApp : Application() {
          * （ensureChannel 里会先查再建）成本几乎为零。
          */
         Reminder.ensureChannel(this)
-        /*
-         * 补排闹钟。系统的闹钟在重启、应用被强制停止、应用更新后都会失效，
-         * 所以每次进程启动都重排一次 —— 否则用户会以为「开着但从来不响」。
-         * 权限没开时这个调用是空转，不会有事。
-         */
-        Reminder.rescheduleIfEnabled(this)
+        // The vault owns the cross-device preference. Keep the receiver's local cache in sync
+        // on first launch, after a pull, and after an explicit conflict decision.
+        CoroutineScope(Dispatchers.IO).launch {
+            db.items().observeItem(repo.uid, VaultRepo.SETTINGS_ID).distinctUntilChanged().map {
+                val value = repo.loadSettings()
+                Triple(value.dailyReminder, value.reminderHour, value.reminderMinute)
+            }.distinctUntilChanged().collect { (enabled, hour, minute) ->
+                Reminder.applySettings(this@OcApp, enabled, hour, minute)
+            }
+        }
         /*
          * 补交上次崩掉的堆栈。
          *

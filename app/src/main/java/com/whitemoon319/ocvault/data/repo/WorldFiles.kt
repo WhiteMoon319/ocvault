@@ -27,11 +27,19 @@ internal class WorldFiles(
 
     val availableParts = items.observeAvailableParts(uid).map { it.toHashSet() }.distinctUntilChanged().flowOn(Dispatchers.Default)
 
+    internal suspend fun existingCopy(trash: TrashItem): String? {
+        val row = items.get(uid, trash.id)?.takeIf { it.deleted && it.updatedAt == trash.at } ?: return null
+        return duplicate(decode(row) ?: return null)?.name
+    }
+
+    private suspend fun duplicate(file: WorldFile) = items.listKind(uid, Kind.WorldFile.wire)
+        .mapNotNull(::decode).firstOrNull {
+            it.projectId == file.projectId && it.rootId == file.rootId && it.ownerId == file.ownerId && it.digest == file.digest
+        }
+
     suspend fun add(file: WorldFile, staged: File): Boolean = db.withTransaction {
-        if (!file.valid() || !validOwner(file, false) || items.get(uid, file.id) != null ||
-            items.listKind(uid, Kind.WorldFile.wire).mapNotNull(::decode).any {
-                it.projectId == file.projectId && it.rootId == file.rootId && it.ownerId == file.ownerId && it.digest == file.digest
-            }) return@withTransaction false
+        if (!file.valid() || !validOwner(file, false) || items.get(uid, file.id) != null || duplicate(file) != null)
+            return@withTransaction false
         staged.inputStream().use { input ->
             file.split(input) {
                 check(items.get(uid, it.id) == null && insert(it.id, Kind.WorldPart, json.encodeToString(it)))
@@ -67,7 +75,7 @@ internal class WorldFiles(
     suspend fun restore(trash: TrashItem): Boolean = db.withTransaction {
         val row = items.get(uid, trash.id) ?: return@withTransaction false
         val file = decode(row) ?: return@withTransaction false
-        if (!row.deleted || row.updatedAt != trash.at || conflicts.hasOpen(file.id) || !validOwner(file, false))
+        if (!row.deleted || row.updatedAt != trash.at || conflicts.hasOpen(file.id) || !validOwner(file, false) || duplicate(file) != null)
             return@withTransaction false
         if (!file.verify(discard) { id ->
                 items.get(uid, id)?.takeIf { it.deleted && !conflicts.hasOpen(id) }?.let(::part)

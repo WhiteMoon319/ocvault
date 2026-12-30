@@ -14,6 +14,7 @@ import com.whitemoon319.ocvault.data.sync.mergedItem
 import com.whitemoon319.ocvault.data.sync.sameInitialView
 import com.whitemoon319.ocvault.data.sync.toSyncOp
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import androidx.room.withTransaction
 import com.whitemoon319.ocvault.data.time.*
 import kotlinx.serialization.encodeToString
@@ -160,6 +161,41 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
         }
     }
 
+    /** Never let an operation/byte boundary separate a pending history deletion from its parent. */
+    internal suspend fun deletionGroup(row: ItemEntity): List<ItemEntity> = db.withTransaction {
+        val pid = row.historyOwner() ?: return@withTransaction emptyList()
+        val keys = listOf(pid, "timeline-$pid", TimeTrack.key(pid))
+        val rows = items.getByIds(uid, keys).associateBy { it.id }
+        val parent = rows[pid] ?: return@withTransaction emptyList()
+        if (rows[row.id] != row || !parent.deleted || parent.kind != Kind.Project.wire ||
+            rows.values.any { !it.deleted || it.clientUpdatedAt != parent.clientUpdatedAt || conflicts.hasOpen(it.id) })
+            return@withTransaction emptyList()
+        keys.mapNotNull { rows[it]?.takeIf { member -> member.dirty } }
+    }
+
+    /** Older servers could delete both history rows after rejecting a rename. Recover only verified
+     * matching pairs, locally, as open conflicts. No upload until the author makes a decision. */
+    internal suspend fun reviewPartialDeletions() = db.withTransaction {
+        for (pid in items.idsByKind(uid, Kind.Project.wire)) {
+            val axis = items.get(uid, "timeline-$pid")?.takeIf { it.deleted && it.kind == Kind.Timeline.wire } ?: continue
+            val head = items.get(uid, TimeTrack.key(pid))?.takeIf { it.deleted && it.kind == Kind.TimeTrack.wire } ?: continue
+            val pair = listOf(axis, head)
+            if (axis.clientUpdatedAt <= 0 || axis.clientUpdatedAt != head.clientUpdatedAt || conflicts.hasOpen(pid) ||
+                pair.any { it.dirty || it.rev == 0 || it.payload == "{}" || conflicts.hasOpen(it.id) }) continue
+            try {
+                if (trialJson.decodeFromString<com.whitemoon319.ocvault.data.model.Timeline>(axis.payload).projectId != pid) continue
+                if (items.readBook(uid, head.id, head.payload).projectId != pid) continue
+            } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+              catch (_: Exception) { continue }
+            for (old in pair) {
+                val live = old.copy(deleted = false)
+                items.upsert(live)
+                recordConflict(live, SyncRecord(old.id, old.kind, old.rev, old.serverSeq, true,
+                    Json.parseToJsonElement(old.payload).jsonObject, old.clientUpdatedAt, old.updatedAt))
+            }
+        }
+    }
+
     data class PulledPage(val applied: Int, val conflicts: Int)
 
     /** A bad record rolls back this page together with its cursor. ETags are confirmed afterwards. */
@@ -203,25 +239,36 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
 
         // A project restored locally starts clean at revision zero. The first pull must not
         // replace it (even by a deletion) simply because it has never entered the upload queue.
-        if (prev != null && !prev.dirty && !prev.deleted && prev.rev == 0 && rec.rev > 0) {
+        if (prev != null && !prev.dirty && prev.rev == 0 && rec.rev > 0) {
             require(prev.kind == rec.kind)
+            // A detached ZIP and a change of target both start clean at revision zero.
+            // A matching deletion acknowledges intent without replacing the local trash payload.
+            if (prev.deleted && rec.deleted) {
+                items.upsert(prev.copy(rev = rec.rev, serverSeq = rec.serverSeq))
+                return@withTransaction true
+            }
             if (adoptIfSameContent(prev, rec)) return@withTransaction true
             recordConflict(prev, rec)
             onConflict()
             return@withTransaction false
         }
-        // An independent fork has never been sent. Preserve the local project until the
-        // author explicitly accepts the peer deletion or keeps this copy.
-        val owner = when (rec.kind) {
-            Kind.Project.wire -> rec.id
-            Kind.Timeline.wire -> rec.id.takeIf { it.startsWith("timeline-") }?.removePrefix("timeline-")
-            else -> null
-        }
-        if (owner != null && prev != null && !prev.deleted && rec.deleted && prev.kind == rec.kind &&
-            rec.rev > prev.rev && items.get("$uid/project-lines/$owner", "#index")?.deleted == false) {
-            recordConflict(prev, rec)
-            onConflict()
-            return@withTransaction false
+        // A child tombstone can precede its project on another page, or arrive alone after a
+        // rejected deletion on a legacy target. Keep the readable copy until ownership is settled.
+        if (prev != null && !prev.deleted && rec.deleted && prev.kind == rec.kind && rec.rev > prev.rev) {
+            val owner = prev.historyOwner()
+            val protect = when {
+                owner == null -> false
+                rec.kind == Kind.Project.wire -> items.get("$uid/project-lines/$owner", "#index")?.deleted == false ||
+                    listOf("timeline-$owner", TimeTrack.key(owner)).any { key ->
+                        conflicts.openFor(key)?.let { it.serverDeleted && it.serverDeletedAt == rec.clientUpdatedAt } == true
+                    }
+                else -> items.get(uid, owner)?.deleted == false
+            }
+            if (protect) {
+                recordConflict(prev, rec)
+                onConflict()
+                return@withTransaction false
+            }
         }
         // A server can compose a newer full snapshot from concurrent per-line commits. Wait for
         // the last block before acknowledging it, even after a lost push response or process death.
@@ -369,4 +416,12 @@ internal fun ConflictEntity.withRemote(record: SyncRecord): ConflictEntity {
     return copy(serverRev = record.rev, serverSeq = record.serverSeq,
         serverPayload = record.payload.toString(), serverDeleted = record.deleted,
         serverDeletedAt = if (record.deleted) record.clientUpdatedAt else 0L)
+}
+
+internal fun ItemEntity.historyOwner(): String? = when (kind) {
+    Kind.Project.wire -> id
+    Kind.Timeline.wire -> id.takeIf { it.startsWith("timeline-") }?.removePrefix("timeline-")
+    Kind.TimeTrack.wire -> runCatching { trialJson.decodeFromString<TimeTrack>(payload).projectId }
+        .getOrNull()?.takeIf { TimeTrack.key(it) == id }
+    else -> null
 }

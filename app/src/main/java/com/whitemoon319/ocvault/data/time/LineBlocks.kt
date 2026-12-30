@@ -24,13 +24,15 @@ internal class LineBlocks(private val dao: ItemDao, private val scope: String) {
     private fun manifest(payload: String): Manifest? = if (payload.startsWith(PREFIX))
         trialJson.decodeFromString<Manifest>(payload.removePrefix(PREFIX)) else null
 
-    suspend fun read(row: ItemEntity): String {
-        require(row.ownerUid == scope && !row.deleted && !row.dirty)
+    suspend fun read(row: ItemEntity, deletedAt: Long? = null): String {
+        fun eligible(item: ItemEntity) = item.ownerUid == scope && !item.dirty &&
+            if (deletedAt == null) !item.deleted else item.deleted && item.updatedAt == deletedAt
+        require(eligible(row))
         val header = manifest(row.payload) ?: return row.payload
         val output = ByteArray(header.size)
         repeat(header.count) { i ->
             val chunk = checkNotNull(dao.get(scope, part(row.id, i)))
-            check(chunk.kind == "timeChunk" && !chunk.deleted && !chunk.dirty)
+            check(chunk.kind == "timeChunk" && eligible(chunk))
             val offset = i * PART
             val n = minOf(PART, header.size - offset)
             check(chunk.payload.length == (n + 2) / 3 * 4)

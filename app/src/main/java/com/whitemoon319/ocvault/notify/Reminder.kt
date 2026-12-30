@@ -75,12 +75,14 @@ object Reminder {
             putInt(KEY_HOUR, hour.coerceIn(0, 23))
             putInt(KEY_MINUTE, minute.coerceIn(0, 59))
         }
-        if (enabled) {
-            ensureChannel(ctx)
-            schedule(ctx)
-        } else {
-            cancel(ctx)
-        }
+        rescheduleIfEnabled(ctx)
+    }
+
+    fun permitted(ctx: Context): Boolean {
+        if (android.os.Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED) return false
+        val manager = ctx.getSystemService(NotificationManager::class.java) ?: return false
+        return manager.areNotificationsEnabled() && manager.getNotificationChannel(CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE
     }
 
     /**
@@ -91,9 +93,8 @@ object Reminder {
      * 这比没做这个功能更糟。
      */
     fun rescheduleIfEnabled(ctx: Context) {
-        if (!prefs(ctx).getBoolean(KEY_ON, false)) return
         ensureChannel(ctx)
-        schedule(ctx)
+        if (prefs(ctx).getBoolean(KEY_ON, false) && permitted(ctx)) schedule(ctx) else cancel(ctx)
     }
 
     fun cancel(ctx: Context) {
@@ -108,7 +109,7 @@ object Reminder {
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextTrigger(hour, minute), alarmIntent(ctx))
     }
 
-    /** 下一个 hour:00。今天这个点已经过了就排明天 */
+    /** 下一个提醒时刻，今天这个点已经过了就排明天。 */
     private fun nextTrigger(hour: Int, minute: Int): Long {
         val now = Calendar.getInstance()
         val target = Calendar.getInstance().apply {
@@ -141,6 +142,7 @@ object Reminder {
      * 不能指望这里兜底。
      */
     fun showNotification(ctx: Context) {
+        if (!prefs(ctx).getBoolean(KEY_ON, false) || !permitted(ctx)) return
         ensureChannel(ctx)
         val open = Intent(ctx, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP

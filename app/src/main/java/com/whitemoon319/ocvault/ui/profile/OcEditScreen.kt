@@ -64,6 +64,7 @@ import com.whitemoon319.ocvault.ui.theme.OpaqueTheme
 import com.whitemoon319.ocvault.data.AvatarStore
 import com.whitemoon319.ocvault.data.GalleryStore
 import com.whitemoon319.ocvault.data.model.Oc
+import com.whitemoon319.ocvault.data.model.mergeEdit
 import com.whitemoon319.ocvault.data.model.Article
 import com.whitemoon319.ocvault.data.model.ChapterTimeline
 import com.whitemoon319.ocvault.data.model.pathIn
@@ -303,6 +304,14 @@ fun OcEditScreen(
 
     var submitted by remember(ocId) { mutableStateOf<Oc?>(null) }
 
+    var saving by remember(ocId) { mutableStateOf(false) }
+    var blocked by remember(ocId) { mutableStateOf(false) }
+    var leaveAfterSave by remember(ocId) { mutableStateOf(false) }
+    var attached by remember(ocId) { mutableStateOf(true) }
+    val deletedNow = remember(ocId) { mutableStateOf(false) }
+    val undoStack = remember(ocId, atStamp, sourceId) { mutableStateListOf<Oc>() }
+    androidx.compose.runtime.DisposableEffect(ocId) { onDispose { attached = false } }
+
     fun resetBaseline(value: Oc?) {
         momentKey = encodeStamp(null)
         sourceId = null
@@ -319,13 +328,41 @@ fun OcEditScreen(
     }
 
     fun persistDraft(d: Oc): Boolean {
+        if (saving) return false
         if (d == submitted) return true
         val b = base ?: return false
         val current = edit
         if (current == null) {
             if (decodeStamp(momentKey) != null) return false
-            base = d
-            vm.saveOc(d)
+            if (blocked) {
+                vm.retainProfile(b, d)
+                return false
+            }
+            saving = true
+            vm.saveOc(b, d) { saved ->
+                saving = false
+                if (deletedNow.value) return@saveOc
+                // More input can arrive while Room is writing, even on the way out of the screen.
+                val latest = draft ?: d
+                val next = saved?.mergeEdit(d, latest)
+                if (saved == null || next == null) {
+                    leaveAfterSave = false
+                    blocked = true
+                    vm.retainProfile(b, latest)
+                    return@saveOc
+                }
+                if (saved.copy(updatedAt = d.updatedAt) != d) undoStack.clear()
+                vm.forgetProfile(ocId)
+                base = saved
+                submitted = saved
+                draft = next
+                if (next != saved) persistDraft(next)
+                else if (attached && leaveAfterSave) {
+                    leaveAfterSave = false
+                    onBack()
+                }
+            }
+            return false
         } else {
             val next = vm.timelineEditor.submitMoment(current, current.edit(b, d), b) { retain(d, current) }
             if (next == null) {
@@ -360,6 +397,14 @@ fun OcEditScreen(
         val original = vm.loadOc(ocId)
         val stamp = decodeStamp(momentKey)
         val event = sourceId
+        val pending = vm.profileDraft(ocId)
+        if (pending != null) {
+            resetBaseline(pending.base)
+            draft = pending.draft
+            blocked = true
+            loaded = true
+            return@LaunchedEffect
+        }
         resetBaseline(original)
         if (original != null) {
             recovered = vm.retainedMoment(original.projectId, ocId)
@@ -384,25 +429,14 @@ fun OcEditScreen(
         if (draft == d) persistDraft(d)
     }
 
-    /*
-     * 离开时再存一次。
-     *
-     * 上面那个防抖意味着「打完字 500ms 内按返回」会漏掉最后一次改动。
-     * onDispose 是最后一道保险。
-     *
-     * 离开时读取最新草稿，已提交的内容由 persistDraft 跳过。
-     */
-    /*
-     * 删除标记。
-     *
-     * onDispose 里的「离开前再存一次」在删除场景下是灾难：确认删除后立刻
-     * onBack()，两条写入路径抢同一个 id，保存后到就复活。
-     *
-     * Repo 层已经堵住了（write 拒绝写墓碑），这里是第二道 —— 让那条保存
-     * 压根不发出去。两道都留着：Repo 那道防「任何迟到的保存」，
-     * 这道让删除路径本身干净。
-     */
-    val deletedNow = remember { mutableStateOf(false) }
+    fun leave() {
+        if (blocked) {
+            val original = base ?: return
+            vm.retainProfile(original, draft ?: return)
+            onBack()
+        } else if (flush()) onBack() else if (saving) leaveAfterSave = true
+    }
+    androidx.activity.compose.BackHandler(enabled = saving || draft != submitted) { leave() }
 
     /*
      * ── 字段拖拽排序 ────────────────────────────────────────────────
@@ -437,7 +471,6 @@ fun OcEditScreen(
      * 20 步容量连一句话都退不完，而用户心里的「一步」是「我刚写的那一段」。
      * 窗口按「距上次入栈」算，不看按键次数 —— 打字时的停顿天然就是断句。
      */
-    val undoStack = remember(ocId, atStamp, sourceId) { mutableStateListOf<Oc>() }
     var undoRestoring by remember(ocId, atStamp, sourceId) { mutableStateOf(false) }
     var lastUndoPushAt by remember(ocId, atStamp, sourceId) { mutableLongStateOf(0L) }
 
@@ -496,25 +529,47 @@ fun OcEditScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             val scopeHint = tr(R.string.mt_biography_scope)
-            OcEditorBar(
-                name = oc.name,
-                canUndo = undoStack.size >= 2,
-                onBack = onBack,
-                undoLast = undoLast,
-                onHistory = {
-                    scope.launch {
-                        versionList = vm.loadVersions(ocId)
-                        currentPayload = vm.currentPayload(ocId).orEmpty()
-                        showHistory = true
+            Column {
+                OcEditorBar(
+                    name = oc.name,
+                    canUndo = undoStack.size >= 2,
+                    onBack = ::leave,
+                    undoLast = undoLast,
+                    onHistory = {
+                        scope.launch {
+                            versionList = vm.loadVersions(ocId)
+                            currentPayload = vm.currentPayload(ocId).orEmpty()
+                            showHistory = true
+                        }
+                    },
+                    onBiography = {
+                        vm.generateBiography(ocId, onBlocked = {
+                            android.widget.Toast.makeText(ctx, scopeHint, android.widget.Toast.LENGTH_SHORT).show()
+                        }) { onOpenArticle(it) }
+                    },
+                    onDelete = { confirmDelete = true },
+                )
+                if (blocked) {
+                    Text(tr(R.string.profile_changed), modifier = Modifier.padding(horizontal = 16.dp),
+                        color = MaterialTheme.colorScheme.error)
+                    Row {
+                        TextButton(tr(R.string.profile_retry), {
+                            blocked = false
+                            flush()
+                        })
+                        TextButton(tr(R.string.profile_discard), {
+                            scope.launch {
+                                val latest = vm.loadOc(ocId)
+                                vm.forgetProfile(ocId)
+                                undoStack.clear()
+                                resetBaseline(latest)
+                                blocked = false
+                                if (latest == null) onBack()
+                            }
+                        })
                     }
-                },
-                onBiography = {
-                    vm.generateBiography(ocId, onBlocked = {
-                        android.widget.Toast.makeText(ctx, scopeHint, android.widget.Toast.LENGTH_SHORT).show()
-                    }) { onOpenArticle(it) }
-                },
-                onDelete = { confirmDelete = true },
-            )
+                }
+            }
         },
     ) { pad ->
         LazyColumn(
@@ -1249,7 +1304,7 @@ fun OcEditScreen(
             currentPayload = currentPayload,
             loadPayload = { seq -> vm.payloadAt(ocId, seq) },
             onRestore = restore@{ seq ->
-                if (draft != submitted) return@restore false
+                if (saving || blocked || draft != submitted) return@restore false
                 if (!vm.restoreVersion(ocId, seq, currentPayload)) return@restore false
                 val restored = vm.reloadOc(ocId) ?: return@restore false
                 resetBaseline(restored)
@@ -1262,31 +1317,14 @@ fun OcEditScreen(
     }
 
     if (confirmDelete) {
-        OpaqueTheme {
-            OcDialog(
-                onDismissRequest = { confirmDelete = false },
-                title = { Text(tr(R.string.ed_delete_title, oc.name.ifBlank { tr(R.string.ed_untitled) })) },
-                text = { Text(tr(R.string.ed_delete_body)) },
-                confirmButton = {
-                    OcTextButtonEx(tr(R.string.ed_delete), onClick = {
-                        confirmDelete = false
-                        /*
-                         * 先立旗，再删。
-                         *
-                         * 旗子必须在 onBack() 之前立好 —— onBack 会立刻触发
-                         * onDispose，而 onDispose 是同步读这个 flag 的。
-                         * 顺序反了，那道保险就照常触发，等于白立。
-                         */
-                        deletedNow.value = true
-                        // 删完才返回：列表不会「先显示再消失」闪一下
-                        vm.deleteOc(oc.id) { onBack() }
-                    }, contentColor = MaterialTheme.colorScheme.error)
-                },
-                dismissButton = {
-                    TextButton(tr(R.string.ed_nevermind), onClick = { confirmDelete = false })
-                },
-            )
-        }
+        CastChangeDialog(vm, listOfNotNull(base), null,
+            title = tr(R.string.ed_delete_title, oc.name.ifBlank { tr(R.string.ed_untitled) }),
+            message = tr(R.string.ed_delete_body), dismiss = { confirmDelete = false },
+            saved = {
+                deletedNow.value = true
+                confirmDelete = false
+                onBack()
+            })
     }
 }
 

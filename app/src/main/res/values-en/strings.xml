@@ -382,8 +382,8 @@
     <string name="proj_delete_title_lit">Delete “%1$s”?</string>
     <string name="proj_delete_body">Delete this project and its contents? Characters · %1$d. Lore entries · %2$d. This also removes relationships, articles, the timeline, knowledge notes, roleplay sessions and turns, answers and writing statistics. See Trash for recovery options.</string>
     <string name="proj_delete_body_lit">Delete this project and its contents? Characters · %1$d. Lore entries · %2$d. This also removes relationships, articles, the timeline, knowledge notes, roleplay sessions and turns, answers and writing statistics. See Trash for recovery options.</string>
-    <string name="set_reminder_desc">Reminds you every day at %1$d:00</string>
-    <string name="set_reminder_desc_lit">Reminds you every day at %1$d:00</string>
+    <string name="set_reminder_desc">Reminds you every day at %1$s</string>
+    <string name="set_reminder_desc_lit">Reminds you every day at %1$s</string>
     <string name="set_count_projects">%1$d</string>
     <string name="set_count_projects_lit">%1$d</string>
     <string name="set_count_answers">Entries · %1$d · Streak in days · %2$d</string>
@@ -4889,4 +4889,18 @@
     <string name="trash_project_check_lit">The main timeline and drafts deleted with this project will be restored together when available locally. Restore characters, lore and articles separately.</string>
     <string name="trash_project_help">Missing data</string>
     <string name="trash_project_help_lit">Missing data</string>
+    <string name="answer_changed">Could not submit. Copy your draft and reopen the answer to review it. The current version appears below if available.</string>
+    <string name="profile_changed">Unsaved. The character may have changed, moved or been deleted. Going back keeps the draft for this session.</string>
+    <string name="profile_retry">Retry save</string>
+    <string name="profile_discard">Discard draft and reload</string>
+    <string name="trash_parent_first">Restore the parent project and resolve any sync conflicts, then select the item again in Trash.</string>
+    <string name="search_stale">This item moved, was deleted or is unavailable. Select it again from the updated list.</string>
+    <string name="cast_references">These events or relationships still reference the selected characters. Review them in the original project before continuing, or cancel to keep the history intact.</string>
+    <string name="order_review_first">This change would invalidate the order on the following dates. Review and remove the order on the timeline first, then set it again after editing.</string>
+    <string name="sync_history_counts">Last sync %1$s · Sent %2$d · Received %3$d · Conflicts %4$d · Deferred %5$d</string>
+    <string name="sync_history_counts_lit">Last sync %1$s · Sent %2$d · Received %3$d · Conflicts %4$d · Deferred %5$d</string>
+    <string name="reminder_blocked">Notifications are blocked on this device. No reminder is scheduled. Tap to enable notifications.</string>
+    <string name="enroll_scope">%1$d lines and %2$d source records. %3$d world files in %4$d parts are excluded by default. Local history, trash, answers and writing counts will not be added.</string>
+    <string name="enroll_files">Include all world files for this project</string>
+    <string name="trash_file_duplicate">This entry already contains the same file as “%1$s”. The existing file is unchanged and the old copy remains in Trash.</string>
 </resources>

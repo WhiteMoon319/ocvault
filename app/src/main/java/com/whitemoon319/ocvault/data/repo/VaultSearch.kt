@@ -28,7 +28,7 @@ internal suspend fun VaultReader.searchAll(keyword: String, limitPerKind: Int): 
         val projectNames = listProjects().associate { it.id to it.name }
         fun proj(id: String) = projectNames[id].orEmpty()
 
-        val ocRows = items.listKind(uid, Kind.Oc.wire).mapNotNull { decodeOc(it) }
+        val ocRows = items.listKind(uid, Kind.Oc.wire).mapNotNull { decodeOc(it) }.filter { it.projectId in projectNames }
         val ocNames = ocRows.associate { it.id to it.name }
 
         val ocHits = ocRows.asSequence()
@@ -53,7 +53,7 @@ internal suspend fun VaultReader.searchAll(keyword: String, limitPerKind: Int): 
             .take(limitPerKind)
             .toList()
 
-        val worldHits = items.listKind(uid, Kind.World.wire).mapNotNull { decodeWorld(it) }
+        val worldHits = items.listKind(uid, Kind.World.wire).mapNotNull { decodeWorld(it) }.filter { it.projectId in projectNames }
             .asSequence()
             .mapNotNull { w ->
                 val section = w.matchingSection(q)
@@ -75,7 +75,7 @@ internal suspend fun VaultReader.searchAll(keyword: String, limitPerKind: Int): 
             .take(limitPerKind)
             .toList()
 
-        val relHits = items.listKind(uid, Kind.Relation.wire).mapNotNull { decodeRelation(it) }
+        val relHits = items.listKind(uid, Kind.Relation.wire).mapNotNull { decodeRelation(it) }.filter { it.projectId in projectNames }
             .asSequence()
             .mapNotNull { r ->
                 val a = ocNames[r.fromId].orEmpty()
@@ -108,7 +108,7 @@ internal suspend fun VaultReader.searchAll(keyword: String, limitPerKind: Int): 
          * 前后一小截，整段塞进列表行会撑爆。
          */
         val articleHits = items.listKind(uid, Kind.Article.wire)
-            .mapNotNull { decodeArticle(it) }
+            .mapNotNull { decodeArticle(it) }.filter { it.projectId in projectNames }
             .asSequence()
             .filter {
                 it.title.contains(q, true) ||

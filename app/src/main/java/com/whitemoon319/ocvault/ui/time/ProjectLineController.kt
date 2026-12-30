@@ -128,6 +128,7 @@ internal class ProjectLineController(private val app: OcApp, private val scope: 
     suspend fun version(book: ProjectLines, entry: RevisionEntry) = store.version(book,entry)
     suspend fun undoPreview(book: ProjectLines) = withContext(Dispatchers.Default) { store.undoPreview(book) }
     suspend fun exportPacket(book: ProjectLines) = store.exportPacket(book)
+    suspend fun enrollmentPreview(book: ProjectLines) = store.enrollmentPreview(book)
     suspend fun packet(book: ProjectLines) = store.packet(book)
     suspend fun saveSingle(packet: TimePacket, name: String) = store.saveSingle(packet,name)
     suspend fun importNew(packet: TimePacket) {

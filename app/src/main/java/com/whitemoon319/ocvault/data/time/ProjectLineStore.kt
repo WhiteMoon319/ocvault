@@ -15,6 +15,8 @@ internal data class LineIndex(val ids: List<String>, val selected: String, val s
 @Serializable
 internal data class LineUndo(val before: TimeTrack, val selected: String, val expected: String)
 
+internal data class EnrollmentPreview(val packet: TimePacket, val files: List<WorldFile>)
+
 internal enum class LineStorage { Local, Restored, Pending, Synced, Conflict, Separate }
 
 /** Existing local books remain local until the author opts in. An enrolled project has one
@@ -50,14 +52,44 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
                 it.startsWith("#round:") || it.startsWith("#part:#round:") || it.startsWith("#revision:") || it.startsWith("#snapshot:") || it.startsWith("#part:#snapshot:") })
             return ProjectLines.initial(pid)
         }
-        check(!row.deleted && !row.dirty && row.kind == "timeIndex")
+        return localBook(pid, row)
+    }
+
+    // Called in the project deletion transaction. The marker never enters the sync queue.
+    internal suspend fun trashLocal(pid: String, batch: Long) {
+        val scope = owner(pid)
+        val index = dao.get(scope, "#index")
+        if (index != null && !index.deleted) {
+            dao.upsert(index.copy(id = "#trash-index", deleted = true, updatedAt = batch))
+        }
+        dao.setLocalDeleted(scope, true, batch)
+    }
+
+    internal suspend fun restorable(pid: String, batch: Long): Boolean {
+        val scope = owner(pid)
+        val marker = dao.get(scope, "#trash-index")
+        val row = dao.get(scope, "#index") ?: return marker == null
+        if (marker != null && (marker.updatedAt != batch || marker.payload != row.payload || !row.deleted)) return false
+        return try {
+            localBook(pid, row, batch.takeIf { row.deleted })
+            true
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private suspend fun localBook(pid: String, row: ItemEntity, deletedAt: Long? = null): ProjectLines {
+        val scope = owner(pid)
+        check(row.kind == "timeIndex")
         val blocks = LineBlocks(dao, scope)
-        val index = trialJson.decodeFromString<LineIndex>(blocks.read(row))
+        val index = trialJson.decodeFromString<LineIndex>(blocks.read(row, deletedAt))
         require(index.ids.distinct().size == index.ids.size && index.ids.none { it.startsWith('#') })
         val lines = index.ids.map { id ->
             val item = checkNotNull(dao.get(scope, id))
-            check(!item.deleted && !item.dirty && item.kind == "timeTrack")
-            trialJson.decodeFromString<ProjectLine>(blocks.read(item)).also { check(it.id == id) }
+            check(item.kind == "timeTrack")
+            trialJson.decodeFromString<ProjectLine>(blocks.read(item, deletedAt)).also { check(it.id == id) }
         }
         return ProjectLines(lines, index.selected, index.studio).checked(pid)
     }
@@ -129,10 +161,41 @@ internal class ProjectLineStore(private val db: AppDb, private val uid: String) 
         book
     }
 
-    suspend fun enroll(shown: ProjectLines) = db.withTransaction {
+    private suspend fun attachments(pid: String): List<WorldFile> = dao.archiveCandidates(uid, pid, listOf(Kind.WorldFile.wire))
+        .map { row -> trialJson.decodeFromString<WorldFile>(row.payload).also { check(it.id == row.id && it.valid()) } }
+        .filter { it.projectId == pid }
+
+    suspend fun enrollmentPreview(shown: ProjectLines) = db.withTransaction {
+        EnrollmentPreview(packet(shown), attachments(shown.projectId))
+    }
+
+    private suspend fun enqueueFiles(preview: EnrollmentPreview) {
+        val worlds = preview.packet.source.filter { it.kind == Kind.World.wire }
+            .map { trialJson.decodeFromString<WorldEntry>(it.payload) }
+        val tree = WorldTree(worlds)
+        suspend fun queue(id: String) {
+            val row = requireNotNull(dao.get(uid, id))
+            if (!row.dirty && row.rev == 0) dao.upsert(row.copy(dirty = true))
+        }
+        for (file in preview.files) {
+            if (tree.rootById[file.ownerId] != file.rootId || db.conflicts().hasOpen(file.id)) throw TrialConflict()
+            val valid = file.verify(com.whitemoon319.ocvault.data.repo.discardBytes) { id ->
+                val row = dao.get(uid, id)
+                if (row == null || row.deleted || row.kind != Kind.WorldPart.wire || db.conflicts().hasOpen(id)) null
+                else trialJson.decodeFromString<WorldPart>(row.payload)
+            }
+            if (!valid) throw TrialConflict()
+            for (i in 0 until file.count) queue(file.partId(i))
+            queue(file.id)
+        }
+    }
+
+    suspend fun enroll(shown: ProjectLines, preview: EnrollmentPreview? = null, includeFiles: Boolean = false) = db.withTransaction {
         val pid = shown.projectId
         if (editingPaused(shown.projectId)) throw TrialConflict()
         val packet = packet(shown)
+        if (preview != null && (preview.packet != packet || preview.files != attachments(pid))) throw TrialConflict()
+        if (includeFiles) enqueueFiles(requireNotNull(preview))
         val head = dao.get(uid, TimeTrack.key(pid))
         val next = if (head == null || storage(pid) == LineStorage.Restored) shown else {
             if (storage(pid) != LineStorage.Separate) throw TrialConflict()

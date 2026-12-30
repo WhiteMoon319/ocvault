@@ -42,6 +42,11 @@ private fun reduceMotion(ctx: Context): Boolean = runCatching {
 
 class MainActivity : ComponentActivity() {
 
+    override fun onResume() {
+        super.onResume()
+        com.whitemoon319.ocvault.notify.Reminder.rescheduleIfEnabled(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         /*

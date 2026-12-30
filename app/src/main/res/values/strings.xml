@@ -390,8 +390,8 @@
     <string name="proj_delete_title_lit">删去「%1$s」？</string>
     <string name="proj_delete_body">将删除本企划的 %1$d 个角色、%2$d 条设定、关系、文章、时间轴、认知标注、扮演会话及对话、问答和写作统计。可在回收站查看恢复选项。</string>
     <string name="proj_delete_body_lit">此册之下的 %1$d 位人物、%2$d 条世设，连同交谊、文章、年表、所知、对戏诸卷及言谈、问答与笔耕记录皆将删去，可往弃档查看恢复之法。</string>
-    <string name="set_reminder_desc">每天 %1$d:00 提醒你答一问</string>
-    <string name="set_reminder_desc_lit">每日 %1$d 时唤你答一问</string>
+    <string name="set_reminder_desc">每天 %1$s 提醒你答一问</string>
+    <string name="set_reminder_desc_lit">每日 %1$s 唤你答一问</string>
     <string name="set_count_projects">%1$d 个</string>
     <string name="set_count_projects_lit">%1$d 册</string>
     <string name="set_count_answers">%1$d 条 · 连续 %2$d 天</string>
@@ -4908,4 +4908,18 @@
     <string name="trash_project_check_lit">同批所删主年表与诸线原稿随册恢复。人物、世设、文章等请另行恢复。</string>
     <string name="trash_project_help">查看缺项</string>
     <string name="trash_project_help_lit">查缺项</string>
+    <string name="answer_changed">未能提交。请复制保留输入，重新打开回答后再核对。若有当前版本，显示在下方。</string>
+    <string name="profile_changed">未保存。角色可能已变更、移动或删除。返回会在本次运行中保留草稿。</string>
+    <string name="profile_retry">重试保存</string>
+    <string name="profile_discard">放弃草稿并重读</string>
+    <string name="trash_parent_first">无法恢复。请先恢复所属企划、处理同步冲突，再从回收站重新选择。</string>
+    <string name="search_stale">目标已移动、删除或不可用，请从最新列表重新选择。</string>
+    <string name="cast_references">这些事件或关系仍引用所选角色。请先在原企划修订引用，或取消操作以保留历史。</string>
+    <string name="order_review_first">此次修改会使以下日期的同日顺序失效。请先在时间轴核对并移除原顺序，完成修改后再重新排序。</string>
+    <string name="sync_history_counts">上次 %1$s · 上传 %2$d · 拉取 %3$d · 冲突 %4$d · 暂留 %5$d</string>
+    <string name="sync_history_counts_lit">前次 %1$s · 送出 %2$d · 收得 %3$d · 待决 %4$d · 暂存 %5$d</string>
+    <string name="reminder_blocked">本机通知未获允许，未安排提醒。点按以开启通知。</string>
+    <string name="enroll_scope">%1$d 条线路及 %2$d 条来源记录。世界附件 %3$d 份，共 %4$d 块，默认不加入。不会额外上传本地历史、回收站、问答或写作统计。</string>
+    <string name="enroll_files">同时迁移本企划的全部世界附件</string>
+    <string name="trash_file_duplicate">同一条目已有相同文件“%1$s”。已保留现有文件，旧文件仍在回收站。</string>
 </resources>

@@ -38,6 +38,8 @@ import com.whitemoon319.ocvault.data.model.DurationIndex
 import com.whitemoon319.ocvault.data.model.EventOrder
 import com.whitemoon319.ocvault.data.model.SceneIndex
 import com.whitemoon319.ocvault.data.model.Timeline
+import com.whitemoon319.ocvault.data.model.DayOrder
+import com.whitemoon319.ocvault.data.model.invalidatedDays
 import com.whitemoon319.ocvault.ui.article.eventOptions
 import com.whitemoon319.ocvault.data.model.PendingEvent
 import com.whitemoon319.ocvault.data.model.invalidatedOrders
@@ -93,6 +95,7 @@ internal fun TimelineEditDialog(
     tables: List<CountryReigns> = emptyList(),
     relations: List<Relation> = emptyList(),
     pendingEvents: List<PendingEvent> = emptyList(),
+    dayOrders: List<DayOrder> = emptyList(),
 ) = OpaqueTheme {
     var eraId by rememberSaveable(initial.id) {
         mutableStateOf(initial.stamp.eraId.ifBlank { eras.firstOrNull()?.id.orEmpty() })
@@ -130,7 +133,19 @@ internal fun TimelineEditDialog(
 
     var duration by androidx.compose.runtime.key(initial.id) { formValue { initial.duration } }
     var bounds by androidx.compose.runtime.key(initial.id) { formValue { initial.orderBounds } }
-    val axis = remember(eras, events, pendingEvents) { Timeline(eras = eras, events = events, pendingEvents = pendingEvents) }
+    val axis = remember(eras, events, pendingEvents, dayOrders) {
+        Timeline(eras = eras, events = events, pendingEvents = pendingEvents, dayOrders = dayOrders)
+    }
+    val affectedDays = remember(axis, initial, stamp, causeIds, overrides, freeRows) {
+        val merged = overrides.filterValues { it.isNotEmpty() }.toMutableMap()
+        val free = freeRows.filter { it.first.isNotBlank() }.associate { it.first to it.second }
+        if (free.isNotEmpty()) merged["_free"] = free.toMutableMap() else merged.remove("_free")
+        val next = initial.copy(stamp = stamp, causeIds = causeIds, overrides = merged)
+        axis.invalidatedDays(axis.copy(events = events.filterNot { it.id == initial.id } + next))
+    }
+    val removedDays = remember(axis, initial) {
+        axis.invalidatedDays(axis.copy(events = events.filterNot { it.id == initial.id }))
+    }
     val orderIndex = remember(axis, initial.id) { SceneIndex(axis.copy(events = events.filterNot { it.id == initial.id })) }
     val orderIssue = bounds?.let { orderIndex.problem(it, stamp) }
     val affected = remember(axis, initial.id, stamp) { axis.invalidatedOrders(initial.id, stamp) }
@@ -221,6 +236,7 @@ internal fun TimelineEditDialog(
                     }
                     if (orderIssue != null) ReignHint(orderWarning(orderIssue), true)
                 }
+                OrderWarning(eras, affectedDays)
                 if (affected.isNotEmpty()) {
                     ReignHint(tr(R.string.order_dependency), true)
                     affected.forEach { ReignHint(it, true) }
@@ -335,7 +351,7 @@ TextField(
         },
         confirmButton = {
             TextButton(tr(R.string.tl_save), enabled = !saving && invalidated == null && bondIssues.isEmpty() &&
-                affected.isEmpty() && orderIssue == null && period?.issue == null && validStampInput(year, month, day, eras, eraId), onClick = {
+                affectedDays.isEmpty() && affected.isEmpty() && orderIssue == null && period?.issue == null && validStampInput(year, month, day, eras, eraId), onClick = {
                 /* 自由行落到 `_free` 这个保留 key 下，和真实条目 id 不会撞（id 是 uuid） */
                 val merged = overrides
                     .filterValues { it.isNotEmpty() }
@@ -376,10 +392,12 @@ TextField(
             text = {
                 val label = initial.title.ifBlank { tr(R.string.ed_untitled) } +
                     " · " + stampText(eras, initial.stamp) + " · #" + initial.id.take(8)
-                Text(tr(R.string.period_delete, label, refs.total, refs.endings.size, refs.reigns.size, refs.bonds.size),
-                    Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()))
+                Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                    Text(tr(R.string.period_delete, label, refs.total, refs.endings.size, refs.reigns.size, refs.bonds.size))
+                    OrderWarning(eras, removedDays)
+                }
             },
-            confirmButton = { TextButton(tr(R.string.tl_delete), { confirmDelete = false; onDelete() }, enabled = !saving) },
+            confirmButton = { TextButton(tr(R.string.tl_delete), { confirmDelete = false; onDelete() }, enabled = !saving && removedDays.isEmpty()) },
             dismissButton = { TextButton(tr(R.string.tl_cancel), { confirmDelete = false }) })
     }
 
@@ -435,4 +453,10 @@ TextField(
             },
         )
     }
+}
+@Composable
+internal fun OrderWarning(eras: List<Era>, days: List<Stamp>) {
+    if (days.isEmpty()) return
+    ReignHint(tr(R.string.order_review_first), true)
+    for (day in days) Text(stampText(eras, day))
 }
