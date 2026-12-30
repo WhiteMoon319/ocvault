@@ -1,6 +1,6 @@
 # 多时间线使用与恢复指南
 
-本页对应 [Alpha.4 候选版](releases/v3.0.0-alpha.4.md)。使用 [Alpha.3（构建 866）](releases/v3.0.0-alpha.3.md) 时，请留意下方的升级提示。公开的 [Alpha.2 构建 862](releases/v3.0.0-alpha.2.md) 没有后文的分块传输、逐字段核对、单线另存和操作记录。
+本页对应 [Alpha.4 预发布版（构建 869）](releases/v3.0.0-alpha.4.md)。使用 [Alpha.3（构建 866）](releases/v3.0.0-alpha.3.md) 时，请留意下方的升级提示。公开的 [Alpha.2 构建 862](releases/v3.0.0-alpha.2.md) 没有后文的分块传输、逐字段核对、单线另存和操作记录。
 
 ## 从原企划继续创作
 

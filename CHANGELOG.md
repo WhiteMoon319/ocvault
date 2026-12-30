@@ -4,9 +4,9 @@
 
 [2.0 预发布记录](#20-预发布记录) · [1.x](#1x) · [0.x](#0x) · [早期开发纪要](https://github.com/WhiteMoon319/ocvault/blob/v2.0.0-rc.1/CHANGELOG.md)
 
-## v3.0.0-alpha.4 · 预发布候选
+## [v3.0.0-alpha.4](https://github.com/WhiteMoon319/ocvault/releases/tag/v3.0.0-alpha.4) · 2026-12-30 · 预发布
 
-[更新说明和升级注意事项](docs/releases/v3.0.0-alpha.4.md)
+**沿着一条线，找回故事的来处**　[下载 APK](https://github.com/WhiteMoon319/ocvault/releases/download/v3.0.0-alpha.4/chisu-3.0.0-alpha.4.apk) · [更新说明和升级注意事项](docs/releases/v3.0.0-alpha.4.md)
 
 - 时间轴按真实来源绘制分支、独立线和轮次，可点选线路或搜索来源事件。
 - 修正剧情轨筛选后姓名、身份和前因的显示，保留重置身份在后续分叉中的生效位置。

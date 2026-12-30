@@ -21,13 +21,13 @@
 
 ## 当前版本
 
-**[v3.0.0-alpha.3 · 重来一次，谁还记得？](https://github.com/WhiteMoon319/ocvault/releases/tag/v3.0.0-alpha.3)**　Android 8.0 及以上 · 预发布 · 构建 866
+**[v3.0.0-alpha.4 · 沿着一条线，找回故事的来处](https://github.com/WhiteMoon319/ocvault/releases/tag/v3.0.0-alpha.4)**　Android 8.0 及以上 · 预发布 · 构建 869
 
-[下载 Alpha.3 APK](https://github.com/WhiteMoon319/ocvault/releases/download/v3.0.0-alpha.3/chisu-3.0.0-alpha.3.apk) · [本次更新与界面预览](docs/releases/v3.0.0-alpha.3.md) · [多线操作与恢复指南](docs/LINES-DEV.md) · [全部更新日志](CHANGELOG.md)
+[下载 Alpha.4 APK](https://github.com/WhiteMoon319/ocvault/releases/download/v3.0.0-alpha.4/chisu-3.0.0-alpha.4.apk) · [更新与升级说明](docs/releases/v3.0.0-alpha.4.md) · [多线操作与恢复指南](docs/LINES-DEV.md) · [全部更新日志](CHANGELOG.md)
 
-从时间轴的一件事回到过去，为每个人分别选择去向和记忆。也可以只改一条分支的纪年，把一段故事移到另一条线，或让角色先认出真相、读者几章后才揭晓。
+点线路图切换分支、独立线和轮次。只看某条剧情轨时，事件卡仍会显示人物当时的姓名、身份变化和前因。重置后再分叉，带回的身份也会从生效位置延续下去。
 
-**请先备份并试读，再覆盖安装。** Alpha.3 与正式版共用应用和本机资料，通常无法直接降级。官方服务的新版分块同步尚未上线，部分改动会暂存在本机。换机前请核对目标设备已收到完整企划，并保留原设备上的资料。
+**请先备份并试读，再覆盖安装。** Alpha.4 与正式版共用本机资料，升级会更新数据库。请将升级 ZIP 保存在应用外，不要卸载回退。多设备写作请统一升级，确认同步服务支持分块，并在目标端核对完整原稿后再换机。
 
 当前正式版仍为 v2.9.0。下文分别说明正式版和 3.0 预发布版的功能。
 
