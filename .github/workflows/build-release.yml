@@ -22,6 +22,10 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
+    outputs:
+      new_year: ${{ steps.draft_300.outputs.receipt }}
+      source: ${{ steps.draft_300.outputs.source }}
+      restore: ${{ steps.draft_300.outputs.restore }}
     permissions:
       contents: write
 
@@ -55,7 +59,7 @@ jobs:
             "platforms;android-37.0" "build-tools;36.0.0" > /dev/null \
             || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
               "platforms;android-37" "build-tools;36.0.0" > /dev/null
-          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
+          echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
 
       - name: 从 tag 推导版本号
         env:
@@ -65,9 +69,11 @@ jobs:
           git show-ref --verify "refs/tags/$REF"
           test "$(git rev-parse HEAD)" = "$(git rev-parse "$REF^{commit}")"
           VERSION="${REF#v}"
-          echo "VERSION=$VERSION" >> $GITHUB_ENV
-          echo "TAG=$REF" >> $GITHUB_ENV
-          echo "VERSION_CODE=$(git rev-list --count HEAD)" >> $GITHUB_ENV
+          {
+            echo "VERSION=$VERSION"
+            echo "TAG=$REF"
+            echo "VERSION_CODE=$(git rev-list --count HEAD)"
+          } >> "$GITHUB_ENV"
           echo "发布版本 $VERSION / code $(git rev-list --count HEAD)"
 
       - name: 判断该版本能否出正式包
@@ -76,10 +82,10 @@ jobs:
           # keystore.properties 支持是 069938d 才加的。更早的 tag 写死 debug 签名，
           # 那种包装不到已用正式证书的用户机上，发出去只会制造混乱。
           if grep -q "keystorePropsFile" app/build.gradle.kts; then
-            echo "buildable=true" >> $GITHUB_OUTPUT
+            echo "buildable=true" >> "$GITHUB_OUTPUT"
             echo "该版本支持外部证书，构建正式包"
           else
-            echo "buildable=false" >> $GITHUB_OUTPUT
+            echo "buildable=false" >> "$GITHUB_OUTPUT"
             echo "::notice::该 tag 的构建脚本还不支持外部证书（历史版本），只发 Release 说明"
           fi
 
@@ -131,8 +137,8 @@ jobs:
           "$tools/aapt2" dump badging "$APK" > package.txt
           grep -E "Signer #1 certificate DN|SHA-256 digest" signature.txt
           head -1 package.txt
-          # 预发布版不生成正式更新清单，出包时单独核对签名、应用 ID 和标签。
-          if [[ "$VERSION" == 3.*-* ]]; then
+          # 3.x 预发布和元旦正式版均核对签名、应用 ID、标签和 16 KiB 对齐。
+          if [[ "$VERSION" == 3.*-* || "$VERSION" == 3.0.0 ]]; then
             test "$(grep -cE '^Signer #[0-9]+ certificate SHA-256 digest:' signature.txt)" = 1
             grep -Fx 'Signer #1 certificate SHA-256 digest: 0fe306f66bc438b541986a90259634dccc271dae8eb31506514983f6446c6d75' signature.txt
             grep -E '^Verified using v2 scheme .*true$' signature.txt
@@ -219,7 +225,7 @@ jobs:
               echo "> 所以这里只留说明、不附 APK。要装正式版请用 0.2.0-alpha.1 及以后的包。"
             } >> notes.md
           fi
-          echo "--- notes.md ---"; cat notes.md
+          if [[ "$TAG" != v3.0.0 ]]; then cat notes.md; fi
 
       - name: 从正式签名安装包生成更新清单
         if: steps.gate.outputs.buildable == 'true'
@@ -229,7 +235,18 @@ jobs:
               "out/chisu-$VERSION.apk" "$VERSION" "$VERSION_CODE" notes.md
           fi
 
+      # 仅 v3.0.0。签名任务在草稿核对完毕后结束，等待任务不接触签名密钥。
+      - name: 提前上传元旦发布草稿
+        id: draft_300
+        if: (github.event.inputs.tag || github.ref_name) == 'v3.0.0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          bash tools/restore_new_year.sh check
+          python3 tools/new_year_release.py prepare
+
       - name: 创建 GitHub Release
+        if: (github.event.inputs.tag || github.ref_name) != 'v3.0.0'
         run: |
           files=()
           flags=()
@@ -262,11 +279,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: 通知 OCService 从公开发布核对并同步
-        if: steps.gate.outputs.buildable == 'true'
-        run: |
+        if: steps.gate.outputs.buildable == 'true' && (github.event.inputs.tag || github.ref_name) != 'v3.0.0'
+        run: &notify_mirror |
           [[ -f out/update.json ]] || exit 0
           # 无上传凭据。只提示版本码，服务端独立向固定仓库取回并核对清单和 APK。
-          for attempt in 1 2 3 4; do
+          for _ in 1 2 3 4; do
             if curl -fsS --max-time 150 "https://creat.whitemoon319.top/oc/updates/latest?published=$VERSION_CODE" -o mirrored.json && \
               python3 -c 'import json,sys; sys.exit(json.load(open("mirrored.json")) != json.load(open("out/update.json")))'; then
               exit 0
@@ -276,9 +293,66 @@ jobs:
           echo '::error::正式发布已创建，镜像尚未核对成功，请检查 OCService 后重试同步'
           exit 1
 
+      # 公开仓库的 Actions 归档可被下载。草稿阶段不要归档 out/。
       - uses: actions/upload-artifact@v4
-        if: always()
-        with:
+        if: always() && (github.event.inputs.tag || github.ref_name) != 'v3.0.0'
+        with: &release_archive
           name: release-${{ env.VERSION }}
           path: out/
           if-no-files-found: ignore
+
+  publish-300:
+    needs: release
+    if: (github.event.inputs.tag || github.ref_name) == 'v3.0.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    outputs:
+      published: ${{ steps.midnight.outputs.published }}
+    permissions:
+      contents: write
+    env:
+      VERSION: 3.0.0
+    steps:
+      - name: 确认草稿校验结果已传递
+        env:
+          RECEIPT: ${{ needs.release.outputs.new_year }}
+          SOURCE: ${{ needs.release.outputs.source }}
+        run: test -n "$RECEIPT" && test -n "$SOURCE"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release.outputs.source }}
+          persist-credentials: false
+          sparse-checkout: tools
+      - name: 核对草稿，等待北京时间 2027-01-01 00:00 后公开
+        id: midnight
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RECEIPT: ${{ needs.release.outputs.new_year }}
+        run: python3 -u tools/new_year_release.py publish
+      - name: 通知 OCService 从公开发布核对并同步
+        env:
+          VERSION_CODE: ${{ steps.midnight.outputs.version_code }}
+        run: *notify_mirror
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.midnight.outcome == 'success'
+        with: *release_archive
+
+  restore-300:
+    needs: [release, publish-300]
+    # 公开成功后即可恢复。镜像重试仍可使用原标签中的工作流。
+    if: ${{ !cancelled() && needs.publish-300.outputs.published != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release.outputs.source }}
+          fetch-depth: 0
+      - name: 合并元旦发布回退分支，恢复 main 与 dev
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RESTORE_SHA: ${{ needs.release.outputs.restore }}
+          SOURCE_SHA: ${{ needs.release.outputs.source }}
+          RELEASE_ID: ${{ needs.publish-300.outputs.published }}
+        run: bash tools/restore_new_year.sh merge
