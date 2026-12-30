@@ -88,13 +88,12 @@ internal class WorldFiles(
         true
     }
 
-    suspend fun deleteProject(pid: String) {
-        val time = nowMs()
+    suspend fun deleteProject(pid: String, batch: Long) {
         for (kind in listOf(Kind.WorldFile, Kind.WorldPart)) {
             for (id in items.idsByKind(uid, kind.wire)) {
                 val row = items.get(uid, id) ?: continue
                 if ((if (kind == Kind.WorldFile) decode(row)?.projectId else part(row)?.projectId) == pid)
-                    items.tombstone(uid, id, time)
+                    items.trashChild(row, pid, batch)
             }
         }
     }

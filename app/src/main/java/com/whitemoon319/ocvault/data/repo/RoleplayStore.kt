@@ -294,10 +294,9 @@ internal class RoleplayStore(
         true
     }.also(::notifyCommit)
 
-    suspend fun deleteProject(id: String) {
-        val now = nowMs()
+    suspend fun deleteProject(id: String, batch: Long) {
         items.archiveCandidates(uid, id, listOf(Kind.RoleplaySession.wire, Kind.RoleplayTurn.wire)).forEach {
-            if (it.session()?.projectId == id || it.turn()?.projectId == id) items.tombstone(uid, it.id, now)
+            if (it.session()?.projectId == id || it.turn()?.projectId == id) items.trashChild(it, id, batch)
         }
     }
 }

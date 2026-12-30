@@ -175,6 +175,19 @@ interface ItemDao {
     )
     suspend fun tombstone(uid: String, id: String, ts: Long)
 
+    // A large project can have hundreds of file parts. Never load the whole timeline and
+    // multi-line snapshot for every child just to check their acknowledgement flags.
+    @Query("""SELECT EXISTS(SELECT 1 FROM oc_item WHERE ownerUid = :uid AND id IN (:ids)
+        AND (deleted = 0 OR dirty = 1 OR clientUpdatedAt != :batch OR EXISTS
+          (SELECT 1 FROM oc_conflict WHERE itemId = oc_item.id AND resolved = 0)))""")
+    suspend fun unsettledHistory(uid: String, ids: List<String>, batch: Long): Boolean
+
+    @Query("SELECT id FROM oc_item WHERE ownerUid = :uid AND dirty = 1 AND deleted = 1 AND clientUpdatedAt >= :batch")
+    suspend fun pendingDeletionIds(uid: String, batch: Long): List<String>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM oc_item WHERE ownerUid = :uid AND deleted = 1 AND clientUpdatedAt = :batch)")
+    suspend fun hasDeletionAt(uid: String, batch: Long): Boolean
+
     @Query("UPDATE oc_item SET deleted = :deleted, updatedAt = :ts WHERE ownerUid = :scope AND dirty = 0 AND deleted != :deleted")
     suspend fun setLocalDeleted(scope: String, deleted: Boolean, ts: Long)
 
@@ -228,10 +241,10 @@ interface ItemDao {
     )
     suspend fun countOrphans(uid: String, kind: String): Int
 
-    @Query("SELECT id FROM oc_item WHERE ownerUid = :uid AND dirty = 1 AND NOT EXISTS (SELECT 1 FROM oc_conflict WHERE itemId=oc_item.id AND resolved=0) ORDER BY CASE kind WHEN 'timeTrack' THEN 2 WHEN 'worldFile' THEN 1 ELSE 0 END, updatedAt ASC")
+    @Query("SELECT id FROM oc_item WHERE ownerUid = :uid AND dirty = 1 AND NOT EXISTS (SELECT 1 FROM oc_conflict WHERE itemId=oc_item.id AND resolved=0) ORDER BY CASE WHEN kind='project' AND deleted=1 THEN -1 WHEN kind='timeTrack' THEN 2 WHEN kind='worldFile' THEN 1 ELSE 0 END, updatedAt ASC")
     suspend fun dirtyIds(uid: String): List<String>
 
-    @Query("SELECT * FROM oc_item WHERE ownerUid = :uid AND id IN (:ids) AND dirty = 1 AND NOT EXISTS (SELECT 1 FROM oc_conflict WHERE itemId=oc_item.id AND resolved=0) ORDER BY CASE kind WHEN 'timeTrack' THEN 2 WHEN 'worldFile' THEN 1 ELSE 0 END, updatedAt ASC")
+    @Query("SELECT * FROM oc_item WHERE ownerUid = :uid AND id IN (:ids) AND dirty = 1 AND NOT EXISTS (SELECT 1 FROM oc_conflict WHERE itemId=oc_item.id AND resolved=0) ORDER BY CASE WHEN kind='project' AND deleted=1 THEN -1 WHEN kind='timeTrack' THEN 2 WHEN kind='worldFile' THEN 1 ELSE 0 END, updatedAt ASC")
     suspend fun dirtyPage(uid: String, ids: List<String>): List<ItemEntity>
 
     @Query("SELECT COUNT(*) FROM oc_item WHERE ownerUid = :uid AND dirty = 1")

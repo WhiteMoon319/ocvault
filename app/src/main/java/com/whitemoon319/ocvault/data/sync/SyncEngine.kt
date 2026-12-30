@@ -185,6 +185,10 @@ class SyncEngine(
                         } else conflicts++
                     }
 
+                    "deferred" -> {
+                        require(ops[index].deleted && ops[index].deleteContext != null)
+                        deferred++
+                    }
                     "lineApplied" -> {
                         val sent = batch[index]
                         val canonical = requireNotNull(r.server)
@@ -254,7 +258,9 @@ class SyncEngine(
                     }
                 }
                 val base = if (v2) repo.syncStore.baseFor(row) else null
-                val normal = row.toSyncOp(base)
+                val raw = row.toSyncOp(base)
+                val normal = if (row.deleted) repo.syncStore.checkedDelete(row, raw) else raw
+                if (normal == null) { deferred++; continue }
                 val delta = if (base != null && row.kind == com.whitemoon319.ocvault.data.model.Kind.TimeTrack.wire && "lineEditsV1" in stat.features &&
                     stat.canPush("timeBlock")) repo.syncStore.lineCommit(row,base) else null
                 val op = if (delta == null) normal else normal.copy(payload=delta)

@@ -9,6 +9,8 @@ import com.whitemoon319.ocvault.data.net.SyncRecord
 import com.whitemoon319.ocvault.data.sync.MergeDecision
 import com.whitemoon319.ocvault.data.sync.MergePolicy
 import com.whitemoon319.ocvault.data.db.SyncBaseEntity
+import com.whitemoon319.ocvault.data.net.DeleteContext
+import com.whitemoon319.ocvault.data.net.SyncOp
 import com.whitemoon319.ocvault.data.net.SyncOpResult
 import com.whitemoon319.ocvault.data.sync.mergedItem
 import com.whitemoon319.ocvault.data.sync.sameInitialView
@@ -53,6 +55,7 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
                 return@withTransaction false
         }
         items.clearBase(uid, local.id)
+        if (local.deleted) items.clearCascade(local)
         items.upsert(local.copy(rev = server.rev, serverSeq = server.serverSeq, dirty = false,
             payload = server.payload.toString(), clientUpdatedAt = server.clientUpdatedAt, updatedAt = server.updatedAt))
         true
@@ -119,6 +122,7 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
                 val base = if (result.merged) requireNotNull(result.server).payload.toString() else wire
                 items.saveBase(SyncBaseEntity(uid, sent.id, accepted.rev, base))
             } else items.clearBase(uid, sent.id)
+            if (!accepted.dirty && sent.deleted) items.clearCascade(sent)
             items.upsert(accepted)
             true
         }
@@ -159,6 +163,24 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
         record.parts(head.id).all { key ->
             items.get(uid,key)?.let { it.kind == Kind.TimeBlock.wire && !it.deleted && !it.dirty && it.rev > 0 } == true
         }
+    }
+
+    /** A child may be in a later queue page, or left over from a previous process. A conflicted
+     * parent is clean too, so dirty=false by itself is never an acknowledgement. */
+    internal suspend fun checkedDelete(row: ItemEntity, op: SyncOp): SyncOp? = db.withTransaction {
+        if (!row.deleted || !row.dirty || items.get(uid, row.id) != row || conflicts.hasOpen(row.id)) return@withTransaction null
+        val undo = items.pendingCascade(row)
+        val pid = row.childProject() ?: return@withTransaction if (undo == null) op else null
+        val parent = items.get(uid, pid) ?: return@withTransaction null
+        if (parent.kind != Kind.Project.wire || conflicts.hasOpen(pid)) return@withTransaction null
+        if (undo != null && (undo.projectId != pid || !parent.deleted || parent.clientUpdatedAt != undo.batch))
+            return@withTransaction null
+        if (parent.deleted) {
+            if (parent.dirty || parent.rev <= 0) return@withTransaction null
+            val keys = listOf("timeline-$pid", TimeTrack.key(pid))
+            if (items.unsettledHistory(uid, keys, parent.clientUpdatedAt)) return@withTransaction null
+            op.copy(deleteContext = DeleteContext(pid, parent.rev, "project", parent.clientUpdatedAt))
+        } else op.copy(deleteContext = DeleteContext(pid, parent.rev, "item"))
     }
 
     /** Never let an operation/byte boundary separate a pending history deletion from its parent. */
@@ -312,6 +334,9 @@ internal class SyncStore(private val db: AppDb, private val uid: String) {
                 if (base == null) {
                     false
                 } else {
+                    if (base.kind == Kind.Project.wire && base.deleted && !rec.deleted) {
+                        db.cancelCascade(base, restoreChildren = true)
+                    }
                     items.upsert(
                         base.copy(
                             kind = rec.kind,

@@ -14,7 +14,12 @@ data class SyncOp(
     val clientUpdatedAt: Long,
     val merge: Boolean = false,
     val basePayload: JsonObject? = null,
+    val deleteContext: DeleteContext? = null,
 )
+
+/** Parent revision confirmed before an individual removal or the next page of a cascade. */
+@Serializable
+data class DeleteContext(val projectId: String, val projectRev: Int, val scope: String, val deletedAt: Long? = null)
 
 @Serializable
 data class SyncPushRequest(

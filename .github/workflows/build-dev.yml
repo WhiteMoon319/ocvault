@@ -76,13 +76,13 @@ jobs:
 
       - name: 编译 release 包
         env:
-          CANDIDATE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && contains(github.event.head_commit.message, '[beta.1]') }}
+          CANDIDATE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && contains(github.event.head_commit.message, '[rc.1]') }}
         run: |
           version="3.0.0-dev.${{ github.run_number }}"
           filename="chisu-dev-${{ github.run_number }}"
           if [[ "$CANDIDATE" == true ]]; then
             test -f keystore.properties
-            version=3.0.0-beta.1
+            version=3.0.0-rc.1
             filename="chisu-$version"
           fi
           ./gradlew :app:assembleRelease -PversionName="$version" --stacktrace
@@ -107,7 +107,7 @@ jobs:
 
   upgrade:
     needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && contains(github.event.head_commit.message, '[beta.1]')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev' && contains(github.event.head_commit.message, '[rc.1]')
     runs-on: ubuntu-latest
     permissions:
       contents: read

@@ -74,6 +74,18 @@ class WebDavTransport internal constructor(
 
     override suspend fun capabilities() = SyncStatResponse(kinds = Kind.entries.map { it.wire })
 
+    // A different device may have restored the project after our preceding page. DAV only
+    // supports single-file conditions, so re-read the parent immediately before each child PUT.
+    private suspend fun cascadeAllowed(op: SyncOp): Boolean {
+        val context = op.deleteContext ?: return true
+        if (context.scope == "item") return true
+        val pid = context.projectId
+        require(context.scope == "project" && op.deleted && pid.matches(Regex("[A-Za-z0-9_-]{1,64}")))
+        val parent = client.get(pathOf(Kind.Project.wire, pid))?.let(::parseRecord) ?: return false
+        return parent.id == pid && parent.kind == Kind.Project.wire && parent.deleted &&
+            parent.rev == context.projectRev && parent.clientUpdatedAt == context.deletedAt
+    }
+
     override suspend fun push(deviceId: String, ops: List<SyncOp>): SyncPushResponse {
         val results = ArrayList<SyncOpResult>(ops.size)
         var maxSeq = 0L
@@ -130,6 +142,11 @@ class WebDavTransport internal constructor(
             if (existing != null && (existingEtag.isNullOrBlank() || existingEtag.startsWith("W/") ||
                     tracked && !strongTag.matches(existingEtag))) {
                 throw DavException(409, "WebDAV 未提供可用于条件写入的 ETag，已停止覆盖")
+            }
+            if (!cascadeAllowed(op)) {
+                if (existing == null) results.add(SyncOpResult(op.id, "deferred"))
+                else results.add(SyncOpResult(op.id, "conflict", existing.rev, existing.serverSeq, server = existing))
+                continue
             }
             val nextRev = op.baseRev + 1
             val record = SyncRecord(

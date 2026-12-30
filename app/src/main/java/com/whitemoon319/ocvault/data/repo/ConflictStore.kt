@@ -97,6 +97,7 @@ internal class ConflictStore(
             items.clearBase(uid, id)
             conflicts.markResolved(c.id)
         }
+        db.cancelCascade(parent, restoreChildren = true)
         if (index?.deleted == true) {
             items.removeLocal(scope, "#trash-index")
             items.setLocalDeleted(scope, false, nowMs())
@@ -128,6 +129,8 @@ internal class ConflictStore(
             if (next.deleted) ProjectLineStore(db, uid).trashLocal(next.id, next.clientUpdatedAt)
         }
         if (next.kind == Kind.TimeTrack.wire && !archive(conflict)) return@withTransaction false
+        // A user decision on the child supersedes the former automatic cascade.
+        if (prev.deleted && prev.childProject() != null) items.clearCascade(prev)
         items.upsert(next)
         if (next.kind == Kind.TimeTrack.wire || next.kind == Kind.Project.wire) items.refreshBlockQueue(uid)
         conflicts.markResolved(conflict.id)

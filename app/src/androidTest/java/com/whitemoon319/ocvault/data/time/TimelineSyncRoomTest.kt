@@ -601,4 +601,132 @@ class TimelineSyncRoomTest {
             assertEquals(written,store.load(pid));assertFalse(repo.rawItem(id)!!.dirty)
         }
     }
+
+    @Test fun rejectedProjectDeleteHoldsEveryChildUntilChoiceAndSurvivesReopen() = runBlocking<Unit> {
+        val network = Folder()
+        val auth = noLogin()
+        suspend fun sync(db: AppDb) = SyncEngine(ctx, VaultRepo(db), auth).exchange(
+            WebDavTransport(network, { "" }, { _, _ -> }), "dav:delete-test")
+        val name = "cascade-${newId()}.db"
+        fun open() = Room.databaseBuilder(ctx, AppDb::class.java, name).build()
+        var west = open()
+        try {
+            val writer = VaultRepo(west)
+            create(west)
+            val person = Oc("actor_001", pid, "林照夜")
+            val article = Article(id = "chapter_a", projectId = pid, title = "信", body = "原稿")
+            val earlier = article.copy(id = "chapter_b")
+            val world = WorldEntry(id = "world_port", projectId = pid, title = "码头")
+            writer.saveOc(person)
+            writer.saveTimeline(axis.copy(events = listOf(event.copy(actorIds = listOf(person.id)))))
+            writer.saveArticle(article, false)
+            writer.saveArticle(earlier, false)
+            writer.saveWorld(world)
+            assertTrue(writer.recordAnswer(AnswerLog(id = "answer_01", projectId = pid, answer = "航海")))
+            val bytes = ByteArray(WorldFile.BLOCK + 31) { it.toByte() }
+            val staged = java.io.File.createTempFile("rc-attachment", ".bin", ctx.cacheDir)
+            val file = try {
+                staged.outputStream().use { WorldFile.stage(pid, world.id, world.id, "船票.bin", bytes.inputStream(), it) }
+                    .also { assertTrue(writer.worldFiles.add(it, staged)) }
+            } finally { staged.delete() }
+            assertTrue(sync(west).ok)
+            inVault { east ->
+                assertTrue(sync(east).ok)
+                val peer = VaultRepo(east)
+                peer.saveProject(peer.listProjects().single().copy(name = "新港"))
+                assertTrue(sync(east).ok)
+            }
+            writer.delete(earlier.id)
+            writer.saveArticle(article.copy(body = "未发送的本机新稿"), false)
+            val snapshot = network.data.toMap()
+            writer.deleteProject(pid)
+            val refused = sync(west)
+            assertNull(refused.error)
+            assertTrue(refused.conflicts >= 1 && refused.deferred > 0)
+            assertEquals(snapshot, network.data)
+            west.close()
+            west = open()
+            val again = VaultRepo(west)
+            assertTrue(sync(west).deferred > 0)
+            assertEquals(snapshot, network.data)
+            val choice = again.rawItem(pid)!!
+            assertTrue(again.resolveConflict(west.conflicts().openFor(pid)!!, false, choice.rev))
+            assertEquals("新港", again.listProjects().single().name)
+            assertEquals(person.name, again.getOc(person.id)?.name)
+            assertEquals("未发送的本机新稿", again.getArticle(article.id)?.body)
+            assertTrue(again.rawItem(article.id)!!.dirty)
+            assertFalse(again.rawItem(person.id)!!.dirty)
+            assertTrue(again.rawItem(earlier.id)!!.deleted)
+            assertFalse(again.rawItem("answer_01")!!.deleted)
+            val output = java.io.ByteArrayOutputStream()
+            assertTrue(again.worldFiles.read(file, output))
+            assertArrayEquals(bytes, output.toByteArray())
+            assertTrue(sync(west).ok)
+            inVault { target ->
+                assertTrue(sync(target).ok)
+                val reader = VaultRepo(target)
+                assertEquals("未发送的本机新稿", reader.getArticle(article.id)?.body)
+                assertNull(reader.getArticle(earlier.id))
+                assertEquals(person.name, reader.getOc(person.id)?.name)
+                assertEquals(person.id, reader.loadTimeline(pid).events.single().actorIds.single())
+            }
+        } finally { west.close(); ctx.deleteDatabase(name) }
+    }
+
+    @Test fun parentAckPrecedesAllChildPagesAndRetryKeepsTheDeletionContext() = runBlocking<Unit> {
+        inVault { db ->
+            val repo = VaultRepo(db)
+            create(db)
+            repeat(17) { repo.saveArticle(Article(id = "chapter_$it", projectId = pid, body = "原稿"), false) }
+            for (key in repo.dirtyIds()) {
+                val row = repo.rawItem(key)!!
+                assertTrue(repo.syncStore.adoptIfSameContent(row, row.asRemote(1)))
+            }
+            repo.deleteProject(pid)
+            val batch = repo.rawItem(pid)!!.clientUpdatedAt
+            var acknowledged = false
+            var lose = true
+            val ids = linkedSetOf<String>()
+            val transport = object : SyncTransport {
+                override suspend fun capabilities() = com.whitemoon319.ocvault.data.net.SyncStatResponse(
+                    maxPushOps = 2, protocols = listOf(2), features = listOf("projectDeleteV1"))
+                override suspend fun push(deviceId: String, ops: List<SyncOp>): SyncPushResponse {
+                    assertTrue(ops.size <= 2)
+                    if (!acknowledged) {
+                        assertEquals(listOf(pid, "timeline-$pid"), ops.map { it.id })
+                        acknowledged = true
+                    } else {
+                        for (op in ops) {
+                            assertTrue(op.deleted)
+                            assertEquals(com.whitemoon319.ocvault.data.net.DeleteContext(pid, 2, "project", batch), op.deleteContext)
+                            ids.add(op.id)
+                        }
+                        if (lose) { lose = false; throw java.io.IOException("lost acknowledgement") }
+                    }
+                    return SyncPushResponse(ops.map { com.whitemoon319.ocvault.data.net.SyncOpResult(it.id, "ok", 2, 2) })
+                }
+                override suspend fun pull(since: Long, limit: Int) = SyncPullResponse(emptyList(), 2L, false)
+            }
+            assertFalse(SyncEngine(ctx, repo, noLogin()).exchange(transport, "http:rc").ok)
+            assertTrue(acknowledged && !lose)
+            assertTrue(SyncEngine(ctx, VaultRepo(db), noLogin()).exchange(transport, "http:rc").ok)
+            assertEquals(17, ids.size)
+            assertTrue(repo.dirtyIds().isEmpty())
+        }
+    }
+
+    @Test fun davRestoreBetweenPagesRejectsChildTombstone() = runBlocking<Unit> {
+        val net = Folder()
+        val dav = WebDavTransport(net, { "" }, { _, _ -> })
+        val p = SyncOp(pid, "project", 0, false, buildJsonObject { put("id", pid) }, 1)
+        val a = SyncOp("actor_001", "oc", 0, false, buildJsonObject { put("projectId", pid) }, 1)
+        dav.push("phone", listOf(p, a))
+        dav.push("phone", listOf(p.copy(baseRev = 1, deleted = true, clientUpdatedAt = 500)))
+        val pending = a.copy(baseRev = 1, deleted = true, clientUpdatedAt = 500,
+            deleteContext = com.whitemoon319.ocvault.data.net.DeleteContext(pid, 2, "project", 500))
+        dav.push("tablet", listOf(p.copy(baseRev = 2, clientUpdatedAt = 700)))
+        val old = net.data.toMap()
+        assertEquals("conflict", dav.push("phone", listOf(pending)).results.single().status)
+        assertEquals(old, net.data)
+    }
 }

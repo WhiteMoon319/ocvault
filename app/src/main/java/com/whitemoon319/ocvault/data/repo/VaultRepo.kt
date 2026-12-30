@@ -1343,6 +1343,9 @@ class VaultRepo(
                     items.upsert(head.copy(deleted = false, dirty = true, clientUpdatedAt = ts, updatedAt = ts))
                 }
             }
+            // Explicit trash recovery leaves children individually recoverable, without replaying
+            // a cancelled project deletion as a series of independent removals.
+            db.cancelCascade(cur, restoreChildren = false)
             if (index?.deleted == true) {
                 items.removeLocal(scope, "#trash-index")
                 items.setLocalDeleted(scope, false, ts)
@@ -1529,28 +1532,31 @@ class VaultRepo(
     }
 
     suspend fun deleteProject(projectId: String) = db.withTransaction {
-        val batch = nowMs()
+        val parent = items.get(uid, projectId) ?: return@withTransaction
+        if (parent.deleted || parent.kind != Kind.Project.wire) return@withTransaction
+        var batch = nowMs()
+        while (items.hasDeletionAt(uid, batch)) batch++
         val key = TimeTrack.key(projectId)
         val track = items.get(uid, key)
         if (track?.kind == Kind.TimeTrack.wire && !track.deleted) items.tombstone(uid, key, batch)
         ProjectLineStore(db, uid).trashLocal(projectId, batch)
-        worldFiles.deleteProject(projectId)
-        groups.deleteProject(projectId)
-        roleplay.deleteProject(projectId)
+        worldFiles.deleteProject(projectId, batch)
+        groups.deleteProject(projectId, batch)
+        roleplay.deleteProject(projectId, batch)
         items.listKind(uid, Kind.Oc.wire).forEach { e ->
-            if (reader.decodeOc(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
+            if (reader.decodeOc(e)?.projectId == projectId) items.trashChild(e, projectId, batch)
         }
         items.listKind(uid, Kind.World.wire).forEach { e ->
-            if (reader.decodeWorld(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
+            if (reader.decodeWorld(e)?.projectId == projectId) items.trashChild(e, projectId, batch)
         }
         items.listKind(uid, Kind.Relation.wire).forEach { e ->
-            if (reader.decodeRelation(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
+            if (reader.decodeRelation(e)?.projectId == projectId) items.trashChild(e, projectId, batch)
         }
         items.listKind(uid, Kind.CountryReigns.wire).forEach { e ->
-            if (reader.reigns(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
+            if (reader.reigns(e)?.projectId == projectId) items.trashChild(e, projectId, batch)
         }
         items.listKind(uid, Kind.RelationView.wire).forEach { e ->
-            if (reader.decodeRelationView(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
+            if (reader.decodeRelationView(e)?.projectId == projectId) items.trashChild(e, projectId, batch)
         }
         /*
          * 文章和写作统计也必须一起删。
@@ -1561,20 +1567,20 @@ class VaultRepo(
          * 而且回收站里也翻不到（回收站按 kind 筛选后同样按企划显示）。
          */
         items.listKind(uid, Kind.Article.wire).forEach { e ->
-            if (reader.decodeArticle(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
+            if (reader.decodeArticle(e)?.projectId == projectId) items.trashChild(e, projectId, batch)
         }
         items.listKind(uid, Kind.WritingLog.wire).forEach { e ->
-            if (reader.decodeWritingLog(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
+            if (reader.decodeWritingLog(e)?.projectId == projectId) items.trashChild(e, projectId, batch)
         }
         items.get(uid, timelineId(projectId))?.takeUnless { it.deleted }?.let { items.tombstone(uid, it.id, batch) }
         items.listKind(uid, Kind.Answer.wire).forEach { e ->
-            if (reader.decodeAnswer(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
+            if (reader.decodeAnswer(e)?.projectId == projectId) items.trashChild(e, projectId, batch)
         }
         items.listKind(uid, Kind.WorldNote.wire).forEach { e ->
-            if (reader.worldNote(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
+            if (reader.worldNote(e)?.projectId == projectId) items.trashChild(e, projectId, batch)
         }
         items.listKind(uid, Kind.Knowledge.wire).forEach { e ->
-            if (reader.decodeNote(e)?.projectId == projectId) items.tombstone(uid, e.id, nowMs())
+            if (reader.decodeNote(e)?.projectId == projectId) items.trashChild(e, projectId, batch)
         }
         items.tombstone(uid, projectId, batch)
         if (track != null) items.refreshBlockQueue(uid)

@@ -192,10 +192,9 @@ internal class GroupStore(
         true
     }.also(::notifyCommit)
 
-    suspend fun deleteProject(pid: String) {
-        val now = nowMs()
+    suspend fun deleteProject(pid: String, batch: Long) {
         for (row in items.archiveCandidates(uid, pid, listOf(Kind.GroupRoom.wire, Kind.GroupLine.wire))) {
-            if (row.room()?.projectId == pid || row.line()?.projectId == pid) items.tombstone(uid, row.id, now)
+            if (row.room()?.projectId == pid || row.line()?.projectId == pid) items.trashChild(row, pid, batch)
         }
     }
 }
