@@ -227,6 +227,7 @@ ksp {
 }
 
 dependencies {
+    implementation("org.commonmark:commonmark:0.24.0")
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.exifinterface:exifinterface:1.4.1")
     implementation("androidx.activity:activity-compose:1.12.4")

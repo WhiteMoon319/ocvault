@@ -68,29 +68,33 @@ fun OcDialog(
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
     properties: DialogProperties = DialogProperties(),
+    standalone: Boolean = false,
 ) {
     if (LocalMiuixUi.current) {
-        top.yukonga.miuix.kmp.overlay.OverlayDialog(
-            show = true,
-            modifier = modifier,
-            onDismissRequest = onDismissRequest,
-            content = {
-                Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
-                    icon?.invoke()
-                    title?.invoke()
-                    // Reserve room for the actions before measuring a scrolling form.
-                    if (text != null) Box(Modifier.weight(1f, fill = false)) { text() }
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
-                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                    ) {
-                        dismissButton?.invoke()
-                        confirmButton()
-                    }
+        val contents: @Composable () -> Unit = {
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                icon?.invoke()
+                title?.invoke()
+                // Reserve room for the actions before measuring a scrolling form.
+                if (text != null) Box(Modifier.weight(1f, fill = false)) { text() }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().padding(top = Spacing.sm),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                ) {
+                    dismissButton?.invoke()
+                    confirmButton()
                 }
-            },
-        )
+            }
+        }
+        // Global dialogs live outside the screen Scaffold's popup host.
+        if (standalone) {
+            top.yukonga.miuix.kmp.window.WindowDialog(
+                show = true, modifier = modifier, onDismissRequest = onDismissRequest, content = contents)
+        } else {
+            top.yukonga.miuix.kmp.overlay.OverlayDialog(
+                show = true, modifier = modifier, onDismissRequest = onDismissRequest, content = contents)
+        }
     } else {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = onDismissRequest,

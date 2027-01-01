@@ -57,6 +57,20 @@ class UpgradeUiTest {
         compose.runOnIdle { assertEquals(packet, saved) }
     }
 
+    @Test fun markdownNotesShowReadableTextInBothThemes() {
+        val miui = mutableStateOf(false)
+        val offer = release.copy(notes = "## Release A\n\n**New** [Guide](https://github.com/WhiteMoon319/ocvault)")
+        compose.setContent {
+            OcTheme { CompositionLocalProvider(LocalMiuixUi provides miui.value) {
+                UpdateDialog(UpdateState(UpdateStep.Offer, offer), true, {}, {}, {}, {}, {})
+            } }
+        }
+        for (theme in listOf(false, true)) {
+            compose.runOnIdle { miui.value = theme }
+            compose.onNodeWithTag("update-notes").assertTextEquals("Release A\n\nNew Guide")
+        }
+    }
+
     @Test fun retryAndDownloadCanBeCancelledAndSkipped() {
         val state = mutableStateOf(UpdateState(UpdateStep.Failed, error = UpdateError.Network))
         var skipped = false

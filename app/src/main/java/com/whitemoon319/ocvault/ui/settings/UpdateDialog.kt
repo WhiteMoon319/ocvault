@@ -100,7 +100,7 @@ internal fun UpdateDialog(s: UpdateState, compatible: Boolean, check: () -> Unit
         UpdateStep.Verify -> R.string.up_verify
         else -> R.string.up_available
     }
-    OcDialog(onDismissRequest = close, title = { Text(tr(title)) }, text = {
+    OcDialog(standalone = true, onDismissRequest = close, title = { Text(tr(title)) }, text = {
         key(s.step, s.error) {
             Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
@@ -122,7 +122,7 @@ internal fun UpdateDialog(s: UpdateState, compatible: Boolean, check: () -> Unit
                         UpdateStep.Ready -> Text(tr(R.string.up_system))
                         else -> {
                             if (!compatible) Text(tr(R.string.up_debug))
-                            Text(r.notes, Modifier.testTag("update-notes"), style = MaterialTheme.typography.bodyMedium)
+                            UpdateNotes(r.notes)
                             TextButton(tr(R.string.up_skip), skip, Modifier.testTag("update-skip"))
                         }
                     }
